@@ -1,0 +1,239 @@
+import type { GameNode, Player } from '../types';
+import { computeGameReport, type GameReport } from './gameReport';
+import { computeGameTags, type GameTag } from './gameTags';
+import type { ActiveBranchMap } from './branchNavigation';
+import { isDrillSolved, type DrillVerdict } from './mistakeDrill';
+import { DEFAULT_KEY_MOMENT_COUNT, selectKeyMoments, type KeyMoment, type KeyMomentPlayerFilter } from './keyMoments';
+import { countMoveQualityBands, MOVE_QUALITY_BAND_INFO, type MoveQualityCounts } from './moveQuality';
+
+/**
+ * A guided review: the game's few key moments, one at a time, each asked as a
+ * question before it is explained.
+ *
+ *   analyzing -> summary -> moment (asking -> answered) x N -> done
+ *
+ * Modelled on Chess.com's Game Review, Lichess's "learn from your mistakes"
+ * and AI Sensei's top three: a summary first so the student knows how the game
+ * went, then the board put back *before* each key move with the hints hidden
+ * and a plain question -- what would you play? -- graded by the drill's own
+ * grader, then the cost of what was actually played and the engine's line.
+ *
+ * Pure: the store holds a session and calls these to move it along; the
+ * session records only ids and results, so it stays a description of what to
+ * ask rather than a second copy of the game.
+ */
+
+export type GuidedReviewPhase = 'analyzing' | 'summary' | 'moment' | 'done';
+
+export interface GuidedReviewAnswer {
+  /** The grade, or null when the student asked to be shown instead. */
+  verdict: DrillVerdict | null;
+  /** The point the student chose, for the board mark. */
+  guess: { x: number; y: number } | null;
+}
+
+export interface GuidedReviewSession {
+  phase: GuidedReviewPhase;
+  player: KeyMomentPlayerFilter;
+  count: number;
+  moments: KeyMoment[];
+  /** Index into `moments` of the moment on screen. */
+  index: number;
+  /** Latest answer per moment, keyed by the moment's node id. */
+  answers: Record<string, GuidedReviewAnswer>;
+  /**
+   * Moments solved on the first answer. A second attempt ("Try again") never
+   * adds to it, so the closing tally means what it says.
+   */
+  solvedNodeIds: string[];
+  /** Moments answered or revealed at least once. */
+  attemptedNodeIds: string[];
+  /** How far into the engine's line the board is showing, or null for not at all. */
+  lineStep: number | null;
+  /** Whether read-first was already on before the review switched it on. */
+  readFirstBefore: boolean;
+}
+
+export function createGuidedReviewSession(args: {
+  phase: 'analyzing' | 'summary';
+  player?: KeyMomentPlayerFilter;
+  count?: number;
+  moments?: KeyMoment[];
+  readFirstBefore: boolean;
+}): GuidedReviewSession {
+  return {
+    phase: args.phase,
+    player: args.player ?? 'all',
+    count: args.count ?? DEFAULT_KEY_MOMENT_COUNT,
+    moments: args.moments ?? [],
+    index: 0,
+    answers: {},
+    solvedNodeIds: [],
+    attemptedNodeIds: [],
+    lineStep: null,
+    readFirstBefore: args.readFirstBefore,
+  };
+}
+
+/** The moment on screen, or null outside the moment phase. */
+export function currentGuidedReviewMoment(session: GuidedReviewSession | null): KeyMoment | null {
+  if (!session || session.phase !== 'moment') return null;
+  return session.moments[session.index] ?? null;
+}
+
+export function isGuidedReviewAnswered(session: GuidedReviewSession, moment: KeyMoment): boolean {
+  return Object.prototype.hasOwnProperty.call(session.answers, moment.nodeId);
+}
+
+/**
+ * True while the review is waiting for the student's move at `nodeId`, which
+ * is when a board click must be taken as the answer rather than played.
+ */
+export function isGuidedReviewAsking(session: GuidedReviewSession | null, nodeId: string): boolean {
+  const moment = currentGuidedReviewMoment(session);
+  return !!moment && moment.parentNodeId === nodeId && !isGuidedReviewAnswered(session!, moment);
+}
+
+/** Moves to a moment; past the last one is the finish screen. */
+export function goToGuidedReviewMoment(session: GuidedReviewSession, index: number): GuidedReviewSession {
+  if (index >= session.moments.length) return { ...session, phase: 'done', lineStep: null };
+  return { ...session, phase: 'moment', index: Math.max(0, index), lineStep: null };
+}
+
+export function recordGuidedReviewAnswer(
+  session: GuidedReviewSession,
+  answer: GuidedReviewAnswer
+): GuidedReviewSession {
+  const moment = currentGuidedReviewMoment(session);
+  if (!moment) return session;
+  const firstAttempt = !session.attemptedNodeIds.includes(moment.nodeId);
+  const solved = firstAttempt && !!answer.verdict && isDrillSolved(answer.verdict.kind);
+  return {
+    ...session,
+    answers: { ...session.answers, [moment.nodeId]: answer },
+    attemptedNodeIds: firstAttempt ? [...session.attemptedNodeIds, moment.nodeId] : session.attemptedNodeIds,
+    solvedNodeIds: solved ? [...session.solvedNodeIds, moment.nodeId] : session.solvedNodeIds,
+    lineStep: null,
+  };
+}
+
+/** Clears the moment's answer so it is asked again. */
+export function retryGuidedReviewMoment(session: GuidedReviewSession): GuidedReviewSession {
+  const moment = currentGuidedReviewMoment(session);
+  if (!moment || !isGuidedReviewAnswered(session, moment)) return session;
+  const answers = { ...session.answers };
+  delete answers[moment.nodeId];
+  return { ...session, answers, lineStep: null };
+}
+
+/** Steps the engine's line on the board, clamped to the line. */
+export function stepGuidedReviewLine(session: GuidedReviewSession, delta: number): GuidedReviewSession {
+  const moment = currentGuidedReviewMoment(session);
+  if (!moment || moment.pv.length === 0) return session;
+  const from = session.lineStep ?? -1;
+  const next = Math.max(0, Math.min(moment.pv.length - 1, from + delta));
+  return next === session.lineStep ? session : { ...session, lineStep: next };
+}
+
+function playerName(player: Player): string {
+  return player === 'black' ? 'Black' : 'White';
+}
+
+export function guidedReviewPromptText(moment: KeyMoment, index: number, total: number): string {
+  return `Key moment ${index + 1} of ${total} · Move ${moment.moveNumber}, ${playerName(moment.player)} to play. What would you play?`;
+}
+
+function formatPercent(fraction: number): string {
+  return `${Math.round(Math.max(0, fraction) * 100)}%`;
+}
+
+/**
+ * What the move actually played cost, for after the student has answered.
+ * The win-rate figure is left out when it barely moved: "lost 0% win rate"
+ * under a move chosen for its points only distracts.
+ */
+export function guidedReviewCostText(moment: KeyMoment): string {
+  const band = MOVE_QUALITY_BAND_INFO[moment.band].label;
+  const points = `${moment.pointsLost.toFixed(1)} point${moment.pointsLost.toFixed(1) === '1.0' ? '' : 's'}`;
+  const winRate = moment.winRateLost >= 0.02 ? ` and ${formatPercent(moment.winRateLost)} win rate` : '';
+  return `${playerName(moment.player)} played ${moment.moveLabel} (${band}): it gave up ${points}${winRate}. The engine plays ${moment.bestLabel}.`;
+}
+
+/** The note shown when one fight's several moves were folded into the moment. */
+export function guidedReviewMergedText(moment: KeyMoment): string | null {
+  if (moment.mergedMoveNumbers.length === 0) return null;
+  const moves = moment.mergedMoveNumbers.map((move) => String(move));
+  const list = moves.length === 1 ? moves[0]! : `${moves.slice(0, -1).join(', ')} and ${moves[moves.length - 1]}`;
+  return `The same fight also went wrong at move${moves.length === 1 ? '' : 's'} ${list}.`;
+}
+
+export function guidedReviewFinishText(session: Pick<GuidedReviewSession, 'moments' | 'solvedNodeIds' | 'attemptedNodeIds'>): string {
+  const total = session.moments.length;
+  if (total === 0) return 'No key mistakes at this level. Well played.';
+  const solved = session.solvedNodeIds.length;
+  if (session.attemptedNodeIds.length === 0) return `Review complete: ${total} key moment${total === 1 ? '' : 's'} shown.`;
+  if (solved === total) return `Review complete. You found a better move at all ${total} key moments.`;
+  return `Review complete. You found a better move at ${solved} of ${total} key moment${total === 1 ? '' : 's'}.`;
+}
+
+export interface GuidedReviewSummary {
+  report: GameReport;
+  bands: Record<Player, MoveQualityCounts>;
+  tags: GameTag[];
+  /** Positions on the line, and how many of them carry review-ready analysis. */
+  analyzedMoves: number;
+  totalMoves: number;
+}
+
+/**
+ * Everything the summary card shows, computed with the same report the Game
+ * Report modal uses so the accuracy here and there is one number.
+ */
+export function computeGuidedReviewSummary(args: {
+  rootNode: GameNode;
+  activeBranchChildIds: ActiveBranchMap;
+  thresholds: readonly number[];
+  result?: string;
+}): GuidedReviewSummary {
+  const report = computeGameReport({
+    currentNode: args.rootNode,
+    thresholds: args.thresholds,
+    activeBranchChildIds: args.activeBranchChildIds,
+  });
+  const boardSize = args.rootNode.gameState.board.length;
+  return {
+    report,
+    bands: countMoveQualityBands(report.moveEntries, args.thresholds),
+    tags: computeGameTags({
+      entries: report.moveEntries,
+      stats: report.stats,
+      boardSize,
+      moveCount: report.movesInFilter,
+      result: args.result,
+    }),
+    analyzedMoves: report.moveEntries.length,
+    totalMoves: report.movesInFilter,
+  };
+}
+
+/** The key moments for a session, from the same report the summary reads. */
+export function selectGuidedReviewMoments(args: {
+  rootNode: GameNode;
+  activeBranchChildIds: ActiveBranchMap;
+  thresholds: readonly number[];
+  player: KeyMomentPlayerFilter;
+  count: number;
+}): KeyMoment[] {
+  const report = computeGameReport({
+    currentNode: args.rootNode,
+    thresholds: args.thresholds,
+    activeBranchChildIds: args.activeBranchChildIds,
+  });
+  return selectKeyMoments({
+    entries: report.moveEntries,
+    thresholds: args.thresholds,
+    boardSize: args.rootNode.gameState.board.length,
+    player: args.player,
+    count: args.count,
+  });
+}

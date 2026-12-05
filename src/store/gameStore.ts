@@ -9,6 +9,7 @@ import type { KataGoAnalysisPayload } from '../engine/katago/types';
 import { ENGINE_MAX_TIME_MS, ENGINE_MAX_VISITS } from '../engine/katago/limits';
 import { clampAnalysisVisits } from '../utils/visitPresets';
 import { DEFAULT_EVAL_THRESHOLDS } from '../utils/nodeAnalysis';
+import { DEFAULT_STUDENT_LEVEL, getEffectiveEvalThresholds, getEffectiveMistakeThreshold, isStudentLevel } from '../utils/studentLevel';
 import { KATAGO_HUMAN_MODEL_URL, KATAGO_RECOMMENDED_MODEL_URL, KATAGO_SMALL_MODEL_PATH } from '../engine/katago/modelDefaults';
 import { KATAGO_HUMAN_PROFILE_DEFAULT } from '../engine/katago/searchParams';
 import { decodeKaTrainKt, kaTrainAnalysisToAnalysisResult } from '../utils/katrainSgfAnalysis';
@@ -540,6 +541,7 @@ export function normalizeStoredSettings(
         'default', 'human', 'handicap', 'antimirror', 'rank', 'scoreloss', 'policy', 'weighted',
         'pick', 'local', 'tenuki', 'territory', 'influence', 'jigo', 'simple', 'settle',
       )],
+      ['studentLevel', isStudentLevel],
       ['teachNumUndoPrompts', (value) =>
         Array.isArray(value) && value.every((item) => typeof item === 'number' && Number.isFinite(item))],
     ];
@@ -1357,6 +1359,7 @@ const defaultSettings: GameSettings = {
   timerMinimalUseSeconds: 0,
   showLastNMistakes: 3,
   mistakeThreshold: 3.0,
+  studentLevel: DEFAULT_STUDENT_LEVEL,
   legacyGameEncoding: 'auto',
   loadSgfRewind: true,
   loadSgfFastAnalysis: false,
@@ -3574,7 +3577,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       : null;
     const mistakesOnly = opts.mistakesOnly === true;
 
-    const thresholds = state.settings.trainerEvalThresholds?.length ? state.settings.trainerEvalThresholds : DEFAULT_EVAL_THRESHOLDS;
+    // The student's ladder: "mistakes only" re-analyses what this player's
+    // review will call a mistake, not every move past the engine's bar.
+    const thresholds = getEffectiveEvalThresholds(state.settings);
     const mistakesThreshold =
       thresholds.length >= 4 ? thresholds[thresholds.length - 4]! : 3;
     const nodes = selectFullGameAnalysisNodes({
@@ -4079,9 +4084,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
             if (typeof parentScore !== 'number' || typeof childScore !== 'number') return;
 
             const pointsLost = (move.player === 'black' ? 1 : -1) * (parentScore - childScore);
-            const thresholds = latestState.settings.trainerEvalThresholds?.length
-              ? latestState.settings.trainerEvalThresholds
-              : DEFAULT_EVAL_THRESHOLDS;
+            const thresholds = getEffectiveEvalThresholds(latestState.settings);
 
             let i = 0;
             while (i < thresholds.length - 1 && pointsLost < thresholds[i]!) i++;
@@ -5807,7 +5810,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
           currentNode: state.currentNode,
           direction,
           activeBranchChildIds: state.activeBranchChildIds,
-          threshold: state.settings.mistakeThreshold,
+          threshold: getEffectiveMistakeThreshold(state.settings),
       });
       if (!node) return {};
       return {
@@ -6073,7 +6076,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const mistakes = collectDrillMistakes({
       rootNode: state.rootNode,
       activeBranchChildIds: state.activeBranchChildIds,
-      threshold: state.settings.mistakeThreshold,
+      threshold: getEffectiveMistakeThreshold(state.settings),
       side,
     });
     if (mistakes.length === 0) {
@@ -6089,7 +6092,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         notification: {
           message: analysed === 0
             ? 'Run a fast or full review first — a drill grades answers against the engine\u2019s candidate moves, which the quick pass does not compute.'
-            : `No move on this line gave up ${state.settings.mistakeThreshold} points or more.`,
+            : `No move on this line gave up ${Number(getEffectiveMistakeThreshold(state.settings).toFixed(1))} points or more.`,
           type: 'info',
         },
       });

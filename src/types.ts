@@ -1,4 +1,5 @@
 import type { LegacyGameEncoding } from './utils/gameRecordImport';
+import type { StudentLevel } from './utils/studentLevel';
 
 export type BoardSize = 5 | 7 | 9 | 11 | 13 | 15 | 17 | 19;
 export const DEFAULT_BOARD_SIZE: BoardSize = 19;
@@ -179,6 +180,12 @@ export interface GameSettings {
   timerMinimalUseSeconds: number; // KaTrain timer/minimal_use (seconds)
   showLastNMistakes: number; // KaTrain-like eval dots: 0 disables, else show last N moves
   mistakeThreshold: number; // Points lost to consider a mistake for navigation/highlights.
+  /**
+   * The reviewer's rank, which scales the points-lost ladder and the mistake
+   * threshold so moves are judged against what is reasonable at that level
+   * (see utils/studentLevel.ts). The reference level leaves both as set.
+   */
+  studentLevel: StudentLevel;
   legacyGameEncoding: LegacyGameEncoding; // Character encoding for GIB / NGF imports.
   loadSgfRewind: boolean; // KaTrain general/load_sgf_rewind
   loadSgfFastAnalysis: boolean; // KaTrain general/load_fast_analysis
