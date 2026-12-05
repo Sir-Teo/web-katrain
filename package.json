@@ -25,9 +25,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@tensorflow/tfjs": "^4.22.0",
+    "@tensorflow/tfjs-backend-cpu": "^4.22.0",
     "@tensorflow/tfjs-backend-wasm": "^4.22.0",
     "@tensorflow/tfjs-backend-webgpu": "^4.22.0",
+    "@tensorflow/tfjs-core": "^4.22.0",
     "jszip": "^3.10.1",
     "pako": "^2.1.0",
     "react": "^19.2.0",
@@ -55,9 +56,6 @@
     "vitest": "^4.1.12"
   },
   "overrides": {
-    "js-yaml": "^4.3.2",
-    "@tensorflow/tfjs": {
-      "argparse": "^2.0.1"
-    }
+    "js-yaml": "^4.3.2"
   }
 }
