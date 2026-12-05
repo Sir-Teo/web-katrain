@@ -1935,7 +1935,7 @@ const CONTINUOUS_REPORT_DURING_SEARCH_MS = 250;
 // Throttle UI updates during progress reports to reduce main-thread churn.
 const PROGRESS_APPLY_MIN_MS = 500;
 
-const isAnalysisCanceled = (err: unknown): boolean =>
+export const isAnalysisCanceled = (err: unknown): boolean =>
   isKataGoCanceledError(err) || isAnalysisQueueCanceledError(err) || isAnalysisQueueStaleError(err);
 
 const gameAnalysisTypeLabel = (type: NonNullable<GameStore['gameAnalysisType']>): string => {

@@ -170,4 +170,31 @@ describe('the practice store', () => {
     expect(usePracticeStore.getState().cards.map((c) => c.id)).toEqual(['b']);
     expect((await reload()).cards.map((c) => c.id)).toEqual(['b']);
   });
+
+  it('keeps the due count for the badges current as cards change and days pass', async () => {
+    const { usePracticeStore } = await store();
+    const { practiceActionLabel, practiceDueBadgeText } = await import('../src/hooks/usePracticeDue');
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+    try {
+      await usePracticeStore.getState().addCard(card('a'));
+      await usePracticeStore.getState().addCard(card('b'));
+      expect(usePracticeStore.getState().dueCount).toBe(2);
+
+      const next = await usePracticeStore.getState().recordOutcome('a', 'good');
+      expect(usePracticeStore.getState().dueCount).toBe(1);
+
+      // Nothing changed but the clock: the badge waits for a refresh.
+      vi.setSystemTime(next!.schedule.dueAt);
+      expect(usePracticeStore.getState().dueCount).toBe(1);
+      usePracticeStore.getState().refreshDue();
+      expect(usePracticeStore.getState().dueCount).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(practiceDueBadgeText(0)).toBeNull();
+    expect(practiceDueBadgeText(3)).toBe('3 due');
+    expect(practiceDueBadgeText(120)).toBe('99+ due');
+    expect(practiceActionLabel('Practice', 1)).toBe('Practice, 1 card due');
+  });
 });

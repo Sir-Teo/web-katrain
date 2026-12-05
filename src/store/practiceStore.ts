@@ -1,7 +1,7 @@
 import { createWithEqualityFn as create } from 'zustand/traditional';
 import { mergePracticeCards, type PracticeCard } from '../utils/practiceCards';
 import { loadPracticeCards, persistPracticeCards, type PracticeStorageLocation } from '../utils/practiceCardStorage';
-import { lapsePracticeSchedule, schedulePracticeOutcome, type PracticeOutcome } from '../utils/practiceScheduler';
+import { countDuePractice, lapsePracticeSchedule, schedulePracticeOutcome, type PracticeOutcome } from '../utils/practiceScheduler';
 import { createSerialTaskQueue } from '../utils/serialTaskQueue';
 
 /**
@@ -20,6 +20,14 @@ interface PracticeStore {
   status: 'idle' | 'loading' | 'ready';
   /** Where the last write landed; 'memory' means it will not survive a reload. */
   location: PracticeStorageLocation | null;
+  /**
+   * Cards due now, for the badges. Kept here rather than derived in each badge
+   * because "now" moves: it is recounted whenever the cards change, and by
+   * `refreshDue` when the clock alone may have made more cards due (the app
+   * coming back into view, local midnight).
+   */
+  dueCount: number;
+  refreshDue: (now?: number) => void;
   /** Read the cards from storage; repeated calls share the first read. */
   load: () => Promise<void>;
   /**
@@ -49,6 +57,12 @@ export const usePracticeStore = create<PracticeStore>((set, get) => {
     cards: [],
     status: 'idle',
     location: null,
+    dueCount: 0,
+
+    refreshDue: (now = Date.now()) => {
+      const dueCount = countDuePractice(get().cards, now);
+      if (dueCount !== get().dueCount) set({ dueCount });
+    },
 
     load: () => {
       loading ??= (async () => {
@@ -109,8 +123,15 @@ export const usePracticeStore = create<PracticeStore>((set, get) => {
   };
 });
 
+// Every change to the cards recounts what is due. A card made a moment ago is
+// due at its creation time, so this has to read the clock now rather than
+// reuse the last refresh's.
+usePracticeStore.subscribe((state, previous) => {
+  if (state.cards !== previous.cards) state.refreshDue();
+});
+
 /** Test seam: forget the loaded cards so the next `load` reads storage again. */
 export function resetPracticeStoreForTests(): void {
   loading = null;
-  usePracticeStore.setState({ cards: [], status: 'idle', location: null });
+  usePracticeStore.setState({ cards: [], status: 'idle', location: null, dueCount: 0 });
 }

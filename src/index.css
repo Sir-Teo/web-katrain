@@ -7273,6 +7273,38 @@
   }
 }
 
+/* "3 due" on the controls that open Practice. The accent rather than the
+   rose of the comment badge: cards waiting are an invitation, not an alarm.
+   Decorative -- each control carries the count in its accessible name. */
+.practice-due-badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.125rem;
+  padding: 0 0.375rem;
+  border-radius: 999px;
+  background: var(--ui-accent);
+  color: var(--ui-accent-contrast);
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* On an icon button it rides the corner, as the gamepad count does. */
+.practice-due-badge[data-practice-badge='corner'] {
+  position: absolute;
+  top: -0.25rem;
+  right: -0.375rem;
+  min-width: 1rem;
+  height: 1rem;
+  padding: 0 0.25rem;
+  pointer-events: none;
+}
+
 /* One-shot notable-move animations (score-loss pill, set-up sparkle). */
 .move-anim {
   position: absolute;
