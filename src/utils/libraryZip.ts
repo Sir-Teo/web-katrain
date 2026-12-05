@@ -11,8 +11,24 @@ import {
   type LibraryItem,
 } from './library';
 import { assertValidLibrarySgfImport } from './libraryImportValidation';
+import { parsePracticeCardsFile, serializePracticeCards, type PracticeCard } from './practiceCards';
 
 const ZIP_SGF_EXT_RE = /\.sgf$/i;
+
+/**
+ * The practice cards' file in a whole-library ZIP, at the archive's root.
+ *
+ * A backup of the library is where a player expects "everything I have" to
+ * be, and the cards are study work as much as the games are. Only the whole
+ * library carries them: a folder exported to share with someone is games,
+ * and should not hand over the sender's review schedule with them.
+ */
+export const PRACTICE_CARDS_ZIP_ENTRY = 'web-katrain-practice-cards.json';
+/** Hundreds of cards are a few hundred kilobytes; this is far past any real file. */
+const MAX_PRACTICE_CARDS_ENTRY_BYTES = 8 * 1024 * 1024;
+
+/** What the archive's practice-card file held, or why it could not be read. */
+export type ZipPracticeCardsResult = { cards: PracticeCard[]; skipped: number } | { error: Error };
 
 function sanitizeZipPart(part: string): string {
   const sanitized = (
@@ -86,11 +102,16 @@ function uniqueZipPath(path: string, used: Set<string>, nextSuffix: Map<string, 
 
 export async function createLibraryZipBlob(
   items: LibraryItem[],
-  selectedIds?: Set<string>
-): Promise<{ blob: Blob; fileCount: number }> {
+  selectedIds?: Set<string>,
+  options: { practiceCards?: readonly PracticeCard[] } = {}
+): Promise<{ blob: Blob; fileCount: number; practiceCardCount: number }> {
   const exportItems = collectExportItems(items, selectedIds);
   const itemById = new Map(items.map((item) => [item.id, item]));
   const usedPaths = new Set<string>();
+  const practiceCards = options.practiceCards ?? [];
+  // Reserved first, so a library folder that happens to share the name is the
+  // one renamed, and the restore finds the cards where it looks.
+  if (practiceCards.length > 0) usedPaths.add(PRACTICE_CARDS_ZIP_ENTRY.toLowerCase());
   const nextSuffix = new Map<string, number>();
   const folderPaths = new Map<string, string>();
   const folderPath = (folderId: string | null): string => {
@@ -121,6 +142,7 @@ export async function createLibraryZipBlob(
   for (const item of exportItems) folderPath(isFolder(item) ? item.id : item.parentId);
   const zip = new JSZip();
   for (const path of folderPaths.values()) zip.folder(path);
+  if (practiceCards.length > 0) zip.file(PRACTICE_CARDS_ZIP_ENTRY, serializePracticeCards(practiceCards));
   let fileCount = 0;
 
   for (const item of exportItems) {
@@ -138,7 +160,7 @@ export async function createLibraryZipBlob(
     compression: 'DEFLATE',
     compressionOptions: { level: 6 },
   });
-  return { blob, fileCount };
+  return { blob, fileCount, practiceCardCount: practiceCards.length };
 }
 
 /**
@@ -168,7 +190,9 @@ export async function importLibraryItemsFromZip(
   source: Blob | ArrayBuffer | Uint8Array,
   parentId: string | null = null,
   legacyGameEncoding: LegacyGameEncoding = 'auto',
-  onSkippedGame?: (name: string, error: unknown) => void
+  onSkippedGame?: (name: string, error: unknown) => void,
+  /** Called with the root practice-card file when the archive has one. */
+  onPracticeCards?: (result: ZipPracticeCardsResult) => void
 ): Promise<LibraryItem[]> {
   const zipSource = typeof Blob !== 'undefined' && source instanceof Blob ? await source.arrayBuffer() : source;
   const zip = await JSZip.loadAsync(zipSource);
@@ -229,6 +253,22 @@ export async function importLibraryItemsFromZip(
     if (entry.dir) continue;
     const originalName = (entry as typeof entry & { unsafeOriginalName?: string }).unsafeOriginalName ?? entry.name;
     if (originalName.replace(/\\/g, '/').split('/').includes('__MACOSX')) continue;
+    if (onPracticeCards && originalName.toLowerCase() === PRACTICE_CARDS_ZIP_ENTRY) {
+      const declared = declaredEntrySize(entry);
+      if (declared !== null && (declared > MAX_PRACTICE_CARDS_ENTRY_BYTES || expandedBytes + declared > MAX_ZIP_EXPANDED_BYTES)) {
+        onPracticeCards({ error: new Error('The practice card file is too large.') });
+        continue;
+      }
+      try {
+        const text = await entry.async('string');
+        expandedBytes += text.length;
+        if (text.length > MAX_PRACTICE_CARDS_ENTRY_BYTES) throw new Error('The practice card file is too large.');
+        onPracticeCards(parsePracticeCardsFile(text));
+      } catch (error) {
+        onPracticeCards({ error: error instanceof Error ? error : new Error(String(error)) });
+      }
+      continue;
+    }
     const format = gameRecordFormat(entry.name);
     if (!format) continue;
     const skip = (reason: string) => onSkippedGame?.(entry.name, new Error(reason));

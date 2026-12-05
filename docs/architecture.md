@@ -83,7 +83,11 @@ adds:
 - A bounded in-memory result cache.
 
 The store uses this queue for continuous analysis, AI moves, quick/fast/full
-game analysis, and self-play.
+game analysis, self-play, and guess checks. A guess check (`evaluateGuess`) is
+the short search that grades a drill or practice guess the review never
+searched: it runs above interactive analysis with `preempt`, in its own
+`guess-check:<owner>` group, so live analysis cannot starve it and Stop or a
+newer guess cancels it.
 
 ## Storage
 
@@ -108,6 +112,13 @@ Web KaTrain uses browser storage only:
   localStorage fallback.
 - Uploaded model weights can be stored in IndexedDB database
   `web-katrain-models`.
+- Practice cards (spaced repetition) live in their own IndexedDB database
+  `web-katrain-practice`, one record per card, so adding them never bumps the
+  library database's version. When IndexedDB is missing or failing the whole
+  collection goes to localStorage key `web-katrain:practice_cards:v1`, marked
+  unflushed and merged back (newest `updatedAt` wins) once the database
+  answers; see `src/utils/practiceCardStorage.ts`. `src/store/practiceStore.ts`
+  holds them in memory.
 - Auto-save stores the active game for crash or reload recovery.
 - The production service worker caches the app shell, default model, WASM
   binaries, icons, and board assets.
@@ -138,6 +149,14 @@ No server-side persistence exists.
   wait so Stop takes effect while a sync is sleeping rather than after it, and
   `getOgsBackoffRemainingMs` lets the sync UI say why it has paused.
 - `src/utils/ogsSync.ts` drives a multi-game sync on top of that queue.
+- Practice cards export and import as JSON (`format:
+  "web-katrain-practice-cards"`, `version: 1`; `src/utils/practiceCards.ts`).
+  Each card carries a self-contained position (setup stones plus the moves that
+  lead to it, so ko and superko history replay exactly), accepted answers,
+  candidate moves, the engine line, the move played, source and schedule.
+  Import validates every card by replaying it, recomputes its position key and
+  merges by id. A whole-library ZIP export carries the same file at its root as
+  `web-katrain-practice-cards.json`, and a ZIP import merges it back.
 
 ## What `npm run verify` covers
 
