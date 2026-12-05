@@ -26,8 +26,20 @@ export const isKataGoCanceledError = (err: unknown): err is KataGoCanceledError 
   return err instanceof Error && err.name === 'KataGoCanceledError';
 };
 
+/**
+ * How many replacement workers may start within RESTART_WINDOW_MS. A worker
+ * that dies for a passing reason -- a lost GPU device, the browser reclaiming
+ * it -- is replaced on the next request. One that keeps dying (a script that
+ * cannot load offline) would otherwise be restarted forever, so past this
+ * many the crash is reported until the window has passed.
+ */
+const MAX_RESTARTS_PER_WINDOW = 2;
+const RESTART_WINDOW_MS = 60_000;
+
 class KataGoEngineClient {
-  private readonly worker: Worker;
+  private worker: Worker | null = null;
+  private restartTimes: number[] = [];
+  private crashedAt = 0;
   private nextId = 1;
   private pendingInit: { promise: Promise<void>; resolve: () => void; reject: (e: Error) => void } | null = null;
   private pending = new Map<
@@ -49,17 +61,27 @@ class KataGoEngineClient {
     if (!getWorkerConstructor()) {
       throw new Error('Browser Worker API is unavailable; KataGo analysis cannot run in this browser context.');
     }
+    this.worker = this.spawnWorker();
+  }
 
+  private spawnWorker(): Worker {
+    let worker: Worker;
     try {
-      this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+      worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
     } catch (err) {
       throw formatWorkerError(err, 'KataGo worker failed to start');
     }
 
-    this.worker.onmessage = (ev: MessageEvent<KataGoWorkerResponse>) => {
+    worker.onmessage = (ev: MessageEvent<KataGoWorkerResponse>) => {
+      // A message from a worker already replaced says nothing about the new one.
+      if (worker !== this.worker) return;
       // The worker is clearly alive again, so future requests are allowed through.
       this.crashed = null;
       const msg = ev.data;
+      if (msg.type === 'katago:fatal') {
+        this.handleWorkerCrash(new Error(`KataGo worker stopped: ${msg.message}`));
+        return;
+      }
       if (msg.type === 'katago:notice') {
         if (msg.message !== this.lastLoggedBackendNote) {
           this.lastLoggedBackendNote = msg.message;
@@ -127,21 +149,50 @@ class KataGoEngineClient {
     // failure, throw during module evaluation, browser reclaiming the worker)
     // would leave every pending promise unsettled forever, wedging the
     // analysis queue behind it.
-    this.worker.onerror = (ev: WorkerErrorEventLike) => {
+    worker.onerror = (ev: WorkerErrorEventLike) => {
+      if (worker !== this.worker) return;
       const cause =
         ev.error instanceof Error
           ? ev.error
           : new Error(ev.message || 'unknown error');
       this.handleWorkerCrash(formatWorkerError(cause, 'KataGo worker crashed'));
     };
-    this.worker.onmessageerror = () => {
+    worker.onmessageerror = () => {
+      if (worker !== this.worker) return;
       this.handleWorkerCrash(new Error('KataGo worker posted an undecodable message'));
     };
+    return worker;
   }
 
   private handleWorkerCrash(error: Error): void {
-    this.crashed = error;
     this.failAllPending(error);
+    // A crashed worker used to stay in place, failing every request until it
+    // happened to post again -- which a dead worker never does, so analysis
+    // was gone until a reload. Replace it on the next request instead.
+    const dead = this.worker;
+    this.worker = null;
+    try {
+      dead?.terminate();
+    } catch {
+      // Already gone.
+    }
+    this.backend = null;
+    this.modelName = null;
+    const now = Date.now();
+    this.restartTimes = this.restartTimes.filter((at) => now - at < RESTART_WINDOW_MS);
+    if (this.restartTimes.length >= MAX_RESTARTS_PER_WINDOW) {
+      this.crashed = error;
+      this.crashedAt = now;
+    }
+  }
+
+  /** The live worker, starting a replacement if the last one died. */
+  private ensureWorker(): Worker {
+    if (this.worker) return this.worker;
+    this.rejectIfCrashed();
+    this.restartTimes.push(Date.now());
+    this.worker = this.spawnWorker();
+    return this.worker;
   }
 
   private failAllPending(error: Error): void {
@@ -163,17 +214,27 @@ class KataGoEngineClient {
 
   private rejectIfCrashed(): void {
     if (!this.crashed) return;
+    // Repeated crashes are reported for a while, not forever: whatever kept
+    // killing the worker (no network for its script, a GPU in trouble) may
+    // have passed.
+    if (Date.now() - this.crashedAt >= RESTART_WINDOW_MS) {
+      this.crashed = null;
+      this.restartTimes = [];
+      return;
+    }
     throw this.crashed;
   }
 
   dispose(): void {
     this.failAllPending(new Error('KataGo engine client was disposed'));
-    this.worker.terminate();
+    this.worker?.terminate();
+    this.worker = null;
   }
 
   private postToWorker(message: KataGoWorkerRequest): void {
+    const worker = this.ensureWorker();
     try {
-      this.worker.postMessage(message);
+      worker.postMessage(message);
     } catch (err) {
       throw formatWorkerError(err, 'KataGo worker message failed');
     }
@@ -216,7 +277,11 @@ class KataGoEngineClient {
 
   init(modelUrl: string, backend?: KataGoBackendPreference): Promise<void> {
     if (this.pendingInit) return this.pendingInit.promise;
-    if (this.crashed) return Promise.reject(this.crashed);
+    try {
+      this.rejectIfCrashed();
+    } catch (err) {
+      return Promise.reject(err);
+    }
     let resolve!: () => void;
     let reject!: (e: Error) => void;
     const promise = new Promise<void>((res, rej) => {

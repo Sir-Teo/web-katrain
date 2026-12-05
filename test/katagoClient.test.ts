@@ -237,54 +237,73 @@ describe('KataGo engine client', () => {
     await expect(second).rejects.toThrow(/KataGo worker crashed: script load failed/);
   });
 
-  it('fails fast on requests made after a crash until the worker responds again', async () => {
+  it('replaces a crashed worker on the next request instead of failing until reload', async () => {
     installFakeWorker();
     const client = getKataGoEngineClient();
 
-    const inFlight = client.analyze({
-      modelUrl: '/models/katago-small.bin.gz',
-      board: [[null]],
-      currentPlayer: 'black',
-      moveHistory: [],
-      komi: 6.5,
-    });
+    const inFlight = client.analyze(analyzeArgs());
     await flushMicrotasks();
     createdFakeWorkers[0]!.onerror?.({ message: 'gone' });
     await expect(inFlight).rejects.toThrow(/KataGo worker crashed: gone/);
+    // A dead worker never posts again, so waiting for it to recover meant
+    // analysis stayed broken until the page was reloaded.
+    expect(createdFakeWorkers[0]!.terminate).toHaveBeenCalledOnce();
 
-    await expect(
-      client.analyze({
-        modelUrl: '/models/katago-small.bin.gz',
-        board: [[null]],
-        currentPlayer: 'black',
-        moveHistory: [],
-        komi: 6.5,
-      })
-    ).rejects.toThrow(/KataGo worker crashed: gone/);
-    await expect(client.init('/models/katago-small.bin.gz')).rejects.toThrow(/KataGo worker crashed: gone/);
+    const afterCrash = client.analyze(analyzeArgs());
+    await flushMicrotasks();
+    expect(createdFakeWorkers).toHaveLength(2);
+    expect(createdFakeWorkers[1]!.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'katago:analyze' }));
+    // Late messages from the replaced worker are ignored.
+    createdFakeWorkers[0]!.onmessage?.({ data: { type: 'katago:analyze_result', id: 2, ok: true, analysis: { rootVisits: 1, moves: [] } } });
+    createdFakeWorkers[1]!.onmessage?.({ data: { type: 'katago:analyze_result', id: 2, ok: true, analysis: { rootVisits: 9, moves: [] } } });
+    await expect(afterCrash).resolves.toMatchObject({ rootVisits: 9 });
+  });
 
-    // A live message from the worker proves it recovered: new requests are
-    // posted again instead of failing with the stale crash error.
-    createdFakeWorkers[0]!.onmessage?.({
-      data: { type: 'katago:init_result', ok: true, backend: 'wasm', modelName: 'katago-small' },
-    });
+  it('treats a lost GPU device as fatal and starts a fresh worker', async () => {
+    installFakeWorker();
+    const client = getKataGoEngineClient();
+    const inFlight = client.analyze(analyzeArgs());
+    await flushMicrotasks();
+    createdFakeWorkers[0]!.onmessage?.({ data: { type: 'katago:fatal', message: 'WebGPU device lost' } });
+    await expect(inFlight).rejects.toThrow(/WebGPU device lost/);
+    void client.analyze(analyzeArgs()).catch(() => undefined);
+    await flushMicrotasks();
+    expect(createdFakeWorkers).toHaveLength(2);
+  });
 
-    const afterRecovery = client.analyze({
-      modelUrl: '/models/katago-small.bin.gz',
-      board: [[null]],
-      currentPlayer: 'black',
-      moveHistory: [],
-      komi: 6.5,
-    });
-    const outcome = await Promise.race([
-      afterRecovery.then(
-        () => 'resolved' as const,
-        () => 'rejected' as const
-      ),
-      flushMicrotasks().then(() => 'still-pending' as const),
-    ]);
-    expect(outcome).toBe('still-pending');
-    expect(createdFakeWorkers[0]!.postMessage).toHaveBeenCalledTimes(2);
+  it('stops restarting a worker that keeps crashing, and reports the crash', async () => {
+    installFakeWorker();
+    const client = getKataGoEngineClient();
+    for (let i = 0; i < 3; i++) {
+      const pending = client.analyze(analyzeArgs());
+      await flushMicrotasks();
+      createdFakeWorkers[i]!.onerror?.({ message: `crash ${i}` });
+      await expect(pending).rejects.toThrow(new RegExp(`crash ${i}`));
+    }
+    // The first worker plus two replacements; a third replacement is refused.
+    expect(createdFakeWorkers).toHaveLength(3);
+    await expect(client.analyze(analyzeArgs())).rejects.toThrow(/crash 2/);
+    await expect(client.init('/models/katago-small.bin.gz')).rejects.toThrow(/crash 2/);
+    expect(createdFakeWorkers).toHaveLength(3);
+  });
+
+  it('tries again once the crash window has passed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      installFakeWorker();
+      const client = getKataGoEngineClient();
+      for (let i = 0; i < 3; i++) {
+        const pending = client.analyze(analyzeArgs());
+        createdFakeWorkers[i]!.onerror?.({ message: `crash ${i}` });
+        await expect(pending).rejects.toThrow();
+      }
+      await expect(client.analyze(analyzeArgs())).rejects.toThrow(/crash 2/);
+      vi.setSystemTime(Date.now() + 61_000);
+      void client.analyze(analyzeArgs()).catch(() => undefined);
+      expect(createdFakeWorkers).toHaveLength(4);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('rejects pending requests when disposed', async () => {

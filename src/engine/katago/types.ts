@@ -229,8 +229,20 @@ export interface KataGoNotice {
   message: string;
 }
 
+/**
+ * The worker can no longer serve requests and must be replaced: a lost WebGPU
+ * device cannot be revived inside TF.js, whose backend factory is consumed when
+ * the dead backend is removed. The client terminates the worker and starts a
+ * fresh one, which initialises a new device (or falls back) on its next request.
+ */
+export interface KataGoFatal {
+  type: 'katago:fatal';
+  message: string;
+}
+
 export type KataGoWorkerResponse =
   | KataGoNotice
+  | KataGoFatal
   | KataGoInitResponse
   | KataGoAnalyzeUpdate
   | KataGoAnalyzeResponse

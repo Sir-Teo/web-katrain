@@ -165,6 +165,31 @@ async function initWasmBackend(): Promise<void> {
   await tf.ready();
 }
 
+/**
+ * A GPU device can be lost at any time -- a driver reset, the tab backgrounded
+ * on a phone, another tab exhausting GPU memory. TF.js does not notice: every
+ * later forward pass fails or, worse, reads back zeros, and nothing in this
+ * worker recovers it, because removing the dead backend also removes the
+ * factory that would build a new one. Report it as fatal so the client can
+ * replace the whole worker, which starts a fresh device on its next request.
+ */
+function watchWebGpuDeviceLoss(): void {
+  const device = (tf.backend() as unknown as { device?: { lost?: Promise<{ reason?: string; message?: string }> } }).device;
+  const lost = device?.lost;
+  if (!lost || typeof lost.then !== 'function') return;
+  void lost.then((info) => {
+    // 'destroyed' is our own teardown, not a failure.
+    if (info?.reason === 'destroyed') return;
+    model = null;
+    humanModel = null;
+    search = null;
+    searchKey = null;
+    backendPromise = null;
+    backendPreference = null;
+    post({ type: 'katago:fatal', message: `WebGPU device lost${info?.message ? ` (${info.message})` : ''}; restarting the engine.` });
+  });
+}
+
 async function initBackend(preferredBackend: KataGoBackendPreference): Promise<void> {
   if (preferredBackend === 'cpu') {
     await tf.setBackend('cpu');
@@ -176,6 +201,7 @@ async function initBackend(preferredBackend: KataGoBackendPreference): Promise<v
     try {
       if (!(await tf.setBackend('webgpu'))) throw new Error('tf.setBackend(\'webgpu\') returned false');
       await tf.ready();
+      watchWebGpuDeviceLoss();
       return;
     } catch (err) {
       // Fall back to WASM/CPU if WebGPU isn't available or fails to initialize.
@@ -204,6 +230,12 @@ async function ensureBackend(backend?: KataGoBackendPreference): Promise<void> {
   model = null;
   loadedModelName = undefined;
   loadedModelUrl = null;
+  // The human net's weights live on the old backend too. Left in place it
+  // kept that backend's memory alive and answered from a backend no longer
+  // selected.
+  humanModel?.dispose();
+  humanModel = null;
+  loadedHumanModelUrl = null;
   search = null;
   searchKey = null;
 
@@ -330,7 +362,11 @@ async function ensureHumanModel(modelUrl: string): Promise<KataGoModelV8Tf> {
   if (parsed.metaEncoderVersion !== 1) {
     throw new Error('That model is not a human SL net (it has no metadata encoder)');
   }
-  humanModel = new KataGoModelV8Tf(parsed);
+  const next = new KataGoModelV8Tf(parsed);
+  // Replacing the reference without disposing it leaked the previous net's
+  // weights -- about 100 MB of GPU memory for b18 -- on every URL change.
+  humanModel?.dispose();
+  humanModel = next;
   loadedHumanModelUrl = modelUrl;
   return humanModel;
 }
@@ -389,8 +425,9 @@ async function computeHumanPolicyLogits(args: {
   const spatial = tf.tensor4d(evalSpatialV7, [1, BOARD_SIZE, BOARD_SIZE, 22]);
   const global = tf.tensor2d(evalGlobalV7, [1, 19]);
   const meta = tf.tensor2d(metaRow, [1, metaRow.length]);
-  const out = net.forwardPolicyValue(spatial, global, meta);
+  let out: ReturnType<KataGoModelV8Tf['forwardPolicyValue']> | null = null;
   try {
+    out = net.forwardPolicyValue(spatial, global, meta);
     const [policyArr, passArr] = await Promise.all([out.policy.data(), out.policyPass.data()]);
     const channels = net.policyOutChannels;
     const logits = new Float32Array(BOARD_AREA + 1);
@@ -401,10 +438,10 @@ async function computeHumanPolicyLogits(args: {
     spatial.dispose();
     global.dispose();
     meta.dispose();
-    out.policy.dispose();
-    out.policyPass.dispose();
-    out.value.dispose();
-    out.scoreValue.dispose();
+    out?.policy.dispose();
+    out?.policyPass.dispose();
+    out?.value.dispose();
+    out?.scoreValue.dispose();
   }
 }
 
@@ -483,12 +520,19 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
 
     const spatial = tf.tensor4d(evalSpatialV7, [1, boardSize, boardSize, 22]);
     const global = tf.tensor2d(evalGlobalV7, [1, 19]);
-    const out = model.forwardValueOnly(spatial, global);
-    const [valueLogitsArr, scoreValueArr] = await Promise.all([out.value.data(), out.scoreValue.data()]);
-    spatial.dispose();
-    global.dispose();
-    out.value.dispose();
-    out.scoreValue.dispose();
+    let out: ReturnType<KataGoModelV8Tf['forwardValueOnly']> | null = null;
+    let valueLogitsArr: Float32Array;
+    let scoreValueArr: Float32Array;
+    try {
+      out = model.forwardValueOnly(spatial, global);
+      [valueLogitsArr, scoreValueArr] = (await Promise.all([out.value.data(), out.scoreValue.data()])) as [Float32Array, Float32Array];
+    } finally {
+      // A throwing forward pass or read-back used to strand every tensor here.
+      spatial.dispose();
+      global.dispose();
+      out?.value.dispose();
+      out?.scoreValue.dispose();
+    }
 
     const evaled = postprocessKataGoV8({
       nextPlayer: msg.currentPlayer,
@@ -559,12 +603,18 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
 
     const spatial = tf.tensor4d(spatialBatch, [batch, size, size, 22]);
     const global = tf.tensor2d(globalBatch, [batch, 19]);
-    const out = model.forwardValueOnly(spatial, global);
-    const [valueLogitsArr, scoreValueArr] = await Promise.all([out.value.data(), out.scoreValue.data()]);
-    spatial.dispose();
-    global.dispose();
-    out.value.dispose();
-    out.scoreValue.dispose();
+    let out: ReturnType<KataGoModelV8Tf['forwardValueOnly']> | null = null;
+    let valueLogitsArr: Float32Array;
+    let scoreValueArr: Float32Array;
+    try {
+      out = model.forwardValueOnly(spatial, global);
+      [valueLogitsArr, scoreValueArr] = (await Promise.all([out.value.data(), out.scoreValue.data()])) as [Float32Array, Float32Array];
+    } finally {
+      spatial.dispose();
+      global.dispose();
+      out?.value.dispose();
+      out?.scoreValue.dispose();
+    }
 
     const scoreChannels = model.scoreValueChannels;
     const evals = new Array(batch);
@@ -929,7 +979,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
       });
 
     if (!shouldReport) {
-      const aborted = await search!.run({ visits: maxVisits, maxTimeMs, batchSize, shouldAbort });
+      const aborted = await search!.run({ visits: maxVisits, maxTimeMs, batchSize, adaptiveBatch: true, shouldAbort });
       if (aborted || shouldAbort()) {
         postCanceled();
         if (msg.reuseTree !== true) {
@@ -961,7 +1011,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
       const remaining = deadline - now;
       if (remaining <= 0) break;
       const sliceMs = Math.min(reportEveryMs, remaining);
-      const aborted = await search!.run({ visits: maxVisits, maxTimeMs: sliceMs, batchSize, shouldAbort });
+      const aborted = await search!.run({ visits: maxVisits, maxTimeMs: sliceMs, batchSize, adaptiveBatch: true, shouldAbort });
       if (aborted || shouldAbort()) {
         postCanceled();
         if (msg.reuseTree !== true) {

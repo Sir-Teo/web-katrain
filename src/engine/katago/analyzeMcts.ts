@@ -1,5 +1,6 @@
 import { historyFeaturesV7 } from './historyV7';
 import * as tf from '@tensorflow/tfjs';
+import { batchLatencyTrackerFor } from './adaptiveBatch';
 import type { BoardState, FloatArray, GameRules, Move, Player, RegionOfInterest } from '../../types';
 import { getAnimationNow } from '../../utils/animationFrame';
 import { formatGtpMove } from '../../lib/gtp';
@@ -3260,24 +3261,35 @@ async function evaluateBatch(args: {
 
   const spatialTensor = tf.tensor4d(spatialBatch, [batch, BOARD_SIZE, BOARD_SIZE, 22]);
   const globalTensor = tf.tensor2d(globalBatch, [batch, 19]);
-  const out = includeOwnership ? model.forward(spatialTensor, globalTensor) : model.forwardPolicyValue(spatialTensor, globalTensor);
-
-  const ownershipPromise = includeOwnership && hasOwnership(out) ? out.ownership.data() : Promise.resolve(null);
-  const [policyArr, passArr, valueArr, scoreArr, ownershipArr] = await Promise.all([
-    out.policy.data(),
-    out.policyPass.data(),
-    out.value.data(),
-    out.scoreValue.data(),
-    ownershipPromise,
-  ]);
-
-  spatialTensor.dispose();
-  globalTensor.dispose();
-  out.policy.dispose();
-  out.policyPass.dispose();
-  out.value.dispose();
-  out.scoreValue.dispose();
-  if (hasOwnership(out)) out.ownership.dispose();
+  let out: ReturnType<KataGoModelV8Tf['forward']> | ReturnType<KataGoModelV8Tf['forwardPolicyValue']> | null = null;
+  let policyArr: Float32Array | Int32Array | Uint8Array;
+  let passArr: Float32Array | Int32Array | Uint8Array;
+  let valueArr: Float32Array | Int32Array | Uint8Array;
+  let scoreArr: Float32Array | Int32Array | Uint8Array;
+  let ownershipArr: Float32Array | Int32Array | Uint8Array | null;
+  try {
+    out = includeOwnership ? model.forward(spatialTensor, globalTensor) : model.forwardPolicyValue(spatialTensor, globalTensor);
+    const ownershipPromise = includeOwnership && hasOwnership(out) ? out.ownership.data() : Promise.resolve(null);
+    [policyArr, passArr, valueArr, scoreArr, ownershipArr] = await Promise.all([
+      out.policy.data(),
+      out.policyPass.data(),
+      out.value.data(),
+      out.scoreValue.data(),
+      ownershipPromise,
+    ]);
+  } finally {
+    // Without this a forward pass that throws (a lost GPU device, an
+    // out-of-memory read-back) stranded the batch's inputs and outputs.
+    spatialTensor.dispose();
+    globalTensor.dispose();
+    if (out) {
+      out.policy.dispose();
+      out.policyPass.dispose();
+      out.value.dispose();
+      out.scoreValue.dispose();
+      if (hasOwnership(out)) out.ownership.dispose();
+    }
+  }
 
   const policyChannels = model.policyOutChannels;
   const usePolicyOptimism = policyChannels === 2 || (policyChannels === 4 && model.modelVersion >= 16);
@@ -4045,7 +4057,14 @@ export class MctsSearch {
   async run(args: {
     visits: number;
     maxTimeMs: number;
+    /** The largest batch to send; with `adaptiveBatch`, an upper bound. */
     batchSize: number;
+    /**
+     * Size each batch from measured latency so one batch stays short enough to
+     * cancel promptly (see adaptiveBatch.ts). The worker turns this on; direct
+     * callers, including the deterministic search tests, keep fixed batches.
+     */
+    adaptiveBatch?: boolean;
     shouldAbort?: () => boolean;
   }): Promise<boolean> {
     const maxVisits = Math.max(16, Math.min(args.visits, ENGINE_MAX_VISITS));
@@ -4055,6 +4074,7 @@ export class MctsSearch {
     // then collects nothing, the root gains no visit, and the stuck-batch
     // guard below ends the search with no result at all.
     const batchSize = Number.isFinite(args.batchSize) ? Math.max(1, Math.min(args.batchSize, 64)) : 1;
+    const latencyTracker = args.adaptiveBatch === true ? batchLatencyTrackerFor(this.model, BOARD_AREA) : null;
     const shouldAbort = args.shouldAbort;
     const multiStoneSuicideLegal = isSuicideLegal(this.rules);
     // Territory scoring still needs dead-stone agreement or an encore; retain
@@ -4133,15 +4153,16 @@ export class MctsSearch {
         enablePassingHacks: boolean;
       }> = [];
 
+      const batchLimit = latencyTracker ? latencyTracker.next(batchSize) : batchSize;
       let attempts = 0;
       while (
-        jobs.length < batchSize &&
+        jobs.length < batchLimit &&
         this.rootNode.visits + jobs.length - weightlessJobs < maxVisits &&
         !timeExceeded()
       ) {
         if (shouldAbort?.()) break;
         attempts++;
-        if (attempts > batchSize * 8) break;
+        if (attempts > batchLimit * 8) break;
 
         undoMoves.length = 0;
         undoPlayers.length = 0;
@@ -4541,6 +4562,7 @@ export class MctsSearch {
       }
 
       const includeOwnership = this.ownershipMode === 'tree';
+      const batchStartedAt = latencyTracker ? getAnimationNow() : 0;
       const evals = await evaluateBatch({
         model: this.model,
         includeOwnership,
@@ -4552,6 +4574,7 @@ export class MctsSearch {
         playoutDoublingAdvantagePla: this.playoutDoublingAdvantagePla,
         states: jobs,
       });
+      latencyTracker?.record(jobs.length, getAnimationNow() - batchStartedAt);
       timeCheckCounter = 0;
 
       for (let i = 0; i < jobs.length; i++) {
