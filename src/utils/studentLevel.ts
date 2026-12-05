@@ -122,3 +122,12 @@ export function getEffectiveMistakeThreshold(
     : 3;
   return base * studentLevelScale(settings.studentLevel);
 }
+
+/**
+ * A rung of a ladder as people read it. A scaled ladder is fractional (a 15k
+ * "mistake" starts at 7.188... points); a legend that printed that would be
+ * claiming a precision the engine's estimate does not have.
+ */
+export function formatEvalThreshold(value: number): string {
+  return String(Number(value.toFixed(1)));
+}

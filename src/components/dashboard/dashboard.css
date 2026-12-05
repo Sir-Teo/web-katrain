@@ -855,6 +855,8 @@
 .wk-dashboard .cb-metric .sub.delta-good { color: var(--green); }
 .wk-dashboard .cb-metric .sub.delta-bad { color: var(--red); }
 .wk-dashboard .cb-quality-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
+/* The band's shape beside the colour dot: the dot alone was the only cue. */
+.wk-dashboard .cb-quality-icon { display: inline-block; margin-right: 5px; vertical-align: -2px; }
 
 /* ---------------- Nav bar (single home for move navigation) ------------- */
 .wk-dashboard .navbar {

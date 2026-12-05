@@ -27,7 +27,8 @@ import {
 } from '../utils/visitPresets';
 import { NO_VALUE, formatAnalysisScoreLead, summarizePointsLost, POINTS_LOST_EXPLANATION } from '../utils/analysisSummary';
 import { getCurrentNodeBestMoveSummary } from '../utils/bestMoveSummary';
-import { isAnswerHidden } from '../utils/mistakeDrill';
+import { areEngineHintsHidden } from '../utils/readFirst';
+import { formatEvalThreshold, getEffectiveEvalThresholds } from '../utils/studentLevel';
 import { getNextMoveQuality, getPlayedMoveQuality } from '../utils/playedMoveQuality';
 import { setTimedNotification } from '../utils/timedNotification';
 import { copyTextToClipboard } from '../utils/clipboard';
@@ -258,7 +259,9 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   analysisExperienceOverride,
 }) => {
   const trainerTheme = useGameStore((state) => state.settings.trainerTheme);
-  const trainerEvalThresholds = useGameStore((state) => state.settings.trainerEvalThresholds);
+  // The ladder scaled to the student's level: the legend has to describe the
+  // colours the board is actually using.
+  const trainerEvalThresholds = useGameStore((state) => getEffectiveEvalThresholds(state.settings));
   const katagoVisits = useGameStore((state) => state.settings.katagoVisits);
   const analysisExperience = useGameStore((state) => state.settings.analysisExperience);
   const isAnalysisMode = useGameStore((state) => state.isAnalysisMode);
@@ -281,9 +284,9 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   const activeBackend = engineBackend ?? requestedBackend;
   const qualityLegendItems = React.useMemo(() => {
     const colors = getKaTrainEvalColors(trainerTheme);
-    const thresholds = trainerEvalThresholds.length > 0
+    const thresholds = (trainerEvalThresholds.length > 0
       ? trainerEvalThresholds
-      : DEFAULT_EVAL_THRESHOLDS;
+      : DEFAULT_EVAL_THRESHOLDS).map(formatEvalThreshold);
     const ranges = [
       `${thresholds[0]}+`,
       `${thresholds[1]}-${thresholds[0]}`,
@@ -320,7 +323,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   React.useEffect(() => {
     setEngineErrorCopied(false);
   }, [engineError]);
-  const drillHidesAnswer = useGameStore((state) => isAnswerHidden(state, state.currentNode.id));
+  const drillHidesAnswer = useGameStore((state) => areEngineHintsHidden(state, state.currentNode.id));
   const bestMoveSummary = React.useMemo(() => {
     // Node analysis mutates in place; treeVersion bumps whenever it changes.
     void treeVersion;

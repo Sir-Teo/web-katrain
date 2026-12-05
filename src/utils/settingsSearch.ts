@@ -77,6 +77,9 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
   { id: 'settings-analysis-show-ai-dots', tab: 'analysis', label: "Show AI Dots" },
   { id: 'settings-analysis-save-sgf-marks', tab: 'analysis', label: "Save SGF marks (X / square)" },
   { id: 'settings-analysis-lock-ai-details', tab: 'analysis', label: "Lock AI details (Play mode)" },
+  // Not 'rank': "kyu rank" is the AI opponent's strength, and a search for it
+  // under another AI strategy must still come back empty.
+  { id: 'settings-student-level', tab: 'analysis', label: "Student Level", keywords: ['kyu', 'dan', 'strength', 'skill', 'beginner', 'newcomer', 'inaccuracy', 'blunder', 'strict'] },
   { id: 'settings-analysis-last-n-eval-dots', tab: 'analysis', label: "Show Last N Eval Dots" },
   { id: 'settings-analysis-mistake-threshold', tab: 'analysis', label: "Mistake Threshold (Points)" },
   { id: 'settings-ai-strategy', tab: 'ai', label: "Strategy" },

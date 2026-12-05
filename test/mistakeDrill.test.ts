@@ -259,11 +259,12 @@ describe('nothing on screen answers the position the drill is asking about', () 
       'src/components/CandidatePvTiles.tsx',
       'src/components/CandidateMoveList.tsx',
     ]) {
-      expect(await read(path), path).toContain('isAnswerHidden');
+      // Through read-first's gate, which is this drill's gate plus read-first.
+      expect(await read(path), path).toContain('areEngineHintsHidden');
     }
     // The dashboard takes the answer as a prop rather than reading the store.
     expect(await read('src/components/dashboard/DesktopDashboard.tsx')).toContain('drillHidesAnswer ? null :');
-    expect(await read('src/components/Layout.tsx')).toContain('isAnswerHidden({ mistakeDrill, punishQuizArmedNodeId }, currentNode.id)');
+    expect(await read('src/components/Layout.tsx')).toContain('areEngineHintsHidden({ mistakeDrill, punishQuizArmedNodeId, readFirst }, currentNode.id)');
   });
 
   it('covers every reader of the best-move summary', async () => {
@@ -276,7 +277,7 @@ describe('nothing on screen answers the position the drill is asking about', () 
       .filter(Boolean);
     expect(hits.length).toBeGreaterThan(0);
     for (const path of hits) {
-      expect(await read(path), path).toContain('isAnswerHidden');
+      expect(await read(path), path).toContain('areEngineHintsHidden');
     }
   });
 
@@ -355,7 +356,7 @@ describe('isAnswerHidden', () => {
   it('is what every panel that names the engine move asks', () => {
     for (const file of ['CandidateMoveList', 'CandidatePvTiles', 'AnalysisCommandBar', 'AnalysisPanel']) {
       const source = readFileSync(`src/components/${file}.tsx`, 'utf8');
-      expect(source).toContain('isAnswerHidden(state, state.currentNode.id)');
+      expect(source).toContain('areEngineHintsHidden(state, state.currentNode.id)');
       expect(source).not.toContain('isDrillHidingAnswer(');
     }
     expect(readFileSync('src/components/GoBoard.tsx', 'utf8')).toContain('setPunishQuizArmedNodeId(armedNodeId)');

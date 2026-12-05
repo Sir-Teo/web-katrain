@@ -22,6 +22,9 @@ import { formatEngineBackendLabel, getEngineModelSource } from '../../utils/engi
 import { AnalysisModelNotice } from '../AnalysisModelNotice';
 import { saveSettingsActiveTab } from '../../utils/settingsTabs';
 import { DEFAULT_EVAL_THRESHOLDS, getEvaluationClass } from '../../utils/nodeAnalysis';
+import { formatEvalThreshold, getEffectiveEvalThresholds } from '../../utils/studentLevel';
+import { classifyNodeMoveQuality, MOVE_QUALITY_BAND_INFO } from '../../utils/moveQuality';
+import { MoveQualityIcon } from '../MoveQualityIcon';
 import { evalColorToCss, getKaTrainEvalColors } from '../../utils/katrainTheme';
 import { ANALYSIS_VISIT_PRESETS, clampAnalysisVisits, visitPresetLabel } from '../../utils/visitPresets';
 import { formatRulesLabel } from '../../utils/gameInfoDisplay';
@@ -193,7 +196,7 @@ function evalColorForPointsLost(pl: number, thresholds: readonly number[], theme
 }
 
 function evalLegendRows(thresholds: readonly number[], theme: unknown): Array<[string, string, string]> {
-  const t = thresholds.length > 0 ? thresholds : DEFAULT_EVAL_THRESHOLDS;
+  const t = (thresholds.length > 0 ? thresholds : DEFAULT_EVAL_THRESHOLDS).map(formatEvalThreshold);
   const colors = getKaTrainEvalColors(theme);
   const ranges = [`${t[0]}+`, `${t[1]}-${t[0]}`, `${t[2]}-${t[1]}`, `${t[3]}-${t[2]}`, `${t[4]}-${t[3]}`, `0-${t[4]}`];
   return EVAL_CLASS_LABELS.map((label, index) => [
@@ -447,6 +450,13 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
   // metric strip has to withhold it too -- hiding the board hints and then
   // printing "BEST MOVE G4" under the board answers the question anyway.
   const bestMove = drillHidesAnswer ? null : currentNode.analysis?.moves?.[0] ?? null;
+  // The student-scaled ladder, like the board's dots: the readout, its icon
+  // and the legend must not grade one move two ways.
+  const evalThresholds = getEffectiveEvalThresholds(settings);
+  const playedBand = useMemo(() => {
+    void treeVersion;
+    return classifyNodeMoveQuality(currentNode, evalThresholds);
+  }, [currentNode, evalThresholds, treeVersion]);
   const isProDetail = settings.analysisExperience === 'pro';
   // "Fast review" matches the command bar's name for the same operation;
   // avoid exposing MCTS jargon in one surface and not the other.
@@ -885,7 +895,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                     <div className="k">Played</div>
                     <div className="v">
                       {pointsLost != null ? (
-                        <><span className="cb-quality-dot" aria-hidden="true" style={{ background: evalColorForPointsLost(pointsLost, settings.trainerEvalThresholds, settings.trainerTheme) }} />{pointsLostLabel}</>
+                        <><span className="cb-quality-dot" aria-hidden="true" style={{ background: evalColorForPointsLost(pointsLost, evalThresholds, settings.trainerTheme) }} />{playedBand && <MoveQualityIcon band={playedBand} size={13} label={MOVE_QUALITY_BAND_INFO[playedBand].label} className="cb-quality-icon" />}{pointsLostLabel}</>
                       ) : '—'}
                     </div>
                     <div className={`sub ${pointsLost != null && pointsLost > 1.5 ? 'delta-bad' : 'delta-good'}`}>
@@ -1250,7 +1260,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                     <div className="eyebrow">Move quality · points lost</div>
                     <p className="qlegend-note">{POINTS_LOST_EXPLANATION}</p>
                     <div className="qgrid">
-                      {evalLegendRows(settings.trainerEvalThresholds, settings.trainerTheme).map(([label, color, range]) => (
+                      {evalLegendRows(evalThresholds, settings.trainerTheme).map(([label, color, range]) => (
                         <div className="qi" key={label}>
                           <span className="qd" aria-hidden="true" style={{ background: color }} />
                           <span className="ql">{label}</span>

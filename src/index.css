@@ -7250,6 +7250,103 @@
   background: #dc2626;
 }
 
+/* The guided review adds the student's own guess to the drill's two marks.
+   Blue and dotted: neither the engine's green nor the game's red, and a third
+   border style so the three still part in greyscale. */
+.drill-mark[data-drill-mark='guess'] {
+  color: #2563eb;
+  border-style: dotted;
+}
+
+.drill-mark[data-drill-mark='guess'] .drill-mark-label {
+  color: #eff6ff;
+  background: #2563eb;
+}
+
+/* The played move's quality icon, at the stone's upper-right shoulder. Below
+   the drill marks and the move animation, which are about the same stone and
+   are momentary. */
+.move-quality-badge {
+  position: absolute;
+  z-index: 34;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  line-height: 0;
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.45));
+}
+
+/* Guided review. The summary and finish screens are cards over the board,
+   scrolling inside it on a short phone screen rather than running off it;
+   the host lets clicks through around the card. */
+.guided-review-host {
+  pointer-events: none;
+}
+
+.guided-review--card {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 26rem;
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.guided-review-table {
+  border-collapse: collapse;
+}
+
+.guided-review-table th,
+.guided-review-table td {
+  padding: 2px 4px;
+}
+
+.guided-review-table thead th {
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.guided-review-stone {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-right: 0.3rem;
+  border-radius: 9999px;
+  border: 1px solid #555;
+  vertical-align: -0.05rem;
+}
+
+.guided-review-stone--black {
+  background: #111;
+}
+
+.guided-review-stone--white {
+  background: #f5f5f5;
+}
+
+.guided-review-tag {
+  padding: 1px 8px;
+  border-radius: 9999px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface-2);
+  color: var(--ui-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+.guided-review-verdict--solved,
+.guided-review-result--found {
+  color: var(--ui-success, #16a34a);
+}
+
+.guided-review-verdict--missed,
+.guided-review-result--missed {
+  color: var(--ui-danger, #dc2626);
+}
+
+.guided-review-result--shown,
+.guided-review-result--skipped {
+  color: var(--ui-text-muted);
+}
+
 /* One-shot notable-move animations (score-loss pill, set-up sparkle). */
 .move-anim {
   position: absolute;

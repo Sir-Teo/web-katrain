@@ -89,3 +89,25 @@ export function buildReviewedGame(
   });
   return { root: rootNode, nodes };
 }
+
+/**
+ * Twelve moves. Black throws away five points at move 5 and White seven at
+ * move 8; Black's 2.5-point slip at move 11 is the smaller third moment.
+ */
+export const reviewedTwelveMoveGame = () =>
+  buildReviewedGame([
+    { x: 3, y: 3, lead: 0.5, winRate: 0.52 },
+    { x: 15, y: 15, lead: 0.5, winRate: 0.52 },
+    { x: 15, y: 2, lead: 0.4, winRate: 0.51 },
+    // The position before Black's blunder: the engine wants Q16, Black can
+    // also get away with D16.
+    { x: 2, y: 15, lead: 0.4, winRate: 0.51, next: [{ x: 15, y: 3, pointsLost: 0 }, { x: 3, y: 15, pointsLost: 0.4 }, { x: 9, y: 9, pointsLost: 4.6 }] },
+    { x: 9, y: 9, lead: -4.6, winRate: 0.25 },
+    { x: 10, y: 10, lead: -4.6, winRate: 0.25 },
+    { x: 16, y: 9, lead: -4.5, winRate: 0.25 },
+    { x: 2, y: 9, lead: 2.5, winRate: 0.6 },
+    { x: 9, y: 2, lead: 2.5, winRate: 0.6 },
+    { x: 9, y: 16, lead: 2.4, winRate: 0.6 },
+    { x: 13, y: 13, lead: -0.1, winRate: 0.48 },
+    { x: 5, y: 5, lead: -0.1, winRate: 0.48 },
+  ]);

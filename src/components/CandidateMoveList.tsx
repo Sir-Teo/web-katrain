@@ -2,7 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { shallow } from 'zustand/shallow';
 import { useGameStore } from '../store/gameStore';
 import { copyTextToClipboard } from '../utils/clipboard';
-import { isAnswerHidden } from '../utils/mistakeDrill';
+import { areEngineHintsHidden, isReadFirstHiding } from '../utils/readFirst';
+import { getEffectiveEvalThresholds } from '../utils/studentLevel';
 import type { CandidateMove } from '../types';
 import { DEFAULT_EVAL_THRESHOLDS, getEvaluationClass } from '../utils/nodeAnalysis';
 import { evalColorToCss, getKaTrainEvalColors } from '../utils/katrainTheme';
@@ -86,7 +87,7 @@ const coachQualityText = (quality: string, pointsLost: number): string => {
 };
 
 export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey, onHover, maxRows = 8 }) => {
-  const { moves, nodeId, toPlay, drillHidesAnswer, boardSize, playMove, passTurn, trainerTheme, thresholds, analysisExperience, isAnalysisMode, topK, lowVisits, addPvVariation } = useGameStore(
+  const { moves, nodeId, toPlay, drillHidesAnswer, readFirstHides, boardSize, playMove, passTurn, trainerTheme, thresholds, analysisExperience, isAnalysisMode, topK, lowVisits, addPvVariation } = useGameStore(
     (state) => ({
       moves: state.currentNode.analysis?.moves ?? null,
       nodeId: state.currentNode.id,
@@ -94,13 +95,15 @@ export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey
       topK: state.settings.katagoTopK,
       lowVisits: state.settings.trainerLowVisits,
       addPvVariation: state.addPvVariation,
-      // A drill asking about this position is asking for exactly this list.
-      drillHidesAnswer: isAnswerHidden(state, state.currentNode.id),
+      // A drill asking about this position is asking for exactly this list,
+      // and read-first keeps it back until the student has made their move.
+      drillHidesAnswer: areEngineHintsHidden(state, state.currentNode.id),
+      readFirstHides: isReadFirstHiding(state.readFirst, state.currentNode.id),
       boardSize: state.currentNode.gameState.board.length,
       playMove: state.playMove,
       passTurn: state.passTurn,
       trainerTheme: state.settings.trainerTheme,
-      thresholds: state.settings.trainerEvalThresholds,
+      thresholds: getEffectiveEvalThresholds(state.settings),
       analysisExperience: state.settings.analysisExperience,
       isAnalysisMode: state.isAnalysisMode,
     }),
@@ -159,7 +162,9 @@ export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey
   if (rows.length === 0) {
     // Three different nothings. Saying "no candidates" while a drill is
     // deliberately withholding them would blame the engine for the silence.
-    const emptyText = drillHidesAnswer
+    const emptyText = readFirstHides
+      ? 'Read first: the candidates appear once you have played your move here.'
+      : drillHidesAnswer
       ? 'Hidden while the drill is asking about this position.'
       : isAnalysisMode
         ? 'No candidates for this position yet.'

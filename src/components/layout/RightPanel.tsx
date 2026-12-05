@@ -48,6 +48,9 @@ import { useShortcutLabels } from '../../hooks/useShortcutLabels';
 import { parseIntegerDraft } from '../../utils/numberDraft';
 import { readLocalStorage, writeLocalStorage } from '../../utils/storage';
 import { restoreFocusIfUnclaimed } from '../../utils/focusRestore';
+import { getEffectiveEvalThresholds, getEffectiveMistakeThreshold } from '../../utils/studentLevel';
+import { classifyNodeMoveQuality, MOVE_QUALITY_BAND_INFO } from '../../utils/moveQuality';
+import { MoveQualityIcon } from '../MoveQualityIcon';
 
 const RIGHT_PANEL_SHORTCUT_IDS = [
   'nav-back',
@@ -227,7 +230,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   const activeBranchChildIds = useGameStore((state) => state.activeBranchChildIds);
   // The same threshold the graphical tree marks its nodes with, so the two
   // views never disagree about what counted as a mistake.
-  const mistakeThreshold = useGameStore((state) => state.settings.mistakeThreshold);
+  const mistakeThreshold = useGameStore((state) => getEffectiveMistakeThreshold(state.settings));
+  // And the ladder the board's dots use, for the band icon beside each move.
+  const evalThresholds = useGameStore((state) => getEffectiveEvalThresholds(state.settings));
   const treeListNodes = React.useMemo(() => {
     void treeVersion;
     return getCurrentLineNodes(currentNode, activeBranchChildIds);
@@ -469,6 +474,26 @@ export const RightPanel: React.FC<RightPanelProps> = ({
         <span className="sr-only">{MOVE_TREE_NODE_MARKER_LABELS[marker]}</span>
       </span>
     ) : null;
+
+  /**
+   * The move's band as an icon, beside the dot rather than instead of it: the
+   * dot marks only what the tree marks, the icon grades every analysed move,
+   * and its shape reads where the dot's colour alone does not. Named for
+   * assistive tech unless the dot beside it already says the same word.
+   */
+  const renderQualityIcon = (node: GameNode, marker: MoveQualityMarker | null) => {
+    const band = classifyNodeMoveQuality(node, evalThresholds);
+    if (!band) return null;
+    const label = MOVE_QUALITY_BAND_INFO[band].label;
+    return (
+      <MoveQualityIcon
+        band={band}
+        size={12}
+        className="move-list-quality-icon"
+        label={marker && MOVE_TREE_NODE_MARKER_LABELS[marker] === label ? undefined : label}
+      />
+    );
+  };
 
   const treeToolbarSeparatorClass = [
     'h-5 w-px bg-[var(--ui-border)] mx-1',
@@ -763,6 +788,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                                     {player}
                                   </span>
                                   <span className="text-xs font-medium">{label}</span>
+                                  {renderQualityIcon(node, qualityMarker)}
                                   {renderQualityDot(qualityMarker)}
                                 </>
                               ) : (
