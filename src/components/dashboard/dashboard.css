@@ -1240,6 +1240,20 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+/* Review game: the section's one primary action, ahead of Read first and
+   More. Primary in this shell's own language (the ink fill .tbtn.primary
+   uses), so it is the one dark button in the panel. */
+.wk-dashboard .review-entry--dashboard { padding: 12px 14px 4px; }
+.wk-dashboard .review-entry-row { display: flex; gap: 6px; }
+.wk-dashboard .review-entry-row .pbtn { justify-content: center; }
+.wk-dashboard .review-entry-row .review-entry-primary { flex: 1 1 auto; min-width: 0; font-weight: 600; }
+.wk-dashboard .pbtn.primary { background: var(--ink); border-color: var(--ink); color: var(--canvas); }
+@media (hover: hover) {
+  .wk-dashboard .pbtn.primary:hover:where(:not(:disabled)) { background: var(--ink-strong); color: var(--canvas); }
+}
+.wk-dashboard .review-entry--dashboard .overlay-row { padding: 8px 0 0; }
+.wk-dashboard .review-entry-end { padding-top: 8px; }
+
 /* The tenuki row is shared with the mobile panel and carries no inset of its
    own; here it sits under the padded overlay rows, so give it their 14px. */
 .wk-dashboard .tenuki-row { margin-left: 14px; margin-right: 14px; margin-top: 8px; }

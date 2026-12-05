@@ -2019,6 +2019,21 @@ export const Layout: React.FC = () => {
     openRightPanelForTab(tab);
   };
 
+  /**
+   * "Review game", from any of its entry points. The review is asked and
+   * answered on the board, so it switches to the review mode and, on a phone,
+   * back to the board tab; a review already running is resumed rather than
+   * restarted, so a stray second click does not throw the student's answers
+   * away.
+   */
+  const openGuidedReview = () => {
+    setMode('analyze');
+    const store = useGameStore.getState();
+    if (!store.guidedReview) store.startGuidedReview();
+    else if (store.guidedReview.phase !== 'analyzing') store.resumeGuidedReview();
+    if (isMobile) handleMobileTabChange('board');
+  };
+
   const handleToggleLibrary = () => {
     if (isMobile) {
       handleMobileTabChange(libraryOpen ? 'board' : 'library');
@@ -3016,6 +3031,29 @@ export const Layout: React.FC = () => {
         disabledReason: mistakeNavigation.next ? undefined : 'No later analyzed mistake',
         run: () => guardNavigation(() => findMistake('redo')),
         keywords: ['review', 'blunder'],
+      },
+      {
+        id: 'review-game',
+        label: guidedReview ? 'Continue game review' : 'Review game',
+        category: 'Analysis',
+        run: openGuidedReview,
+        keywords: ['guided review', 'key moments', 'learn', 'mistakes', 'accuracy', 'summary', 'what went wrong', 'beginner'],
+      },
+      ...(guidedReview
+        ? [{
+            id: 'end-review-game',
+            label: 'End game review',
+            category: 'Analysis',
+            run: () => useGameStore.getState().stopGuidedReview(),
+            keywords: ['guided review', 'key moments', 'stop', 'close'],
+          }]
+        : []),
+      {
+        id: 'read-first',
+        label: readFirst ? 'Turn off read first' : 'Read first: hide engine hints until I move',
+        category: 'Analysis',
+        run: () => useGameStore.getState().setReadFirst(!readFirst),
+        keywords: ['hide hints', 'no hints', 'spoilers', 'think first', 'guess', 'candidates', 'heatmap', 'ownership'],
       },
       {
         id: 'drill-mistakes',
@@ -4430,6 +4468,7 @@ export const Layout: React.FC = () => {
             stopGameAnalysis={stopGameAnalysis}
             onClearAnalysisCache={requestClearAnalysisCache}
             onOpenGameReport={() => setIsGameReportOpen(true)}
+            onReviewGame={openGuidedReview}
             onChooseModel={openModelSettings}
             navigateBack={navigateBack}
             navigateForward={insertGuarded(navigateForward)}
@@ -4798,6 +4837,7 @@ export const Layout: React.FC = () => {
           analysisCacheSize={analysisCacheSize}
           onOpenGameAnalysis={() => setIsGameAnalysisOpen(true)}
           onOpenGameReport={() => setIsGameReportOpen(true)}
+          onReviewGame={openGuidedReview}
           onChooseModel={openModelSettings}
           currentPlayer={currentPlayer}
           navigateStart={navigateStart}

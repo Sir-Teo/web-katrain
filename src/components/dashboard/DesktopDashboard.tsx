@@ -25,6 +25,7 @@ import { DEFAULT_EVAL_THRESHOLDS, getEvaluationClass } from '../../utils/nodeAna
 import { formatEvalThreshold, getEffectiveEvalThresholds } from '../../utils/studentLevel';
 import { classifyNodeMoveQuality, MOVE_QUALITY_BAND_INFO } from '../../utils/moveQuality';
 import { MoveQualityIcon } from '../MoveQualityIcon';
+import { ReviewGameEntry } from '../ReviewGameEntry';
 import { evalColorToCss, getKaTrainEvalColors } from '../../utils/katrainTheme';
 import { ANALYSIS_VISIT_PRESETS, clampAnalysisVisits, visitPresetLabel } from '../../utils/visitPresets';
 import { formatRulesLabel } from '../../utils/gameInfoDisplay';
@@ -123,6 +124,8 @@ export interface DesktopDashboardProps {
   stopGameAnalysis: () => void;
   onClearAnalysisCache: () => void;
   onOpenGameReport: () => void;
+  /** Starts or resumes the guided review (and puts the board in front of it). */
+  onReviewGame: () => void;
 
   // ---- navigation / play ----
   navigateBack: () => void;
@@ -262,7 +265,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     hasMoveTimes = false,
     libraryOpen, setLibraryOpen, libraryPanel, libraryWidth, sidebarOpen, setSidebarOpen, focusMode = false,
     isGameAnalysisRunning, gameAnalysisType, gameAnalysisDone, gameAnalysisTotal,
-    startQuickGameAnalysis, startFastGameAnalysis, stopGameAnalysis, onClearAnalysisCache, onOpenGameReport,
+    startQuickGameAnalysis, startFastGameAnalysis, stopGameAnalysis, onClearAnalysisCache, onOpenGameReport, onReviewGame,
     navigateBack, navigateForward, canNavigateBack, canNavigateForward, navigateStart, navigateEnd, navigateToMove,
     jumpBack, jumpForward, findMistake, canFindPreviousMistake, canFindNextMistake, rotateBoard, switchBranch, undoToBranchPoint, makeCurrentNodeMainBranch,
     passTurn, onUndo, onAiMove, onResign, onPlayBest, engineOpponent, onPlayFromHere,
@@ -1172,6 +1175,46 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                     <AnalysisModelNotice modelUrl={settings.katagoModelUrl} modelName={engineModelLabel} onChooseModel={chooseModel} />
                   </div>
                 )}
+                {/* Review game is this section's one prominent action; the
+                    analyst's passes and the report wait under More, in the
+                    same three columns they always had. */}
+                {mode === 'analyze' && (
+                  <ReviewGameEntry
+                    variant="dashboard"
+                    onReview={onReviewGame}
+                    more={(
+                    <div className="overlay-row overlay-row--actions">
+                      <button
+                        type="button"
+                        className="pbtn"
+                        aria-label="Run quick graph analysis"
+                        title="Run quick graph analysis"
+                        onClick={startQuickGameAnalysis}
+                      >
+                        <Icon name="chart" size={12} />Quick graph
+                      </button>
+                      <button
+                        type="button"
+                        className={`pbtn${isGameAnalysisRunning ? ' danger' : ''}`}
+                        aria-label={dashboardFastMctsLabel}
+                        title={dashboardFastMctsTitle}
+                        onClick={() => (isGameAnalysisRunning ? stopGameAnalysis() : startFastGameAnalysis())}
+                      >
+                        <Icon name="gauge" size={12} />{isGameAnalysisRunning ? 'Stop' : 'Fast review'}
+                      </button>
+                      <button
+                        type="button"
+                        className="pbtn"
+                        aria-label="Open game report"
+                        title="Open game report"
+                        onClick={onOpenGameReport}
+                      >
+                        <Icon name="file" size={12} />Report
+                      </button>
+                    </div>
+                    )}
+                  />
+                )}
                 {/* Mounted whether or not a review runs, so the live region is
                     in place before its text changes. Quarter steps rather than
                     every position: a 300-move review would otherwise read out
@@ -1269,37 +1312,6 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                       ))}
                     </div>
                   </div>
-                )}
-                {mode === 'analyze' && (
-                <div className="overlay-row overlay-row--actions" style={{ paddingTop: 8 }}>
-                  <button
-                    type="button"
-                    className="pbtn"
-                    aria-label="Run quick graph analysis"
-                    title="Run quick graph analysis"
-                    onClick={startQuickGameAnalysis}
-                  >
-                    <Icon name="chart" size={12} />Quick graph
-                  </button>
-                  <button
-                    type="button"
-                    className={`pbtn${isGameAnalysisRunning ? ' danger' : ''}`}
-                    aria-label={dashboardFastMctsLabel}
-                    title={dashboardFastMctsTitle}
-                    onClick={() => (isGameAnalysisRunning ? stopGameAnalysis() : startFastGameAnalysis())}
-                  >
-                    <Icon name="gauge" size={12} />{isGameAnalysisRunning ? 'Stop' : 'Fast review'}
-                  </button>
-                  <button
-                    type="button"
-                    className="pbtn"
-                    aria-label="Open game report"
-                    title="Open game report"
-                    onClick={onOpenGameReport}
-                  >
-                    <Icon name="file" size={12} />Report
-                  </button>
-                </div>
                 )}
                 {mode === 'analyze' && <TenukiRow className="tenuki-row" />}
                 {!showAnalysis && (

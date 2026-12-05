@@ -454,15 +454,10 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     </button>
   );
   const qualityLegend = legendOpen ? <AnalysisQualityLegend items={qualityLegendItems} /> : null;
-  // Report / Analyze / cache live in the toolbar on desktop; only the compact
-  // (toolbar-less) layout needs these inline actions, so skip them otherwise to
-  // avoid duplicating the same controls within a single view.
-  const statsActions = compact ? (
-    <AnalysisStatsActions
-      onOpenGameAnalysis={onOpenGameAnalysis}
-      onOpenGameReport={onOpenGameReport}
-    />
-  ) : null;
+  // Report / Analyze live in the toolbar here. The compact (toolbar-less)
+  // panel used to carry them inline as well; they now sit under Review game's
+  // More (`ReviewGameEntry`, in RightPanel), so the panel's one prominent
+  // action is the guided review rather than a row of tools.
   const readoutGridStyle: React.CSSProperties = {
     gridTemplateColumns: 'repeat(auto-fit, minmax(4.75rem, 1fr))',
   };
@@ -792,7 +787,6 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                 className="px-2 py-1"
                 labelClassName="text-[0.6875rem] ui-text-faint"
               />
-              {statsActions}
             </div>
           </div>
         ) : (
@@ -817,7 +811,6 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
               className="px-2 py-1"
               labelClassName="text-[0.6875rem] ui-text-faint"
             />
-            {statsActions}
           </div>
         )}
         <TenukiRow />
