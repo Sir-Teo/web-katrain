@@ -11,10 +11,12 @@ import { formatBoardMoveLabel } from '../lib/gtp';
  * hidden and having to commit to a move -- which is why every strong chess site
  * ships this and why it is the one review surface people actually finish.
  *
- * The drill deliberately grades against what the engine already worked out for
- * the position, rather than starting a new search: the numbers a player sees
- * here are then the same ones the rest of the app showed them, and a drill can
- * run instantly on a reviewed game with no engine at all.
+ * The drill grades against what the engine already worked out for the
+ * position wherever it can: the numbers a player sees here are then the same
+ * ones the rest of the app showed them, and a drill can run instantly on a
+ * reviewed game with no engine at all. Only a guess that analysis never looked
+ * at gets a search of its own -- a short one, started for that point, and
+ * graded by the same thresholds (see `DrillGuessEvaluation`).
  */
 
 export type DrillSide = 'both' | 'black' | 'white';
@@ -47,6 +49,13 @@ export type DrillVerdictKind =
   /** No better than the move being drilled. */
   | 'miss';
 
+/**
+ * Where a verdict's `guessPointsLost` came from: the drilled position's own
+ * analysis, or a short search started for this one guess because that analysis
+ * never looked at the point. The second is shallower, and the copy says so.
+ */
+export type DrillVerdictSource = 'analysis' | 'search';
+
 export interface DrillVerdict {
   kind: DrillVerdictKind;
   /** Label of the guessed point, e.g. `Q16`. */
@@ -61,10 +70,138 @@ export interface DrillVerdict {
   guessPointsLost: number | null;
   /** What the move actually played gave up, for the comparison. */
   playedPointsLost: number;
+  /** Absent on verdicts graded from the candidate list alone; see `DrillVerdictSource`. */
+  source?: DrillVerdictSource;
 }
 
-function bestCandidate(moves: readonly CandidateMove[]): CandidateMove | null {
+/**
+ * A short engine search's reading of a guess the drilled position's analysis
+ * never listed: the points it gives up against that analysis's best move, from
+ * the side to move.
+ *
+ * It names the point it was measured for, so a result that lands after the
+ * player has moved on -- or that belongs to an earlier guess -- grades nothing
+ * rather than grading the wrong move.
+ */
+export interface DrillGuessEvaluation {
+  x: number;
+  y: number;
+  pointsLost: number;
+}
+
+/** The subset of a candidate the grader reads; practice cards store only this. */
+export type DrillGradeCandidate = Pick<CandidateMove, 'x' | 'y' | 'pointsLost' | 'order'>;
+
+function bestCandidate<T extends Pick<CandidateMove, 'order'>>(moves: readonly T[]): T | null {
   return moves.find((move) => move.order === 0) ?? moves[0] ?? null;
+}
+
+const samePoint = (a: { x: number; y: number }, b: { x: number; y: number }): boolean => a.x === b.x && a.y === b.y;
+
+const finiteOrNull = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) ? value : null;
+
+/**
+ * What a guess is worth, before any of it is put into words: the shared core
+ * of `gradeDrillGuess` and the practice cards' grader.
+ *
+ * `playedPointsLost` is null when there is no move being drilled -- a position
+ * the player asked to remember rather than one they got wrong -- and then
+ * "better than what was played" has nothing to be better than, so only an
+ * answer within the close-enough margin counts.
+ */
+export function classifyDrillGuess(args: {
+  moves: readonly DrillGradeCandidate[];
+  guess: { x: number; y: number };
+  playedPointsLost: number | null;
+  played?: { x: number; y: number } | null;
+  evaluation?: DrillGuessEvaluation | null;
+}): { kind: DrillVerdictKind; guessPointsLost: number | null; source: DrillVerdictSource } | null {
+  const { moves, guess, playedPointsLost, played, evaluation } = args;
+  const best = bestCandidate(moves);
+  if (!best) return null;
+
+  // Playing the drilled move again is the mistake, whatever the candidate
+  // list says it costs: that figure is measured from the parent's search, the
+  // mistake's from the score change across the move, and the two differ --
+  // enough that replaying it read "better" or even "good enough".
+  if (played && samePoint(played, guess)) {
+    return { kind: 'miss', guessPointsLost: playedPointsLost, source: 'analysis' };
+  }
+  if (samePoint(best, guess)) return { kind: 'best', guessPointsLost: 0, source: 'analysis' };
+
+  const listed = finiteOrNull(moves.find((move) => samePoint(move, guess))?.pointsLost);
+  // An evaluation only stands in for the candidate list, never over it: the
+  // list is the deeper search, and it is what the rest of the app shows.
+  const searched = listed === null && evaluation && samePoint(evaluation, guess)
+    ? finiteOrNull(evaluation.pointsLost)
+    : null;
+  const guessPointsLost = listed ?? searched;
+  const source: DrillVerdictSource = listed === null && searched !== null ? 'search' : 'analysis';
+
+  if (guessPointsLost === null) {
+    // The engine never looked at this point, so the only honest thing to say is
+    // that it did not consider it -- reporting it as a miss would be claiming a
+    // measurement nobody made.
+    return { kind: 'miss', guessPointsLost: null, source };
+  }
+  // "Good enough" still has to beat the move being drilled: with the mistake
+  // threshold at its 0.5 minimum, a guess losing 0.95 against a played 0.6
+  // counted as solving the position.
+  if (guessPointsLost <= DRILL_CLOSE_ENOUGH_LOSS && (playedPointsLost === null || guessPointsLost < playedPointsLost)) {
+    return { kind: 'good', guessPointsLost, source };
+  }
+  // "Better" has to mean better by enough to be a real difference; landing
+  // within a rounding error of the move being drilled is not an improvement.
+  if (playedPointsLost !== null && guessPointsLost <= playedPointsLost - DRILL_CLOSE_ENOUGH_LOSS) {
+    return { kind: 'better', guessPointsLost, source };
+  }
+  return { kind: 'miss', guessPointsLost, source };
+}
+
+/**
+ * True when grading `guess` needs a search the drilled position's analysis
+ * never ran: it is not the move played, not the engine's pick, and not a
+ * candidate with a measured loss.
+ */
+export function drillGuessNeedsEvaluation(
+  moves: readonly DrillGradeCandidate[],
+  guess: { x: number; y: number },
+  played?: { x: number; y: number } | null
+): boolean {
+  const best = bestCandidate(moves);
+  if (!best) return false;
+  if (played && samePoint(played, guess)) return false;
+  if (samePoint(best, guess)) return false;
+  return finiteOrNull(moves.find((move) => samePoint(move, guess))?.pointsLost) === null;
+}
+
+/**
+ * The score the guess is measured against: the best candidate's own lead, which
+ * is what a search of the position after that move would report -- the same
+ * kind of number a search after the guess produces. The root's lead averages in
+ * every move the search explored, so it sits slightly below the best move and
+ * would flatter the guess. Black's perspective, like every stored lead.
+ */
+export function drillReferenceScoreLead(analysis: {
+  rootScoreLead: number;
+  moves: readonly Pick<CandidateMove, 'order' | 'scoreLead'>[];
+}): number | null {
+  return finiteOrNull(bestCandidate(analysis.moves)?.scoreLead) ?? finiteOrNull(analysis.rootScoreLead);
+}
+
+/**
+ * Turns a search of the position after a guess into the points the guess gave
+ * up. Both leads are Black's, so the mover's sign turns the gap into a loss for
+ * whoever played the guess -- the convention `computeNodePointsLost` uses.
+ */
+export function drillPointsLostFromSearch(args: {
+  mover: Player;
+  referenceScoreLead: number;
+  scoreLeadAfterGuess: number;
+}): number {
+  const sign = args.mover === 'black' ? 1 : -1;
+  return sign * (args.referenceScoreLead - args.scoreLeadAfterGuess);
 }
 
 /**
@@ -141,58 +278,36 @@ export function findNodeOnLine(
  *
  * `parentNode` is the position being drilled, so its candidates are the moves
  * available to the player who is about to go wrong.
+ *
+ * `evaluation` is what a short search said about a guess the candidates do not
+ * list (see `drillGuessNeedsEvaluation`). It is injected rather than fetched so
+ * this stays a pure function of what it is handed, and it is ignored unless it
+ * was measured for this very point.
  */
 export function gradeDrillGuess(
   parentNode: GameNode,
   guess: { x: number; y: number },
   playedPointsLost: number,
   /** The move actually played, which is never the answer. */
-  played?: { x: number; y: number }
+  played?: { x: number; y: number },
+  evaluation?: DrillGuessEvaluation | null
 ): DrillVerdict | null {
   const moves = parentNode.analysis?.moves;
   if (!moves?.length) return null;
   const best = bestCandidate(moves);
   if (!best) return null;
+  const graded = classifyDrillGuess({ moves, guess, playedPointsLost, played, evaluation });
+  if (!graded) return null;
 
   const boardSize = parentNode.gameState.board.length;
-  const bestLabel = formatBoardMoveLabel(best, boardSize);
-  const guessLabel = formatBoardMoveLabel(guess, boardSize);
-
-  // Playing the drilled move again is the mistake, whatever the candidate
-  // list says it costs: that figure is measured from the parent's search, the
-  // mistake's from the score change across the move, and the two differ --
-  // enough that replaying it read "better" or even "good enough".
-  if (played && played.x === guess.x && played.y === guess.y) {
-    return { kind: 'miss', guessLabel, bestLabel, guessPointsLost: playedPointsLost, playedPointsLost };
-  }
-  if (best.x === guess.x && best.y === guess.y) {
-    return { kind: 'best', guessLabel, bestLabel, guessPointsLost: 0, playedPointsLost };
-  }
-
-  const candidate = moves.find((move) => move.x === guess.x && move.y === guess.y);
-  const guessPointsLost =
-    typeof candidate?.pointsLost === 'number' && Number.isFinite(candidate.pointsLost)
-      ? candidate.pointsLost
-      : null;
-
-  if (guessPointsLost === null) {
-    // The engine never looked at this point, so the only honest thing to say is
-    // that it did not consider it -- reporting it as a miss would be claiming a
-    // measurement nobody made.
-    return { kind: 'miss', guessLabel, bestLabel, guessPointsLost: null, playedPointsLost };
-  }
-  // "Good enough" still has to beat the move being drilled: with the mistake
-  // threshold at its 0.5 minimum, a guess losing 0.95 against a played 0.6
-  // counted as solving the position.
-  if (guessPointsLost <= DRILL_CLOSE_ENOUGH_LOSS && guessPointsLost < playedPointsLost) {
-    return { kind: 'good', guessLabel, bestLabel, guessPointsLost, playedPointsLost };
-  }
-  // "Better" has to mean better by enough to be a real difference; landing
-  // within a rounding error of the move being drilled is not an improvement.
-  if (guessPointsLost <= playedPointsLost - DRILL_CLOSE_ENOUGH_LOSS) {
-    return { kind: 'better', guessLabel, bestLabel, guessPointsLost, playedPointsLost };
-  }
-  return { kind: 'miss', guessLabel, bestLabel, guessPointsLost, playedPointsLost };
+  return {
+    kind: graded.kind,
+    guessLabel: formatBoardMoveLabel(guess, boardSize),
+    bestLabel: formatBoardMoveLabel(best, boardSize),
+    guessPointsLost: graded.guessPointsLost,
+    playedPointsLost,
+    ...(graded.source === 'search' ? { source: 'search' as const } : {}),
+  };
 }
 
 /** True when the answer was good enough to count the position as solved. */
@@ -219,6 +334,15 @@ export interface MistakeDrillSession {
   /** Ids of the mistakes solved on the first answer. */
   solvedIds: string[];
   side: DrillSide;
+  /**
+   * A guess the position's analysis never listed, waiting on the short search
+   * that will grade it. The phase stays 'asking' meanwhile -- the answer is
+   * still hidden, and nothing has been decided -- so every surface that gates
+   * on the phase keeps working; this is only what the chip says and marks.
+   */
+  pendingGuess?: { x: number; y: number } | null;
+  /** True once the position being answered was kept as a practice card. */
+  savedForPractice?: boolean;
 }
 
 /**
@@ -253,6 +377,9 @@ export function drillPromptText(mistake: DrillMistake, index: number, total: num
 }
 
 export function drillVerdictText(verdict: DrillVerdict): string {
+  // A number from the short search is shallower than the review's own, and a
+  // player comparing it with the candidate list deserves to know which it is.
+  const measured = verdict.source === 'search' ? ' (quick search)' : '';
   switch (verdict.kind) {
     case 'best':
       return `${verdict.guessLabel} is the engine's own move. Solved.`;
@@ -262,20 +389,23 @@ export function drillVerdictText(verdict: DrillVerdict): string {
       // nothing given up.
       const lost = Math.max(0, verdict.guessPointsLost ?? 0);
       return lost < 0.05
-        ? `${verdict.guessLabel} gives up nothing. The engine plays ${verdict.bestLabel}.`
-        : `${verdict.guessLabel} gives up ${lost.toFixed(1)} points — good enough. The engine plays ${verdict.bestLabel}.`;
+        ? `${verdict.guessLabel} gives up nothing${measured}. The engine plays ${verdict.bestLabel}.`
+        : `${verdict.guessLabel} gives up ${lost.toFixed(1)} points${measured} — good enough. The engine plays ${verdict.bestLabel}.`;
     }
     case 'better':
       return (
-        `${verdict.guessLabel} loses ${Math.max(0, verdict.guessPointsLost ?? 0).toFixed(1)} instead of ` +
+        `${verdict.guessLabel} loses ${Math.max(0, verdict.guessPointsLost ?? 0).toFixed(1)}${measured} instead of ` +
         `${verdict.playedPointsLost.toFixed(1)} — better, but ${verdict.bestLabel} is the move.`
       );
     default:
       return verdict.guessPointsLost === null
         ? `The engine did not consider ${verdict.guessLabel}. It plays ${verdict.bestLabel}.`
-        : `${verdict.guessLabel} still loses ${Math.max(0, verdict.guessPointsLost).toFixed(1)}. The engine plays ${verdict.bestLabel}.`;
+        : `${verdict.guessLabel} still loses ${Math.max(0, verdict.guessPointsLost).toFixed(1)}${measured}. The engine plays ${verdict.bestLabel}.`;
   }
 }
+
+/** What the drill chip says while a guess is being searched. */
+export const DRILL_EVALUATING_TEXT = 'Evaluating your move…';
 
 /** What to say when the player asked to be shown the answer instead of finding it. */
 export function drillRevealText(mistake: DrillMistake, parentNode: GameNode): string {

@@ -200,4 +200,17 @@ describe('MenuDrawer', () => {
     expect(css).not.toMatch(/\[data-menu-action-grid\] > button:nth-child\(odd\) \{\s*border-right/);
     expect(css).toMatch(/\[data-menu-action-grid='edit'\],[\s\S]{0,120}\[data-menu-action-grid='settings'\] \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\) !important;/);
   });
+
+  it('shows how many practice cards are due on the Practice action', () => {
+    const html = renderToStaticMarkup(<MenuDrawer {...baseProps} onPractice={() => undefined} practiceDueCount={3} />);
+
+    expect(html).toContain('data-menu-practice="true"');
+    // The visible pill is decorative; the count is in the name a reader hears.
+    expect(html).toContain('aria-label="Practice, 3 cards due"');
+    expect(html).toMatch(/class="practice-due-badge[^"]*" aria-hidden="true">3 due</);
+
+    const nothingDue = renderToStaticMarkup(<MenuDrawer {...baseProps} onPractice={() => undefined} practiceDueCount={0} />);
+    expect(nothingDue).toContain('aria-label="Practice"');
+    expect(nothingDue).not.toContain('practice-due-badge');
+  });
 });

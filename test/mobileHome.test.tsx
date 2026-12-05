@@ -164,4 +164,22 @@ describe('MobileHome first visit', () => {
     expect(html).toContain('#12');
     expect(html).toContain('/ 42');
   });
+
+  it('offers Practice once there are cards, with the due count', () => {
+    const none = renderToStaticMarkup(<MobileHome {...baseProps} onPractice={() => undefined} practiceCardCount={0} />);
+    expect(none).not.toContain('Practice');
+
+    const html = renderToStaticMarkup(
+      <MobileHome {...baseProps} onPractice={() => undefined} practiceCardCount={4} practiceDueCount={1} />,
+    );
+    expect(html).toContain('aria-label="Practice, 1 card due"');
+    expect(html).toContain('>1 due</span>');
+    expect(html).toContain('Positions you missed, due today');
+
+    const caughtUp = renderToStaticMarkup(
+      <MobileHome {...baseProps} onPractice={() => undefined} practiceCardCount={4} practiceDueCount={0} />,
+    );
+    expect(caughtUp).toContain('Nothing due today');
+    expect(caughtUp).not.toContain('practice-due-badge');
+  });
 });

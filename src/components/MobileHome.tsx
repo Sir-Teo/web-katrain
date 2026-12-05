@@ -14,7 +14,9 @@ import {
   FaSave,
   FaTimes,
   FaThLarge,
+  FaLayerGroup,
 } from 'react-icons/fa';
+import { practiceActionLabel, practiceDueBadgeText } from '../hooks/usePracticeDue';
 import { formatRecentLibraryFileDetail, type LibraryFile } from '../utils/library';
 import { formatGamepadLabel } from '../utils/gamepadLabel';
 import { getQuickNewGameWarning } from '../utils/quickNewGame';
@@ -43,6 +45,10 @@ interface MobileHomeProps {
   onQuickNewGame: () => void;
   onNewGame: () => void;
   onLessons?: () => void;
+  /** Opens Practice; the row shows once the player has cards to practise. */
+  onPractice?: () => void;
+  practiceDueCount?: number;
+  practiceCardCount?: number;
   onOpenSgf: () => void;
   onScanBoard: () => void;
   onSaveToLibrary: () => void;
@@ -63,9 +69,11 @@ interface HomeActionProps {
   hint?: string;
   title?: string;
   ariaLabel?: string;
+  /** A short count at the row's end, e.g. "3 due"; decorative, so say it in ariaLabel too. */
+  badge?: string | null;
 }
 
-const HomeAction: React.FC<HomeActionProps> = ({ label, compactLabel, icon, onClick, primary, hint, title, ariaLabel }) => (
+const HomeAction: React.FC<HomeActionProps> = ({ label, compactLabel, icon, onClick, primary, hint, title, ariaLabel, badge }) => (
   <button
     type="button"
     onClick={onClick}
@@ -95,6 +103,7 @@ const HomeAction: React.FC<HomeActionProps> = ({ label, compactLabel, icon, onCl
       ) : null}
       {hint ? <span className="mobile-home-action-hint mt-0.5 block truncate text-[0.6875rem]">{hint}</span> : null}
     </span>
+    {badge ? <span className="practice-due-badge" aria-hidden="true">{badge}</span> : null}
   </button>
 );
 
@@ -117,6 +126,9 @@ export const MobileHome: React.FC<MobileHomeProps> = ({
   onQuickNewGame,
   onNewGame,
   onLessons,
+  onPractice,
+  practiceDueCount = 0,
+  practiceCardCount = 0,
   onOpenSgf,
   onScanBoard,
   onSaveToLibrary,
@@ -324,6 +336,19 @@ export const MobileHome: React.FC<MobileHomeProps> = ({
             <HomeAction label="New game" compactLabel="New game" icon={<FaPlay />} onClick={onNewGame} />
             {onLessons && (
               <HomeAction label="Learn Go" compactLabel="Learn Go" icon={<FaGraduationCap />} onClick={onLessons} hint="Captures, life and openings" />
+            )}
+            {/* Only once there is something in it: on a first visit an empty
+                Practice would be one more row between the player and a game. */}
+            {onPractice && practiceCardCount > 0 && (
+              <HomeAction
+                label="Practice"
+                compactLabel="Practice"
+                icon={<FaLayerGroup />}
+                onClick={onPractice}
+                hint={practiceDueCount > 0 ? 'Positions you missed, due today' : 'Nothing due today'}
+                ariaLabel={practiceActionLabel('Practice', practiceDueCount)}
+                badge={practiceDueBadgeText(practiceDueCount)}
+              />
             )}
             <HomeAction label="Open game / model" compactLabel="Open game" icon={<FaFolderOpen />} onClick={onOpenSgf} />
             <HomeAction label="Photo Board" compactLabel="Photo Board" icon={<FaCamera />} onClick={onScanBoard} hint="Camera or image" />

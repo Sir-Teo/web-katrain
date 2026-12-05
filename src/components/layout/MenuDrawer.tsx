@@ -23,7 +23,9 @@ import {
   FaBullseye,
   FaRedo,
   FaPuzzlePiece,
+  FaLayerGroup,
 } from 'react-icons/fa';
+import { practiceActionLabel, practiceDueBadgeText } from '../../hooks/usePracticeDue';
 import { APP_BUILD_LABEL, APP_COMMIT_URL } from '../../utils/appInfo';
 import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import { useShortcutLabels } from '../../hooks/useShortcutLabels';
@@ -55,6 +57,10 @@ interface MenuDrawerProps {
   onLessons?: () => void;
   onGuessMove?: () => void;
   onDrillMistakes?: () => void;
+  /** Opens Practice, the spaced-repetition cards. */
+  onPractice?: () => void;
+  /** Cards due now, shown as a badge on the Practice action. */
+  practiceDueCount?: number;
   onProblem?: () => void;
   onCopy: () => void;
   onCopyText: () => void;
@@ -93,6 +99,8 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
   onLessons,
   onGuessMove,
   onDrillMistakes,
+  onPractice,
+  practiceDueCount = 0,
   onProblem,
   onCopy,
   onCopyText,
@@ -436,7 +444,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
               </button>
             </div>
           </div>
-          {(onLessons || onScoreQuiz || onRankLadder || onProGames || onGuessMove || onProblem || onDrillMistakes) && (
+          {(onLessons || onScoreQuiz || onRankLadder || onProGames || onGuessMove || onProblem || onDrillMistakes || onPractice) && (
             <div>
               <div className="px-3 text-xs uppercase tracking-wide ui-text-faint mb-2">Study &amp; Practice</div>
               <div className={menuActionGrid} data-menu-action-grid="study">
@@ -475,6 +483,24 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                     }}
                   >
                     <FaRedo aria-hidden="true" /> Drill Mistakes
+                  </button>
+                )}
+                {onPractice && (
+                  <button
+                    type="button"
+                    className={menuAction}
+                    title="Positions you missed or saved, back on a schedule"
+                    aria-label={practiceActionLabel('Practice', practiceDueCount)}
+                    data-menu-practice="true"
+                    onClick={() => {
+                      onPractice();
+                      onClose();
+                    }}
+                  >
+                    <FaLayerGroup aria-hidden="true" /> Practice
+                    {practiceDueBadgeText(practiceDueCount) && (
+                      <span className="practice-due-badge ml-auto" aria-hidden="true">{practiceDueBadgeText(practiceDueCount)}</span>
+                    )}
                   </button>
                 )}
                 {onGuessMove && (

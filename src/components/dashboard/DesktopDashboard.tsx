@@ -9,6 +9,8 @@ import { formatMoveLabel } from '../layout/ui-utils';
 import { MoveTree } from '../MoveTree';
 import { ScoreWinrateGraph } from '../ScoreWinrateGraph';
 import { TenukiRow } from '../TenukiRow';
+import { RememberPositionButton } from '../RememberPositionButton';
+import { practiceActionLabel, practiceDueBadgeText } from '../../hooks/usePracticeDue';
 import { CandidateMoveList } from '../CandidateMoveList';
 import { AnalysisExperienceToggle } from '../AnalysisExperienceToggle';
 import { NotesPanel } from '../NotesPanel';
@@ -154,6 +156,12 @@ export interface DesktopDashboardProps {
   // ---- file / header actions ----
   onNewGame: () => void;
   onLessons?: () => void;
+  /** Opens Practice, the spaced-repetition cards. */
+  onPractice?: () => void;
+  /** Cards due now, for the badges. */
+  practiceDueCount?: number;
+  /** All cards; the start surface offers Practice only once there are some. */
+  practiceCardCount?: number;
   onSaveSgf: () => void;
   onCopySgf: () => void;
   onCopyBoardText: () => void;
@@ -264,7 +272,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     jumpBack, jumpForward, findMistake, canFindPreviousMistake, canFindNextMistake, rotateBoard, switchBranch, undoToBranchPoint, makeCurrentNodeMainBranch,
     passTurn, onUndo, onAiMove, onResign, onPlayBest, engineOpponent, onPlayFromHere,
     isTeachMode, onToggleTeachMode,
-    onNewGame, onLessons, onSaveSgf, onCopySgf, onCopyBoardText, onCopyShareLink, onCopyBoardImage,
+    onNewGame, onLessons, onPractice, practiceDueCount = 0, practiceCardCount = 0, onSaveSgf, onCopySgf, onCopyBoardText, onCopyShareLink, onCopyBoardImage,
     onExportBoardImage, onPrintKifu, onSaveToLibrary, onLoadSgf, onPasteSgf, onScanBoard,
     onSettings, onCommandPalette, onKeyboardHelp, onFindNotes, onAbout,
     toast, headerNotification,
@@ -568,11 +576,25 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
       root.style.removeProperty('--dashboard-navbar-height');
     };
   }, []);
+  const practiceDueBadge = practiceDueBadgeText(practiceDueCount);
   const renderStartActions = () => (
     <>
       {onLessons && (
         <button type="button" className="tbtn" onClick={onLessons} title="Learn Go with interactive lessons on captures, life and openings">
           <Icon name="book" size={14} /> Learn Go
+        </button>
+      )}
+      {onPractice && practiceCardCount > 0 && (
+        <button
+          type="button"
+          className="tbtn"
+          onClick={onPractice}
+          title="Practise the positions you missed or saved"
+          aria-label={practiceActionLabel('Practice', practiceDueCount)}
+          data-dashboard-start-practice="true"
+        >
+          <Icon name="layers" size={14} /> Practice
+          {practiceDueBadge && <span className="practice-due-badge" aria-hidden="true">{practiceDueBadge}</span>}
         </button>
       )}
       <button type="button" className="tbtn primary" onClick={() => { dismissHero(); onNewGame(); }}>
@@ -630,6 +652,25 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
         </div>
         <div className="iconcluster" id="wk-util-actions">
           <button type="button" className="iconbtn" title="Command palette" aria-label="Command palette" onClick={onCommandPalette}><Icon name="search" /></button>
+          {/* Always here, unlike the start surface's button: this is where a
+              player who has dismissed "Get started" sees cards fall due. */}
+          {onPractice && (
+            <button
+              type="button"
+              className="iconbtn"
+              title={practiceDueCount > 0 ? `Practice: ${practiceDueCount} due` : 'Practice'}
+              aria-label={practiceActionLabel('Practice', practiceDueCount)}
+              onClick={onPractice}
+              data-dashboard-practice="true"
+            >
+              <Icon name="layers" />
+              {practiceDueCount > 0 && (
+                <span className="practice-due-badge" data-practice-badge="corner" aria-hidden="true">
+                  {practiceDueCount > 99 ? '99+' : practiceDueCount}
+                </span>
+              )}
+            </button>
+          )}
           <button type="button" className="iconbtn" title="Settings" aria-label="Settings" onClick={onSettings}><Icon name="settings" /></button>
           <button
             type="button"
@@ -1323,7 +1364,9 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
             {/* Candidates: the engine's moves as rows, for reading five of them
                 against each other rather than one hovered circle at a time. */}
             <div className={`section${sections.candidates ? ' open' : ''}`}>
-              {sectionHead('candidates', 'Candidates', 'list')}
+              {/* Saving the position for practice sits with the candidates it
+                  will be graded against. */}
+              {sectionHead('candidates', 'Candidates', 'list', <RememberPositionButton variant="dashboard" />)}
               <div className="section-body flush">
                 <CandidateMoveList hoveredKey={hoveredCandidateKey} onHover={onHoverCandidate} />
               </div>

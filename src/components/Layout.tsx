@@ -139,6 +139,8 @@ import { GAME_RECORD_ACCEPT, GAME_RECORD_EXTENSION, isGameRecordFile, readGameRe
 import { getPvAnimationProgress } from '../utils/pvAnimation';
 import { resolveCandidatePreview } from '../utils/candidatePreview';
 import { commitPendingGameDrafts, GAME_DRAFT_COMMITTED_EVENT } from '../utils/gameDrafts';
+import { REMEMBER_POSITION_LABEL, REMEMBER_POSITION_NEEDS_ANALYSIS } from './RememberPositionButton';
+import { usePracticeDue } from '../hooks/usePracticeDue';
 
 const settingsModalChunk = createWarmableLazy(() => import('./SettingsModal'), (module) => module.SettingsModal);
 const SettingsModal = settingsModalChunk.Component;
@@ -172,6 +174,8 @@ const lessonsModalChunk = createWarmableLazy(() => import('./LessonsModal'), (mo
 const LessonsModal = lessonsModalChunk.Component;
 const guessMoveModalChunk = createWarmableLazy(() => import('./GuessMoveModal'), (module) => module.GuessMoveModal);
 const GuessMoveModal = guessMoveModalChunk.Component;
+const practiceModalChunk = createWarmableLazy(() => import('./PracticeModal'), (module) => module.PracticeModal);
+const PracticeModal = practiceModalChunk.Component;
 const problemModalChunk = createWarmableLazy(() => import('./ProblemModal'), (module) => module.ProblemModal);
 const ProblemModal = problemModalChunk.Component;
 const kifuPrintModalChunk = createWarmableLazy(() => import('./KifuPrintModal'), (module) => module.KifuPrintModal);
@@ -212,6 +216,7 @@ const WARMED_DIALOG_CHUNKS: readonly ChunkWarmer[] = [
   { name: 'KeyboardHelpModal', load: keyboardHelpModalChunk.warm },
   { name: 'GameAnalysisModal', load: gameAnalysisModalChunk.warm },
   { name: 'GuessMoveModal', load: guessMoveModalChunk.warm },
+  { name: 'PracticeModal', load: practiceModalChunk.warm },
   { name: 'ProblemModal', load: problemModalChunk.warm },
   { name: 'KifuPrintModal', load: kifuPrintModalChunk.warm },
   { name: 'CommandPaletteModal', load: commandPaletteModalChunk.warm },
@@ -527,6 +532,10 @@ export const Layout: React.FC = () => {
   const [isLessonsOpen, setIsLessonsOpen] = useState(false);
   const [lessonsReturnHome, setLessonsReturnHome] = useState(false);
   const [isGuessMoveOpen, setIsGuessMoveOpen] = useState(false);
+  const [isPracticeOpen, setIsPracticeOpen] = useState(false);
+  const [practiceReturnHome, setPracticeReturnHome] = useState(false);
+  // Loads the cards and keeps the "due" badges current.
+  const practiceDue = usePracticeDue();
   const [isProblemOpen, setIsProblemOpen] = useState(false);
   const [isKifuPrintOpen, setIsKifuPrintOpen] = useState(false);
   const [noteFocusRequest, setNoteFocusRequest] = useState(0);
@@ -3016,6 +3025,14 @@ export const Layout: React.FC = () => {
         keywords: ['review', 'blunder', 'practice', 'quiz'],
       },
       {
+        id: 'remember-position',
+        label: REMEMBER_POSITION_LABEL,
+        category: 'Study',
+        disabledReason: currentNode.analysis?.moves?.length ? undefined : REMEMBER_POSITION_NEEDS_ANALYSIS,
+        run: () => useGameStore.getState().rememberPosition(),
+        keywords: ['practice', 'card', 'spaced repetition', 'review later', 'bookmark', 'save position', 'flashcard'],
+      },
+      {
         id: 'toggle-library',
         label: libraryOpen ? 'Hide library' : 'Show library',
         category: 'View',
@@ -3393,6 +3410,13 @@ export const Layout: React.FC = () => {
         category: 'Study',
         run: () => openSimpleModal(() => setIsGuessMoveOpen(true)),
         keywords: ['predict', 'next move', 'quiz', 'pro', 'practice', 'replay'],
+      },
+      {
+        id: 'practice-cards',
+        label: practiceDue.dueCount > 0 ? `Practice: Daily 5 (${practiceDue.dueCount} due)` : 'Practice: Daily 5',
+        category: 'Study',
+        run: () => openSimpleModal(() => setIsPracticeOpen(true)),
+        keywords: ['practice', 'cards', 'spaced repetition', 'review', 'due', 'flashcards', 'daily', 'mistakes', 'srs'],
       },
       {
         id: 'problem-practice',
@@ -3779,6 +3803,7 @@ export const Layout: React.FC = () => {
     isProGamesOpen ||
     isLessonsOpen ||
     isGuessMoveOpen ||
+    isPracticeOpen ||
     isProblemOpen ||
     isPhotoBoardOpen ||
     isPasteSgfOpen ||
@@ -3990,6 +4015,13 @@ export const Layout: React.FC = () => {
             }}
           />
         )}
+        {isPracticeOpen && (
+          <PracticeModal onClose={() => {
+            setIsPracticeOpen(false);
+            if (practiceReturnHome) setMobileHomeOpen(true);
+            setPracticeReturnHome(false);
+          }} />
+        )}
         {isProblemOpen && (
           <ProblemModal
             onClose={() => setIsProblemOpen(false)}
@@ -4190,6 +4222,8 @@ export const Layout: React.FC = () => {
         onLessons={() => setIsLessonsOpen(true)}
         onGuessMove={() => setIsGuessMoveOpen(true)}
         onDrillMistakes={() => startMistakeDrill('both')}
+        onPractice={() => setIsPracticeOpen(true)}
+        practiceDueCount={practiceDue.dueCount}
         onProblem={() => setIsProblemOpen(true)}
         onCopy={handleCopySgf}
         onCopyText={() => { void handleCopyBoardText(); }}
@@ -4231,6 +4265,13 @@ export const Layout: React.FC = () => {
             closeMobileHome();
             setLessonsReturnHome(true);
             setIsLessonsOpen(true);
+          }}
+          practiceDueCount={practiceDue.dueCount}
+          practiceCardCount={practiceDue.cardCount}
+          onPractice={() => {
+            closeMobileHome();
+            setPracticeReturnHome(true);
+            setIsPracticeOpen(true);
           }}
           onNewGame={() => {
             closeMobileHome();
@@ -4434,6 +4475,9 @@ export const Layout: React.FC = () => {
             onToggleTeachMode={toggleTeachMode}
             onNewGame={() => void openNewGameWithGuard()}
             onLessons={() => setIsLessonsOpen(true)}
+            onPractice={() => setIsPracticeOpen(true)}
+            practiceDueCount={practiceDue.dueCount}
+            practiceCardCount={practiceDue.cardCount}
             onSaveSgf={handleSaveCurrentSgf}
             onCopySgf={handleCopySgf}
             onCopyBoardText={() => { void handleCopyBoardText(); }}

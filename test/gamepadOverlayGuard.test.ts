@@ -26,6 +26,7 @@ describe('gamepad overlay guard', () => {
       'isProGamesOpen',
       'isLessonsOpen',
       'isGuessMoveOpen',
+      'isPracticeOpen',
       'isProblemOpen',
       'isPhotoBoardOpen',
       'isPasteSgfOpen',

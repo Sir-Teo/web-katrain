@@ -108,6 +108,9 @@ import { MobilePanelRegion } from './layout/MobilePanelRegion';
 import { getSgfImportSizeError } from '../utils/sgfImportLimits';
 import { normalizeSgfUtf8 } from '../utils/sgfEncoding';
 import { GAME_RECORD_ACCEPT, GAME_RECORD_EXTENSION, isGameRecordFile, readGameRecordFile, type LegacyGameEncoding } from '../utils/gameRecordImport';
+import { usePracticeStore } from '../store/practiceStore';
+import type { ZipPracticeCardsResult } from '../utils/libraryZip';
+import type { PracticeCard } from '../utils/practiceCards';
 
 /** Library rows mounted before "Show more". Matches web-chess and web-xiangqi. */
 const LIBRARY_PAGE_SIZE = 100;
@@ -1235,13 +1238,22 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
 
   const handleExportLibraryZip = async () => {
     try {
-      const { blob, fileCount } = await createLibraryZipBlob(items);
-      if (fileCount === 0) {
+      // The whole library is the backup, so the practice cards ride along;
+      // see PRACTICE_CARDS_ZIP_ENTRY.
+      const practice = usePracticeStore.getState();
+      await practice.load();
+      const { blob, fileCount, practiceCardCount } = await createLibraryZipBlob(items, undefined, {
+        practiceCards: usePracticeStore.getState().cards,
+      });
+      if (fileCount === 0 && practiceCardCount === 0) {
         onToast('No SGF files to export.', 'info');
         return;
       }
       downloadBlob(blob, `webkatrain-library-${new Date().toISOString().slice(0, 10)}.zip`);
-      onToast(`Exported ${fileCount} SGF file${fileCount === 1 ? '' : 's'} as ZIP.`, 'success');
+      const cardsNote = practiceCardCount > 0
+        ? ` with ${practiceCardCount} practice card${practiceCardCount === 1 ? '' : 's'}`
+        : '';
+      onToast(`Exported ${fileCount} SGF file${fileCount === 1 ? '' : 's'}${cardsNote} as ZIP.`, 'success');
     } catch {
       onToast('Failed to create library ZIP.', 'error');
     }
@@ -1443,6 +1455,12 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     let unreadableFiles = 0;
     let skippedArchiveGames = 0;
     let firstFailure: string | undefined;
+    const archivePracticeCards: PracticeCard[] = [];
+    let unreadablePracticeFiles = 0;
+    const collectPracticeCards = (result: ZipPracticeCardsResult) => {
+      if ('error' in result) unreadablePracticeFiles += 1;
+      else archivePracticeCards.push(...result.cards);
+    };
     const rememberFailure = (name: string, error: unknown) => {
       firstFailure ??= describeLibraryImportFailure(name, error);
     };
@@ -1464,7 +1482,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           const archiveItems = await importLibraryItemsFromZip(file, folderId, legacyGameEncoding, (name, error) => {
             skippedArchiveGames++;
             rememberFailure(`${file.name}/${name}`, error);
-          });
+          }, collectPracticeCards);
           for (const item of archiveItems) imported.push(item);
           continue;
         }
@@ -1492,6 +1510,26 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         unreadableFiles += 1;
       }
     }
+    // A whole-library backup carries practice cards; they merge into the
+    // player's own (newest progress wins) rather than replacing them.
+    let practiceNote = '';
+    if (archivePracticeCards.length > 0) {
+      try {
+        const merged = await usePracticeStore.getState().importCards(archivePracticeCards);
+        const restored = merged.added + merged.updated;
+        practiceNote = restored > 0
+          ? ` Restored ${restored} practice card${restored === 1 ? '' : 's'}.`
+          : ' Its practice cards were already here.';
+      } catch {
+        practiceNote = ' Its practice cards could not be restored.';
+      }
+    } else if (unreadablePracticeFiles > 0) {
+      practiceNote = ' Its practice cards could not be read.';
+    }
+    if (imported.length === 0 && practiceNote && !firstFailure) {
+      onToast(practiceNote.trim(), practiceNote.includes('could not') ? 'error' : 'success');
+      return;
+    }
     if (imported.length === 0) {
       const report = describeLibraryImport({
         importedEntries: 0,
@@ -1504,7 +1542,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         skippedArchiveGames,
         firstFailure,
       });
-      onToast(report.message, report.tone);
+      onToast(`${report.message}${practiceNote}`, report.tone);
       return;
     }
     // Reading files can outlive another import or edit. Reserve names against
@@ -1524,7 +1562,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       skippedArchiveGames,
       firstFailure,
     });
-    onToast(report.message, report.tone);
+    onToast(`${report.message}${practiceNote}`, report.tone);
   };
 
   const handleImportFiles = async (files: FileList | null) =>

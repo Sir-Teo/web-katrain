@@ -1,4 +1,6 @@
-// Minimal fake IndexedDB sufficient for src/utils/library.ts
+// Minimal fake IndexedDB sufficient for src/utils/library.ts and
+// src/utils/practiceCardStorage.ts. Every database shares one map of stores,
+// which is fine while their store names differ ('items'/'meta' vs 'cards').
 export type FakeIdb = {
   factory: unknown;
   stores: Map<string, Map<string, unknown>>;
@@ -32,6 +34,7 @@ export const createFakeIdb = (): FakeIdb => {
           getAll: () => req(() => [...state.stores.get(n)!.values()].map((v) => structuredClone(v))),
           clear: () => { ops.push(() => state.stores.get(n)!.clear()); },
           put: (v: { id?: string; key?: string }) => { const c = structuredClone(v); ops.push(() => state.stores.get(n)!.set((c.id ?? c.key)!, c)); },
+          delete: (key: string) => { ops.push(() => state.stores.get(n)!.delete(key)); },
         };
       };
       tx.objectStore = objectStore;
@@ -49,12 +52,13 @@ export const createFakeIdb = (): FakeIdb => {
     },
   });
   state.factory = {
-    open: () => {
+    open: (name?: string) => {
       const r: Record<string, unknown> = {};
       later(() => {
         const db = makeDb();
         r.result = db;
-        if (!state.stores.has('items')) (r.onupgradeneeded as () => void)?.();
+        const created = name === 'web-katrain-practice' ? state.stores.has('cards') : state.stores.has('items');
+        if (!created) (r.onupgradeneeded as () => void)?.();
         (r.onsuccess as () => void)?.();
       });
       return r;

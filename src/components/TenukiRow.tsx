@@ -16,7 +16,14 @@ import { formatMoveLabel } from './layout/ui-utils';
  * desktop dashboard and the mobile panel keep separate markup by design and
  * this control should not be written twice to sit in both.
  */
-export const TenukiRow: React.FC<{ className?: string }> = ({ className }) => {
+export const TenukiRow: React.FC<{
+  className?: string;
+  /**
+   * Controls that share the row: on the phone panel every band of height is
+   * spent, so a small position-level action rides here instead of adding one.
+   */
+  trailing?: React.ReactNode;
+}> = ({ className, trailing }) => {
   const tenukiDescriptionId = React.useId();
   const currentNode = useGameStore((state) => state.currentNode);
   const treeVersion = useGameStore((state) => state.treeVersion);
@@ -54,6 +61,7 @@ export const TenukiRow: React.FC<{ className?: string }> = ({ className }) => {
         {row.buttonLabel}
       </button>
       <div id={tenukiDescriptionId} className="min-w-0 flex-1 text-[0.6875rem] ui-text-faint">{row.summary}</div>
+      {trailing}
     </div>
   );
 };
