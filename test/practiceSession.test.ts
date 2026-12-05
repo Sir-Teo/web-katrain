@@ -16,7 +16,7 @@ const UNLISTED = { x: 3, y: 5 };
 const run = (...actions: PracticeSessionAction[]): PracticeSessionState =>
   actions.reduce(practiceSessionReducer, initialPracticeSession);
 
-const start = { type: 'start', queue: ['a', 'b'] } as const;
+const start: PracticeSessionAction = { type: 'start', queue: ['a', 'b'] };
 
 describe('a practice session', () => {
   it('grades an accepted answer at once and moves on when rated', () => {
