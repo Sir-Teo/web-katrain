@@ -150,13 +150,15 @@ function formatPercent(fraction: number): string {
 /**
  * What the move actually played cost, for after the student has answered.
  * The win-rate figure is left out when it barely moved: "lost 0% win rate"
- * under a move chosen for its points only distracts.
+ * under a move chosen for its points only distracts. It does not name the
+ * engine's move: the verdict above it already has, and on a phone every line
+ * of the strip is a line of board it covers.
  */
 export function guidedReviewCostText(moment: KeyMoment): string {
   const band = MOVE_QUALITY_BAND_INFO[moment.band].label;
   const points = `${moment.pointsLost.toFixed(1)} point${moment.pointsLost.toFixed(1) === '1.0' ? '' : 's'}`;
   const winRate = moment.winRateLost >= 0.02 ? ` and ${formatPercent(moment.winRateLost)} win rate` : '';
-  return `${playerName(moment.player)} played ${moment.moveLabel} (${band}): it gave up ${points}${winRate}. The engine plays ${moment.bestLabel}.`;
+  return `${playerName(moment.player)} played ${moment.moveLabel} (${band}): it gave up ${points}${winRate}.`;
 }
 
 /** The note shown when one fight's several moves were folded into the moment. */

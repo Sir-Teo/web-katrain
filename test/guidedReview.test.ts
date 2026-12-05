@@ -166,7 +166,7 @@ describe('the guided review session', () => {
       'Key moment 1 of 3 · Move 5, Black to play. What would you play?'
     );
     expect(guidedReviewCostText(moment)).toBe(
-      'Black played K10 (Mistake): it gave up 5.0 points and 26% win rate. The engine plays Q16.'
+      'Black played K10 (Mistake): it gave up 5.0 points and 26% win rate.'
     );
     expect(guidedReviewMergedText(moment)).toBeNull();
     expect(guidedReviewMergedText({ ...moment, mergedMoveNumbers: [41, 43] })).toBe(

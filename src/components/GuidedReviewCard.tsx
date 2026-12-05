@@ -69,9 +69,9 @@ export interface GuidedReviewCardProps {
 }
 
 const ACTION_CLASS =
-  'min-h-11 shrink-0 rounded-md border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 text-xs font-semibold text-[var(--ui-text)] not-disabled:hover:bg-[var(--ui-surface-2)] disabled:opacity-45 disabled:cursor-not-allowed desktop-shell:min-h-8 lg:px-2.5';
+  'min-h-11 min-w-11 shrink-0 rounded-md border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 text-xs font-semibold text-[var(--ui-text)] not-disabled:hover:bg-[var(--ui-surface-2)] disabled:opacity-45 disabled:cursor-not-allowed desktop-shell:min-h-8 lg:px-2.5';
 const PRIMARY_CLASS =
-  'min-h-11 shrink-0 rounded-md border border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] px-3 text-xs font-semibold text-[var(--ui-accent)] hover:brightness-110 desktop-shell:min-h-8 lg:px-2.5';
+  'min-h-11 min-w-11 shrink-0 rounded-md border border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] px-3 text-xs font-semibold text-[var(--ui-accent)] hover:brightness-110 desktop-shell:min-h-8 lg:px-2.5';
 const CLOSE_CLASS =
   'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)] desktop-shell:h-8 desktop-shell:w-8';
 const SEGMENT_CLASS = (active: boolean) => [
@@ -116,7 +116,7 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
       <Header title="Game review" onClose={actions.stop} />
       {summary && summary.analyzedMoves === 0 ? (
         <p className="text-xs text-[var(--ui-text-muted)]" role="status">
-          No moves have been analysed yet, so there is nothing to review.
+          No moves have been analyzed yet, so there is nothing to review.
         </p>
       ) : summary ? (
         <>
@@ -165,10 +165,12 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
             </ul>
           )}
           {partial && (
-            <p className="text-[0.6875rem] text-[var(--ui-warning)]">
-              Based on {summary.analyzedMoves} of {summary.totalMoves} moves; the rest were not analysed.{' '}
-              <button type="button" className="underline" onClick={actions.restartAnalysis}>Analyse the rest</button>
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="min-w-0 flex-1 text-[0.6875rem] text-[var(--ui-warning)]">
+                Based on {summary.analyzedMoves} of {summary.totalMoves} moves; the rest were not analyzed.
+              </p>
+              <button type="button" className={ACTION_CLASS} onClick={actions.restartAnalysis}>Analyze the rest</button>
+            </div>
           )}
         </>
       ) : null}
@@ -284,6 +286,44 @@ const MomentView: React.FC<Omit<GuidedReviewCardProps, 'summary' | 'playerNames'
     status = verdict ? drillVerdictText(verdict) : `Shown without a guess. The engine plays ${moment.bestLabel}.`;
   }
 
+  // Short labels: the answered strip's four actions have to share one row
+  // on a phone, where each extra row is a row of board covered.
+  const nextLabel = last ? 'Finish' : answered ? 'Next' : 'Skip';
+
+  // Stepping the line, the strip shrinks to one row: the verdict and the
+  // cost have been read, and the line's moves land anywhere on the board,
+  // under a tall strip as readily as anywhere else.
+  if (answered && onPosition && session.lineStep !== null && lineLength > 0) {
+    const step = session.lineStep;
+    return (
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Engine line" data-guided-review-line="true">
+        <button
+          type="button"
+          className={ACTION_CLASS}
+          aria-label="Previous move of the engine line"
+          disabled={step <= 0}
+          onClick={() => actions.stepLine(-1)}
+        >
+          ◀
+        </button>
+        <span className="font-mono text-xs tabular-nums text-[var(--ui-text)]" aria-live="polite">
+          <span className="sr-only">Engine </span>Line {step + 1}/{lineLength}: {moment.pv[step]}
+        </span>
+        <button
+          type="button"
+          className={ACTION_CLASS}
+          aria-label="Next move of the engine line"
+          disabled={step >= lineLength - 1}
+          onClick={() => actions.stepLine(1)}
+        >
+          ▶
+        </button>
+        <button type="button" className={ACTION_CLASS} onClick={() => actions.stepLine(null)} aria-label="Hide engine line">Hide</button>
+        <button type="button" className={`${PRIMARY_CLASS} ml-auto`} onClick={() => actions.goTo(session.index + 1)}>{nextLabel}</button>
+      </div>
+    );
+  }
+
   return (
     <>
       <div className="flex items-start gap-2">
@@ -304,43 +344,14 @@ const MomentView: React.FC<Omit<GuidedReviewCardProps, 'summary' | 'playerNames'
             <span>{guidedReviewCostText(moment)}</span>
           </p>
           {merged && <p className="text-[var(--ui-text-muted)]">{merged}</p>}
-          {lineLength > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Engine line">
-              {session.lineStep === null ? (
-                <button type="button" className={ACTION_CLASS} onClick={() => actions.stepLine(1)}>
-                  Show engine line
-                </button>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className={ACTION_CLASS}
-                    aria-label="Previous move of the engine line"
-                    disabled={session.lineStep <= 0}
-                    onClick={() => actions.stepLine(-1)}
-                  >
-                    ◀
-                  </button>
-                  <span className="font-mono tabular-nums text-[var(--ui-text-muted)]" aria-live="polite">
-                    Engine line {session.lineStep + 1}/{lineLength}
-                  </span>
-                  <button
-                    type="button"
-                    className={ACTION_CLASS}
-                    aria-label="Next move of the engine line"
-                    disabled={session.lineStep >= lineLength - 1}
-                    onClick={() => actions.stepLine(1)}
-                  >
-                    ▶
-                  </button>
-                  <button type="button" className={ACTION_CLASS} onClick={() => actions.stepLine(null)}>Hide line</button>
-                </>
-              )}
-            </div>
-          )}
         </div>
       )}
       <div className="flex flex-wrap items-center justify-end gap-1.5">
+        {answered && onPosition && lineLength > 0 && (
+          <button type="button" className={`${ACTION_CLASS} mr-auto`} onClick={() => actions.stepLine(1)} aria-label="Show the engine line">
+            Show line
+          </button>
+        )}
         {!onPosition ? (
           <button type="button" className={PRIMARY_CLASS} onClick={actions.resume}>Resume</button>
         ) : !answered ? (
@@ -357,7 +368,7 @@ const MomentView: React.FC<Omit<GuidedReviewCardProps, 'summary' | 'playerNames'
           Previous
         </button>
         <button type="button" className={answered ? PRIMARY_CLASS : ACTION_CLASS} onClick={() => actions.goTo(session.index + 1)}>
-          {last ? 'Finish' : answered ? 'Next moment' : 'Skip'}
+          {nextLabel}
         </button>
       </div>
     </>
@@ -366,7 +377,7 @@ const MomentView: React.FC<Omit<GuidedReviewCardProps, 'summary' | 'playerNames'
 
 const FinishView: React.FC<Pick<GuidedReviewCardProps, 'session' | 'actions'>> = ({ session, actions }) => (
   <>
-    <Header title="Review complete" onClose={actions.stop} />
+    <Header title="Game review" onClose={actions.stop} />
     <p className="text-xs text-[var(--ui-text)]" role="status" data-guided-review-finish="true">{guidedReviewFinishText(session)}</p>
     {session.moments.length > 0 && (
       <ol className="flex flex-col gap-1" aria-label="Key moments reviewed">
@@ -414,7 +425,7 @@ const AnalyzingView: React.FC<Pick<GuidedReviewCardProps, 'progress' | 'actions'
     <>
       <Header title="Game review" onClose={actions.stop} />
       <p className="text-xs text-[var(--ui-text)]" role="status">
-        Analysing the game first{total > 0 ? ` — ${done} of ${total} positions` : '…'}
+        Analyzing the game first{total > 0 ? ` — ${done} of ${total} positions` : '…'}
       </p>
       <div
         className="h-2 overflow-hidden rounded bg-[var(--ui-surface-2)]"

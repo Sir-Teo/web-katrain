@@ -817,10 +817,22 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     if (rotation === 3) return { x: y, y: boardSize - 1 - x };
     return { x, y };
   }, [boardSize, rotation]);
-  // The drill's rule for its chip: sit on the half of the board away from the
-  // move in question, which is where the answer is not.
-  const guidedPlacement: 'top' | 'bottom' =
-    guidedMoment && toDisplay(guidedMoment.played.x, guidedMoment.played.y).y * 2 >= boardSize ? 'top' : 'bottom';
+  // While asking, the drill's rule for its chip: sit on the half of the board
+  // away from the move in question, which is where the answer is not. Once
+  // answered there is nothing left to give away, and the strip moves to the
+  // half holding fewer of the marks it is talking about.
+  let guidedPlacement: 'top' | 'bottom' = 'bottom';
+  if (guidedMoment) {
+    const inLowerHalf = (point: { x: number; y: number }) => toDisplay(point.x, point.y).y * 2 >= boardSize;
+    guidedPlacement = inLowerHalf(guidedMoment.played) ? 'top' : 'bottom';
+    if (guidedAnswer) {
+      const marks = [guidedMoment.played, guidedMoment.best, guidedAnswer.guess].filter(
+        (point): point is { x: number; y: number } => !!point && point.x >= 0 && point.y >= 0
+      );
+      const lower = marks.filter(inLowerHalf).length;
+      if (lower * 2 !== marks.length) guidedPlacement = lower * 2 > marks.length ? 'top' : 'bottom';
+    }
+  }
 
   const toInternal = useCallback((x: number, y: number): { x: number; y: number } => {
     if (rotation === 1) return { x: y, y: boardSize - 1 - x };

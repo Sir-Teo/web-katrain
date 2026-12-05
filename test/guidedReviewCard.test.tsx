@@ -8,6 +8,7 @@ import {
   goToGuidedReviewMoment,
   recordGuidedReviewAnswer,
   selectGuidedReviewMoments,
+  stepGuidedReviewLine,
   type GuidedReviewSession,
 } from '../src/utils/guidedReview';
 import { drillVerdictText, gradeDrillGuess } from '../src/utils/mistakeDrill';
@@ -121,10 +122,30 @@ describe('the guided review card, from summary to finish', () => {
     expect(visible).toContain('Found it.');
     expect(visible).toContain(normalise(drillVerdictText(verdict!)));
     expect(html).toContain('data-guided-review-cost="true"');
-    expect(visible).toContain('Black played K10 (Mistake): it gave up 5.0 points and 26% win rate. The engine plays Q16.');
-    expect(visible).toContain('Show engine line');
-    expect(visible).toContain('Next moment');
+    expect(visible).toContain('Black played K10 (Mistake): it gave up 5.0 points and 26% win rate.');
+    expect(visible).toContain('Show line');
+    expect(html).toMatch(/>Next<\/button>/);
     expect(visible).toContain('Try again');
+  });
+
+  it('shrinks to one row while the engine line is stepped', () => {
+    const { nodes, session: summary } = setUp();
+    let session = goToGuidedReviewMoment(summary, 0);
+    const moment = currentGuidedReviewMoment(session)!;
+    session = recordGuidedReviewAnswer(session, {
+      verdict: gradeDrillGuess(nodes[3]!, { x: 15, y: 3 }, moment.pointsLost, moment.played),
+      guess: { x: 15, y: 3 },
+    });
+    session = stepGuidedReviewLine(stepGuidedReviewLine(session, 1), 1);
+    const html = render(session);
+    const visible = text(html);
+
+    expect(html).toContain('data-guided-review-line="true"');
+    expect(visible).toContain('Line 2/3: D4');
+    // The verdict and the cost have been read; the board needs the room.
+    expect(html).not.toContain('data-guided-review-cost');
+    expect(html).toContain('aria-label="Previous move of the engine line"');
+    expect(html).toContain('aria-label="Hide engine line"');
   });
 
   it('says so plainly when the guess was not better', () => {
