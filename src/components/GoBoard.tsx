@@ -31,7 +31,7 @@ import { getHorizontalSwipeNavigationAction } from '../utils/swipeNavigation';
 import { buildStonePlacementGrid } from '../utils/stonePlacementMove';
 import { getMoveAnimation } from '../utils/moveAnimation';
 import { getPunishQuizPrompt, gradePunishGuess, punishQuizPromptText, punishQuizVerdictText } from '../utils/punishQuiz';
-import { drillPromptText, drillRevealText, drillSummaryText, drillVerdictText } from '../utils/mistakeDrill';
+import { DRILL_EVALUATING_TEXT, drillPromptText, drillRevealText, drillSummaryText, drillVerdictText } from '../utils/mistakeDrill';
 
 /** Shared look for the drill chip's actions, which match the punish quiz's. */
 const DRILL_ACTION_CLASS =
@@ -3215,6 +3215,25 @@ export const GoBoard: React.FC<GoBoardProps> = ({
           });
         })()}
 
+        {/* Mistake drill: the guess being searched, so the wait has a place. */}
+        {drillAsking && mistakeDrill?.pendingGuess && (() => {
+          const d = toDisplay(mistakeDrill.pendingGuess.x, mistakeDrill.pendingGuess.y);
+          return (
+            <div
+              className="drill-mark"
+              data-drill-mark="pending"
+              style={{
+                left: originX + d.x * cellSize,
+                top: originY + d.y * cellSize,
+                width: cellSize * 0.92,
+                height: cellSize * 0.92,
+              }}
+            >
+              <span className="drill-mark-label">You</span>
+            </div>
+          );
+        })()}
+
         {/* Mistake drill chip */}
         {mistakeDrill && !isEditMode && !scoringMode && (
           /* The chip covers part of the board, so put it on the half the
@@ -3242,7 +3261,9 @@ export const GoBoard: React.FC<GoBoardProps> = ({
                   : !drillOnThisPosition
                     ? `Drill paused at position ${mistakeDrill.index + 1} of ${mistakeDrill.mistakes.length}.`
                     : mistakeDrill.phase === 'asking'
-                      ? drillPromptText(drillMistake!, mistakeDrill.index, mistakeDrill.mistakes.length)
+                      ? mistakeDrill.pendingGuess
+                        ? DRILL_EVALUATING_TEXT
+                        : drillPromptText(drillMistake!, mistakeDrill.index, mistakeDrill.mistakes.length)
                       : mistakeDrill.revealed
                         ? drillRevealText(drillMistake!, currentNode)
                         : drillVerdictText(mistakeDrill.verdict!)}

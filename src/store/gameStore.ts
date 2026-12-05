@@ -22,13 +22,18 @@ import { makeAnalysisPositionKey, makeGameStateAnalysisPositionKey } from '../ut
 import { computeTenukiValue, opponentFollowUp, type TenukiAnalysisState } from '../utils/tenukiValue';
 import {
   collectDrillMistakes,
+  drillGuessNeedsEvaluation,
+  drillPointsLostFromSearch,
+  drillReferenceScoreLead,
   drillSummaryText,
   findNodeOnLine,
   gradeDrillGuess,
   isDrillSolved,
+  type DrillGuessEvaluation,
   type DrillSide,
   type MistakeDrillSession,
 } from '../utils/mistakeDrill';
+import { enginePositionForNode, illegalGuessText, playGuess, type EnginePosition } from '../utils/guessPosition';
 import {
   analysisQueue,
   isAnalysisQueueCanceledError,
@@ -87,6 +92,23 @@ type BranchClipboardNode = {
 
 type ApplyEditToolOptions = {
   paintOnly?: boolean;
+};
+
+/** Who asked for a guess to be searched; each can cancel only its own. */
+export type GuessEvaluationOwner = 'drill' | 'practice';
+
+export type GuessEvaluationRequest = {
+  owner: GuessEvaluationOwner;
+  /** Stable name for the position (a node or card id), for the worker's position id. */
+  positionId: string;
+  /** The position the guess is played in. */
+  position: EnginePosition;
+  guess: { x: number; y: number };
+  /**
+   * The score the guess is measured against, Black's perspective: the best
+   * candidate's lead in the position's own analysis (`drillReferenceScoreLead`).
+   */
+  referenceScoreLead: number;
 };
 
 interface GameStore extends GameState {
@@ -224,6 +246,14 @@ interface GameStore extends GameState {
   startMistakeDrill: (side?: DrillSide) => void;
   /** Grade a board point as the answer to the position being drilled. */
   answerMistakeDrill: (x: number, y: number) => void;
+  /**
+   * Search the position after a guess and say what the guess gave up, for a
+   * guess the position's own analysis never listed. Shared by the mistake drill
+   * and the practice cards; rejects with a queue or engine cancellation when a
+   * newer check, Stop, or `cancelGuessEvaluation` supersedes it.
+   */
+  evaluateGuess: (request: GuessEvaluationRequest) => Promise<DrillGuessEvaluation>;
+  cancelGuessEvaluation: (owner: GuessEvaluationOwner) => void;
   /** Give up on the current position and show what the engine wanted. */
   revealMistakeDrill: () => void;
   /** Move on to the next position, or finish. */
@@ -1834,8 +1864,30 @@ let gameAnalysisToken = 0;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 /** Bumped per play-elsewhere request; see `analyzeTenuki`. */
 let tenukiToken = 0;
+/**
+ * Bumped per drill guess sent for a search, and whenever the drill moves on.
+ * A result is applied only while its token is still the latest: the search can
+ * land after the player revealed the answer, skipped ahead or ended the drill.
+ */
+let drillGuessToken = 0;
+
+/**
+ * What a guess check spends. A guess is graded by the position after it, and
+ * at this depth that is a quick reading -- a couple of seconds on the browser
+ * model, which is the wait a player who has just committed to a move will sit
+ * through. The verdict says it came from a quick search. Never more than the
+ * player's own live-analysis depth, which on a slow device is set low on
+ * purpose.
+ */
+const GUESS_CHECK_VISITS = 48;
+const GUESS_CHECK_MAX_TIME_MS = 6000;
 
 const ANALYSIS_QUEUE_PRIORITY = {
+  // Above live analysis, deliberately: the player has committed to a move and
+  // is waiting on the verdict, while live analysis is pondering a position they
+  // are not being asked about. Preempting it costs that search a restart; it
+  // resumes as soon as the check is done (see `enqueue`'s preempt rule).
+  guessCheck: 110,
   interactive: 100,
   aiMove: 70,
   // Asked for explicitly, so it should feel responsive -- but not at the cost
@@ -2083,6 +2135,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
       cancelScheduledAnalysis();
       analysisQueue.cancelGroup('interactive');
       analysisQueue.cancelGroup('tenuki');
+      // A guess being checked is a search like any other, and Stop means all of
+      // them; the drill hands the position back to the player to answer again.
+      get().cancelGuessEvaluation('drill');
+      get().cancelGuessEvaluation('practice');
       // Clear the readout immediately, without waiting for the cancellation
       // promise chain. Its token also prevents a late rejection from replacing
       // a new play-elsewhere request made after Stop.
@@ -2091,6 +2147,98 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   clearTenukiAnalysis: () => set({ tenukiAnalysis: null }),
+
+  /**
+   * Not routed through `runAnalysis`, for the reason `analyzeTenuki` gives: the
+   * position after a guess was never played, and its search must not land on a
+   * node, in exported SGF, or over the analysis the board is drawing.
+   */
+  evaluateGuess: (request: GuessEvaluationRequest) => {
+    const state = get();
+    const after = playGuess(request.position, request.guess);
+    if (!after.ok) return Promise.reject(new Error(illegalGuessText(after.reason)));
+    const { position } = after;
+    const rules = position.rules;
+    const boardSize = getBoardSizeFromBoard(position.board);
+    const modelUrl = resolveModelUrlForFetch(state.settings.katagoModelUrl);
+    const visits = Math.min(GUESS_CHECK_VISITS, clampAnalysisVisits(state.settings.katagoVisits));
+    const maxTimeMs = Math.max(25, Math.min(state.settings.katagoMaxTimeMs, GUESS_CHECK_MAX_TIME_MS));
+    const positionKey = makeAnalysisPositionKey({
+      board: position.board,
+      currentPlayer: position.currentPlayer,
+      moveHistory: position.moveHistory,
+      repetitionHistory: position.repetitionHistory,
+      komi: position.komi,
+      rules,
+    });
+    const { x, y } = request.guess;
+    const mover = request.position.currentPlayer;
+    const group = `guess-check:${request.owner}`;
+    return analysisQueue
+      .enqueue<KataGoAnalysisPayload>({
+        id: `guess-check:${request.positionId}:${x},${y}`,
+        label: 'Guess check',
+        group,
+        priority: ANALYSIS_QUEUE_PRIORITY.guessCheck,
+        // A newer guess from the same owner supersedes this one.
+        staleKey: group,
+        cacheKey: analysisCacheKey('guess-check', positionKey, modelUrl, state.settings.katagoBackend, visits, maxTimeMs),
+        preempt: true,
+        run: (ctx) =>
+          getKataGoEngineClient().analyze({
+            signal: ctx.signal,
+            // Its own position id with `reuseTree` off, as for play-elsewhere:
+            // re-rooting the live tree onto a position nobody entered would
+            // slow or skew the next interactive pass.
+            positionId: `${request.positionId}:guess:${x},${y}`,
+            positionKey,
+            modelUrl,
+            backend: state.settings.katagoBackend,
+            board: position.board,
+            previousBoard: position.previousBoard,
+            previousPreviousBoard: position.previousPreviousBoard,
+            currentPlayer: position.currentPlayer,
+            moveHistory: position.moveHistory,
+            repetitionHistory: position.repetitionHistory,
+            komi: position.komi,
+            rules,
+            topK: 1,
+            analysisPvLen: 1,
+            visits,
+            maxTimeMs,
+            batchSize: Math.max(1, Math.min(state.settings.katagoBatchSize, 64)),
+            maxChildren: Math.max(4, Math.min(state.settings.katagoMaxChildren, boardSize * boardSize)),
+            reuseTree: false,
+            ownershipMode: 'none',
+            analysisGroup: 'background',
+            conservativePass: state.settings.katagoConservativePass,
+            fillDameBeforePass: state.settings.katagoFillDameBeforePass,
+          }),
+      })
+      .then((payload) => {
+        if (!Number.isFinite(payload.rootScoreLead)) throw new Error('The engine returned no score for that move.');
+        return {
+          x,
+          y,
+          pointsLost: drillPointsLostFromSearch({
+            mover,
+            referenceScoreLead: request.referenceScoreLead,
+            scoreLeadAfterGuess: payload.rootScoreLead,
+          }),
+        };
+      });
+  },
+
+  cancelGuessEvaluation: (owner: GuessEvaluationOwner) => {
+    if (owner === 'drill') {
+      drillGuessToken++;
+      // Settled here rather than by the rejection, which arrives a tick later:
+      // the drill must stop saying "Evaluating" the moment it stops evaluating.
+      const drill = get().mistakeDrill;
+      if (drill?.pendingGuess) set({ mistakeDrill: { ...drill, pendingGuess: null } });
+    }
+    analysisQueue.cancelGroup(`guess-check:${owner}`, 'Guess check canceled');
+  },
 
   /**
    * Ask what the move here is worth, by evaluating the same position after the
@@ -6069,6 +6217,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
 
   startMistakeDrill: (side: DrillSide = 'both') => {
+    if (get().mistakeDrill?.pendingGuess) get().cancelGuessEvaluation('drill');
     const state = get();
     const mistakes = collectDrillMistakes({
       rootNode: state.rootNode,
@@ -6115,6 +6264,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const state = get();
     const drill = state.mistakeDrill;
     if (!drill || drill.phase !== 'asking') return;
+    // One answer at a time: a second tap while the first is being searched is
+    // far more often a slip than a change of mind, and "Show me" is there for
+    // a player who does not want to wait.
+    if (drill.pendingGuess) return;
     const mistake = drill.mistakes[drill.index];
     if (!mistake) return;
     const parent = findNodeOnLine(state.rootNode, state.activeBranchChildIds, mistake.parentNodeId);
@@ -6122,24 +6275,75 @@ export const useGameStore = create<GameStore>((set, get) => ({
       set({ mistakeDrill: null });
       return;
     }
-    const verdict = gradeDrillGuess(parent, { x, y }, mistake.pointsLost, mistake.played);
-    if (!verdict) return;
-    const solvedIds = isDrillSolved(verdict.kind) && !drill.solvedIds.includes(mistake.nodeId)
-      ? [...drill.solvedIds, mistake.nodeId]
-      : drill.solvedIds;
-    set({ mistakeDrill: { ...drill, phase: 'answered', verdict, revealed: false, solvedIds } });
+    const guess = { x, y };
+    const token = ++drillGuessToken;
+    // Grades against the session the answer was given in. Everything that
+    // moves the drill on bumps the token, so a late search finds it stale.
+    const finish = (evaluation: DrillGuessEvaluation | null) => {
+      if (token !== drillGuessToken) return;
+      const current = get().mistakeDrill;
+      if (!current || current.phase !== 'asking' || current.mistakes[current.index] !== mistake) return;
+      const verdict = gradeDrillGuess(parent, guess, mistake.pointsLost, mistake.played, evaluation);
+      if (!verdict) {
+        set({ mistakeDrill: { ...current, pendingGuess: null } });
+        return;
+      }
+      const solvedIds = isDrillSolved(verdict.kind) && !current.solvedIds.includes(mistake.nodeId)
+        ? [...current.solvedIds, mistake.nodeId]
+        : current.solvedIds;
+      set({ mistakeDrill: { ...current, phase: 'answered', verdict, revealed: false, solvedIds, pendingGuess: null } });
+    };
+
+    const analysis = parent.analysis;
+    const referenceScoreLead = analysis ? drillReferenceScoreLead(analysis) : null;
+    if (!analysis || referenceScoreLead === null || !drillGuessNeedsEvaluation(analysis.moves, guess, mistake.played)) {
+      finish(null);
+      return;
+    }
+    const position = enginePositionForNode(parent, state.rootNode.gameState.board, state.settings.gameRules);
+    const legal = playGuess(position, guess);
+    if (!legal.ok) {
+      // Not graded and not counted: an illegal point is a slip of the finger,
+      // and the position is still being asked.
+      set({ notification: { message: illegalGuessText(legal.reason), type: 'info' } });
+      return;
+    }
+    set({ mistakeDrill: { ...drill, pendingGuess: guess } });
+    get()
+      .evaluateGuess({ owner: 'drill', positionId: parent.id, position, guess, referenceScoreLead })
+      .then(finish)
+      .catch((err: unknown) => {
+        if (token !== drillGuessToken) return;
+        if (isAnalysisCanceled(err)) {
+          // Stopped, not failed: back to asking, with the guess still the
+          // player's to make.
+          const current = get().mistakeDrill;
+          if (current?.pendingGuess) set({ mistakeDrill: { ...current, pendingGuess: null } });
+          return;
+        }
+        // The engine could not be asked. Grade what is known -- "the engine did
+        // not consider" it, which is true -- rather than leave the drill
+        // waiting on a search that will never come.
+        const message = err instanceof Error ? err.message : String(err);
+        set({ notification: { message: `Could not evaluate that move: ${message}`, type: 'error' } });
+        finish(null);
+      });
   },
 
-  revealMistakeDrill: () => set((state) => {
-    const drill = state.mistakeDrill;
-    if (!drill || drill.phase !== 'asking') return {};
-    return { mistakeDrill: { ...drill, phase: 'answered', verdict: null, revealed: true } };
-  }),
+  revealMistakeDrill: () => {
+    const drill = get().mistakeDrill;
+    if (!drill || drill.phase !== 'asking') return;
+    get().cancelGuessEvaluation('drill');
+    set((state) => (state.mistakeDrill
+      ? { mistakeDrill: { ...state.mistakeDrill, phase: 'answered', verdict: null, revealed: true, pendingGuess: null } }
+      : {}));
+  },
 
   advanceMistakeDrill: () => {
     const state = get();
     const drill = state.mistakeDrill;
     if (!drill || drill.phase === 'done') return;
+    if (drill.pendingGuess) get().cancelGuessEvaluation('drill');
     const nextIndex = drill.index + 1;
     if (nextIndex >= drill.mistakes.length) {
       set({ mistakeDrill: { ...drill, phase: 'done', verdict: null, revealed: false } });
@@ -6171,19 +6375,23 @@ export const useGameStore = create<GameStore>((set, get) => ({
     get().jumpToNode(target);
   },
 
-  stopMistakeDrill: () => set((state) => {
-    const drill = state.mistakeDrill;
-    if (!drill) return {};
-    // Say how it went on the way out, so a drill abandoned halfway still leaves
-    // the player with the one number they were working towards.
-    const attempted = drill.phase === 'done' ? drill.mistakes.length : drill.index + (drill.phase === 'answered' ? 1 : 0);
-    return {
-      mistakeDrill: null,
-      notification: attempted > 0
-        ? { message: drillSummaryText(drill.solvedIds.length, attempted), type: 'info' as const }
-        : state.notification,
-    };
-  }),
+  stopMistakeDrill: () => {
+    if (get().mistakeDrill?.pendingGuess) get().cancelGuessEvaluation('drill');
+    else drillGuessToken++;
+    set((state) => {
+      const drill = state.mistakeDrill;
+      if (!drill) return {};
+      // Say how it went on the way out, so a drill abandoned halfway still leaves
+      // the player with the one number they were working towards.
+      const attempted = drill.phase === 'done' ? drill.mistakes.length : drill.index + (drill.phase === 'answered' ? 1 : 0);
+      return {
+        mistakeDrill: null,
+        notification: attempted > 0
+          ? { message: drillSummaryText(drill.solvedIds.length, attempted), type: 'info' as const }
+          : state.notification,
+      };
+    });
+  },
 
   navigateNextMistake: () => {
       get().findMistake('redo');

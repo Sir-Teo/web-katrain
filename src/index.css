@@ -7250,6 +7250,29 @@
   background: #dc2626;
 }
 
+/* A guess the review never looked at, while a short search grades it. */
+.drill-mark[data-drill-mark='pending'] {
+  color: #2563eb;
+  animation: drill-mark-pending 1.2s ease-in-out infinite;
+}
+
+.drill-mark[data-drill-mark='pending'] .drill-mark-label {
+  color: #eff6ff;
+  background: #2563eb;
+}
+
+@keyframes drill-mark-pending {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drill-mark[data-drill-mark='pending'] {
+    animation: none;
+  }
+}
+
 /* One-shot notable-move animations (score-loss pill, set-up sparkle). */
 .move-anim {
   position: absolute;
