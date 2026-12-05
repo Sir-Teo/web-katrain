@@ -341,6 +341,8 @@ export interface MistakeDrillSession {
    * on the phase keeps working; this is only what the chip says and marks.
    */
   pendingGuess?: { x: number; y: number } | null;
+  /** True once the position being answered was kept as a practice card. */
+  savedForPractice?: boolean;
 }
 
 /**

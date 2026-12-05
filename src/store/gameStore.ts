@@ -8,7 +8,7 @@ import { getKataGoEngineClient, isKataGoCanceledError } from '../engine/katago/c
 import type { KataGoAnalysisPayload } from '../engine/katago/types';
 import { ENGINE_MAX_TIME_MS, ENGINE_MAX_VISITS } from '../engine/katago/limits';
 import { clampAnalysisVisits } from '../utils/visitPresets';
-import { DEFAULT_EVAL_THRESHOLDS } from '../utils/nodeAnalysis';
+import { computeNodePointsLost, DEFAULT_EVAL_THRESHOLDS } from '../utils/nodeAnalysis';
 import { KATAGO_HUMAN_MODEL_URL, KATAGO_RECOMMENDED_MODEL_URL, KATAGO_SMALL_MODEL_PATH } from '../engine/katago/modelDefaults';
 import { KATAGO_HUMAN_PROFILE_DEFAULT } from '../engine/katago/searchParams';
 import { decodeKaTrainKt, kaTrainAnalysisToAnalysisResult } from '../utils/katrainSgfAnalysis';
@@ -22,6 +22,7 @@ import { makeAnalysisPositionKey, makeGameStateAnalysisPositionKey } from '../ut
 import { computeTenukiValue, opponentFollowUp, type TenukiAnalysisState } from '../utils/tenukiValue';
 import {
   collectDrillMistakes,
+  DRILL_CLOSE_ENOUGH_LOSS,
   drillGuessNeedsEvaluation,
   drillPointsLostFromSearch,
   drillReferenceScoreLead,
@@ -30,10 +31,13 @@ import {
   gradeDrillGuess,
   isDrillSolved,
   type DrillGuessEvaluation,
+  type DrillMistake,
   type DrillSide,
   type MistakeDrillSession,
 } from '../utils/mistakeDrill';
 import { enginePositionForNode, illegalGuessText, playGuess, type EnginePosition } from '../utils/guessPosition';
+import { buildPracticeCard } from '../utils/practiceCards';
+import { usePracticeStore } from './practiceStore';
 import {
   analysisQueue,
   isAnalysisQueueCanceledError,
@@ -256,6 +260,12 @@ interface GameStore extends GameState {
   cancelGuessEvaluation: (owner: GuessEvaluationOwner) => void;
   /** Give up on the current position and show what the engine wanted. */
   revealMistakeDrill: () => void;
+  /**
+   * Keep the position on the board as a practice card, graded against its
+   * analysis. The move played from here on this line, when it gave up more
+   * than the close-enough margin, is kept as the move to avoid.
+   */
+  rememberPosition: () => void;
   /** Move on to the next position, or finish. */
   advanceMistakeDrill: () => void;
   /** Put the board back on the position the drill is asking about. */
@@ -1881,6 +1891,27 @@ let drillGuessToken = 0;
  */
 const GUESS_CHECK_VISITS = 48;
 const GUESS_CHECK_MAX_TIME_MS = 6000;
+
+/**
+ * Keeps a drill position the player did not solve as a practice card, so the
+ * miss comes back on a schedule instead of being forgotten with the drill.
+ * A position that already has a card counts the miss against it. True when a
+ * card was made; the store persists it without holding the drill up.
+ */
+const saveDrillMistakeForPractice = (parent: GameNode, mistake: DrillMistake): boolean => {
+  const state = useGameStore.getState();
+  const card = buildPracticeCard({
+    node: parent,
+    rootNode: state.rootNode,
+    rules: state.settings.gameRules,
+    origin: 'drill',
+    played: { x: mistake.played.x, y: mistake.played.y, pointsLost: mistake.pointsLost },
+    now: Date.now(),
+  });
+  if (!card) return false;
+  void usePracticeStore.getState().addCard(card, { onExisting: 'lapse' });
+  return true;
+};
 
 const ANALYSIS_QUEUE_PRIORITY = {
   // Above live analysis, deliberately: the player has committed to a move and
@@ -6288,10 +6319,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
         set({ mistakeDrill: { ...current, pendingGuess: null } });
         return;
       }
-      const solvedIds = isDrillSolved(verdict.kind) && !current.solvedIds.includes(mistake.nodeId)
+      const solved = isDrillSolved(verdict.kind);
+      const solvedIds = solved && !current.solvedIds.includes(mistake.nodeId)
         ? [...current.solvedIds, mistake.nodeId]
         : current.solvedIds;
-      set({ mistakeDrill: { ...current, phase: 'answered', verdict, revealed: false, solvedIds, pendingGuess: null } });
+      const savedForPractice = !solved && saveDrillMistakeForPractice(parent, mistake);
+      set({ mistakeDrill: { ...current, phase: 'answered', verdict, revealed: false, solvedIds, pendingGuess: null, savedForPractice } });
     };
 
     const analysis = parent.analysis;
@@ -6334,9 +6367,51 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const drill = get().mistakeDrill;
     if (!drill || drill.phase !== 'asking') return;
     get().cancelGuessEvaluation('drill');
-    set((state) => (state.mistakeDrill
-      ? { mistakeDrill: { ...state.mistakeDrill, phase: 'answered', verdict: null, revealed: true, pendingGuess: null } }
+    // Asking to be shown is not finding it, so the position goes to practice
+    // just as a wrong answer would.
+    const state = get();
+    const mistake = drill.mistakes[drill.index];
+    const parent = mistake ? findNodeOnLine(state.rootNode, state.activeBranchChildIds, mistake.parentNodeId) : null;
+    const savedForPractice = !!(mistake && parent && saveDrillMistakeForPractice(parent, mistake));
+    set((latest) => (latest.mistakeDrill
+      ? { mistakeDrill: { ...latest.mistakeDrill, phase: 'answered', verdict: null, revealed: true, pendingGuess: null, savedForPractice } }
       : {}));
+  },
+
+  rememberPosition: () => {
+    const state = get();
+    const node = state.currentNode;
+    // The move played here on this line is the one to avoid, if it was a real
+    // loss; a good move played is not a mistake to be warned off.
+    const child = getActiveChild(node, state.activeBranchChildIds);
+    const childLoss = child?.move && child.move.x >= 0 ? computeNodePointsLost(child) : null;
+    const played = child?.move && typeof childLoss === 'number' && Number.isFinite(childLoss) && childLoss > DRILL_CLOSE_ENOUGH_LOSS
+      ? { x: child.move.x, y: child.move.y, pointsLost: childLoss }
+      : null;
+    const card = buildPracticeCard({
+      node,
+      rootNode: state.rootNode,
+      rules: state.settings.gameRules,
+      origin: 'remembered',
+      played,
+      now: Date.now(),
+    });
+    if (!card) {
+      set({
+        notification: {
+          message: 'Analyze this position first \u2014 a practice card is graded against the engine\u2019s candidate moves.',
+          type: 'info',
+        },
+      });
+      return;
+    }
+    void usePracticeStore.getState().addCard(card, { onExisting: 'keep' }).then((result) => {
+      set({
+        notification: result === 'exists'
+          ? { message: 'This position is already in your practice cards.', type: 'info' }
+          : { message: 'Position saved to Practice.', type: 'success' },
+      });
+    });
   },
 
   advanceMistakeDrill: () => {
@@ -6345,12 +6420,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!drill || drill.phase === 'done') return;
     if (drill.pendingGuess) get().cancelGuessEvaluation('drill');
     const nextIndex = drill.index + 1;
+    // Per-answer state goes with the answer.
+    const cleared = { verdict: null, revealed: false, pendingGuess: null, savedForPractice: false };
     if (nextIndex >= drill.mistakes.length) {
-      set({ mistakeDrill: { ...drill, phase: 'done', verdict: null, revealed: false } });
+      set({ mistakeDrill: { ...drill, ...cleared, phase: 'done' } });
       return;
     }
     const next = drill.mistakes[nextIndex]!;
-    set({ mistakeDrill: { ...drill, index: nextIndex, phase: 'asking', verdict: null, revealed: false } });
+    set({ mistakeDrill: { ...drill, ...cleared, index: nextIndex, phase: 'asking' } });
     const target = findNodeOnLine(state.rootNode, state.activeBranchChildIds, next.parentNodeId);
     if (target) get().jumpToNode(target);
   },

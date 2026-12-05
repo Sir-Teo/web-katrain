@@ -9,6 +9,7 @@ import { formatMoveLabel } from '../layout/ui-utils';
 import { MoveTree } from '../MoveTree';
 import { ScoreWinrateGraph } from '../ScoreWinrateGraph';
 import { TenukiRow } from '../TenukiRow';
+import { RememberPositionButton } from '../RememberPositionButton';
 import { CandidateMoveList } from '../CandidateMoveList';
 import { AnalysisExperienceToggle } from '../AnalysisExperienceToggle';
 import { NotesPanel } from '../NotesPanel';
@@ -1323,7 +1324,9 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
             {/* Candidates: the engine's moves as rows, for reading five of them
                 against each other rather than one hovered circle at a time. */}
             <div className={`section${sections.candidates ? ' open' : ''}`}>
-              {sectionHead('candidates', 'Candidates', 'list')}
+              {/* Saving the position for practice sits with the candidates it
+                  will be graded against. */}
+              {sectionHead('candidates', 'Candidates', 'list', <RememberPositionButton variant="dashboard" />)}
               <div className="section-body flush">
                 <CandidateMoveList hoveredKey={hoveredCandidateKey} onHover={onHoverCandidate} />
               </div>

@@ -139,6 +139,7 @@ import { GAME_RECORD_ACCEPT, GAME_RECORD_EXTENSION, isGameRecordFile, readGameRe
 import { getPvAnimationProgress } from '../utils/pvAnimation';
 import { resolveCandidatePreview } from '../utils/candidatePreview';
 import { commitPendingGameDrafts, GAME_DRAFT_COMMITTED_EVENT } from '../utils/gameDrafts';
+import { REMEMBER_POSITION_LABEL, REMEMBER_POSITION_NEEDS_ANALYSIS } from './RememberPositionButton';
 
 const settingsModalChunk = createWarmableLazy(() => import('./SettingsModal'), (module) => module.SettingsModal);
 const SettingsModal = settingsModalChunk.Component;
@@ -3014,6 +3015,14 @@ export const Layout: React.FC = () => {
         category: 'Analysis',
         run: () => startMistakeDrill('white'),
         keywords: ['review', 'blunder', 'practice', 'quiz'],
+      },
+      {
+        id: 'remember-position',
+        label: REMEMBER_POSITION_LABEL,
+        category: 'Study',
+        disabledReason: currentNode.analysis?.moves?.length ? undefined : REMEMBER_POSITION_NEEDS_ANALYSIS,
+        run: () => useGameStore.getState().rememberPosition(),
+        keywords: ['practice', 'card', 'spaced repetition', 'review later', 'bookmark', 'save position', 'flashcard'],
       },
       {
         id: 'toggle-library',

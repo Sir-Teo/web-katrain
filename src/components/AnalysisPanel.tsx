@@ -16,6 +16,7 @@ import type { AnalysisExperience } from '../types';
 import { EngineStatusBadge } from './layout/ui';
 import { useGameStore } from '../store/gameStore';
 import { TenukiRow } from './TenukiRow';
+import { RememberPositionButton } from './RememberPositionButton';
 import { AnalysisModelNotice } from './AnalysisModelNotice';
 import { evalColorToCss, getKaTrainEvalColors } from '../utils/katrainTheme';
 import { DEFAULT_EVAL_THRESHOLDS } from '../utils/nodeAnalysis';
@@ -817,7 +818,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
             {statsActions}
           </div>
         )}
-        <TenukiRow />
+        <TenukiRow trailing={<RememberPositionButton variant="panel" />} />
       </div>
     </div>
   );

@@ -3267,6 +3267,9 @@ export const GoBoard: React.FC<GoBoardProps> = ({
                       : mistakeDrill.revealed
                         ? drillRevealText(drillMistake!, currentNode)
                         : drillVerdictText(mistakeDrill.verdict!)}
+                {/* Said once, where the miss is read, so the player knows the
+                    position will come back rather than wondering where it went. */}
+                {drillAnswered && mistakeDrill.savedForPractice ? ' Saved to Practice.' : null}
               </span>
               {/* One group, so the actions wrap together instead of leaving the
                   close button stranded on a row of its own. */}
