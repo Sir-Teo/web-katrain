@@ -34,7 +34,7 @@ The Vite dev server sends the COOP/COEP headers required for threaded WASM.
 | `npm run test:analysis` | Stop real WASM analysis with Escape, require worker cancellation within 1 second, restart, and play a move. The obsolete search must cancel and the current position's evaluation must render within 2.5 seconds. Uses a production build, the bundled test model, and an isolated browser profile. Writes timing evidence and screenshots. Not in `verify` or CI. |
 | `npm run bench` | Time the MCTS search. `BENCH_OUT=f.json` records a run, `BENCH_BASELINE=f.json` prints the delta against it. Needs a model. |
 | `npm run test:study` | Reproduce large-study regressions in Chrome: marker edits, 12,000-node export and nested import, solution lookup, branch copy/paste, setup replay, and 10,000-entry library import naming. Uses an isolated profile and the dev store; reports operation timings separately from production INP. Not in `verify` or CI. |
-| `npm run test:offline` | Check first-ever offline analysis and recovery in separate fresh profiles: cache the default board and unstarted engine, disable HTTP caches, cut page/service-worker networking and require real WASM results for newly played positions. An uncached worker fetch verifies the network boundary. Uses the deployment path in `dist/`; serves without COOP/COEP like GitHub Pages. Run `build` first. Not in `verify` or CI. |
+| `npm run test:offline` | Check first-ever offline analysis and recovery in separate fresh profiles: cache the default board and unstarted engine, disable HTTP caches, cut page/service-worker networking and require real WASM results for newly played positions. An uncached worker fetch verifies the network boundary. Uses the deployment path in `dist/`; serves without COOP/COEP like GitHub Pages and requires the service worker to isolate the offline visit, so offline analysis runs on the threaded WASM build. Run `build` first. Not in `verify` or CI. |
 | `npm run lint` | Run ESLint. |
 | `npm run build` | Run `tsc -b` and build Vite output into `dist/`. |
 | `npm run preview` | Serve `dist/` locally with preview headers. |
@@ -156,8 +156,9 @@ Settings.
 
 **Threaded WASM is unavailable**
 
-Check that the page is served with COOP/COEP headers. Vite dev and preview are
-already configured.
+Check that `crossOriginIsolated` is true in the page. Vite dev and preview send
+COOP/COEP themselves. In production the service worker adds them, so the first
+visit to a host without the headers is single-threaded until the next load.
 
 **Production app looks stale**
 

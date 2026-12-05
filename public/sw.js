@@ -31,18 +31,17 @@ const PRECACHE_URLS = [
   './models/katago-small.bin.gz',
   // One of the three TFJS builds, not all three. TFJS picks exactly one at
   // runtime: the threaded one only when the page is cross-origin isolated, the
-  // plain one only where SIMD is missing, and the SIMD one otherwise. The
-  // deployed site is GitHub Pages, which cannot send COOP/COEP -- README and
-  // docs/deployment.md both say so -- and without them `SharedArrayBuffer` is
-  // undefined, which is the feature test TFJS uses. So on the live site the
-  // threaded build is never requested, and no browser new enough to run this
-  // app asks for the non-SIMD one either.
+  // plain one only where SIMD is missing, and the SIMD one otherwise.
   //
-  // That made 746KB of a 1.17MB wasm precache dead weight on the first visit,
-  // for the same reason the manifest screenshots are not in this list. Both of
-  // the others stay cache-first at runtime, so a self-hosted deployment that
-  // does send the headers still keeps its threaded build after using it once.
-  './tfjs/tfjs-backend-wasm-simd.wasm',
+  // Offline, the page is always one this worker served, and this worker makes
+  // every page it serves cross-origin isolated (see `withIsolationHeaders`), so
+  // the threaded build is the one an offline launch asks for. The SIMD build is
+  // what a first visit uses, before this worker controls anything -- online,
+  // by definition -- and it stays cache-first like every other wasm. A browser
+  // that ignored the headers would ask for the SIMD build offline, miss, and
+  // fall back to the CPU backend: slower, still working. No browser new enough
+  // to run this app asks for the non-SIMD build.
+  './tfjs/tfjs-backend-wasm-threaded-simd.wasm',
   // The default Hikaru board loads before this worker controls a first visit.
   // Runtime caching cannot recover those requests after the network goes away.
   './themes/hikaru/board.svg',
@@ -72,6 +71,70 @@ const PRECACHE_URLS = [
  * offline -- and everything else is allowed to fail on its own.
  */
 const PRECACHE_REQUIRED = ['./', './index.html'];
+
+/**
+ * What a precache of the engine would cost a reader who asked to save data.
+ *
+ * The optional list above is mostly engine: a 3.8MB model, a wasm build and the
+ * worker bundle, fetched in the background on the first visit whether or not
+ * the reader ever analyzes. On a metered or 2G connection, with Save-Data on,
+ * that is megabytes spent on a guess. Leave the engine to load when it is first
+ * used -- everything in it is cache-first, so one use still keeps it offline.
+ * The shell and the board images stay: they are what the page already showed.
+ */
+const ENGINE_PRECACHE_URLS = new Set(['./models/katago-small.bin.gz', './tfjs/tfjs-backend-wasm-threaded-simd.wasm']);
+
+const isDataConstrained = () => {
+  try {
+    const connection = self.navigator?.connection;
+    if (!connection) return false;
+    return connection.saveData === true || connection.effectiveType === '2g' || connection.effectiveType === 'slow-2g';
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Cross-origin isolation, added by this worker.
+ *
+ * Threaded WASM needs `SharedArrayBuffer`, and browsers only expose it to a
+ * cross-origin-isolated page: one served with COOP `same-origin` and COEP
+ * `require-corp`. The deployed site is GitHub Pages, which cannot send custom
+ * headers, so the engine ran on one core there however many the machine had.
+ * But this worker already stands between the page and the network for every
+ * same-origin request, and a response it hands back is the response the browser
+ * acts on, headers included. Adding the two headers here makes every page this
+ * worker serves isolated, on any host.
+ *
+ * What require-corp asks of the page: any cross-origin subresource loaded
+ * without CORS must opt in with `Cross-Origin-Resource-Policy`. This app loads
+ * none. Models, OGS games and SGF URLs are fetched with CORS, which
+ * require-corp allows, and every other outside host is a link. COOP cuts the
+ * page off from windows it opens or was opened by, and it opens none.
+ *
+ * A first visit is not isolated: the worker does not control the page that
+ * registers it, and the headers a page loaded with cannot change afterwards.
+ * Reloading to fix that, as some isolation shims do, would throw away whatever
+ * the reader did in the first seconds of their first visit, so the first
+ * session runs single-threaded and every later one is isolated.
+ *
+ * Responses the worker cannot rebuild -- opaque ones, and the manual redirects
+ * a navigation can return -- pass through untouched.
+ */
+const ISOLATION_HEADERS = [
+  ['Cross-Origin-Opener-Policy', 'same-origin'],
+  ['Cross-Origin-Embedder-Policy', 'require-corp'],
+];
+
+const withIsolationHeaders = (response) => {
+  if (!response || response.status === 0 || response.type === 'opaque' || response.type === 'opaqueredirect') {
+    return response;
+  }
+  const headers = new Headers(response.headers);
+  if (ISOLATION_HEADERS.every(([name, value]) => headers.get(name) === value)) return response;
+  for (const [name, value] of ISOLATION_HEADERS) headers.set(name, value);
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+};
 
 const isSameOrigin = (url) => url.origin === self.location.origin;
 
@@ -203,10 +266,12 @@ self.addEventListener('install', (event) => {
         await cache.addAll(PRECACHE_REQUIRED);
         const entryAssets = await entryAssetUrls(cache);
         if (entryAssets.length > 0) await cache.addAll(entryAssets);
-        await Promise.allSettled(
-          [...PRECACHE_URLS.filter((url) => !PRECACHE_REQUIRED.includes(url)), ...await offlineEngineAssetUrls(cache)]
-            .map((url) => cache.add(url))
+        const constrained = isDataConstrained();
+        const optional = PRECACHE_URLS.filter(
+          (url) => !PRECACHE_REQUIRED.includes(url) && !(constrained && ENGINE_PRECACHE_URLS.has(url))
         );
+        const engine = constrained ? [] : await offlineEngineAssetUrls(cache);
+        await Promise.allSettled([...optional, ...engine].map((url) => cache.add(url)));
       })
   );
 });
@@ -343,6 +408,7 @@ self.addEventListener('fetch', (event) => {
           const cache = await caches.open(APP_SHELL_CACHE);
           return (await cache.match('./', MATCH_OPTIONS)) || cache.match('./index.html', MATCH_OPTIONS);
         })
+        .then(withIsolationHeaders)
     );
     return;
   }
@@ -359,7 +425,7 @@ self.addEventListener('fetch', (event) => {
             }
             return response;
           })
-      )
+      ).then(withIsolationHeaders)
     );
     return;
   }
@@ -379,6 +445,6 @@ self.addEventListener('fetch', (event) => {
         if (cached) return cached;
         return caches.match(request, MATCH_OPTIONS);
       }
-    })
+    }).then(withIsolationHeaders)
   );
 });

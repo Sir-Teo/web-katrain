@@ -88,8 +88,19 @@ The Vite dev and preview servers set the headers. The production build ships
 ```
 
 Hosts such as Netlify and Cloudflare Pages can honor that file. GitHub Pages
-does not support custom response headers, so WASM runs single-threaded there.
-The app still works, and WebGPU is unaffected by this limitation.
+does not support custom response headers, so the service worker adds them
+instead: every response it serves carries COOP `same-origin` and COEP
+`require-corp`, which makes every page it controls cross-origin isolated. A
+first visit is not controlled yet, so it runs WASM single-threaded; the worker
+does not reload the page to change that, because a reload would discard what the
+reader did in the first seconds of the visit. Later visits, offline ones
+included, run threaded. WebGPU is unaffected either way.
+
+`require-corp` blocks cross-origin subresources loaded without CORS unless they
+send `Cross-Origin-Resource-Policy`. The app loads none: model downloads, OGS
+games and SGF URLs are CORS fetches, and other outside hosts are links. Keep it
+that way when adding features, or the subresource will fail on every visit
+after the first.
 
 ## Service Worker and Offline Cache
 
@@ -105,10 +116,16 @@ The service worker precaches:
 - The analysis worker, even before the first analysis. The build records its
   hashed filename in `index.html`; caching it does not start the engine. Like
   the model, a failed worker download leaves the offline board available.
-- One TensorFlow.js WASM build, `tfjs-backend-wasm-simd.wasm`. TFJS chooses one
-  of the three at runtime, and the other two cannot be chosen here: the threaded
-  build needs cross-origin isolation, which GitHub Pages cannot provide, and the
-  non-SIMD build is for browsers older than this app supports.
+- One TensorFlow.js WASM build, `tfjs-backend-wasm-threaded-simd.wasm`. TFJS
+  chooses one of the three at runtime. An offline launch is always a page the
+  service worker served, and so always isolated, so the threaded build is the
+  one it asks for. The SIMD build is what an uncontrolled first visit uses,
+  online; it is cached when used. The non-SIMD build is for browsers older than
+  this app supports.
+
+With Save-Data on, or on a 2G connection, the worker skips the engine part of
+the precache (the model, the wasm build and the worker bundle) and leaves it to
+be cached on first use.
 - The board and stone images the *default* theme draws. The other themes are
   cached the first time they are used.
 

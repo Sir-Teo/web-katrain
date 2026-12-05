@@ -79,7 +79,11 @@ function deploymentBase(index) {
   return decodeURIComponent(pathname.slice(0, assets + 1));
 }
 
-/** Match GitHub Pages: no COOP/COEP, so TFJS uses the precached SIMD WASM build. */
+/**
+ * Match GitHub Pages: no COOP/COEP. The service worker adds them to what it
+ * serves, so the offline visit is cross-origin isolated and TFJS asks for the
+ * precached threaded WASM build; the first visit, not yet controlled, is not.
+ */
 function serveDist(root, base) {
   return http.createServer((request, response) => {
     const requested = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
@@ -144,11 +148,26 @@ async function configureOffline(cdp, devtoolsPort, controlUrl) {
     // Dedicated workers reject this CDP command. They inherit page emulation;
     // the worker's positive/negative fetch controls below prove the boundary.
     if (info.type !== 'worker') await command(client, 'Network.emulateNetworkConditions', OFFLINE, sessionId);
+    // Threaded WASM starts its pthreads as workers of the engine worker, which
+    // the page's auto-attach does not reach. Attach them too, so every target
+    // is accounted for, but without pausing them: see the listener below.
+    if (info.type === 'worker') {
+      await command(client, 'Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, sessionId);
+    }
     configured.set(info.targetId, info.type);
   };
   const unsubscribe = cdp.on(message => {
     if (message.method !== 'Target.attachedToTarget') return;
     const { sessionId, targetInfo } = message.params;
+    // A worker's own worker: a pthread of threaded WASM, from a blob URL, with
+    // nothing to fetch. Its debugger session runs on the engine worker's
+    // thread, which blocks until its pthreads start, so a Network command sent
+    // to it never returns. Like the dedicated worker, it inherits the page's
+    // network emulation; the engine worker's fetch control below proves that.
+    if (message.sessionId) {
+      configured.set(targetInfo.targetId, 'nested-worker');
+      return;
+    }
     if (targetInfo.type === 'worker') workers.set(targetInfo.targetId, sessionId);
     let job;
     job = (async () => {
@@ -190,6 +209,10 @@ async function configureOffline(cdp, devtoolsPort, controlUrl) {
         const offlineControl = await fetchControl(currentWorker?.[1]);
         assert.equal(offlineControl.ok, false, 'The dedicated worker still reaches the uncached endpoint');
         console.log('Worker network control: reachable online and blocked offline');
+        const workerIsolation = await command(cdp, 'Runtime.evaluate', {
+          expression: 'self.crossOriginIsolated === true', returnByValue: true,
+        }, currentWorker?.[1]);
+        assert.equal(workerIsolation.result.value, true, 'The engine worker is not cross-origin isolated offline');
       },
       close() { unsubscribe(); browser.close(); },
     };
@@ -246,6 +269,9 @@ async function main({ coldStart }) {
     await navigate(cdp, url);
     await wait(cdp, '!!document.querySelector("[data-board-snapshot=true]")');
     await wait(cdp, 'navigator.serviceWorker.controller?.state==="activated"', 'First-visit service worker');
+    // The worker cannot change the headers of a page it did not serve, and the
+    // first visit does not reload to fix that.
+    assert.equal(await evaluate(cdp, 'crossOriginIsolated'), false, 'A first visit cannot be isolated by its worker');
     await wait(cdp, `(async()=>{
       const urls=performance.getEntriesByType('resource').map(e=>e.name).filter(u=>{
         const pathname=new URL(u).pathname;return pathname.includes('/themes/')||pathname.includes('/katrain/');
@@ -285,6 +311,7 @@ async function main({ coldStart }) {
       await click(cdp, `[...document.querySelectorAll('button')].find(e=>e.textContent.trim()==='Restore Game')`);
     }
     await wait(cdp, '!document.querySelector("[role=dialog]")&&!history.state?.webKatrainOverlay');
+    assert.equal(await evaluate(cdp, 'crossOriginIsolated'), true, 'The service worker did not isolate the offline page');
     const before = await evaluate(cdp, 'document.querySelector("[data-board-snapshot]").dataset.boardStones');
     const point = await evaluate(cdp, `(()=>{
       const e=document.querySelector('[data-board-snapshot]'),r=e.getBoundingClientRect();
@@ -302,7 +329,7 @@ async function main({ coldStart }) {
     assert.equal(controlRequests, 1, 'An offline fetch reached the control server');
     const failed = await evaluate(cdp, `performance.getEntriesByType('resource').filter(e=>e.responseStatus===0).map(e=>new URL(e.name).pathname)`);
     assert.deepEqual(failed, [], `Requests failed offline: ${JSON.stringify(failed)}`);
-    console.log(`Offline check passed: ${coldStart ? 'first-ever analysis' : 'restored game'}, cached board and a fresh ${offline.result.visits}-visit WASM result for White`);
+    console.log(`Offline check passed: ${coldStart ? 'first-ever analysis' : 'restored game'}, cached board and a fresh ${offline.result.visits}-visit threaded WASM result for White on an isolated page`);
   } catch (error) {
     if (cdp) console.error('Offline UI:', await evaluate(cdp, `(()=>({
       dialogs:[...document.querySelectorAll('[role=dialog]')].map(e=>e.getAttribute('aria-labelledby')),

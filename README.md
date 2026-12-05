@@ -166,8 +166,11 @@ Cross-Origin-Embedder-Policy: require-corp
 ```
 
 Vite dev and preview send these headers. The production build includes
-`public/_headers` for hosts that honor it. GitHub Pages still works without
-custom headers, but WASM runs single-threaded there; WebGPU is unaffected.
+`public/_headers` for hosts that honor it. Hosts that cannot send headers, such
+as GitHub Pages, get them from the service worker, which adds them to every page
+it serves: the first visit runs WASM single-threaded, and every later visit,
+including offline ones, is isolated and threaded. WebGPU is unaffected either
+way.
 
 ## Documentation
 

@@ -6,15 +6,24 @@ type Listener = (event: never) => void;
 type FakeResponse = {
   status: number;
   body: string;
+  type?: string;
+  headers?: Headers;
   clone: () => FakeResponse;
   text: () => Promise<string>;
 };
-const response = (body: string, status = 200): FakeResponse => ({
+const response = (body: string, status = 200, headers?: Headers, type?: string): FakeResponse => ({
   status,
   body,
-  clone: () => response(body, status),
+  type,
+  headers,
+  clone: () => response(body, status, headers, type),
   text: () => Promise.resolve(body),
 });
+
+/** `new Response(body, init)` as sw.js calls it, producing another fake. */
+function FakeResponseConstructor(body: string, init: { status: number; headers: Headers }): FakeResponse {
+  return response(body, init.status, init.headers);
+}
 
 /**
  * Runs public/sw.js with a stub `self` and `caches` and returns what `install`
@@ -35,7 +44,7 @@ const BUILT_INDEX_HTML = `<!doctype html><html><head>
   <script src="https://cdn.example.com/other.js"></script>
 </head><body></body></html>`;
 
-function runInstall(options: { failing?: string[]; indexHtml?: string } = {}) {
+function runInstall(options: { failing?: string[]; indexHtml?: string; connection?: Record<string, unknown> } = {}) {
   const failing = new Set(options.failing ?? []);
   const indexHtml = options.indexHtml ?? BUILT_INDEX_HTML;
   const added: string[] = [];
@@ -66,6 +75,7 @@ function runInstall(options: { failing?: string[]; indexHtml?: string } = {}) {
     skipWaiting: () => { skipWaitingCalls += 1; },
     clients: { claim: () => Promise.resolve() },
     location: { origin: 'https://example.test', href: 'https://example.test/' },
+    navigator: options.connection ? { connection: options.connection } : {},
   };
   const cachesStub = { open: () => Promise.resolve(cache), keys: () => Promise.resolve([]), delete: () => Promise.resolve(true) };
 
@@ -157,7 +167,7 @@ function runFetch(options: {
   };
 
   const source = readFileSync('public/sw.js', 'utf8');
-  new Function('self', 'caches', 'fetch', source)(selfStub, cachesStub, fetchStub);
+  new Function('self', 'caches', 'fetch', 'Response', source)(selfStub, cachesStub, fetchStub, FakeResponseConstructor);
 
   const handler = listeners.get('fetch') as unknown as (e: {
     request: unknown;
@@ -181,19 +191,42 @@ describe('service worker install', () => {
     expect(added).toContain('./models/katago-small.bin.gz');
   });
 
-  it('precaches the one TFJS build the deployed site can actually run', () => {
-    // TFJS picks exactly one of the three at runtime. The threaded build needs
-    // cross-origin isolation, which GitHub Pages cannot provide, and the
-    // non-SIMD build is for browsers older than this app supports — so two of
-    // them were 746KB of a 1.17MB precache that the live site never requests.
+  it('precaches the one TFJS build an offline launch asks for', () => {
+    // TFJS picks exactly one of the three at runtime. An offline launch is
+    // always a page this worker served, and this worker isolates every page it
+    // serves, so TFJS asks for the threaded build. The SIMD build is what an
+    // uncontrolled first visit uses -- online by definition -- and the non-SIMD
+    // build is for browsers older than this app supports.
     const source = readFileSync('public/sw.js', 'utf8');
     const precache = source.slice(source.indexOf('PRECACHE_URLS'), source.indexOf('PRECACHE_REQUIRED'));
     const wasm = [...precache.matchAll(/'\.\/tfjs\/([^']+)'/g)].map((match) => match[1]);
 
-    expect(wasm).toEqual(['tfjs-backend-wasm-simd.wasm']);
+    expect(wasm).toEqual(['tfjs-backend-wasm-threaded-simd.wasm']);
     // The other two must still be reachable, cached on first use like any
-    // other asset, so a host that does send COOP/COEP keeps its threaded build.
+    // other asset, so the first visit's SIMD build is kept after one use.
     expect(source).toMatch(/isCacheFirstAsset[\s\S]*?\/tfjs\//);
+  });
+
+  it('leaves the engine to load on first use when the reader asked to save data', async () => {
+    // A 3.8MB model and a wasm build fetched in the background on a guess is
+    // the wrong spend on a metered or 2G connection.
+    for (const connection of [{ saveData: true }, { effectiveType: '2g' }, { effectiveType: 'slow-2g' }]) {
+      const { added } = await runInstall({ connection });
+      expect(added).toContain('./');
+      expect(added).toContain('./themes/hikaru/board.svg');
+      expect(added.some((url) => url.includes('/models/'))).toBe(false);
+      expect(added.some((url) => url.endsWith('.wasm'))).toBe(false);
+      expect(added.some((url) => url.includes('katago-worker'))).toBe(false);
+      // The bundles the page needs to start are not engine; they stay.
+      expect(added).toContain('https://example.test/assets/main-CCC.js');
+    }
+  });
+
+  it('precaches the engine on an ordinary connection', async () => {
+    const { added } = await runInstall({ connection: { saveData: false, effectiveType: '4g' } });
+    expect(added).toContain('./models/katago-small.bin.gz');
+    expect(added).toContain('./tfjs/tfjs-backend-wasm-threaded-simd.wasm');
+    expect(added).toContain('https://example.test/assets/katago-worker-DDD.js');
   });
 
   it('still installs when a large optional asset cannot be fetched', async () => {
@@ -308,6 +341,69 @@ describe('service worker fetch', () => {
     });
 
     expect((await answered!)?.body).toBe('cached bundle');
+  });
+
+  /**
+   * GitHub Pages cannot send COOP/COEP, so the engine ran on one core there.
+   * The worker adds them to what it serves, which isolates every page it
+   * controls and lets TFJS use its threaded build.
+   */
+  it('makes a page it serves cross-origin isolated', async () => {
+    const { answered } = runFetch({ url: `${ORIGIN}/`, mode: 'navigate' });
+    const headers = (await answered!)!.headers!;
+
+    expect(headers.get('Cross-Origin-Opener-Policy')).toBe('same-origin');
+    expect(headers.get('Cross-Origin-Embedder-Policy')).toBe('require-corp');
+  });
+
+  it('isolates the offline shell as well', async () => {
+    // Offline is exactly when the threaded build has to come from the cache.
+    const { answered } = runFetch({
+      url: `${ORIGIN}/`,
+      mode: 'navigate',
+      network: () => { throw new Error('offline'); },
+      seeded: { [SHELL]: { './': response('cached shell') } },
+    });
+    const served = (await answered!)!;
+
+    expect(served.body).toBe('cached shell');
+    expect(served.headers!.get('Cross-Origin-Embedder-Policy')).toBe('require-corp');
+  });
+
+  it('gives the engine worker\'s script the same embedder policy', async () => {
+    // A dedicated worker takes its policy from its own script's response.
+    const url = `${ORIGIN}/assets/katago-worker-abc123.js`;
+    const { answered } = runFetch({ url });
+
+    expect((await answered!)!.headers!.get('Cross-Origin-Embedder-Policy')).toBe('require-corp');
+  });
+
+  it('stores the response as the network sent it', async () => {
+    const url = `${ORIGIN}/models/katago-small.bin.gz`;
+    const { answered, stores } = runFetch({ url });
+    await answered;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(stores[SHELL]!.get(url)!.headers).toBeUndefined();
+  });
+
+  it('passes a navigation redirect through untouched', async () => {
+    // A rebuilt response would turn the browser's manual redirect into a page.
+    const redirect = response('', 0, undefined, 'opaqueredirect');
+    const { answered } = runFetch({ url: `${ORIGIN}/web-katrain`, mode: 'navigate', network: () => redirect });
+
+    expect(await answered!).toBe(redirect);
+  });
+
+  it('keeps headers the host already sends', async () => {
+    const sent = new Headers({
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Cross-Origin-Embedder-Policy': 'require-corp',
+    });
+    const original = response('page', 200, sent);
+    const { answered } = runFetch({ url: `${ORIGIN}/`, mode: 'navigate', network: () => original });
+
+    expect(await answered!).toBe(original);
   });
 
   it('leaves another origin to the browser', async () => {
