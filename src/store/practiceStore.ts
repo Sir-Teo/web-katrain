@@ -1,0 +1,116 @@
+import { createWithEqualityFn as create } from 'zustand/traditional';
+import { mergePracticeCards, type PracticeCard } from '../utils/practiceCards';
+import { loadPracticeCards, persistPracticeCards, type PracticeStorageLocation } from '../utils/practiceCardStorage';
+import { lapsePracticeSchedule, schedulePracticeOutcome, type PracticeOutcome } from '../utils/practiceScheduler';
+import { createSerialTaskQueue } from '../utils/serialTaskQueue';
+
+/**
+ * The practice cards in memory, and every change to them on its way to storage.
+ *
+ * Separate from the game store because nothing here belongs to the game on the
+ * board: a card outlives the game it came from, and a session runs in its own
+ * dialog. The game store only adds cards (a failed drill position, "Remember
+ * this position"); everything else happens here.
+ */
+
+export type AddPracticeCardResult = 'added' | 'lapsed' | 'exists';
+
+interface PracticeStore {
+  cards: PracticeCard[];
+  status: 'idle' | 'loading' | 'ready';
+  /** Where the last write landed; 'memory' means it will not survive a reload. */
+  location: PracticeStorageLocation | null;
+  /** Read the cards from storage; repeated calls share the first read. */
+  load: () => Promise<void>;
+  /**
+   * Add a card, or -- when the position already has one -- either leave it be
+   * ('keep', for "Remember this position") or count the new failure against it
+   * ('lapse', for a drill the player got wrong again).
+   */
+  addCard: (card: PracticeCard, options?: { onExisting?: 'keep' | 'lapse' }) => Promise<AddPracticeCardResult>;
+  recordOutcome: (id: string, outcome: PracticeOutcome, now?: number) => Promise<PracticeCard | null>;
+  removeCard: (id: string) => Promise<void>;
+  importCards: (cards: readonly PracticeCard[]) => Promise<{ added: number; updated: number; unchanged: number }>;
+}
+
+let loading: Promise<void> | null = null;
+const writes = createSerialTaskQueue();
+
+export const usePracticeStore = create<PracticeStore>((set, get) => {
+  const persist = (change: { put?: PracticeCard[]; remove?: string[] }) =>
+    // In order, each with the collection as it stood after its own change, so
+    // a fallback copy never lags the memory it was taken from.
+    writes(async () => {
+      const location = await persistPracticeCards(get().cards, change);
+      set({ location });
+    });
+
+  return {
+    cards: [],
+    status: 'idle',
+    location: null,
+
+    load: () => {
+      loading ??= (async () => {
+        set({ status: 'loading' });
+        const { cards, location } = await loadPracticeCards();
+        // Anything added while the read was in flight stays.
+        set((state) => ({
+          cards: mergePracticeCards(cards, state.cards).cards,
+          status: 'ready',
+          location,
+        }));
+      })();
+      return loading;
+    },
+
+    addCard: async (card, options) => {
+      await get().load();
+      const existing = get().cards.find((item) => item.positionKey === card.positionKey);
+      if (!existing) {
+        set((state) => ({ cards: [...state.cards, card] }));
+        await persist({ put: [card] });
+        return 'added';
+      }
+      if (options?.onExisting !== 'lapse') return 'exists';
+      const now = card.updatedAt;
+      const lapsed: PracticeCard = { ...existing, schedule: lapsePracticeSchedule(existing.schedule, now), updatedAt: now };
+      set((state) => ({ cards: state.cards.map((item) => (item.id === existing.id ? lapsed : item)) }));
+      await persist({ put: [lapsed] });
+      return 'lapsed';
+    },
+
+    recordOutcome: async (id, outcome, now = Date.now()) => {
+      await get().load();
+      const card = get().cards.find((item) => item.id === id);
+      if (!card) return null;
+      const next: PracticeCard = { ...card, schedule: schedulePracticeOutcome(card.schedule, outcome, now), updatedAt: now };
+      set((state) => ({ cards: state.cards.map((item) => (item.id === id ? next : item)) }));
+      await persist({ put: [next] });
+      return next;
+    },
+
+    removeCard: async (id) => {
+      await get().load();
+      if (!get().cards.some((item) => item.id === id)) return;
+      set((state) => ({ cards: state.cards.filter((item) => item.id !== id) }));
+      await persist({ remove: [id] });
+    },
+
+    importCards: async (incoming) => {
+      await get().load();
+      const before = new Map(get().cards.map((card) => [card.id, card]));
+      const result = mergePracticeCards(get().cards, incoming);
+      const changed = result.cards.filter((card) => before.get(card.id) !== card);
+      set({ cards: result.cards });
+      if (changed.length > 0) await persist({ put: changed });
+      return { added: result.added, updated: result.updated, unchanged: result.unchanged };
+    },
+  };
+});
+
+/** Test seam: forget the loaded cards so the next `load` reads storage again. */
+export function resetPracticeStoreForTests(): void {
+  loading = null;
+  usePracticeStore.setState({ cards: [], status: 'idle', location: null });
+}
