@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { buildStudyMenuItems } from '../src/components/dashboard/studyMenu';
+import { loadLocaleCatalog } from '../src/i18n/translate';
 
 const noop = () => undefined;
 
@@ -34,6 +35,17 @@ describe('the desktop Study menu', () => {
     expect(calls).toEqual(['quiz', 'pro']);
   });
 
+  it('names the trainers in the reader\'s language', async () => {
+    await loadLocaleCatalog('ko');
+    const items = buildStudyMenuItems({ onLessons: noop, onPractice: noop, practiceDueCount: 2, onProGames: noop }, 'ko');
+    expect(items.map((item) => item.label)).toEqual(['바둑 배우기', '연습', '프로 기보 라이브러리']);
+    const practice = items.find((item) => item.id === 'practice')!;
+    expect(practice.badge).toBe('복습 2');
+    // The accessible name starts with the label on screen.
+    expect(practice.ariaLabel?.startsWith('연습')).toBe(true);
+    expect(practice.title).not.toMatch(/[A-Za-z]{3,}/);
+  });
+
   it('offers nothing it was not given', () => {
     expect(buildStudyMenuItems({})).toEqual([]);
   });
@@ -41,7 +53,7 @@ describe('the desktop Study menu', () => {
   it('is a labelled header button on the dashboard, wired by Layout', () => {
     const dashboard = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
     expect(dashboard).toContain('id="wk-study-menu-btn"');
-    expect(dashboard).toContain('<span className="vlabel">Study</span>');
+    expect(dashboard).toContain('<span className="vlabel">{t(\'dashboard.study\')}</span>');
     const layout = readFileSync('src/components/Layout.tsx', 'utf8');
     // Once for the phone drawer, once for the dashboard.
     for (const prop of ['onScoreQuiz', 'onRankLadder', 'onProGames', 'onGuessMove', 'onProblem', 'onDrillMistakes']) {

@@ -149,6 +149,12 @@ const MODEL_SOURCE_KEYS = {
   'Native KataGo': 'engine.source.native',
 } as const;
 
+/** The model source getEngineModelSource names, in the reader's language. */
+export function formatEngineModelSource(source: string, locale: AppLocaleId = 'en'): string {
+  const key = MODEL_SOURCE_KEYS[source as keyof typeof MODEL_SOURCE_KEYS];
+  return key ? translate(locale, key) : source;
+}
+
 function getEngineBackendReason(args: {
   locale: AppLocaleId;
   status: EngineStatus;

@@ -3,6 +3,7 @@ import { loadLocaleCatalog } from '../src/i18n/translate';
 import {
   getEngineActivityPresentation,
   formatEngineBackendLabel,
+  formatEngineModelSource,
   getEngineModelSource,
   getEngineStatusSummary,
 } from '../src/utils/engineStatusSummary';
@@ -209,5 +210,8 @@ describe('the engine status line in a translated locale', () => {
       locale: 'ja',
     });
     expect(pill.label).toBe('解析中…');
+    // The engine popover's Source row.
+    expect(formatEngineModelSource('Bundled', 'ja')).toBe('同梱');
+    expect(formatEngineModelSource('Uploaded')).toBe('Uploaded');
   });
 });
