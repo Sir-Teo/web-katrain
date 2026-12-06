@@ -20,6 +20,10 @@ if (!import.meta.env.DEV) {
   })
 }
 
+// Batch review's queue and the other study features' background work. Loaded
+// apart from the app so none of it delays the first paint.
+void import('./store/studyServices.ts').then((services) => services.installStudyServices())
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AppErrorBoundary>

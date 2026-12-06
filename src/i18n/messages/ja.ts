@@ -673,6 +673,10 @@ const ja: Catalog = {
   'study.rankLadder.title': 'ボットのラダーを一段ずつ登ります',
   'study.proGames': 'プロ棋譜ライブラリ',
   'study.proGames.title': 'プロの対局を見て開きます',
+  'study.batchReview': '一括検討',
+  'study.batchReview.title': '複数の対局をバックグラウンドで検討し、問題として保存します',
+  'study.progress': '上達の記録',
+  'study.progress.title': '検討した対局の正確さ、ミス、棋力を見ます',
 
   'settings.close': '設定を閉じる',
   'settings.search': '設定を検索',

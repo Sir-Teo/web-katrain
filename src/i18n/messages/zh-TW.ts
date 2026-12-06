@@ -670,6 +670,10 @@ const zhTW: Catalog = {
   'study.rankLadder.title': '一級一級挑戰機器人階梯',
   'study.proGames': '職業棋譜庫',
   'study.proGames.title': '瀏覽並開啟職業棋譜',
+  'study.batchReview': '批次覆盤',
+  'study.batchReview.title': '在背景覆盤多盤棋，並保存其中的題目',
+  'study.progress': '進度',
+  'study.progress.title': '查看已覆盤對局的準確率、失誤和棋力',
 
   'settings.close': '關閉設定',
   'settings.search': '搜尋設定',

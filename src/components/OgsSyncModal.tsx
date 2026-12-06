@@ -22,13 +22,15 @@ interface OgsSyncModalProps {
   items: LibraryItem[];
   onClose: () => void;
   onImport: (username: string, games: OgsSyncedGame[]) => void;
+  /** Queues the games the last sync added for Batch review; the button shows only when given. */
+  onReview?: () => void;
 }
 
 type SyncSummary = OgsSyncOutcome;
 
 const LIMIT_OPTIONS = [10, 25, 50] as const;
 
-export const OgsSyncModal: React.FC<OgsSyncModalProps> = ({ items, onClose, onImport }) => {
+export const OgsSyncModal: React.FC<OgsSyncModalProps> = ({ items, onClose, onImport, onReview }) => {
   const [username, setUsername] = React.useState(
     () => readLocalStorage(OGS_SYNC_USERNAME_STORAGE_KEY) ?? ''
   );
@@ -217,6 +219,19 @@ export const OgsSyncModal: React.FC<OgsSyncModalProps> = ({ items, onClose, onIm
               role="status"
             >
               {formatOgsSyncSummary(summary)}
+            </div>
+          )}
+          {summary && summary.added > 0 && onReview && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--ui-text-muted)]">
+              <span>Review them in the background and turn your mistakes into practice puzzles.</span>
+              <button
+                type="button"
+                onClick={onReview}
+                className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)] desktop-shell:min-h-9"
+                data-ogs-review="true"
+              >
+                Review {summary.added === 1 ? 'this game' : `these ${summary.added} games`}
+              </button>
             </div>
           )}
         </div>

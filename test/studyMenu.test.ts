@@ -17,9 +17,11 @@ describe('the desktop Study menu', () => {
       onScoreQuiz: noop,
       onRankLadder: noop,
       onProGames: noop,
+      onBatchReview: noop,
+      onProgress: noop,
     });
     expect(items.map((item) => item.label)).toEqual([
-      'Learn Go', 'Score quiz', 'Drill mistakes', 'Practice', 'Guess the move', 'Problem practice', 'Rank ladder', 'Pro game library',
+      'Learn Go', 'Score quiz', 'Drill mistakes', 'Practice', 'Batch review', 'Progress', 'Guess the move', 'Problem practice', 'Rank ladder', 'Pro game library',
     ]);
     const drawer = readFileSync('src/components/layout/MenuDrawer.tsx', 'utf8');
     for (const { label } of items) expect(drawer).toContain(`/> ${label}`);
@@ -56,7 +58,7 @@ describe('the desktop Study menu', () => {
     expect(dashboard).toContain('<span className="vlabel">{t(\'dashboard.study\')}</span>');
     const layout = readFileSync('src/components/Layout.tsx', 'utf8');
     // Once for the phone drawer, once for the dashboard.
-    for (const prop of ['onScoreQuiz', 'onRankLadder', 'onProGames', 'onGuessMove', 'onProblem', 'onDrillMistakes']) {
+    for (const prop of ['onScoreQuiz', 'onRankLadder', 'onProGames', 'onGuessMove', 'onProblem', 'onDrillMistakes', 'onBatchReview', 'onProgress']) {
       expect(layout.match(new RegExp(`\\b${prop}=\\{`, 'g'))?.length ?? 0).toBeGreaterThanOrEqual(2);
     }
   });

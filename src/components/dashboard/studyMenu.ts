@@ -20,6 +20,8 @@ const STUDY_ITEM_KEYS = {
   'score-quiz': ['study.scoreQuiz', 'study.scoreQuiz.title'],
   'drill-mistakes': ['study.drill', 'study.drill.title'],
   practice: ['home.action.practice', 'study.practice.title'],
+  'batch-review': ['study.batchReview', 'study.batchReview.title'],
+  progress: ['study.progress', 'study.progress.title'],
   'guess-move': ['study.guessMove', 'study.guessMove.title'],
   problems: ['study.problems', 'study.problems.title'],
   'rank-ladder': ['study.rankLadder', 'study.rankLadder.title'],
@@ -54,6 +56,8 @@ export function buildStudyMenuItems(args: {
   onScoreQuiz?: () => void;
   onRankLadder?: () => void;
   onProGames?: () => void;
+  onBatchReview?: () => void;
+  onProgress?: () => void;
 }, locale: AppLocaleId = 'en'): StudyMenuItem[] {
   const items: Array<StudyMenuItem | null> = [
     args.onLessons ? { id: 'lessons', label: 'Learn Go', icon: 'book', run: args.onLessons, title: 'Interactive lessons on captures, life and openings' } : null,
@@ -68,6 +72,8 @@ export function buildStudyMenuItems(args: {
       ariaLabel: practiceActionLabel('Practice', args.practiceDueCount ?? 0),
       badge: practiceDueBadgeText(args.practiceDueCount ?? 0),
     } : null,
+    args.onBatchReview ? { id: 'batch-review', label: 'Batch review', icon: 'list', run: args.onBatchReview, title: 'Review several games in the background and keep their puzzles' } : null,
+    args.onProgress ? { id: 'progress', label: 'Progress', icon: 'chart', run: args.onProgress, title: 'Accuracy, mistakes and level across your reviewed games' } : null,
     args.onGuessMove ? { id: 'guess-move', label: 'Guess the move', icon: 'target', run: args.onGuessMove, title: 'Predict the next move of a pro or your own game' } : null,
     args.onProblem ? { id: 'problems', label: 'Problem practice', icon: 'grid', run: args.onProblem, title: 'Life-and-death problems (tsumego)' } : null,
     args.onRankLadder ? { id: 'rank-ladder', label: 'Rank ladder', icon: 'levelUp', run: args.onRankLadder, title: 'Climb a ladder of bots, one rank at a time' } : null,

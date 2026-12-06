@@ -678,6 +678,10 @@ const ko: Catalog = {
   'study.rankLadder.title': '봇 사다리를 한 단계씩 올라갑니다',
   'study.proGames': '프로 기보 라이브러리',
   'study.proGames.title': '프로 대국을 둘러보고 엽니다',
+  'study.batchReview': '일괄 복기',
+  'study.batchReview.title': '여러 대국을 백그라운드에서 복기하고 문제로 저장합니다',
+  'study.progress': '진행 상황',
+  'study.progress.title': '복기한 대국의 정확도, 실수, 기력을 봅니다',
 
   'settings.close': '설정 닫기',
   'settings.search': '설정 검색',

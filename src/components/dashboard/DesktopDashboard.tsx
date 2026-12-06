@@ -178,6 +178,8 @@ interface DesktopDashboardProps {
   onScoreQuiz?: () => void;
   onRankLadder?: () => void;
   onProGames?: () => void;
+  onBatchReview?: () => void;
+  onProgress?: () => void;
   /** All cards; the start surface offers Practice only once there are some. */
   practiceCardCount?: number;
   onSaveSgf: () => void;
@@ -290,7 +292,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     passTurn, onUndo, onAiMove, onResign, onPlayBest, engineOpponent, onPlayFromHere,
     isTeachMode, onToggleTeachMode,
     onNewGame, onLessons, onPractice, practiceDueCount = 0, practiceCardCount = 0,
-    onDrillMistakes, onGuessMove, onProblem, onScoreQuiz, onRankLadder, onProGames, onSaveSgf, onCopySgf, onCopyBoardText, onCopyShareLink, onCopyBoardImage,
+    onDrillMistakes, onGuessMove, onProblem, onScoreQuiz, onRankLadder, onProGames, onBatchReview, onProgress, onSaveSgf, onCopySgf, onCopyBoardText, onCopyShareLink, onCopyBoardImage,
     onExportBoardImage, onPrintKifu, onSaveToLibrary, onLoadSgf, onPasteSgf, onScanBoard,
     onSettings, onCommandPalette, onKeyboardHelp, onFindNotes, onAbout,
     toast, headerNotification,
@@ -601,7 +603,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
   }, []);
   const practiceDueBadge = practiceDueBadgeText(practiceDueCount);
   const studyItems = buildStudyMenuItems({
-    onLessons, onPractice, practiceDueCount, onDrillMistakes, onGuessMove, onProblem, onScoreQuiz, onRankLadder, onProGames,
+    onLessons, onPractice, practiceDueCount, onDrillMistakes, onGuessMove, onProblem, onScoreQuiz, onRankLadder, onProGames, onBatchReview, onProgress,
   }, t.locale);
   const renderStartActions = () => (
     <>

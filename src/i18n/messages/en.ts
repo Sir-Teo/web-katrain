@@ -803,6 +803,10 @@ export const en = {
   'study.rankLadder.title': 'Climb a ladder of bots, one rank at a time',
   'study.proGames': 'Pro game library',
   'study.proGames.title': 'Browse and open professional games',
+  'study.batchReview': 'Batch review',
+  'study.batchReview.title': 'Review several games in the background and keep their puzzles',
+  'study.progress': 'Progress',
+  'study.progress.title': 'Accuracy, mistakes and level across your reviewed games',
 
   // The top of Settings (components/SettingsModal): the title, search, tab
   // names, section headings and the most-used General and Analysis controls.

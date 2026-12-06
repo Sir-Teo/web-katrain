@@ -670,6 +670,10 @@ const zh: Catalog = {
   'study.rankLadder.title': '一级一级挑战机器人阶梯',
   'study.proGames': '职业棋谱库',
   'study.proGames.title': '浏览并打开职业棋谱',
+  'study.batchReview': '批量复盘',
+  'study.batchReview.title': '在后台复盘多盘棋，并保存其中的题目',
+  'study.progress': '进度',
+  'study.progress.title': '查看已复盘对局的准确率、失误和水平',
 
   'settings.close': '关闭设置',
   'settings.search': '搜索设置',
