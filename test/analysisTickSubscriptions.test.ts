@@ -114,6 +114,26 @@ describe('an analysis update', () => {
     await run;
   });
 
+  it('leaves the tree version alone until the search settles', async () => {
+    const version = state().treeVersion;
+    const node = state().currentNode;
+    const run = state().runAnalysis({ reportEveryMs: 10 });
+    for (const [visits, score] of [[20, 1.5], [40, 2.5], [80, 3.5]] as const) {
+      await vi.advanceTimersByTimeAsync(600);
+      held[0]!.args.onProgress?.(payload(visits, score, 0.6));
+      // The live result is on screen and on the node...
+      expect(state().analysisData?.rootVisits).toBe(visits);
+      expect(node.analysis?.rootScoreLead).toBe(score);
+      // ...but the tree, the panels that walk it and the autosave that writes
+      // it out wait for the settled result.
+      expect(state().treeVersion).toBe(version);
+    }
+    held[0]!.resolve(payload(100, 4, 0.63));
+    await run;
+    expect(state().treeVersion).toBe(version + 1);
+    expect(node.analysis?.rootScoreLead).toBe(4);
+  });
+
   it('reaches the shell only through narrow reads', () => {
     const source = layoutSource();
     const start = source.indexOf('  } = useGameStore(\n    (state) => ({');

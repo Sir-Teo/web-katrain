@@ -264,6 +264,7 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({ showInfo, detailed, show
     setCurrentNodeNote,
     setNodeNote,
     treeVersion,
+    hasAnalysis,
     gameRules,
     isAnalysisMode,
     engineStatus,
@@ -279,6 +280,9 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({ showInfo, detailed, show
       setCurrentNodeNote: state.setCurrentNodeNote,
       setNodeNote: state.setNodeNote,
       treeVersion: state.treeVersion,
+      // Whether this position has been read yet flips on the first progress
+      // report, before the search settles and the tree's version moves.
+      hasAnalysis: !!state.currentNode.analysis,
       gameRules: state.settings.gameRules,
       isAnalysisMode: state.isAnalysisMode,
       engineStatus: state.engineStatus,
@@ -295,6 +299,7 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({ showInfo, detailed, show
     updateSettings({ noteFontScale: clampNoteFontScale(fontScale + delta) });
   };
   void treeVersion;
+  void hasAnalysis;
 
   const move = currentNode.move;
   const boardSize = currentNode.gameState.board.length;

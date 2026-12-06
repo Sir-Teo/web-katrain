@@ -89,6 +89,7 @@ export const ScoreWinrateGraph: React.FC<{
     trainerEvalThresholds,
     trainerShowDots,
     treeVersion,
+    liveAnalysis,
     gameAnalysisDone,
     gameAnalysisTotal,
     isGameAnalysisRunning,
@@ -105,6 +106,9 @@ export const ScoreWinrateGraph: React.FC<{
       trainerEvalThresholds: getEffectiveEvalThresholds(state.settings),
       trainerShowDots: state.settings.trainerShowDots,
       treeVersion: state.treeVersion,
+      // The current position's point moves with every progress report, before
+      // the search settles and the tree's version follows.
+      liveAnalysis: state.analysisData,
       gameAnalysisDone: state.gameAnalysisDone,
       gameAnalysisTotal: state.gameAnalysisTotal,
       isGameAnalysisRunning: state.isGameAnalysisRunning,
@@ -149,6 +153,7 @@ export const ScoreWinrateGraph: React.FC<{
 
   const { scoreValues, winrateValues } = useMemo(() => {
     void treeVersion;
+    void liveAnalysis;
     void gameAnalysisDone;
     const scores: number[] = [];
     const winrates: number[] = [];
@@ -158,7 +163,7 @@ export const ScoreWinrateGraph: React.FC<{
       winrates.push(typeof rawWin === 'number' ? (rawWin - 0.5) * 100 : Number.NaN);
     }
     return { scoreValues: scores, winrateValues: winrates };
-  }, [displayNodes, treeVersion, gameAnalysisDone]);
+  }, [displayNodes, liveAnalysis, treeVersion, gameAnalysisDone]);
 
   const smoothedScoreValues = useMemo(() => smoothAnalysisGraphValues(scoreValues), [scoreValues]);
   const smoothedWinrateValues = useMemo(() => smoothAnalysisGraphValues(winrateValues), [winrateValues]);
@@ -227,6 +232,7 @@ export const ScoreWinrateGraph: React.FC<{
   const evalThresholds = trainerEvalThresholds?.length ? trainerEvalThresholds : DEFAULT_EVAL_THRESHOLDS;
   const qualityMarkers = useMemo(() => {
     void treeVersion;
+    void liveAnalysis;
     void gameAnalysisDone;
     return displayNodes
       .map((node, index) => {
@@ -250,7 +256,7 @@ export const ScoreWinrateGraph: React.FC<{
         };
       })
       .filter((marker): marker is NonNullable<typeof marker> => marker !== null);
-  }, [displayNodes, evalColors, evalThresholds, gameAnalysisDone, trainerShowDots, treeVersion, xScale]);
+  }, [displayNodes, evalColors, evalThresholds, gameAnalysisDone, liveAnalysis, trainerShowDots, treeVersion, xScale]);
 
   const indexAtClientX = (clientX: number): number | null => {
     if (!hasGraphData || !svgRef.current) return null;
