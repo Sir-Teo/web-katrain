@@ -257,7 +257,9 @@ export default defineConfig({
     },
   },
   test: {
-    exclude: [...configDefaults.exclude, '**/.external/**'],
+    // .claude/worktrees holds other checkouts of this repo (agent worktrees);
+    // their tests are theirs to run.
+    exclude: [...configDefaults.exclude, '**/.external/**', '**/.claude/**'],
   },
   resolve: {
     alias: {
