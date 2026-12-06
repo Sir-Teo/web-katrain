@@ -2,15 +2,18 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { FaBookOpen, FaBullseye, FaChartLine, FaInfoCircle, FaTimes } from 'react-icons/fa';
 import { shallow } from 'zustand/shallow';
-import { useGameStore } from '../store/gameStore';
+import { gameReviewHasWork, useGameStore } from '../store/gameStore';
 import {
   GAME_REPORT_PHASES,
   MOVE_POLICY_CATEGORIES,
+  collectReportGraphPoints,
   computeGameReport,
   describeReportSwing,
+  getEntryContinuation,
   getPhaseAnalysisMoveRange,
   getPhaseLabel,
   getPhaseMoveRange,
+  getPhaseThresholds,
   getReportStudyFocus,
   formatPolicyRank,
   formatReportTimestamp,
@@ -48,6 +51,9 @@ import { DEFAULT_EVAL_THRESHOLDS } from '../utils/nodeAnalysis';
 import { getEffectiveEvalThresholds } from '../utils/studentLevel';
 import { MOVE_LABELS, MOVE_LABEL_INFO, describeMoveLabel } from '../utils/moveLabels';
 import { MoveLabelIcon } from './MoveQualityIcon';
+import { ReportPrintGraph } from './ReportPrintGraph';
+import { buildContinuationDiagram } from '../utils/kifuDiagrams';
+import { isReportReadyAnalysis } from '../utils/analysisCoverage';
 
 interface GameReportModalProps {
   onClose: () => void;
@@ -215,9 +221,18 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
     shallow
   );
   const humanProfileLabel = describeHumanProfile(humanSlProfile);
+  // The report is about the line, not the position on it: stepping through
+  // the game moves `currentNode` on every key press, and keying the four phase
+  // reports on it rebuilt all of them each time. The line is fixed by its last
+  // node -- the path from the root to a node is unique -- so that is the key.
+  const lineNodes = useMemo(() => {
+    void treeVersion;
+    return getCurrentLineNodes(currentNode, activeBranchChildIds);
+  }, [activeBranchChildIds, currentNode, treeVersion]);
+  const lineEnd = lineNodes[lineNodes.length - 1] ?? currentNode;
   const hasMoveTimes = useMemo(
-    () => hasMoveTimeData(computeMoveTimes(getCurrentLineNodes(currentNode, activeBranchChildIds), rootNode.properties)),
-    [activeBranchChildIds, currentNode, rootNode.properties]
+    () => hasMoveTimeData(computeMoveTimes(lineNodes, rootNode.properties)),
+    [lineNodes, rootNode.properties]
   );
   const [phaseFilter, setPhaseFilter] = useState<GameReportPhaseFilter>('all');
   const [reportGraph, setReportGraph] = useState({ score: true, winrate: true, time: false });
@@ -232,7 +247,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
   const [snapshotUrl, setSnapshotUrl] = useState<string | null>(null);
   const [snapshotError, setSnapshotError] = useState<string | null>(null);
   const [isPreparingPdf, setIsPreparingPdf] = useState(false);
-  const [pdfSnapshots, setPdfSnapshots] = useState<Array<{ id: string; dataUrl: string | null; entry: MoveReportEntry }>>([]);
+  const [pdfSnapshots, setPdfSnapshots] = useState<Record<string, string | null>>({});
   const [showReportGuide, setShowReportGuide] = useState(false);
   useEscapeToClose(onClose, !showReportGuide);
   const dialogRef = useInitialDialogFocus<HTMLDivElement>();
@@ -393,11 +408,24 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
           break-after: auto !important;
           page-break-after: auto !important;
         }
+        /* Two mistakes to a page, side by side: one board to a landscape
+           page left half of it blank. */
+        .report-print .pdf-position-page {
+          display: grid !important;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+          gap: 8mm !important;
+          align-items: start !important;
+        }
+        .report-print .pdf-position {
+          display: flex !important;
+          flex-direction: column !important;
+          min-width: 0 !important;
+        }
         .report-print .pdf-board {
           display: block !important;
-          width: 100% !important;
-          max-height: 128mm !important;
-          height: auto !important;
+          width: auto !important;
+          max-width: 100% !important;
+          height: 122mm !important;
           object-fit: contain !important;
         }
         .report-print .pdf-board-wrap {
@@ -405,15 +433,106 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
           align-items: center !important;
           justify-content: center !important;
           border: 1px solid #e2e8f0 !important;
-          border-radius: 8px !important;
-          padding: 8px !important;
+          border-radius: 6px !important;
+          padding: 4px !important;
           background: #f8fafc !important;
         }
-        .report-print .pdf-position-grid {
+        .report-print .pdf-columns {
           display: grid !important;
-          grid-template-columns: minmax(0, 1fr) minmax(0, 0.65fr) !important;
-          gap: 6mm !important;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+          gap: 8mm !important;
           align-items: start !important;
+        }
+        .report-print .pdf-table {
+          width: 100% !important;
+          border-collapse: collapse !important;
+          font-size: 10.5px !important;
+          line-height: 1.22 !important;
+        }
+        .report-print .pdf-table th,
+        .report-print .pdf-table td {
+          padding: 1px 4px !important;
+          border-bottom: 1px solid #e2e8f0 !important;
+          text-align: left !important;
+          font-weight: 400 !important;
+        }
+        .report-print .pdf-table thead th {
+          font-weight: 600 !important;
+          color: #64748b !important;
+        }
+        .report-print .pdf-table .pdf-num {
+          text-align: right !important;
+          white-space: nowrap !important;
+        }
+        .report-print .pdf-box {
+          border: 1px solid #cbd5e1 !important;
+          border-radius: 6px !important;
+          padding: 6px 8px !important;
+        }
+        .report-print .pdf-graph {
+          margin: 2px 0 0 !important;
+        }
+        .report-print .pdf-graph-svg {
+          display: block !important;
+          width: 100% !important;
+          height: auto !important;
+          max-height: 40mm !important;
+        }
+        .report-print .pdf-graph-legend {
+          display: flex !important;
+          gap: 16px !important;
+          font-size: 10.5px !important;
+        }
+        .report-print .pdf-graph-key {
+          display: inline-flex !important;
+          align-items: center !important;
+          gap: 6px !important;
+        }
+        .report-print .pdf-preliminary {
+          margin-top: 6px !important;
+          border: 1.5px solid #b45309 !important;
+          border-radius: 6px !important;
+          padding: 5px 8px !important;
+          font-size: 11px !important;
+          background: #fffbeb !important;
+        }
+        .report-print .pdf-preliminary-label,
+        .report-print .pdf-preliminary-tag {
+          font-family: 'Helvetica Neue', Arial, sans-serif !important;
+          font-weight: 700 !important;
+          text-transform: uppercase !important;
+          letter-spacing: 0.12em !important;
+          color: #b45309 !important;
+        }
+        .report-print .pdf-preliminary-tag {
+          font-size: 9px !important;
+        }
+        .report-print .pdf-page-tag {
+          float: right !important;
+        }
+        .report-print .pdf-legend {
+          display: grid !important;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+          gap: 4px 16px !important;
+          font-size: 10.5px !important;
+        }
+        .report-print .pdf-legend dt {
+          font-weight: 700 !important;
+        }
+        .report-print .pdf-line {
+          display: flex !important;
+          flex-wrap: wrap !important;
+          gap: 2px 10px !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          list-style: none !important;
+          font-size: 10.5px !important;
+        }
+        .report-print .pdf-line-number {
+          font-weight: 700 !important;
+        }
+        .report-print .pdf-line-beyond {
+          color: #64748b !important;
         }
         .report-print .pdf-cover-title {
           font-size: 26px !important;
@@ -432,26 +551,6 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
           letter-spacing: 0.2em !important;
           text-transform: uppercase !important;
           color: #64748b !important;
-        }
-        .report-print .pdf-tree-line {
-          border-left: 1px solid #cbd5e1 !important;
-          padding-left: 12px !important;
-          margin-left: 6px !important;
-        }
-        .report-print .pdf-tree-node {
-          position: relative !important;
-          padding-left: 6px !important;
-        }
-        .report-print .pdf-tree-node::before {
-          content: '' !important;
-          position: absolute !important;
-          left: -14px !important;
-          top: 6px !important;
-          width: 8px !important;
-          height: 8px !important;
-          border-radius: 999px !important;
-          background: #0f172a !important;
-          border: 1px solid #cbd5e1 !important;
         }
         .print-hide {
           display: none !important;
@@ -473,18 +572,17 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
     void gameAnalysisTotal;
     const next = {} as Record<GameReportPhaseFilter, ReturnType<typeof computeGameReport>>;
     for (const phase of GAME_REPORT_PHASES) {
+      // The line's end has no children, so no branch preference can extend it.
       next[phase.key] = computeGameReport({
-        currentNode,
+        currentNode: lineEnd,
         thresholds: reportThresholds,
-        activeBranchChildIds,
         phaseFilter: phase.key,
         labelThresholds,
       });
     }
     return next;
   }, [
-    activeBranchChildIds,
-    currentNode,
+    lineEnd,
     reportThresholds,
     labelThresholds,
     treeVersion,
@@ -501,9 +599,9 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
       stats: wholeGame.stats,
       boardSize,
       moveCount: wholeGame.movesInFilter,
-      result: readRootInfoValue(rootPropertiesForNode(currentNode), 'RE'),
+      result: readRootInfoValue(rootNode.properties ?? {}, 'RE'),
     });
-  }, [boardSize, currentNode, reportsByPhase, treeVersion]);
+  }, [boardSize, reportsByPhase, rootNode, treeVersion]);
   const phaseCounts = useMemo(() => {
     return GAME_REPORT_PHASES.reduce(
       (acc, phase) => {
@@ -548,10 +646,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
    */
   const timeInsights = useMemo(() => {
     if (!hasMoveTimes) return null;
-    const times = computeMoveTimes(
-      getCurrentLineNodes(currentNode, activeBranchChildIds),
-      rootNode.properties
-    );
+    const times = computeMoveTimes(lineNodes, rootNode.properties);
     // Keyed by node, not move number: the two diverge once a line contains a
     // setup node, and pairing them wrongly attaches a mistake to a neighbouring
     // move's clock.
@@ -562,7 +657,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
     const forPlayer = (player: Player) =>
       summarizePlayerTime({ player, times, pointsLostByNodeId, mistakeThreshold });
     return { black: forPlayer('black'), white: forPlayer('white') };
-  }, [activeBranchChildIds, currentNode, hasMoveTimes, mistakeThreshold, reportsByPhase, rootNode.properties]);
+  }, [hasMoveTimes, lineNodes, mistakeThreshold, reportsByPhase, rootNode.properties]);
 
   const gameResult = useMemo(() => readRootInfoValue(rootPropertiesForNode(currentNode), 'RE'), [currentNode]);
   // Spoiler shield: hide the outcome-revealing sections until the user opts in,
@@ -769,15 +864,76 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
     return getPhaseMoveRange(boardSize, phaseFilter);
   }, [boardSize, phaseFilter]);
 
-  const buildPdfSnapshots = React.useCallback(() => pdfMistakes.map((entry) => ({
-    id: entry.node.id,
-    dataUrl: captureReportBoardSnapshot({
-      board: entry.node.gameState.board,
-      playedMove: entry.node.move,
-      bestMove: entry.topMove,
-    }),
-    entry,
-  })), [pdfMistakes]);
+  // Each printed mistake is the position before it, with the engine's line on
+  // it as numbered stones and the point that was played crossed out. The data
+  // is cheap and always ready; only the canvas images wait for printing.
+  const pdfDiagrams = useMemo(() => pdfMistakes.map((entry) => {
+    const line = getEntryContinuation(entry);
+    const before = entry.node.parent?.gameState.board ?? entry.node.gameState.board;
+    const move = entry.node.move;
+    return {
+      id: entry.node.id,
+      entry,
+      line,
+      played: move && move.x >= 0 && move.y >= 0 ? { x: move.x, y: move.y } : null,
+      diagram: buildContinuationDiagram({ board: before, firstPlayer: entry.player, moves: line }),
+    };
+  }), [pdfMistakes]);
+  const pdfPages = useMemo(() => {
+    const pages: Array<typeof pdfDiagrams> = [];
+    for (let i = 0; i < pdfDiagrams.length; i += 2) pages.push(pdfDiagrams.slice(i, i + 2));
+    return pages;
+  }, [pdfDiagrams]);
+  const buildPdfSnapshots = React.useCallback(() => {
+    const next: Record<string, string | null> = {};
+    for (const { id, diagram, played } of pdfDiagrams) {
+      next[id] = captureReportBoardSnapshot({ board: diagram.board, numbered: diagram.markers, playedPoint: played });
+    }
+    return next;
+  }, [pdfDiagrams]);
+
+  const printGraphPoints = useMemo(() => {
+    void treeVersion;
+    void gameAnalysisDone;
+    return collectReportGraphPoints(lineNodes, graphRange);
+  }, [gameAnalysisDone, graphRange, lineNodes, treeVersion]);
+  const printGraphHasData = printGraphPoints.some((point) => point.winRate !== null || point.scoreLead !== null);
+  const printGraphMarkers = useMemo(
+    () => pdfMistakes.map((entry, index) => ({ moveNumber: entry.moveNumber, label: String(index + 1) })),
+    [pdfMistakes]
+  );
+  const printGraphBoundaries = useMemo(() => {
+    if (phaseFilter !== 'all') return [];
+    const { openingEnd, middleEnd } = getPhaseThresholds(boardSize);
+    return [
+      { moveNumber: openingEnd + 0.5, label: getPhaseLabel('middleGame') },
+      { moveNumber: middleEnd + 0.5, label: getPhaseLabel('endgame') },
+    ];
+  }, [boardSize, phaseFilter]);
+
+  // Paper has no status card, so the printout says what the card says on
+  // screen: figures from the quick graph alone, or from a first pass whose key
+  // moves were never searched deeper, are preliminary.
+  const valueOnlyPositions = useMemo(() => {
+    void treeVersion;
+    void gameAnalysisDone;
+    return lineNodes.filter((node) => !!node.analysis && !isReportReadyAnalysis(node.analysis)).length;
+  }, [gameAnalysisDone, lineNodes, treeVersion]);
+  const keyMovesPending = useMemo(() => {
+    void treeVersion;
+    void gameAnalysisDone;
+    void lineEnd;
+    return analyzedMoves > 0 && gameReviewHasWork(useGameStore.getState());
+  }, [analyzedMoves, gameAnalysisDone, lineEnd, treeVersion]);
+  const printPreliminaryNote = preliminaryDetail
+    ?? (analyzedMoves === 0 && valueOnlyPositions > 0
+      ? 'Only the quick graph has run. It estimates each position but not the moves, so there are no move figures yet: run Review game for accuracy, mistakes and diagrams.'
+      : keyMovesPending
+        ? 'These figures come from a quick search of every move; the key moves have not been searched deeper yet. Run Review game to finish them.'
+        : null);
+  const printPartialNote = analyzedMoves > 0 && analyzedMoves < totalMoves
+    ? `Based on ${analyzedMoves} of ${totalMoves} moves; the rest were not analyzed.`
+    : null;
 
   useEffect(() => {
     // The browser's own Print command also needs diagrams. React must commit
@@ -941,25 +1097,45 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
     });
   };
 
-  const renderPvTree = (entry: MoveReportEntry) => {
-    const pv = entry.pv ?? [];
-    const line =
-      entry.topMove && (pv.length === 0 || pv[0] !== entry.topMove)
-        ? [entry.topMove, ...pv]
-        : pv;
+  /**
+   * The suggested line as the diagram's caption: every move numbered as on
+   * the board, the ones past what the diagram draws set apart, and the moves
+   * that could not be drawn where they were played ("7 at 3").
+   */
+  const renderPvTree = (line: readonly string[], diagram: ReturnType<typeof buildContinuationDiagram>) => {
     if (line.length === 0) {
       return <div className={`text-xs ${faintClass}`}>PV unavailable.</div>;
     }
     const max = 24;
     const nodes = line.slice(0, max);
     return (
-      <div className="space-y-1 pdf-tree-line">
-        {nodes.map((move, idx) => (
-          <div key={`${move}-${idx}`} className={`text-xs font-mono ${mutedClass} pdf-tree-node`}>
-            {idx + 1}. {move}
+      <div className="pdf-tree-line">
+        <ol className="pdf-line">
+          {nodes.map((move, idx) => (
+            <li
+              key={`${move}-${idx}`}
+              className={`font-mono ${mutedClass} pdf-tree-node${idx >= diagram.shown ? ' pdf-line-beyond' : ''}`}
+            >
+              <span className="pdf-line-number">{idx + 1}</span> {move}
+            </li>
+          ))}
+          {line.length > max && <li className={`pdf-line-more ${faintClass}`}>+{line.length - max}</li>}
+        </ol>
+        {diagram.repeats.length > 0 && (
+          <div className={`mt-1 text-[0.6875rem] ${faintClass}`} data-report-line-repeats="true">
+            {diagram.repeats.map((repeat) => `${repeat.move} at ${repeat.at}`).join(', ')}
           </div>
-        ))}
-        {line.length > max && <div className={`text-[0.625rem] ${faintClass}`}>... {line.length - max} more</div>}
+        )}
+        {diagram.passes.length > 0 && (
+          <div className={`mt-1 text-[0.6875rem] ${faintClass}`}>
+            {diagram.passes.map((move) => `${move} pass`).join(', ')}
+          </div>
+        )}
+        {line.length > diagram.shown && (
+          <div className={`mt-1 text-[0.6875rem] ${faintClass}`}>
+            On the board: moves 1–{diagram.shown}.
+          </div>
+        )}
       </div>
     );
   };
@@ -993,7 +1169,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
   }, [treeVersion, currentNode?.id]);
 
   useEffect(() => {
-    setPdfSnapshots([]);
+    setPdfSnapshots({});
   }, [bucketFilter, mistakeSort, playerFilter, phaseFilter, policyFilter, treeVersion]);
 
   // The list's length follows what is asked for, not analysis landing: with
@@ -2058,63 +2234,158 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
             </div>
           )}
 
-          <div className="hidden print-only space-y-6">
-            <div className="pdf-page">
+          <div className="hidden print-only report-print-doc" data-report-print="true">
+            <section className="pdf-page pdf-summary-page">
               <div className="flex items-start justify-between gap-6">
-                <div>
+                <div className="min-w-0">
                   <div className="pdf-cover-subtitle">Web KaTrain · Game report</div>
                   <div className="pdf-cover-title pdf-title">Game Analysis Summary</div>
-                  <div className="mt-2 text-sm font-semibold text-slate-700">
+                  <div className="mt-1 text-sm font-semibold text-slate-700">
                     {playerNames.black} vs {playerNames.white}
                   </div>
                 </div>
-                <div className="text-xs text-slate-600">
+                <div className="shrink-0 text-right text-xs text-slate-600">
                   {formatReportTimestamp(generatedAt)}
+                  {printPreliminaryNote && <div className="pdf-preliminary-tag" data-report-preliminary="true">Preliminary</div>}
                 </div>
               </div>
-              <div className="mt-5 grid grid-cols-3 gap-4 text-sm">
+              {printPreliminaryNote && (
+                <div className="pdf-preliminary print-break-avoid" data-report-preliminary-note="true">
+                  <span className="pdf-preliminary-label">Preliminary</span> {printPreliminaryNote}
+                </div>
+              )}
+              <div className="mt-3 grid grid-cols-4 gap-4 text-sm">
                 <div>
                   <div className="pdf-section-title">Phase</div>
-                  <div className="text-base font-semibold text-slate-900">{phaseLabel}</div>
+                  <div className="font-semibold text-slate-900">{phaseLabel}</div>
                 </div>
                 <div>
                   <div className="pdf-section-title">Coverage</div>
-                  <div className="text-base font-semibold text-slate-900">{fmtPct(coverage)}</div>
+                  <div className="font-semibold text-slate-900">{fmtPct(coverage)}</div>
                 </div>
                 <div>
                   <div className="pdf-section-title">Analyzed Moves</div>
-                  <div className="text-base font-semibold text-slate-900">
-                    {analyzedMoves}/{totalMoves || 0}
+                  <div className="font-semibold text-slate-900">{analyzedMoves}/{totalMoves || 0}</div>
+                </div>
+                <div>
+                  <div className="pdf-section-title">Filters</div>
+                  <div className="text-xs text-slate-700">
+                    {activeFilterLabels.join(', ')} · Sort: {mistakeSortLabel}
                   </div>
                 </div>
               </div>
-              <div className="mt-6 text-sm text-slate-700">
-                Filters: {activeFilterLabels.join(', ')} · Sort: {mistakeSortLabel} · Showing top {pdfMistakes.length} mistakes
-              </div>
-              <div className="mt-6">
-                <div className="pdf-section-title">Key Stats</div>
-                <div className={['mt-2 grid gap-x-4 gap-y-1 text-xs', statsPlayers.length === 2 ? 'grid-cols-3' : 'grid-cols-2'].join(' ')}>
-                  <div className="font-semibold uppercase tracking-wide text-slate-500">Metric</div>
-                  {statsPlayers.map((player) => (
-                    <div key={`pdf-stats-${player}`} className="truncate text-center font-semibold text-slate-500">
-                      {playerNames[player]}
-                    </div>
-                  ))}
-                  {keyStatRows.map(({ label, value }) => (
-                    <React.Fragment key={`pdf-${label}`}>
-                      <div className="text-slate-600">{label}</div>
-                      {statsPlayers.map((player) => (
-                        <div key={`pdf-${label}-${player}`} className="text-center font-mono text-slate-900">
-                          {value(player)}
-                        </div>
-                      ))}
-                    </React.Fragment>
-                  ))}
+              {printPartialNote && <div className="mt-1 text-xs text-slate-700">{printPartialNote}</div>}
+              {printGraphHasData && (
+                <div className="mt-3 print-break-avoid">
+                  <div className="pdf-section-title">Win rate and score</div>
+                  <ReportPrintGraph
+                    points={printGraphPoints}
+                    markers={printGraphMarkers}
+                    boundaries={printGraphBoundaries}
+                    labels={{
+                      title: 'Black’s win rate and score lead through the game',
+                      winRate: 'Black’s win rate (left axis)',
+                      scoreLead: 'Score lead, Black ahead above the middle (right axis)',
+                      move: 'Move',
+                    }}
+                  />
+                  {printGraphMarkers.length > 0 && (
+                    <div className="text-[0.6875rem] text-slate-600">Red numbers mark the mistakes drawn on the following pages.</div>
+                  )}
                 </div>
-              </div>
-              <div className="mt-6">
+              )}
+              {analyzedMoves === 0 ? (
+                <div className="mt-4 text-sm text-slate-600">No analyzed moves in this range.</div>
+              ) : (
+                <div className="pdf-columns mt-3">
+                  <div className="min-w-0">
+                    <div className="pdf-section-title">Key Stats</div>
+                    <table className="pdf-table mt-1">
+                      <thead>
+                        <tr>
+                          <th scope="col">Metric</th>
+                          {statsPlayers.map((player) => (
+                            <th key={`pdf-stats-${player}`} scope="col" className="pdf-num">{playerNames[player]}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {keyStatRows.map(({ label, value }) => (
+                          <tr key={`pdf-${label}`}>
+                            <th scope="row">{label}</th>
+                            {statsPlayers.map((player) => (
+                              <td key={`pdf-${label}-${player}`} className="pdf-num font-mono">{value(player)}</td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="min-w-0 space-y-3">
+                    <div data-report-print-phase-accuracy="true">
+                      <div className="pdf-section-title">Phase Accuracy</div>
+                      <table className="pdf-table mt-1">
+                        <thead>
+                          <tr>
+                            <th scope="col">Phase</th>
+                            {statsPlayers.map((player) => (
+                              <th key={`pdf-phase-${player}`} scope="col" className="pdf-num">{playerNames[player]}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {phaseAccuracyRows.map((row) => (
+                            <tr key={`pdf-phase-${row.key}`}>
+                              <th scope="row">{row.label}</th>
+                              {statsPlayers.map((player) => {
+                                const cell = row.players[player];
+                                return (
+                                  <td key={`pdf-phase-${row.key}-${player}`} className="pdf-num font-mono">
+                                    {fmtNum(cell?.accuracy, 1)}
+                                    {cell && cell.numMoves > 0 ? <span className="text-slate-500"> /{cell.numMoves}</span> : null}
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      <div className="mt-1 text-[0.6875rem] text-slate-600">
+                        Accuracy per phase; the small number is analyzed moves in that phase.
+                      </div>
+                    </div>
+                    {studyFocus && (
+                      <div className="pdf-box print-break-avoid" data-report-print-study-focus="true">
+                        <div className="flex items-baseline justify-between gap-3">
+                          <div className="pdf-section-title">Study Focus</div>
+                          <div className="text-[0.6875rem] text-slate-600">
+                            {getPhaseLabel(studyFocus.phase)} · {playerNames[studyFocus.player]}
+                          </div>
+                        </div>
+                        <div className="mt-1 text-sm font-semibold text-slate-900">{studyFocus.issueLabel}</div>
+                        {studyFocus.policyProblem && (
+                          <div className="mt-1 text-[0.6875rem] text-slate-700">
+                            Policy pattern: {policyCategoryLabel(studyFocus.policyProblem.category)} · {studyFocus.policyProblem.count} moves · {fmtPct(studyFocus.policyProblem.ratio)}
+                          </div>
+                        )}
+                        <div className="mt-1 text-[0.6875rem] text-slate-700">
+                          <span className="font-semibold">Beginner next step:</span> {studyFocus.beginnerTip}
+                        </div>
+                        <div className="mt-0.5 text-[0.6875rem] text-slate-700">
+                          <span className="font-semibold">Pro review:</span> {studyFocus.proTip}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {analyzedMoves > 0 && (
+              <section className="pdf-page pdf-detail-page">
+                {printPreliminaryNote && <div className="pdf-preliminary-tag pdf-page-tag" data-report-preliminary="true">Preliminary</div>}
                 <div className="pdf-section-title">Policy Quality</div>
-                <div className={['mt-2 grid gap-3 text-xs', statsPlayers.length === 2 ? 'grid-cols-2' : 'grid-cols-1'].join(' ')}>
+                <div className={['mt-1 grid gap-3 text-xs', statsPlayers.length === 2 ? 'grid-cols-2' : 'grid-cols-1'].join(' ')}>
                   {statsPlayers.map((player) => {
                     const distribution = report.stats[player].policyDistribution;
                     const total = distribution?.total ?? 0;
@@ -2124,7 +2395,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
                           <div className="truncate font-semibold text-slate-900">{playerNames[player]}</div>
                           <div className="font-mono text-slate-700">Policy acc. {fmtNum(report.stats[player].policyAccuracy, 1)}</div>
                         </div>
-                        <div className="mt-2 flex h-2 overflow-hidden rounded bg-slate-200">
+                        <div className="mt-1.5 flex h-2 overflow-hidden rounded bg-slate-200">
                           {total === 0 ? (
                             <div className="h-full w-full bg-slate-300" />
                           ) : (
@@ -2145,7 +2416,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
                               })
                           )}
                         </div>
-                        <div className="mt-2 grid grid-cols-5 gap-1">
+                        <div className="mt-1.5 grid grid-cols-5 gap-1">
                           {MOVE_POLICY_CATEGORIES.map((category) => {
                             const count = distribution?.[category] ?? 0;
                             const pct = total > 0 ? Math.round((count / total) * 100) : 0;
@@ -2163,112 +2434,143 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
                     );
                   })}
                 </div>
-              </div>
-              <div className="mt-6">
-                <div className="pdf-section-title">Critical Swings</div>
-                {turningPoints.length === 0 ? (
-                  <div className="mt-2 text-sm text-slate-600">No major score swings match these filters.</div>
-                ) : (
-                  <div className="mt-2 space-y-2 text-sm">
-                    {turningPoints.map((entry) => (
-                      <div
-                        key={`${entry.node.id}-pdf-swing-${entry.moveNumber}`}
-                        className="print-break-avoid flex items-center justify-between gap-4 rounded border border-slate-300 px-3 py-2"
-                      >
-                        <div>
-                          <span className="font-semibold text-slate-900">Move {entry.moveNumber}</span>
-                          <span className="text-slate-700">
-                            {' '}
-                            {playerNames[entry.player]} {entry.move}
-                          </span>
-                        </div>
-                        <div className="font-mono text-slate-700">
-                          {fmtSigned(entry.scoreBefore)} {'->'} {fmtSigned(entry.scoreAfter)}
-                        </div>
-                        <div className="font-mono text-slate-700">Win {fmtWinSwing(entry.winRateSwing)}</div>
-                        <div className="font-semibold text-slate-900">{describeReportSwing(entry)}</div>
+                <div className="mt-3 grid grid-cols-2 gap-4">
+                  <div className="min-w-0">
+                    <div className="pdf-section-title">Critical Swings</div>
+                    {turningPoints.length === 0 ? (
+                      <div className="mt-1 text-xs text-slate-600">No major score swings match these filters.</div>
+                    ) : (
+                      <div className="mt-1 space-y-1 text-xs">
+                        {turningPoints.map((entry) => (
+                          <div
+                            key={`${entry.node.id}-pdf-swing-${entry.moveNumber}`}
+                            className="print-break-avoid flex items-center justify-between gap-4 rounded border border-slate-300 px-3 py-2"
+                          >
+                            <div className="min-w-0">
+                              <div>
+                                <span className="font-semibold text-slate-900">Move {entry.moveNumber}</span>
+                                <span className="text-slate-700"> {playerNames[entry.player]} {entry.move}</span>
+                              </div>
+                              <div className="font-semibold text-slate-900">{describeReportSwing(entry)}</div>
+                            </div>
+                            <div className="shrink-0 text-right font-mono text-slate-700">
+                              <div>{fmtSigned(entry.scoreBefore)} {'->'} {fmtSigned(entry.scoreAfter)}</div>
+                              <div>Win {fmtWinSwing(entry.winRateSwing)}</div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="pdf-section-title">Best Recoveries</div>
+                    {recoveries.length === 0 ? (
+                      <div className="mt-1 text-xs text-slate-600">No point-gaining recovery moves match these filters.</div>
+                    ) : (
+                      <div className="mt-1 space-y-1 text-xs">
+                        {recoveries.map((entry) => (
+                          <div
+                            key={`${entry.node.id}-pdf-recovery-${entry.moveNumber}`}
+                            className="print-break-avoid flex items-center justify-between gap-4 rounded border border-slate-300 px-3 py-2"
+                          >
+                            <div className="min-w-0">
+                              <div>
+                                <span className="font-semibold text-slate-900">Move {entry.moveNumber}</span>
+                                <span className="text-slate-700"> {playerNames[entry.player]} {entry.move}</span>
+                              </div>
+                              <div className="font-semibold text-slate-900">{describeReportSwing(entry)}</div>
+                            </div>
+                            <div className="shrink-0 text-right font-mono text-slate-700">
+                              <div>{fmtSigned(entry.scoreBefore)} {'->'} {fmtSigned(entry.scoreAfter)}</div>
+                              <div>Win {fmtWinSwing(entry.winRateSwing)}</div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="mt-3 pdf-box print-break-avoid" data-report-print-legend="true">
+                  <div className="pdf-section-title">How to read this report</div>
+                  <dl className="pdf-legend mt-1">
+                    <div>
+                      <dt>Accuracy</dt>
+                      <dd>
+                        100 × 0.75<sup>L</sup>, where L is the weighted mean point loss: each move counts by
+                        max(complexity, loss ÷ 4), kept between 0.05 and 1. So 0 points is 100, 1 point 75, 2 points 56 and 4 points 32.
+                      </dd>
+                    </div>
+                    {MOVE_LABELS.map((label) => (
+                      <div key={`pdf-legend-${label}`}>
+                        <dt className="inline-flex items-center gap-1">
+                          <MoveLabelIcon label={label} size={11} />
+                          {MOVE_LABEL_INFO[label].label}
+                        </dt>
+                        <dd>{describeMoveLabel(label, labelThresholds)} Judged at your level.</dd>
                       </div>
                     ))}
-                  </div>
-                )}
-              </div>
-              <div className="mt-6">
-                <div className="pdf-section-title">Best Recoveries</div>
-                {recoveries.length === 0 ? (
-                  <div className="mt-2 text-sm text-slate-600">No point-gaining recovery moves match these filters.</div>
-                ) : (
-                  <div className="mt-2 space-y-2 text-sm">
-                    {recoveries.map((entry) => (
-                      <div
-                        key={`${entry.node.id}-pdf-recovery-${entry.moveNumber}`}
-                        className="print-break-avoid flex items-center justify-between gap-4 rounded border border-slate-300 px-3 py-2"
-                      >
-                        <div>
-                          <span className="font-semibold text-slate-900">Move {entry.moveNumber}</span>
-                          <span className="text-slate-700">
-                            {' '}
-                            {playerNames[entry.player]} {entry.move}
-                          </span>
-                        </div>
-                        <div className="font-mono text-slate-700">
-                          {fmtSigned(entry.scoreBefore)} {'->'} {fmtSigned(entry.scoreAfter)}
-                        </div>
-                        <div className="font-mono text-slate-700">Win {fmtWinSwing(entry.winRateSwing)}</div>
-                        <div className="font-semibold text-slate-900">
-                          {describeReportSwing(entry)}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
+                    <div>
+                      <dt>Policy accuracy</dt>
+                      <dd>How highly the engine’s policy ranked each move: AI move 100, Good 80, Inaccuracy 50, Mistake 20, Blunder 0.</dd>
+                    </div>
+                    <div>
+                      <dt>Diagrams</dt>
+                      <dd>The position before the mistake. × marks the move played; the numbers are the engine’s line, the same player first.</dd>
+                    </div>
+                  </dl>
+                </div>
+              </section>
+            )}
 
-            {pdfMistakes.length === 0 ? (
-              <div className="pdf-page">
-                <div className="text-sm text-slate-600">No analyzed moves in this range.</div>
-              </div>
-            ) : (
-              (pdfSnapshots.length > 0
-                ? pdfSnapshots
-                : pdfMistakes.map((entry) => ({ id: entry.node.id, dataUrl: null, entry }))
-              ).map(({ id, dataUrl, entry }, idx) => (
-                <div key={id} className="pdf-page pdf-position-page">
-                  <div className="flex items-start justify-between gap-6">
-                    <div>
-                      <div className="pdf-section-title">
-                        Mistake {idx + 1} of {pdfMistakes.length}
+            {pdfPages.map((page, pageIndex) => (
+              <section key={page.map(({ id }) => id).join('-')} className="pdf-page pdf-position-page">
+                {page.map(({ id, entry, line, diagram }, slot) => {
+                  const index = pageIndex * 2 + slot;
+                  const dataUrl = pdfSnapshots[id] ?? null;
+                  return (
+                    <article key={id} className="pdf-position print-break-avoid" data-report-print-mistake={index + 1}>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="pdf-section-title">
+                            Mistake {index + 1} of {pdfMistakes.length}
+                          </div>
+                          <div className="text-base font-semibold text-slate-900">
+                            Move {entry.moveNumber} · {playerNames[entry.player]}
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right text-[0.6875rem] text-slate-600">
+                          {getPhaseLabel(entry.phase)}
+                          {printPreliminaryNote && <div className="pdf-preliminary-tag" data-report-preliminary="true">Preliminary</div>}
+                        </div>
                       </div>
-                      <div className="text-lg font-semibold text-slate-900">
-                        Move {entry.moveNumber} · {playerNames[entry.player]}
-                      </div>
-                      <div className="text-sm text-slate-700">
+                      <div className="text-xs text-slate-700">
                         Played {entry.move} · Best {entry.topMove ?? NO_VALUE} · Loss {fmtNum(entry.pointsLost, 2)} · Win {fmtWinSwing(entry.winRateSwing)}
+                        {entry.label && (
+                          <span className="ml-1 inline-flex items-center gap-1 font-semibold">
+                            · <MoveLabelIcon label={entry.label} size={10} /> {MOVE_LABEL_INFO[entry.label].label}
+                          </span>
+                        )}
                       </div>
-                    </div>
-                    <div className="text-xs text-slate-600">
-                      Phase: {phaseLabel}
-                    </div>
-                  </div>
-                  <div className="mt-4 pdf-position-grid">
-                    <div>
-                      <div className="pdf-board-wrap">
+                      <div className="pdf-board-wrap mt-1.5">
                         {dataUrl ? (
-                          <img src={dataUrl} alt={`Position after move ${entry.moveNumber}. Played ${entry.move}; engine suggestion ${entry.topMove ?? 'unavailable'}.`} className="pdf-board" />
+                          <img
+                            src={dataUrl}
+                            alt={`Position before move ${entry.moveNumber}, with ${entry.move} crossed out and the engine's line numbered from ${entry.topMove ?? 'its first move'}.`}
+                            className="pdf-board"
+                          />
                         ) : (
                           <div className="text-[0.625rem] text-slate-500">Snapshot unavailable</div>
                         )}
                       </div>
-                      <p className="mt-2 text-xs text-slate-600">Circle: played move · Square: engine suggestion</p>
-                    </div>
-                    <div>
-                      <div className="pdf-section-title">Suggested continuation</div>
-                      <div className="mt-2">{renderPvTree(entry)}</div>
-                    </div>
-                  </div>
-                </div>
-              ))
-            )}
+                      <div className="mt-1.5 text-[0.6875rem] text-slate-700">
+                        × {entry.move} was played. Numbers: the engine’s line, {entry.player === 'black' ? 'Black' : 'White'} first.
+                      </div>
+                      <div className="mt-1">{renderPvTree(line, diagram)}</div>
+                    </article>
+                  );
+                })}
+              </section>
+            ))}
           </div>
         </div>
 
