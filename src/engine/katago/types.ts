@@ -278,18 +278,29 @@ export type KataGoWorkerRequest =
   | KataGoHumanLikelihoodRequest;
 /** A one-off diagnostic from the worker, such as why a backend fell back. */
 /**
- * The result of comparing a GPU backend's network with the CPU's (see
- * backendSelfCheck.ts). Diagnostic: the client only logs it, and a failure
- * also arrives as a notice when the engine falls back to WASM.
+ * The result of comparing a GPU backend's network with the same network on
+ * WASM, or on the CPU for small boards (see backendSelfCheck.ts). Diagnostic:
+ * the client only logs it, and a failure also arrives as a notice when the
+ * engine falls back to WASM.
  */
 interface KataGoBackendCheck {
   type: 'katago:backend_check';
   backend: string;
   modelName: string;
+  /** Which of the worker's networks was checked: the analysis net or the human SL net. */
+  network: 'main' | 'human';
   passed: boolean;
-  /** True when an earlier pass on this GPU was reused instead of re-running. */
+  /** True when an earlier verdict on this GPU was reused instead of re-running. */
   cached: boolean;
+  /** The board size the positions were on. */
+  size: number;
+  /** The batch sizes the GPU ran them at. */
+  batches: number[];
+  /** The backend the GPU's outputs were compared with. */
+  reference: 'wasm' | 'cpu';
   report?: SelfCheckReport;
+  /** Why the check failed, when it did. */
+  failure?: string;
 }
 
 interface KataGoNotice {

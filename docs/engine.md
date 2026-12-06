@@ -17,7 +17,7 @@ use a native KataGo instead ([Local KataGo](#local-katago)).
 | `analyzeMcts.ts` | The search: PUCT, play selection, PVs, ownership. |
 | `evalV8.ts` | Post-processing of value and score outputs. |
 | `backendModules.ts` | Loads each TensorFlow.js backend when it is first selected. |
-| `backendFallback.ts`, `backendSelfCheck.ts` | Backend order, and the WebGPU-against-CPU check. |
+| `backendFallback.ts`, `backendSelfCheck.ts` | Backend order, and the WebGPU-against-WASM check. |
 | `gunzip.ts` | Unpacks `.gz` networks: `DecompressionStream`, or pako loaded on demand. |
 | `humanSlProfile.ts` | Profiles for KataGo's human network. |
 | `remoteClient.ts`, `remoteProtocol.ts`, `engineSource.ts` | Local KataGo: connection, protocol translation, which engine answers. |
@@ -73,8 +73,17 @@ engine; each backend is a chunk of its own, imported the first time it is
 selected (`backendModules.ts`), so a session downloads only the backends it
 tries.
 
-Before a network runs on WebGPU it is checked against the CPU on two positions;
-a GPU that computes it wrongly falls back to WASM. Threaded WASM needs cross-origin isolation (see
+Before a network runs on WebGPU it is checked against the same network on WASM,
+at the board size about to be used (19x19 until one is known) and at batch 1
+and the search's largest batch: TF.js picks WebGPU shaders by tensor shape, so
+a small board proves nothing about a large one. A new board size or batch is
+checked when it first comes up. The CPU is the reference only where WASM cannot
+start, and then on a board of at most 9x9. The human SL net is warmed up and
+checked the same way (at batch 1 and 10); if it fails, the whole engine moves to
+WASM. A GPU that computes a network wrongly falls back to WASM. Verdicts, passes
+and failures alike, are kept in the Cache API per app build, GPU, network and
+shape, so a known-bad GPU falls back without building the network on it again.
+Threaded WASM needs cross-origin isolation (see
 [Deployment](deployment.md#headers)); without it WASM runs single-threaded.
 
 ## Local KataGo

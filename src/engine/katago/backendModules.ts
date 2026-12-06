@@ -49,3 +49,26 @@ export async function activateBackend(name: EngineBackendName): Promise<boolean>
   await loadBackendModule(name);
   return tf.setBackend(name);
 }
+
+/**
+ * Frees a backend that is not the active one, keeping it selectable.
+ *
+ * The WebGPU self-check builds its reference network on WASM, and a WASM
+ * instance never returns memory it has grown into: left alone, a WebGPU
+ * session would carry an idle copy of the network's weights (about 100 MB
+ * for the 18-block net) in the WASM heap for as long as the worker lived.
+ * Removing the backend drops that instance; registering its factory again
+ * means a later fallback to it starts a fresh one.
+ */
+export function releaseBackend(name: EngineBackendName): void {
+  const engine = tf.engine() as unknown as {
+    backendName: string | null;
+    registryFactory: Record<string, { priority?: number } | undefined>;
+  };
+  if (engine.backendName === name) return;
+  const factory = tf.findBackendFactory(name);
+  if (!factory) return;
+  const priority = engine.registryFactory[name]?.priority ?? 1;
+  tf.removeBackend(name);
+  tf.registerBackend(name, factory, priority);
+}

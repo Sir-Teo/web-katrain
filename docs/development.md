@@ -29,7 +29,7 @@ small test network into `public/models/`.
 | `npm run test:analysis` | Stop a real WASM search with Escape, require cancellation within 1 s and the new position's evaluation within 2.5 s. Build first. |
 | `npm run test:study` | Large-study correctness and timings: 12,000-node export and import, copy/paste, setup replay, 10,000-game library import. |
 | `npm run test:offline` | First-ever offline analysis and recovery with networking cut, served like GitHub Pages. Build first. |
-| `npm run test:webgpu` | The built engine on WebGPU must pass its CPU self-check and stay on WebGPU. Skips without an adapter unless `WEBGPU_REQUIRED=1`. Build first. |
+| `npm run test:webgpu` | The built engine on WebGPU must pass its self-check against WASM at 9x9 and 19x19 and stay on WebGPU. Skips without an adapter unless `WEBGPU_REQUIRED=1`. Build first. |
 | `npm run bench` | Time the MCTS search on WASM: 9x9 and 19x19 through the bundled network, and 19x19 through a stub network that answers instantly (the search's own cost per visit). `BENCH_OUT=f.json` records, `BENCH_BASELINE=f.json` compares, `BENCH_BACKEND=cpu` uses the pure-JS backend. Needs a model. |
 | `npm run fetch:model` | Ensure the small test network exists. `FETCH_KATRAIN_MODEL=1` also fetches the b18. |
 | `npm run copy:tfjs-wasm` | Copy the TensorFlow.js WASM builds into `public/tfjs/`. |
@@ -65,12 +65,15 @@ Check a gate's exit code, not its output: `npm run verify | tail` reports
 **Model fetch fails.** Run `npm run fetch:model` and restart Vite. A custom URL
 must allow fetches from the app's origin.
 
-**The engine left WebGPU: "gave different results from the CPU".** Before a
-network runs on WebGPU the worker evaluates two positions on both WebGPU and the
-CPU and compares them (`backendSelfCheck.ts`); a failure means this GPU computed
-the network wrongly, so the engine uses WASM. The console's
-`[katago] webgpu self-check` line has the measured differences. A pass is
-remembered per network and GPU until the next app update.
+**The engine left WebGPU: "gave different results from WASM".** Before a
+network runs on WebGPU the worker evaluates a few positions on both WebGPU and
+WASM, at the board size in use and at batch 1 and the search's largest batch,
+and compares them (`backendSelfCheck.ts`); a failure means this GPU computed the
+network wrongly at those shapes, so the engine uses WASM. The console's
+`[katago] webgpu self-check` line has the board size, batches, reference and
+measured differences. Passes and failures are remembered per network, GPU,
+board size and batch until the next app update; "remembered from an earlier
+check" means a stored failure was reused. Clearing site data forgets them.
 
 **Threaded WASM is unavailable.** `crossOriginIsolated` must be true. In
 production the service worker provides it, so a first visit to a host without

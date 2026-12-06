@@ -89,6 +89,7 @@ class KataGoEngineClient {
           const r = msg.report;
           console.info(
             `[katago] ${msg.backend} self-check ${msg.passed ? 'passed' : 'failed'} for ${msg.modelName}` +
+              ` at ${msg.size}x${msg.size}, batch ${msg.batches.join(' and ')}, against ${msg.reference}` +
               (r ? ` (policy ${r.policy.toExponential(1)}, value ${r.value.toExponential(1)}, ownership ${r.ownership.toExponential(1)})` : ''),
           );
         }
