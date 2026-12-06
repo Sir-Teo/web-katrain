@@ -172,9 +172,18 @@ export async function assertLibrarySaveRecovery(devtoolsPort, appUrl, runDir, sc
           await evaluate(cdp, `librarySaveAudit.mode='normal'`);
           await clickElement(`[...document.querySelectorAll('button')].find(e=>e.textContent==='Retry saving library')`);
           await wait(`document.querySelector('[data-library-storage-badge=true]')?.textContent==='IndexedDB'`);
-          // A failed IndexedDB read retains the guarded fallback for this save.
-          const saved = await evaluate(cdp, `JSON.parse(localStorage.getItem('web-katrain:library:v1'))`);
-          assert.ok(saved.some(item => item.type === 'file'), 'Initialization retry must persist its loaded samples');
+          // A failed IndexedDB read sends this save to the guarded fallback.
+          // The next good read -- the recent-games list makes one as soon as
+          // the library reports a save -- merges that fallback into IndexedDB
+          // and drops the copy, so the samples are in one store or the other.
+          // Reading only the fallback raced that merge.
+          const persisted = `(async()=>{
+            const fallback=JSON.parse(localStorage.getItem('web-katrain:library:v1')??'null');
+            if(Array.isArray(fallback)&&fallback.some(item=>item.type==='file'))return 'fallback';
+            const items=await ${storedItems};
+            return items.some(item=>item.type==='file')?'indexeddb':'';
+          })()`;
+          await wait(persisted).catch(() => assert.fail('Initialization retry must persist its loaded samples'));
           report.stages.push('Retry after rejected initial storage persisted the loaded library');
           assert.deepEqual(errors, []);
           assert.ok(await evaluate(cdp, 'document.documentElement.scrollWidth<=innerWidth+1'));
