@@ -373,7 +373,7 @@ export const selectRecentLibraryFiles = (
 
 /** The detail line under a Recent or featured game: moves, size, and a date. */
 export const formatRecentLibraryFileDetail = (
-  file: LibraryFile,
+  file: Pick<LibraryFile, 'name' | 'moveCount' | 'size' | 'updatedAt' | 'metadata'>,
   kind: 'recent' | 'featured',
   locale: AppLocaleId = 'en'
 ): string => {

@@ -31,8 +31,11 @@ import {
   type LibraryFolderOption,
   nextUntitledGameName,
   selectRecentLibraryFiles,
+  subscribeToLibraryChanges,
   type RecentLibraryFiles,
 } from '../utils/library';
+import { noteBoardReplaced, pickRecentGameToRestore, recentGameFromLibraryFile, type RecentGame } from '../utils/recentGames';
+import { useRecentGameRecorder, useRecentGames } from '../hooks/useRecentGames';
 import { loadSgfOrOgs } from '../utils/ogs';
 import type { BoardSize, CandidateMove, EditTool, GameNode, Player } from '../types';
 import { DEFAULT_BOARD_SIZE } from '../types';
@@ -1217,6 +1220,8 @@ export const Layout: React.FC = () => {
     markCurrentGameClean();
     clearAutoSavedGame();
     setAutoSaveStatus(null);
+    // Loads and new games: the next game recorded in Recent is another one.
+    if (sgf === undefined) noteBoardReplaced();
     // Only a save names the snapshot it wrote; loads and new games pass none.
     // A saved game is the plainest sign of someone who will be back, which is
     // when the install card is worth showing.
@@ -1482,6 +1487,46 @@ export const Layout: React.FC = () => {
       document.removeEventListener('visibilitychange', writeOnHide);
     };
   }, [autoSaveRecovery, autoSaveRecoveryChecked, generateCurrentSgf, hasUnsavedChanges, toast, treeVersion]);
+
+  useRecentGameRecorder({
+    enabled: autoSaveRecoveryChecked && !autoSaveRecovery,
+    generateCurrentSgf,
+    generateCurrentContentSgf,
+    hasUnsavedChanges,
+    loadedLibraryFileId,
+    nameHint: loadedLibraryFileName ?? loadedExternalFile?.name ?? null,
+  });
+
+  // Nothing to recover, nothing opened: put back the game this tab last
+  // showed (after a reload) or the newest one (in a new tab). An opened game
+  // left unchanged used to come back as an empty board.
+  const recentRestoreCheckedRef = useRef(false);
+  useEffect(() => {
+    if (!autoSaveRecoveryChecked || recentRestoreCheckedRef.current) return;
+    recentRestoreCheckedRef.current = true;
+    if (autoSaveRecovery) return;
+    const startRoot = useGameStore.getState().rootNode;
+    void pickRecentGameToRestore().then((game) => {
+      // Something was opened or played meanwhile: that wins.
+      const { rootNode: currentRoot } = useGameStore.getState();
+      if (!game || currentRoot !== startRoot || currentRoot.children.length > 0) return;
+      try {
+        loadGame(parseSgf(game.sgf));
+      } catch {
+        return;
+      }
+      if (game.libraryFileId) {
+        setLoadedLibraryFile(game.libraryFileId, game.name);
+        const savedPath = readLibraryPosition(game.libraryFileId);
+        const node = savedPath?.length ? resolveNodePath(useGameStore.getState().rootNode, savedPath) : null;
+        if (node) useGameStore.getState().jumpToNode(node);
+      } else {
+        setLoadedLibraryFile(null);
+        if (game.name) setLoadedExternalFile({ kind: 'file', name: game.name });
+      }
+      markCurrentGameCleanAndClearAutoSave();
+    }).catch(() => undefined);
+  }, [autoSaveRecovery, autoSaveRecoveryChecked, loadGame, markCurrentGameCleanAndClearAutoSave, setLoadedLibraryFile]);
 
   const discardAutoSaveRecovery = useCallback(() => {
     clearAutoSavedGame();
@@ -2630,12 +2675,18 @@ export const Layout: React.FC = () => {
   // Keep the startup-effect handler ref pointed at the current callbacks.
   pwaOpenHandlersRef.current = { openText: handleOpenSgfFromText, openFile: handleOpenLaunchFile };
 
-  const handleOpenRecent = async (item: LibraryFile) => {
-    const loaded = await handleLoadFromLibrary(item.sgf);
+  const handleOpenRecent = async (item: RecentGame) => {
+    const loaded = await handleLoadFromLibrary(item.sgf, item.libraryFileId ?? undefined);
     if (!loaded) return;
     const restoredAnalysisCount = useGameStore.getState().analysisCacheSize;
-    setLoadedLibraryFile(item.id, item.name);
-    toast(appendRestoredAnalysisSummary(`Loaded "${item.name}".`, restoredAnalysisCount), 'success');
+    const name = item.name || 'Untitled game';
+    if (item.libraryFileId) {
+      setLoadedLibraryFile(item.libraryFileId, name);
+    } else {
+      setLoadedLibraryFile(null);
+      setLoadedExternalFile({ kind: 'file', name });
+    }
+    toast(appendRestoredAnalysisSummary(`Loaded "${name}".`, restoredAnalysisCount), 'success');
   };
 
   useEffect(() => {
@@ -2861,6 +2912,19 @@ export const Layout: React.FC = () => {
       cancelled = true;
     };
   }, [libraryOpen, libraryVersion]);
+
+  // Another tab saved to the library: the recent rows read it again.
+  useEffect(() => subscribeToLibraryChanges(() => setLibraryVersion((prev) => prev + 1)), []);
+
+  // Games opened or played here; until there are any, the Library's own
+  // newest files, or the bundled games on a first visit.
+  const recentGames = useRecentGames();
+  const recentItems = useMemo<{ kind: 'recent' | 'featured'; games: RecentGame[] }>(
+    () => recentGames.length > 0
+      ? { kind: 'recent', games: recentGames }
+      : { kind: recentLibraryItems.kind, games: recentLibraryItems.files.map(recentGameFromLibraryFile) },
+    [recentGames, recentLibraryItems]
+  );
 
   const saveControlLabel = loadedLibraryFileId ? 'Save to Library' : 'Save SGF';
 
@@ -3628,8 +3692,8 @@ export const Layout: React.FC = () => {
         onLocaleChange={(appLocale) => updateSettings({ appLocale })}
         quickNewGameBoardSize={settings.defaultBoardSize}
           quickNewGameHandicap={settings.defaultHandicap}
-        recentItems={recentLibraryItems.files}
-        recentKind={recentLibraryItems.kind}
+        recentItems={recentItems.games}
+        recentKind={recentItems.kind}
         onOpenRecent={handleOpenRecent}
       />
 
@@ -3645,8 +3709,8 @@ export const Layout: React.FC = () => {
           engineMeta={engineMeta}
           gamepadName={gamepadStatus.connected ? gamepadStatus.name : null}
           gamepadCount={gamepadStatus.count}
-          recentItems={recentLibraryItems.files}
-        recentKind={recentLibraryItems.kind}
+          recentItems={recentItems.games}
+          recentKind={recentItems.kind}
           onClose={closeMobileHome}
           onGamepadNavigationDisable={handleDisableGamepadNavigation}
           quickNewGameBoardSize={settings.defaultBoardSize}

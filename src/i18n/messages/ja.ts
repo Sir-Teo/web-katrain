@@ -63,6 +63,7 @@ const ja: Catalog = {
   'home.section.manage': '対局とアプリの管理',
   'home.heading.recent': '最近',
   'home.heading.featured': '名局',
+  'home.recent.untitled': '無題の対局',
   'home.heading.manage': '管理',
   'home.action.continueBoard': '対局を続ける',
   'home.action.continueBoard.short': '続ける',

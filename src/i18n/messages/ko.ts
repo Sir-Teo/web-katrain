@@ -67,6 +67,7 @@ const ko: Catalog = {
   'home.section.manage': '대국 및 앱 관리',
   'home.heading.recent': '최근',
   'home.heading.featured': '명국',
+  'home.recent.untitled': '제목 없는 대국',
   'home.heading.manage': '관리',
   'home.action.continueBoard': '대국 계속하기',
   'home.action.continueBoard.short': '계속',

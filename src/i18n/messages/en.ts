@@ -72,6 +72,7 @@ export const en = {
   'home.section.manage': 'Manage game and app',
   'home.heading.recent': 'Recent',
   'home.heading.featured': 'Famous games',
+  'home.recent.untitled': 'Untitled game',
   'home.heading.manage': 'Manage',
   // Action rows: the full label, then the one a narrow landscape phone shows.
   'home.action.continueBoard': 'Continue board',

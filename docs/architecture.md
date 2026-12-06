@@ -63,6 +63,7 @@ swallow private-mode, blocked-storage and quota failures. Every key is
 | Settings, UI state | localStorage |
 | Current game (auto-save) | localStorage, one copy per tab (`src/utils/autoSave.ts`); the tab's id in sessionStorage |
 | Library | IndexedDB `web-katrain-library`, written record by record; localStorage fallback when IndexedDB fails |
+| Recent games (opened or played, newest 20) | IndexedDB `web-katrain-recent`, `src/utils/recentGames.ts`; memory only without IndexedDB; the tab's current one in sessionStorage |
 | Uploaded model | IndexedDB `web-katrain-models` |
 | Practice cards | IndexedDB `web-katrain-practice`; localStorage fallback, merged back when the database answers |
 | App shell, model, WASM, assets | Cache Storage, via `public/sw.js` |
@@ -78,6 +79,11 @@ writes over or clears another's. A reload finds its tab's copy; a new tab is
 offered the newest copy left by a tab that has closed, and takes it over. A tab
 holds a Web Lock named after itself while open, which is how the others tell
 its copy from a leftover.
+
+At launch, with no recovery copy to offer and nothing opened by a link or
+file, the Recent game the tab last showed comes back (after a reload), or the
+newest one (in a new tab). A game is recorded in Recent when it is opened or
+its first move played, then as it changes; analysis alone writes nothing.
 
 ## Data formats
 

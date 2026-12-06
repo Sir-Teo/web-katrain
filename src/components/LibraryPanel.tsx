@@ -107,6 +107,8 @@ import { MAX_SEARCH_QUERY_LENGTH } from '../utils/searchTerms';
 import { isComposingKeyEvent } from '../utils/keyboardComposition';
 import { getLibraryFolderPath } from '../utils/libraryNavigation';
 import { MobilePanelRegion } from './layout/MobilePanelRegion';
+import { RecentGamesSection } from './RecentGamesSection';
+import type { RecentGame } from '../utils/recentGames';
 import { getSgfImportSizeError } from '../utils/sgfImportLimits';
 import { normalizeSgfUtf8 } from '../utils/sgfEncoding';
 import { GAME_RECORD_ACCEPT, GAME_RECORD_EXTENSION, isGameRecordFile, readGameRecordFile, type LegacyGameEncoding } from '../utils/gameRecordImport';
@@ -1446,6 +1448,23 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     onToast(`Moved "${item.name}" to Root.`, 'success');
   };
 
+  const handleOpenRecentGame = async (game: RecentGame) => {
+    const name = game.name || 'Untitled game';
+    // Linked only while the Library still holds it, so Save goes somewhere.
+    const libraryFileId = game.libraryFileId && items.some((item) => item.id === game.libraryFileId)
+      ? game.libraryFileId
+      : null;
+    try {
+      const loaded = await onLoadSgf(game.sgf, libraryFileId ?? undefined);
+      if (!loaded) return;
+      onLoadedFileChange?.(libraryFileId, libraryFileId ? name : null);
+      onToast(`Loaded "${name}".`, 'success');
+      if (isMobileLayoutViewport()) onClose();
+    } catch {
+      onToast('Could not open that recent game.', 'error');
+    }
+  };
+
   const handleLoad = async (item: LibraryItem) => {
     if (!isFile(item)) return;
     try {
@@ -2526,6 +2545,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
 
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
           <div className="flex flex-col min-h-0">
+            {!isSearching && <RecentGamesSection onOpen={(game) => void handleOpenRecentGame(game)} />}
             {renderSection({
               title: 'Library',
               open: true,
