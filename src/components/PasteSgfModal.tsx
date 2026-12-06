@@ -155,7 +155,7 @@ export const PasteSgfModal: React.FC<PasteSgfModalProps> = ({ onClose, onSubmit,
                 title="Use a board screenshot or camera photo"
                 data-paste-sgf-photo-board="true"
               >
-                <span className="inline-flex items-center gap-2"><FaCamera /> Photo Board</span>
+                <span className="inline-flex items-center gap-2"><FaCamera /> Board from photo</span>
               </button>
             )}
           </div>

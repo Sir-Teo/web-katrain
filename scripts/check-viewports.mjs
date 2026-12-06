@@ -1258,16 +1258,16 @@ async function main() {
         // to reach them.
         //
         // Each entry is one action listed under every name a shell gives it.
-        // The dashboard calls the file picker "Open game, board photo, or model
-        // weights" and the classic top bar still calls it "Load ..."; this
-        // sweep measures whether the action is reachable, so it accepts either.
+        // Both shells call the file picker "Open game (SGF, board photo or
+        // model weights)"; the older spellings stay accepted because this
+        // sweep measures whether the action is reachable.
         // Holding the app to one spelling is a copy test's job, not this one's
         // -- encoding a single spelling here just turns a rename into a wall of
         // unrelated failures, which is exactly what it did.
         const requiredFileActions = [
           ['New game'],
           ['Save SGF'],
-          ['Open game, board photo, or model weights', 'Load game, board photo, or model weights'],
+          ['Open game (SGF, board photo or model weights)', 'Open game, board photo, or model weights', 'Load game, board photo, or model weights'],
           ['More file actions'],
         ];
         const allButtons = Array.from(document.querySelectorAll('button'));
@@ -2552,9 +2552,8 @@ async function main() {
           return candidateLabel === label || candidateLabel.includes(label) || targetSearchText(candidate).includes(label);
         }) || null;
         /**
-         * The board-from-photo action, under whichever name the current shell
-         * prints on it: the desktop File menu item reads "Board from photo"
-         * and the mobile Tools sheet reads "Photo Board".
+         * The board-from-photo action. Every shell now reads "Board from
+         * photo"; the older "Photo Board" is still accepted.
          */
         const PHOTO_BOARD_LABELS = ['Board from photo', 'Photo Board'];
         const findPhotoBoardButton = (scope = document) => {

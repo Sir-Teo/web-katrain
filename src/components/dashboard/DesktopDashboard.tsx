@@ -619,7 +619,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
         <Icon name="clipboard" size={14} /> Paste SGF / OGS
       </button>
       <button type="button" className="tbtn" onClick={() => { dismissHero(); onScanBoard(); }}>
-        <Icon name="camera" size={14} /> From photo
+        <Icon name="camera" size={14} /> Board from photo
       </button>
     </>
   );
@@ -648,7 +648,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
         <div className="header-divider" />
         <div className="iconcluster" id="wk-file-actions">
           <button type="button" className="iconbtn" title="New game" aria-label="New game" onClick={onNewGame}><Icon name="plus" /></button>
-          <button type="button" className="iconbtn" title="Open game, board photo, or model weights" aria-label="Open game, board photo, or model weights" onClick={onLoadSgf}><Icon name="folder" /></button>
+          <button type="button" className="iconbtn" title="Open game (SGF, board photo or model weights)" aria-label="Open game (SGF, board photo or model weights)" onClick={onLoadSgf}><Icon name="folder" /></button>
           <button type="button" className="iconbtn" title="Save SGF" aria-label="Save SGF" onClick={onSaveSgf}><Icon name="save" /></button>
           <button
             type="button"
@@ -1477,9 +1477,9 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
             <Icon name="clipboard" size={14} /><span className="mi-label">Paste SGF / OGS</span>
           </button>
           {/* No aria-label: the visible "Board from photo" is the name, the way
-              the Paste item above it works. The label it used to carry said
-              "Photo Board", so the item answered to a name that is nowhere on
-              screen. */}
+              the Paste item above it works, and the name every other surface
+              uses for this action. The label it used to carry was another
+              name, nowhere on screen. */}
           <button type="button" className="menu-item" onClick={() => { const trigger = popTriggerRef.current; closePop(); onScanBoard(trigger); }}>
             <Icon name="camera" size={14} /><span className="mi-label">Board from photo</span>
           </button>

@@ -101,7 +101,7 @@ describe('MobileHome', () => {
   it('makes the scan action discoverable as camera or image import', () => {
     const html = renderToStaticMarkup(<MobileHome {...baseProps} />);
 
-    expect(html).toContain('Photo Board');
+    expect(html).toContain('Board from photo');
     expect(html).toContain('Camera or image');
   });
 

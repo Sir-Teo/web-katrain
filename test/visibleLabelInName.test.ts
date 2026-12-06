@@ -120,7 +120,9 @@ describe('buttons that show their own label', () => {
   it('finds the buttons it is meant to be checking', () => {
     // The scanner above is the part most likely to break silently; without
     // this, a regression in it reads as a clean run.
-    expect(buttonsWithVisibleText().length).toBeGreaterThanOrEqual(30);
+    // (29 since the drawer's photo item dropped an aria-label that only
+    // repeated its text under an older name.)
+    expect(buttonsWithVisibleText().length).toBeGreaterThanOrEqual(29);
   });
 
   it('keeps a multi-word label in one piece', () => {

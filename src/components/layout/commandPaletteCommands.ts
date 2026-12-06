@@ -320,18 +320,18 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
     },
     {
       id: 'load-sgf',
-      label: 'Load game / photo / model',
+      label: 'Open game',
       category: 'File',
       shortcutId: 'open-sgf',
       run: handleLoadClick,
-      keywords: ['open', 'import', 'sgf', 'gib', 'ngf', 'weights'],
+      keywords: ['open', 'load', 'import', 'sgf', 'gib', 'ngf', 'photo', 'model', 'weights'],
     },
     {
       id: 'photo-board',
-      label: 'Open photo board',
+      label: 'Board from photo',
       category: 'File',
       run: () => openPhotoBoard(),
-      keywords: ['scan', 'camera', 'image'],
+      keywords: ['scan', 'camera', 'image', 'photo board'],
     },
     {
       id: 'print-kifu',

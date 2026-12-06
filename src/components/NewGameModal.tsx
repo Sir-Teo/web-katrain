@@ -200,7 +200,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
         aria-labelledby="new-game-title"
       >
         <div className="new-game-modal-header flex items-center justify-between px-4 py-3 border-b border-[var(--ui-border)] ui-bar">
-          <h2 id="new-game-title" className="text-lg font-semibold text-[var(--ui-text)]">New Game</h2>
+          <h2 id="new-game-title" className="text-lg font-semibold text-[var(--ui-text)]">New game</h2>
           <button
             type="button"
             onClick={onClose}
