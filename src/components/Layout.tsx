@@ -3861,6 +3861,12 @@ export const Layout: React.FC = () => {
             onPractice={() => setIsPracticeOpen(true)}
             practiceDueCount={practiceDue.dueCount}
             practiceCardCount={practiceDue.cardCount}
+            onDrillMistakes={() => startMistakeDrill('both')}
+            onGuessMove={() => setIsGuessMoveOpen(true)}
+            onProblem={() => setIsProblemOpen(true)}
+            onScoreQuiz={() => setIsScoreQuizOpen(true)}
+            onRankLadder={() => setIsTournamentOpen(true)}
+            onProGames={() => setIsProGamesOpen(true)}
             onSaveSgf={handleSaveCurrentSgf}
             onCopySgf={handleCopySgf}
             onCopyBoardText={() => { void handleCopyBoardText(); }}

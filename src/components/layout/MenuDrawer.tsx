@@ -469,7 +469,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                       onClose();
                     }}
                   >
-                    <FaGraduationCap aria-hidden="true" /> Lessons
+                    <FaGraduationCap aria-hidden="true" /> Learn Go
                   </button>
                 )}
                 {onScoreQuiz && (

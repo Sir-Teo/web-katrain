@@ -11,6 +11,7 @@ import { ScoreWinrateGraph } from '../ScoreWinrateGraph';
 import { TenukiRow } from '../TenukiRow';
 import { RememberPositionButton } from '../RememberPositionButton';
 import { practiceActionLabel, practiceDueBadgeText } from '../../hooks/usePracticeDue';
+import { buildStudyMenuItems } from './studyMenu';
 import { CandidateMoveList } from '../CandidateMoveList';
 import { AnalysisExperienceToggle } from '../AnalysisExperienceToggle';
 import { NotesPanel } from '../NotesPanel';
@@ -169,6 +170,13 @@ interface DesktopDashboardProps {
   onPractice?: () => void;
   /** Cards due now, for the badges. */
   practiceDueCount?: number;
+  // The Study menu: the trainers that were reachable only from the command palette.
+  onDrillMistakes?: () => void;
+  onGuessMove?: () => void;
+  onProblem?: () => void;
+  onScoreQuiz?: () => void;
+  onRankLadder?: () => void;
+  onProGames?: () => void;
   /** All cards; the start surface offers Practice only once there are some. */
   practiceCardCount?: number;
   onSaveSgf: () => void;
@@ -227,7 +235,7 @@ function formatVisitCount(n: number): string {
   return `${Math.round(n / 1_000_000)}M`;
 }
 
-type PopoverId = 'engine' | 'view' | 'file' | 'help' | null;
+type PopoverId = 'engine' | 'view' | 'file' | 'help' | 'study' | null;
 type PopoverInputMode = 'pointer' | 'keyboard';
 
 /**
@@ -280,7 +288,8 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     jumpBack, jumpForward, findMistake, canFindPreviousMistake, canFindNextMistake, rotateBoard, switchBranch, undoToBranchPoint, makeCurrentNodeMainBranch,
     passTurn, onUndo, onAiMove, onResign, onPlayBest, engineOpponent, onPlayFromHere,
     isTeachMode, onToggleTeachMode,
-    onNewGame, onLessons, onPractice, practiceDueCount = 0, practiceCardCount = 0, onSaveSgf, onCopySgf, onCopyBoardText, onCopyShareLink, onCopyBoardImage,
+    onNewGame, onLessons, onPractice, practiceDueCount = 0, practiceCardCount = 0,
+    onDrillMistakes, onGuessMove, onProblem, onScoreQuiz, onRankLadder, onProGames, onSaveSgf, onCopySgf, onCopyBoardText, onCopyShareLink, onCopyBoardImage,
     onExportBoardImage, onPrintKifu, onSaveToLibrary, onLoadSgf, onPasteSgf, onScanBoard,
     onSettings, onCommandPalette, onKeyboardHelp, onFindNotes, onAbout,
     toast, headerNotification,
@@ -589,6 +598,9 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     };
   }, []);
   const practiceDueBadge = practiceDueBadgeText(practiceDueCount);
+  const studyItems = buildStudyMenuItems({
+    onLessons, onPractice, practiceDueCount, onDrillMistakes, onGuessMove, onProblem, onScoreQuiz, onRankLadder, onProGames,
+  });
   const renderStartActions = () => (
     <>
       {onLessons && (
@@ -740,6 +752,23 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           <span className="dot" />
           Analyze
         </button>
+        {/* Score quiz, rank ladder, guess the move, problems and the pro
+            games were only in the command palette on desktop; the phone
+            menu has carried them all along. */}
+        {studyItems.length > 0 && (
+          <button
+            type="button"
+            className="tbtn"
+            id="wk-study-menu-btn"
+            aria-haspopup="dialog"
+            aria-expanded={pop?.id === 'study'}
+            title="Study"
+            aria-label="Study"
+            onClick={(e) => openPop('study', e)}
+          >
+            <Icon name="target" size={14} /> <span className="vlabel">Study</span>
+          </button>
+        )}
         <button
           type="button"
           className="tbtn"
@@ -1483,6 +1512,34 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           <button type="button" className="menu-item" onClick={() => { const trigger = popTriggerRef.current; closePop(); onScanBoard(trigger); }}>
             <Icon name="camera" size={14} /><span className="mi-label">Board from photo</span>
           </button>
+        </div>
+      )}
+      {pop?.id === 'study' && (
+        <div
+          className="popover menu"
+          style={popoverStyle(pop.rect, 250)}
+          onClick={(e) => e.stopPropagation()}
+          role="dialog"
+          aria-modal="false"
+          aria-label="Study"
+          tabIndex={-1}
+          data-dashboard-popover="true"
+          data-dashboard-study-menu="true"
+        >
+          {studyItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="menu-item"
+              title={item.title}
+              aria-label={item.ariaLabel}
+              data-study-item={item.id}
+              onClick={() => { closePop(); item.run(); }}
+            >
+              <Icon name={item.icon} size={14} /><span className="mi-label">{item.label}</span>
+              {item.badge ? <span className="practice-due-badge" aria-hidden="true">{item.badge}</span> : null}
+            </button>
+          ))}
         </div>
       )}
       {pop?.id === 'help' && (
