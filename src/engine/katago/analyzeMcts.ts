@@ -1974,7 +1974,9 @@ function selectEdge(
   /** Plies from the root, for KataGo's avoidMoveUntilByLoc. */
   depth = 0,
   avoidMoveUntil: Int32Array | null = null,
-  out: EdgeSelection = edgeSelectionScratch
+  out: EdgeSelection = edgeSelectionScratch,
+  /** Score every candidate, for tests that check the shortcut below gives the same answer. */
+  fullScan = false
 ): EdgeSelection {
   const moves = node.moves;
   if (!moves || moves.length === 0) throw new Error('selectEdge called on unexpanded node');
@@ -2039,7 +2041,18 @@ function selectEdge(
   const rootEndingBonus = isRoot ? endingBonus : null;
   const utilityRadiusForVirtualLoss = WIN_LOSS_UTILITY_FACTOR + STATIC_SCORE_UTILITY_FACTOR + DYNAMIC_SCORE_UTILITY_FACTOR;
 
-  for (let i = 0; i < numCandidates; i++) {
+  // Below the root, the candidates before the pass are in prior order, and none
+  // from `tried` on has a child: each of those scores scaling * prior plus the
+  // FPU value, so none can beat the first of them that is allowed here (ties go
+  // to the earlier candidate). Only that one and the pass need scoring, which
+  // gives the same choice as scoring them all. The root keeps the full scan: its
+  // forced moves break the order, and noise and the human policy reshape it.
+  const passIndex = numCandidates - 1;
+  const skipUntried =
+    !fullScan && !isRoot && humanPolicy === null && tried < passIndex && moves[passIndex] === PASS_MOVE;
+  const scanEnd = skipUntried ? tried : numCandidates;
+
+  for (let i = 0; i < scanEnd; i++) {
     const move = moves[i]!;
     const child = i < tried ? children![i]! : null;
     // KataGo avoidMoveUntilByLoc: off limits until this many plies from the root.
@@ -2088,6 +2101,25 @@ function selectEdge(
       bestScore = score;
       bestIndex = i;
     }
+  }
+
+  if (skipUntried) {
+    // Exactly what the loop above computes for a candidate with no child.
+    const untriedScore = (prior: number): number => (scaling * prior) / (1.0 + 0) + sign * fpuValue;
+    for (let i = tried; i < passIndex; i++) {
+      if (avoidMoveUntil && avoidMoveUntil[moves[i]!]! > depth) continue;
+      const prior = priors[i]!;
+      if (prior < 0) continue;
+      const score = untriedScore(prior);
+      if (score > bestScore) {
+        bestScore = score;
+        bestIndex = i;
+      }
+      break;
+    }
+    const passAvoided = avoidMoveUntil !== null && avoidMoveUntil[PASS_MOVE]! > depth;
+    const passPrior = priors[passIndex]!;
+    if (!passAvoided && passPrior >= 0 && untriedScore(passPrior) > bestScore) bestIndex = passIndex;
   }
 
   out.index = bestIndex;
@@ -2567,6 +2599,58 @@ export function recomputeNodeStatsForTest(args: {
     utilitySqAvg: node.utilitySqAvg,
     noResultAvg: node.noResultAvg,
   };
+}
+
+/**
+ * Test seam: builds a node below the root from plain numbers and returns the
+ * candidate index selectEdge picks, either with its usual shortcut over untried
+ * candidates or scoring every one.
+ */
+export function selectEdgeForTest(args: {
+  playerToMove: 'black' | 'white';
+  parent: { visits: number; weightSum: number; utilityAvg: number; utilitySqAvg: number; nnUtility: number };
+  /** In expansion order: by prior, best first, the pass last. */
+  candidates: Array<{
+    move: number;
+    prior: number;
+    child?: { visits: number; weightSum: number; utilityAvg: number; inFlight: number; edgeVisits: number };
+  }>;
+  avoidMoveUntil?: Int32Array | null;
+  depth?: number;
+  fullScan: boolean;
+}): number {
+  const pla = args.playerToMove === 'black' ? BLACK : WHITE;
+  const node = new Node(pla);
+  node.visits = args.parent.visits;
+  node.weightSum = args.parent.weightSum;
+  node.utilityAvg = args.parent.utilityAvg;
+  node.utilitySqAvg = args.parent.utilitySqAvg;
+  node.nnUtility = args.parent.nnUtility;
+  node.moves = Int16Array.from(args.candidates, (c) => c.move);
+  node.priors = Float64Array.from(args.candidates, (c) => c.prior);
+  args.candidates.forEach((c, i) => {
+    if (!c.child) return;
+    const child = new Node(pla === BLACK ? WHITE : BLACK);
+    child.visits = c.child.visits;
+    child.weightSum = c.child.weightSum;
+    child.utilityAvg = c.child.utilityAvg;
+    child.inFlight = c.child.inFlight;
+    setChild(node, i, child, c.child.edgeVisits);
+  });
+  return selectEdge(
+    node,
+    false,
+    0,
+    new Rand(),
+    null,
+    0,
+    null,
+    null,
+    args.depth ?? 1,
+    args.avoidMoveUntil ?? null,
+    { index: -1, countEdgeVisit: true },
+    args.fullScan
+  ).index;
 }
 
 /**
