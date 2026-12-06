@@ -40,6 +40,28 @@ import { isReadFirstHiding } from '../utils/readFirst';
 import { getEffectiveEvalThresholds, getEffectiveMistakeThreshold } from '../utils/studentLevel';
 
 /** Shared look for the drill chip's actions, which match the punish quiz's. */
+/**
+ * The drill strip and the guided-review card are rendered inside the board
+ * element, so a click on one of their buttons bubbled into the board's own
+ * handlers and also played a stone at the point under the button: "Start
+ * review" left the board one move off the position it was asking about.
+ * Clicks, taps and the keys that activate a button stop at the overlay. Hover
+ * is left alone; the overlay covers whatever the board would preview.
+ */
+const stopAtOverlay = (event: React.SyntheticEvent) => event.stopPropagation();
+const OVERLAY_EVENT_GUARDS = {
+  onClick: stopAtOverlay,
+  onDoubleClick: stopAtOverlay,
+  onContextMenu: stopAtOverlay,
+  onPointerDown: stopAtOverlay,
+  onPointerUp: stopAtOverlay,
+  onTouchStart: stopAtOverlay,
+  onTouchEnd: stopAtOverlay,
+  onKeyDown: (event: React.KeyboardEvent) => {
+    if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+  },
+};
+
 const DRILL_ACTION_CLASS =
   'min-h-11 shrink-0 rounded-md border border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] px-3 font-semibold text-[var(--ui-accent)] hover:brightness-110 desktop-shell:min-h-8 lg:px-2.5';
 import {
@@ -3379,6 +3401,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
                 : 'guided-review-host absolute inset-2 z-40 flex items-center justify-center'
             }
             data-guided-review-host={guidedReview.phase}
+            {...OVERLAY_EVENT_GUARDS}
           >
             <GuidedReviewOverlay placement={guidedPlacement} onOpenGameReport={onOpenGameReport} />
           </div>
@@ -3398,6 +3421,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
                 : 'bottom-3',
             ].join(' ')}
             data-mistake-drill={mistakeDrill.phase}
+            {...OVERLAY_EVENT_GUARDS}
           >
             {/* Wrapping, not truncating: the prompt is the question being asked
                 and must be readable in full. `basis-48` gives the text a share
