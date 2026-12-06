@@ -32,6 +32,7 @@ describe('library writes', () => {
     // Opening the Library cleared and re-put every record: 2.6s to rows at 3,000 games.
     const library = read('src/utils/library.ts');
     expect(library).toContain('const unchanged = mutation.items === loaded && !!getIndexedDB() && !idbLoadFailed;');
-    expect(library).toContain('await saveToIndexedDb(normalized, true);');
+    // Already normalized, and written against the records it read: see test/libraryCrossTab.test.ts.
+    expect(library).toContain('await saveToIndexedDb(normalized, true, base);');
   });
 });
