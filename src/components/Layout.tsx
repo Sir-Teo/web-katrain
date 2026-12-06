@@ -22,6 +22,7 @@ import {
   getLibraryFolderOptions,
   getLibrarySaveTargetFolderId,
   getUniqueLibraryItemName,
+  importSgfCollectionToLibrary,
   loadLibrary,
   updateStoredLibrary,
   nextLibraryGameSaveRequestId,
@@ -159,6 +160,7 @@ import { countInsertedMoves, describeInsertProgress } from '../utils/insertMode'
 import { resetSoundFailureReport, setSoundInitErrorHandler, warmAudioContext } from '../utils/sound';
 import { getSgfImportSizeError } from '../utils/sgfImportLimits';
 import { GAME_RECORD_ACCEPT, GAME_RECORD_EXTENSION, isGameRecordFile, readGameRecordFile } from '../utils/gameRecordImport';
+import { countSgfGames } from '../utils/sgfScan';
 import { getPvAnimationProgress } from '../utils/pvAnimation';
 import { resolveCandidatePreview } from '../utils/candidatePreview';
 import { commitPendingGameDrafts, GAME_DRAFT_COMMITTED_EVENT } from '../utils/gameDrafts';
@@ -315,6 +317,24 @@ const UNREADABLE_SHARE_LINK_MESSAGE =
 
 /** How often, at most, a streaming tree change re-checks for unsaved changes. */
 const DIRTY_CHECK_INTERVAL_MS = 1500;
+
+/**
+ * A collection -- several games in one file -- opens at its first game, and
+ * nothing on screen reached the rest. They now go to the Library, in a folder
+ * named after the file. Returns the sentence for the open's message, or ''
+ * for a file holding one game.
+ */
+const importCollectionNotice = async (text: string, folderName: string): Promise<string> => {
+  const games = countSgfGames(text);
+  if (games < 2) return '';
+  try {
+    const added = await importSgfCollectionToLibrary(text, folderName);
+    if (added) return ` It holds ${games} games; this is the first, and all ${games} are in the Library folder "${added.folderName}".`;
+  } catch {
+    // Said below.
+  }
+  return ` It holds ${games} games; only the first opened, as the Library could not take them.`;
+};
 
 export const Layout: React.FC = () => {
   const {
@@ -2390,10 +2410,14 @@ export const Layout: React.FC = () => {
     // Opening a game of their own is using the app; the install card may show.
     markPwaInstallEngaged();
     const sizeNotice = boardSizeCoercionNotice(text);
+    const collectionNotice = await importCollectionNotice(
+      text,
+      sourceName.replace(GAME_RECORD_EXTENSION, '') || 'Opened games'
+    );
     toast(
       appendRestoredAnalysisSummary(`Loaded "${sourceName || 'SGF'}".`, restoredAnalysisCount)
-        + (sizeNotice ? ` ${sizeNotice}` : ''),
-      sizeNotice ? 'info' : 'success'
+        + (sizeNotice ? ` ${sizeNotice}` : '') + collectionNotice,
+      sizeNotice || collectionNotice ? 'info' : 'success'
     );
     return true;
   };
@@ -2627,6 +2651,9 @@ export const Layout: React.FC = () => {
       markCurrentGameCleanAndClearAutoSave();
       markPwaInstallEngaged();
       const sizeNotice = boardSizeCoercionNotice(result.sgf);
+      const collectionNotice = result.source === 'direct'
+        ? await importCollectionNotice(result.sgf, 'Pasted games')
+        : '';
       toast(
         appendRestoredAnalysisSummary(
           result.source === 'ogs'
@@ -2635,8 +2662,8 @@ export const Layout: React.FC = () => {
               ? 'Loaded the position from the pasted diagram.'
               : 'Loaded SGF.',
           restoredAnalysisCount
-        ) + (sizeNotice ? ` ${sizeNotice}` : ''),
-        sizeNotice ? 'info' : 'success'
+        ) + (sizeNotice ? ` ${sizeNotice}` : '') + collectionNotice,
+        sizeNotice || collectionNotice ? 'info' : 'success'
       );
       return 'loaded';
     } catch (error) {

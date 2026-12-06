@@ -17,11 +17,13 @@ export interface LibraryImportCounts {
   /** Recognized game entries rejected inside ZIPs, counted independently of loose files. */
   skippedArchiveGames?: number;
   /**
-   * Imported files that hold more than one game. Nothing is lost -- the whole
-   * file is stored and exports back intact -- but only the first game opens,
-   * so the others are present and unreachable unless the message says so.
+   * Imported files that held more than one game. Each became a folder named
+   * after the file with its games inside (see `splitLibraryCollection`), so
+   * the message says where they went.
    */
   collectionFiles?: number;
+  /** The games those files held, all told. */
+  collectionGames?: number;
   /** Keep just the first actionable example, not an unbounded list of errors. */
   firstFailure?: string;
 }
@@ -58,6 +60,7 @@ function describeImportCounts(counts: LibraryImportCounts): LibraryImportReport 
     unreadableFiles,
     skippedArchiveGames = 0,
     collectionFiles = 0,
+    collectionGames = 0,
   } = counts;
 
   const skipped = [
@@ -72,13 +75,13 @@ function describeImportCounts(counts: LibraryImportCounts): LibraryImportReport 
     unreadableFiles > 0 ? ` Could not read ${plural(unreadableFiles, 'file')}.` : '',
   ].join('');
 
-  // Not a skip: these games are stored. They are just not the one that opens,
-  // so this keeps its own sentence and does not turn the report into a failure.
+  // Not a skip: every game is stored, one Library game each. The sentence
+  // says where they went, since they are not where the file was dropped.
   const collections =
     collectionFiles === 1
-      ? ' 1 file holds more than one game; only the first opens.'
+      ? ` 1 file held ${collectionGames > 1 ? `${collectionGames} games` : 'several games'}; they are in a folder named after it.`
       : collectionFiles > 1
-        ? ` ${collectionFiles} files hold more than one game; only the first of each opens.`
+        ? ` ${collectionFiles} files held more than one game; each one's games are in a folder named after it.`
         : '';
 
   if (importedEntries === 0) {
@@ -110,8 +113,7 @@ function describeImportCounts(counts: LibraryImportCounts): LibraryImportReport 
   return {
     message: `Imported ${plural(importedFiles, 'file')}${openedPhotoBoard ? ' and opened photo board image' : ''}.${skipped}${collections}`,
     // Losing files is not a success, and the empty case already says so.
-    // A collection lost nothing, but it is not an unqualified success either.
-    tone: skipped ? 'error' : collections ? 'info' : 'success',
+    tone: skipped ? 'error' : 'success',
   };
 }
 

@@ -51,6 +51,7 @@ import {
   nextLibraryGameSaveRequestId,
   moveLibraryItems,
   prependLibraryImports,
+  splitLibraryCollection,
   parseLibraryBackup,
   saveLibrary,
   loadLibrary,
@@ -79,7 +80,6 @@ import { createLibraryZipBlob, importLibraryItemsFromZip } from '../utils/librar
 import { assertValidLibrarySgfImport } from '../utils/libraryImportValidation';
 import { describeLibraryImport, describeLibraryImportFailure } from '../utils/libraryImportSummary';
 import { describeLibraryClear, describeLibraryReplacement } from '../utils/libraryPrompts';
-import { countSgfGames } from '../utils/sgfScan';
 import { stripUnsafeFilenameControls } from '../utils/filename';
 import {
   PHOTO_BOARD_IMAGE_ACCEPT,
@@ -1493,6 +1493,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     let skippedOversizedSgfFiles = 0;
     let unreadableFiles = 0;
     let skippedArchiveGames = 0;
+    let collectionFiles = 0;
+    let collectionGames = 0;
     let firstFailure: string | undefined;
     const archivePracticeCards: PracticeCard[] = [];
     let unreadablePracticeFiles = 0;
@@ -1540,7 +1542,13 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           skippedInvalidSgfFiles += 1;
           continue;
         }
-        imported.push(createLibraryItem(file.name.replace(GAME_RECORD_EXTENSION, ''), text, folderId));
+        // A collection becomes a folder of its games; see splitLibraryCollection.
+        const added = splitLibraryCollection(createLibraryItem(file.name.replace(GAME_RECORD_EXTENSION, ''), text, folderId));
+        if (added.length > 1) {
+          collectionFiles += 1;
+          collectionGames += added.length - 1;
+        }
+        imported.push(...added);
       } catch (error) {
         rememberFailure(file.name, error);
         // A file that throws here -- unreadable, or a ZIP that will not open --
@@ -1589,10 +1597,11 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     setItems((prev) => prependLibraryImports(prev, imported));
     const report = describeLibraryImport({
       importedEntries: imported.length,
-      importedFiles: imported.filter(isFile).length,
-      // A collection keeps every game in the stored text, but only the first
-      // one opens, so say so rather than let the others be present and unseen.
-      collectionFiles: imported.filter(isFile).filter((item) => countSgfGames(item.sgf) > 1).length,
+      // Counted as the files they came from, with the collections' games told
+      // apart below.
+      importedFiles: imported.filter(isFile).length - collectionGames + collectionFiles,
+      collectionFiles,
+      collectionGames,
       openedPhotoBoard,
       skippedUnsupportedPhotoImages,
       skippedOversizedSgfFiles,
@@ -1633,19 +1642,23 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         folderId,
         nextUntitledGameName(items)
       );
+      // Dropped text holding several games becomes a folder of them, as an
+      // imported collection file does.
+      const added = splitLibraryCollection({ ...result.item, name: 'Dropped games' });
+      if (added.length > 1) {
+        const named = prependLibraryImports(items, added);
+        setItems((prev) => prependLibraryImports(prev, added));
+        onToast(`Imported ${added.length - 1} games to the folder "${named[0]!.name}".`, 'success');
+        return true;
+      }
       const uniqueName = getUniqueLibraryItemName(result.item.name, items, result.item.parentId ?? null);
       const item = uniqueName === result.item.name ? result.item : { ...result.item, name: uniqueName };
       setItems((prev) => [item, ...prev]);
-      // A pasted or dropped collection opens at its first game like an
-      // imported one does, so it says so here too -- with the count, which
-      // this path knows because it made exactly one item.
-      const games = isFile(item) ? countSgfGames(item.sgf) : 1;
-      const heldMore = games > 1 ? ` It holds ${games} games; only the first opens.` : '';
       onToast(
-        (result.source === 'ogs' && result.gameId
+        result.source === 'ogs' && result.gameId
           ? `Imported OGS game ${result.gameId} to Library.`
-          : `Imported "${item.name}" to Library.`) + heldMore,
-        heldMore ? 'info' : 'success'
+          : `Imported "${item.name}" to Library.`,
+        'success'
       );
     } catch {
       onToast('Failed to import dropped SGF or OGS URL.', 'error');

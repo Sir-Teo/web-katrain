@@ -89,7 +89,9 @@ its first move played, then as it changes; analysis alone writes nothing.
 
 - SGF: `src/utils/sgf.ts`. File bytes are decoded by `sgfEncoding.ts` first: a
   BOM wins, then the root's `CA`, then UTF-8, then SGF's Latin-1 default.
-  Downloads are always UTF-8.
+  Downloads are always UTF-8. A file holding several games opens at the
+  first, and its games go to the Library as a folder named after the file. A
+  file cut off before its end opens as far as it reads, with a warning.
 - GIB and NGF: `gameRecordImport.ts`, converted to SGF.
 - Analysis in SGF: KaTrain `KT` (`katrainSgfAnalysis.ts`) and Kaya `KA`
   (`kayaSgfAnalysis.ts`).

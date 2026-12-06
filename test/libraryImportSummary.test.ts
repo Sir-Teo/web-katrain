@@ -80,21 +80,26 @@ describe('what an import tells you', () => {
   });
 
   /**
-   * A collection -- several games in one file -- imports as one item and opens
-   * at its first game. The rest are stored and export back intact, but nothing
-   * on screen reaches them, so the message has to admit it.
+   * A collection -- several games in one file -- imports as a folder named
+   * after the file with one Library game per game. Nothing is hidden any
+   * more, but the games are not where the file was dropped, so the message
+   * says where they went.
    */
   describe('a file holding more than one game', () => {
-    it('says only the first game opens', () => {
-      const report = describeLibraryImport(counts({ importedEntries: 1, importedFiles: 1, collectionFiles: 1 }));
-      expect(report.message).toBe('Imported 1 file. 1 file holds more than one game; only the first opens.');
-      // Nothing was lost, so this is not a failure -- but not a plain success.
-      expect(report.tone).toBe('info');
+    it('says where its games went', () => {
+      const report = describeLibraryImport(
+        counts({ importedEntries: 4, importedFiles: 1, collectionFiles: 1, collectionGames: 3 })
+      );
+      expect(report.message).toBe('Imported 1 file. 1 file held 3 games; they are in a folder named after it.');
+      // Nothing was lost or left out of reach.
+      expect(report.tone).toBe('success');
     });
 
     it('counts several of them', () => {
-      const report = describeLibraryImport(counts({ importedEntries: 5, importedFiles: 5, collectionFiles: 2 }));
-      expect(report.message).toContain('2 files hold more than one game; only the first of each opens.');
+      const report = describeLibraryImport(
+        counts({ importedEntries: 9, importedFiles: 5, collectionFiles: 2, collectionGames: 6 })
+      );
+      expect(report.message).toContain("2 files held more than one game; each one's games are in a folder named after it.");
     });
 
     it('keeps quiet about ordinary single-game files', () => {
@@ -104,10 +109,10 @@ describe('what an import tells you', () => {
 
     it('does not bury a real skip underneath it', () => {
       const report = describeLibraryImport(
-        counts({ importedEntries: 2, importedFiles: 2, collectionFiles: 1, unreadableFiles: 3 })
+        counts({ importedEntries: 4, importedFiles: 2, collectionFiles: 1, collectionGames: 2, unreadableFiles: 3 })
       );
       expect(report.message).toContain('Could not read 3 files.');
-      expect(report.message).toContain('only the first opens');
+      expect(report.message).toContain('in a folder named after it');
       expect(report.tone).toBe('error');
     });
   });

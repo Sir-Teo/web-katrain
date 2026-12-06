@@ -3,7 +3,7 @@ import { createSerialTaskQueue } from './serialTaskQueue';
 import { broadcastCrossTab, subscribeCrossTab, withCrossTabLock } from './crossTab';
 import { applyLibraryChanges, type LibraryEditBatch } from './libraryEdits';
 import { stripUnsafeFilenameControls } from './filename';
-import { countSgfGames, countSgfMoves, sgfTrailingGames } from './sgfScan';
+import { countSgfGames, countSgfMoves, sgfTrailingGames, splitSgfGames } from './sgfScan';
 import { expandSgfPointList } from './sgf';
 import { getIndexedDB, getLocalStorage, readLocalStorage, removeLocalStorage, writeLocalStorage } from './storage';
 import { toSearchTerms } from './searchTerms';
@@ -1229,6 +1229,63 @@ export const prependLibraryImports = (
     return name === item.name ? item : { ...item, name };
   });
   return [...named, ...items];
+};
+
+/**
+ * A file holding several games, as a folder named after it with one Library
+ * game per game inside, in the file's order. Stored whole, a collection opened
+ * at its first game and nothing on screen reached the others. Any other item
+ * comes back as it was.
+ */
+export const splitLibraryCollection = (item: LibraryItem): LibraryItem[] => {
+  if (item.type !== 'file') return [item];
+  const games = splitSgfGames(item.sgf);
+  if (games.length < 2) return [item];
+  const folder: LibraryFolder = {
+    ...createLibraryFolder(item.name, item.parentId ?? null),
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+  };
+  const numbered = (index: number, sgf: string): string => {
+    const named = suggestLibraryItemNameFromSgf(sgf, '');
+    return named && named !== 'Untitled' ? `${index + 1}. ${named}` : `Game ${index + 1}`;
+  };
+  return [
+    folder,
+    // A millisecond apart, newest first, so the Library's default "recent"
+    // order is the file's order too.
+    ...games.map((sgf, index) => createLibraryItem(numbered(index, sgf), sgf, folder.id, item.updatedAt - index)),
+  ];
+};
+
+/**
+ * Puts every game of a collection opened from a file into the Library, in a
+ * folder named after the file, and says where. Opening the same file again
+ * finds that folder rather than making another.
+ */
+export const importSgfCollectionToLibrary = async (
+  sgf: string,
+  name: string
+): Promise<{ folderName: string; games: number } | null> => {
+  const games = splitSgfGames(sgf);
+  if (games.length < 2) return null;
+  const result = await updateStoredLibrary((items) => {
+    const wanted = [...games].sort();
+    const existing = items.find((folder) => {
+      if (folder.type !== 'folder' || folder.parentId) return false;
+      const held = items
+        .filter((item): item is LibraryFile => item.type === 'file' && item.parentId === folder.id)
+        .map((item) => item.sgf)
+        .sort();
+      return held.length === wanted.length && held.every((text, index) => text === wanted[index]);
+    });
+    if (existing) return { items, result: { folderName: existing.name, games: games.length } };
+    const split = splitLibraryCollection(createLibraryItem(name, sgf, null));
+    const next = prependLibraryImports(items, split);
+    return { items: next, result: { folderName: next[0]!.name, games: games.length } };
+  });
+  announceLibraryChange();
+  return result;
 };
 
 const libraryChildrenByParent = (items: readonly LibraryItem[]): Map<string, LibraryItem[]> => {
