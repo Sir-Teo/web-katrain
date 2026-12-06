@@ -142,6 +142,13 @@ export async function assertPracticeBoardSizes(devtoolsPort, appUrl, runDir, scr
         // Escape removes the dialog before the mobile Back marker is popped.
         // Reloading in that window races history.back() and gets ERR_ABORTED.
         await wait('!document.querySelector("#settings-title")&&!history.state?.webKatrainOverlay');
+        // A reload puts back the game the tab was showing (Recent games), so
+        // the imported board came back whenever that restore beat the check
+        // below. Move on to an empty board first, which a reload leaves
+        // empty: it is the new default's size, and so is the board after it.
+        await palette('quick-new-game');
+        // The palette is an overlay too: let its Back marker go before reloading.
+        await wait('practiceSizeStore.getState().board.length===5&&practiceSizeStore.getState().rootNode.children.length===0&&!history.state?.webKatrainOverlay');
         // This private fixture intentionally discards its imported game. A
         // native touch activates the unsaved-game beforeunload confirmation.
         await navigate(cdp, appUrl, 15_000, { acceptBeforeUnload: true });
