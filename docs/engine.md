@@ -273,6 +273,17 @@ Searches of consecutive positions reuse the tree. The worker keeps the
 previous search's tree when a request names its position as the parent, and
 re-roots it at the move played. Game analysis and AI moves both ask for this.
 
+What game analysis finds is also kept across sessions, in its own IndexedDB
+database, `web-katrain-analysis` (`src/utils/analysisPersistence.ts`). Each
+position gets one record: root values, candidate moves with their lines,
+visits, and root ownership at one byte a point. Records are keyed by the
+network and the analysis position key, so another network, rules or komi never
+read them. Reviewing the same game again, from the library, a file or a link,
+starts from those records and searches only what they lack. The database keeps
+the newest 25,000 positions, about a hundred games, and "Clear analysis"
+empties it. It keeps no search trees and no raw network outputs; the worker's
+own cache holds those for the session.
+
 Measured on the production build in headless Chromium (threaded WASM, bundled
 network, the 231-move game, a 4-core machine shared with other work at load
 9-10), back to back:

@@ -27,6 +27,15 @@ import { clampAnalysisVisits } from '../utils/visitPresets';
 import { aiMoveBudget } from '../utils/aiMoveBudget';
 import { computeGameReport } from '../utils/gameReport';
 import {
+  clearPersistedEvaluations,
+  fromPersistedEvaluation,
+  loadPersistedEvaluations,
+  persistEvaluations,
+  persistedEvaluationKey,
+  toPersistedEvaluation,
+  type PersistedEvaluation,
+} from '../utils/analysisPersistence';
+import {
   REVIEW_KEY_SATISFIED_VISITS,
   reviewKeyMoveBudget,
   reviewPassBudget,
@@ -929,6 +938,64 @@ const storeGameNodeAnalysis = (node: GameNode, analysis: KataGoAnalysisPayload, 
   node.analysisVisitsRequested = Math.max(node.analysisVisitsRequested ?? 0, visitsRequested);
 };
 
+/** The network a stored evaluation was made with: the engine and its model setting. */
+const persistedModelId = (s: Pick<GameStore, 'settings'>): string =>
+  `${s.settings.engineSource}|${resolveModelUrlForFetch(s.settings.katagoModelUrl)}`;
+
+const persistedKeyForNode = (s: Pick<GameStore, 'settings'>, node: GameNode): string =>
+  persistedEvaluationKey(persistedModelId(s), nodeAnalysisPositionKey(node, s.settings.gameRules));
+
+let pendingEvaluations: PersistedEvaluation[] = [];
+let pendingEvaluationTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Writes what game analysis found since the last write (utils/analysisPersistence). */
+const flushPersistedEvaluations = (): Promise<boolean> => {
+  if (pendingEvaluationTimer !== null) clearTimeout(pendingEvaluationTimer);
+  pendingEvaluationTimer = null;
+  const batch = pendingEvaluations;
+  pendingEvaluations = [];
+  return persistEvaluations(batch);
+};
+
+/**
+ * Keeps a game-analysis result for the next session, in batches: a write
+ * per position would cost a transaction each, a few hundred per review.
+ */
+const queuePersistedEvaluation = (s: Pick<GameStore, 'settings'>, node: GameNode, visitsRequested: number): void => {
+  if (!node.analysis) return;
+  const record = toPersistedEvaluation({ key: persistedKeyForNode(s, node), analysis: node.analysis, visitsRequested });
+  if (!record) return;
+  pendingEvaluations.push(record);
+  if (pendingEvaluations.length >= 32) {
+    void flushPersistedEvaluations();
+    return;
+  }
+  if (pendingEvaluationTimer === null) pendingEvaluationTimer = setTimeout(() => void flushPersistedEvaluations(), 2000);
+};
+
+/**
+ * Puts back what an earlier session's game analysis found for `nodes`, where
+ * it is deeper than what they hold now. Returns how many positions it filled.
+ */
+const restorePersistedEvaluations = async (get: GameStoreGet, nodes: readonly GameNode[]): Promise<number> => {
+  const s = get();
+  const wanted = nodes.filter((node) => !isReportReadyAnalysis(node.analysis));
+  if (wanted.length === 0) return 0;
+  const keys = wanted.map((node) => persistedKeyForNode(s, node));
+  const records = await loadPersistedEvaluations(keys);
+  let restored = 0;
+  wanted.forEach((node, index) => {
+    const record = records.get(keys[index]!);
+    // A position the user edited, or analysed meanwhile, keeps what it has.
+    if (!record || isReportReadyAnalysis(node.analysis)) return;
+    if (persistedKeyForNode(get(), node) !== record.key) return;
+    node.analysis = fromPersistedEvaluation(record);
+    node.analysisVisitsRequested = Math.max(node.analysisVisitsRequested ?? 0, record.visitsRequested);
+    restored++;
+  });
+  return restored;
+};
+
 /**
  * How often a game-analysis run redraws the app with what it has found. Each
  * redraw re-renders everything that reads the tree, on the thread that also
@@ -1010,6 +1077,7 @@ const runGamePositionSearches = async (
           throw new Error('The position kept changing during analysis.');
         }
         storeGameNodeAnalysis(node, analysis, budget.visits);
+        queuePersistedEvaluation(get(), node, budget.visits);
         args.onStored?.(node, analysis);
       } catch (err) {
         if (isAnalysisCanceled(err)) {
@@ -1044,6 +1112,7 @@ const runGamePositionSearches = async (
     }
     await sleep(0);
   }
+  void flushPersistedEvaluations();
   return { done, failed, lastFailure };
 };
 
@@ -1824,6 +1893,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       continuousToken++;
       selfplayToken++;
       gameAnalysisToken++;
+      pendingEvaluations = [];
+      void clearPersistedEvaluations();
       analysisQueue.cancelWhere(() => true, 'Cleared analysis cache');
       analysisQueue.clearCache();
       set((state) => {
@@ -2935,6 +3006,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     void (async () => {
       const fastVisits = clampAnalysisVisits(get().settings.katagoFastVisits);
       const maxTimeMs = Math.max(50, Math.min(600, Math.floor(get().settings.katagoMaxTimeMs * 0.15)));
+      if (await restorePersistedEvaluations(get, nodes) > 0 && token === gameAnalysisToken) {
+        set((cur) => ({ treeVersion: cur.treeVersion + 1, analysisCacheSize: getAnalysisCacheSize(cur.rootNode) }));
+      }
+      if (token !== gameAnalysisToken) return;
       const result = await runGamePositionSearches(get, set, {
         token,
         type: 'fast',
@@ -2974,6 +3049,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ isGameAnalysisRunning: true, gameAnalysisType: 'review', gameAnalysisPhase: 'pass', gameAnalysisDone: 0, gameAnalysisTotal: total });
 
     void (async () => {
+      // What an earlier session already found for these positions.
+      const restored = await restorePersistedEvaluations(get, nodes);
+      if (token !== gameAnalysisToken) return;
+      if (restored > 0) set((cur) => ({ treeVersion: cur.treeVersion + 1, analysisCacheSize: getAnalysisCacheSize(cur.rootNode) }));
+
       // Phase 1: every position, shallow, in order.
       const pass = await runGamePositionSearches(get, set, {
         token,
