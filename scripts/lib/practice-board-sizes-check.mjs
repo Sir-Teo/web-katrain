@@ -58,11 +58,12 @@ export async function assertPracticeBoardSizes(devtoolsPort, appUrl, runDir, scr
         await navigate(cdp, appUrl);
         await wait('!!document.querySelector("[data-board-snapshot=true]")');
         await evaluate(cdp, `(async()=>{const url=${loadedModuleUrl.toString()};window.practiceSizeStore=(await import(url('/src/store/gameStore.ts'))).useGameStore;return true})()`);
-        for (size of [5, 7, 11, 15, 17]) {
+        // Odd and even sizes both: 6x6 through 18x18 were added alongside the odd ones.
+        for (size of [5, 6, 11, 15, 18]) {
           await key('n', 78, 2);
           await wait('!!document.querySelector("#new-game-board-size")');
           const options = await evaluate(cdp, '[...document.querySelector("#new-game-board-size").options].map(o=>Number(o.value))');
-          assert.deepEqual(options, [5, 7, 9, 11, 13, 15, 17, 19]);
+          assert.deepEqual(options, [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
           await evaluate(cdp, `(()=>{const s=document.querySelector('#new-game-board-size');s.value='${size}';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
           await click(`[...document.querySelectorAll('.new-game-modal-footer button')].find(b=>b.textContent.trim()==='Start')`);
           await wait(`!document.querySelector('#new-game-title')&&Number(document.querySelector('[data-board-snapshot=true]')?.dataset.boardSize)===${size}`);
