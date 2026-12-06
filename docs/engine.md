@@ -163,6 +163,11 @@ sampling, tree reuse and ownership (`none`, `root`, `tree`). The result carries
 root values, policy, ownership with its spread, and per-candidate visits,
 priors, losses, PVs and LCB. The search batch grows with the tree.
 
+Analysis ignores the moves before the root, as KataGo's analysis engine does
+(`ignorePreRootHistory`); AI moves read them, as its `genmove` does. Tree reuse
+re-roots the search one move down and recomputes the human moves for the new
+root, so they keep their guaranteed visits.
+
 It follows KataGo's own search, with the C++ each piece mirrors:
 
 - node statistics rebuilt from children after every playout

@@ -971,6 +971,10 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
             komi: msg.komi,
             rules,
             regionOfInterest: msg.regionOfInterest,
+            // Re-rooting used to drop the human moves, so with tree reuse on
+            // they lost their guaranteed visits after the first move.
+            humanPolicy: humanMovePriors,
+            humanSlRootExploreProbWeightless: humanSlRootExploreProb,
           });
           if (reRooted) {
             reusedSearch = true;
