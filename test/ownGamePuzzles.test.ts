@@ -36,7 +36,7 @@ const line = (moves: Array<[number, number]>) => {
     const board = parent.gameState.board.map((row) => [...row]);
     board[y]![x] = player;
     const move: Move = { x, y, player };
-    const next = player === 'black' ? 'white' : 'black';
+    const next: Player = player === 'black' ? 'white' : 'black';
     const node = createNode(parent, move, { ...parent.gameState, board, currentPlayer: next, moveHistory: [...parent.gameState.moveHistory, move] });
     parent.children.push(node);
     nodes.push(node);
