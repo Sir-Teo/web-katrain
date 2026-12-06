@@ -92,6 +92,17 @@ class KataGoEngineClient {
         }
         return;
       }
+      if (msg.type === 'katago:backend_check') {
+        // Logged for bug reports; a failure already reaches the user as a notice.
+        if (!msg.cached) {
+          const r = msg.report;
+          console.info(
+            `[katago] ${msg.backend} self-check ${msg.passed ? 'passed' : 'failed'} for ${msg.modelName}` +
+              (r ? ` (policy ${r.policy.toExponential(1)}, value ${r.value.toExponential(1)}, ownership ${r.ownership.toExponential(1)})` : ''),
+          );
+        }
+        return;
+      }
       if (msg.type === 'katago:init_result') {
         const pendingInit = this.pendingInit;
         if (!pendingInit) return;

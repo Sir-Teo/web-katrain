@@ -1,4 +1,5 @@
 import type { BoardState, FloatArray, GameRules, KataGoBackendPreference, Move, Player, RegionOfInterest } from '../../types';
+import type { SelfCheckReport } from './backendSelfCheck';
 
 export interface KataGoInitRequest {
   type: 'katago:init';
@@ -226,6 +227,21 @@ export interface KataGoCancelRequest {
 
 export type KataGoWorkerRequest = KataGoInitRequest | KataGoAnalyzeRequest | KataGoCancelRequest | KataGoEvalRequest | KataGoEvalBatchRequest;
 /** A one-off diagnostic from the worker, such as why a backend fell back. */
+/**
+ * The result of comparing a GPU backend's network with the CPU's (see
+ * backendSelfCheck.ts). Diagnostic: the client only logs it, and a failure
+ * also arrives as a notice when the engine falls back to WASM.
+ */
+export interface KataGoBackendCheck {
+  type: 'katago:backend_check';
+  backend: string;
+  modelName: string;
+  passed: boolean;
+  /** True when an earlier pass on this GPU was reused instead of re-running. */
+  cached: boolean;
+  report?: SelfCheckReport;
+}
+
 export interface KataGoNotice {
   type: 'katago:notice';
   level: 'warn' | 'info';
@@ -245,6 +261,7 @@ export interface KataGoFatal {
 
 export type KataGoWorkerResponse =
   | KataGoNotice
+  | KataGoBackendCheck
   | KataGoFatal
   | KataGoInitResponse
   | KataGoAnalyzeUpdate

@@ -31,6 +31,13 @@ import {
 } from './backendFallback';
 import { BOARD_AREA, BOARD_SIZE, PASS_MOVE, setBoardSize } from './fastBoard';
 import { batchLatencyTrackerFor } from './adaptiveBatch';
+import {
+  SELF_CHECK_BATCH,
+  SELF_CHECK_SIZE,
+  compareNetOutputs,
+  describeSelfCheckFailure,
+  evaluateForSelfCheck,
+} from './backendSelfCheck';
 import { postprocessKataGoV8 } from './evalV8';
 import { humanSlMetadataRow } from './humanSlProfile';
 import { detectSearchThreadCount } from '../../utils/workerThreads';
@@ -285,10 +292,89 @@ async function warmupModel(candidate: KataGoModelV8Tf): Promise<void> {
   }
 }
 
+/**
+ * Where a GPU's verdict is kept. The service worker deletes `web-katrain-*`
+ * caches it does not own when an update activates, so every release of the
+ * app checks each GPU once more -- the engine code it checks may have changed.
+ */
+const BACKEND_CHECK_CACHE = 'web-katrain-engine-checks';
+
+/** The adapter tfjs asked for: it requests high-performance, so do the same. */
+async function gpuAdapterKey(): Promise<string> {
+  try {
+    const gpu = (navigator as unknown as {
+      gpu?: { requestAdapter(options?: { powerPreference?: string }): Promise<{ info?: Record<string, unknown> } | null> };
+    }).gpu;
+    const info = (await gpu?.requestAdapter({ powerPreference: 'high-performance' }))?.info;
+    if (!info) return 'unknown';
+    return ['vendor', 'architecture', 'device', 'description'].map((k) => String(info[k] ?? '')).join('/');
+  } catch {
+    return 'unknown';
+  }
+}
+
+function backendCheckRequest(key: string): Request {
+  return new Request(new URL(`__engine-check/${encodeURIComponent(key)}`, self.location.href).href);
+}
+
+async function hasPassedBackendCheck(key: string): Promise<boolean> {
+  try {
+    if (typeof caches === 'undefined') return false;
+    return Boolean(await (await caches.open(BACKEND_CHECK_CACHE)).match(backendCheckRequest(key)));
+  } catch {
+    return false;
+  }
+}
+
+async function rememberPassedBackendCheck(key: string): Promise<void> {
+  try {
+    if (typeof caches === 'undefined') return;
+    await (await caches.open(BACKEND_CHECK_CACHE)).put(backendCheckRequest(key), new Response('passed'));
+  } catch {
+    // Storage refused (private mode, quota): the check just runs again next time.
+  }
+}
+
+/**
+ * Compares a WebGPU network with the same network on the CPU backend (see
+ * backendSelfCheck.ts), and throws on a mismatch so the caller falls back to
+ * WASM exactly as it does when warm-up fails. A pass is remembered per network
+ * and GPU; a failure is not, so a fixed driver gets another chance.
+ */
+async function verifyBackendAgainstCpu(candidate: KataGoModelV8Tf, parsed: ParsedKataGoModelV8): Promise<void> {
+  const active = tf.getBackend();
+  if (active !== 'webgpu') return;
+  const key = `v1|${parsed.modelName}|${await gpuAdapterKey()}`;
+  if (await hasPassedBackendCheck(key)) {
+    post({ type: 'katago:backend_check', backend: active, modelName: parsed.modelName, passed: true, cached: true });
+    return;
+  }
+  const observed = await evaluateForSelfCheck(candidate);
+  let expected: Awaited<ReturnType<typeof evaluateForSelfCheck>>;
+  if (!(await tf.setBackend('cpu'))) throw new Error('the CPU backend for the self-check did not start');
+  try {
+    const reference = new KataGoModelV8Tf(parsed);
+    try {
+      expected = await evaluateForSelfCheck(reference);
+    } finally {
+      reference.dispose();
+    }
+  } finally {
+    await tf.setBackend(active);
+  }
+  const report = compareNetOutputs(expected, observed, { batch: SELF_CHECK_BATCH, area: SELF_CHECK_SIZE * SELF_CHECK_SIZE });
+  post({ type: 'katago:backend_check', backend: active, modelName: parsed.modelName, passed: report.passed, cached: false, report });
+  if (!report.passed) {
+    throw new Error(`WebGPU gave different results from the CPU on a test position: ${describeSelfCheckFailure(report)}`);
+  }
+  await rememberPassedBackendCheck(key);
+}
+
 async function createWarmedModel(parsed: ParsedKataGoModelV8): Promise<KataGoModelV8Tf> {
   const candidate = new KataGoModelV8Tf(parsed);
   try {
     await warmupModel(candidate);
+    await verifyBackendAgainstCpu(candidate, parsed);
     return candidate;
   } catch (err) {
     candidate.dispose();

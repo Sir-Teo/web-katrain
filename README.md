@@ -134,6 +134,7 @@ the small KataGo test model exists at `public/models/katago-small.bin.gz`.
 | `npm run test:responsiveness` | Click-to-response budgets — first board move, dialog open, INP p98, long tasks. ~15s against `dist/`, so run `npm run build` first; not in `verify` or CI. |
 | `npm run test:study` | Chrome benchmarks for marker edits and 12,000-node export, nested import, solution lookup, copy/paste, and setup replay. Measures dev-store operations separately from production INP; not in `verify` or CI. |
 | `npm run test:offline` | First-ever analysis and game recovery with the network blocked; real WASM results required. Run `build` first; not in `verify` or CI. |
+| `npm run test:webgpu` | The built engine on WebGPU must match the CPU backend's network and stay on WebGPU. Run `build` first; skips without an adapter; not in `verify` or CI. |
 | `npm run bench` | Time the MCTS search. `BENCH_OUT=f.json` records a run, `BENCH_BASELINE=f.json` prints the delta against it. Needs a model. |
 | `npm run lint` | Run ESLint. |
 | `npm run build` | Type-check and build the production app. |

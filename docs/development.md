@@ -36,6 +36,7 @@ The Vite dev server sends the COOP/COEP headers required for threaded WASM.
 | `npm run bench` | Time the MCTS search. `BENCH_OUT=f.json` records a run, `BENCH_BASELINE=f.json` prints the delta against it. Needs a model. |
 | `npm run test:study` | Reproduce large-study regressions in Chrome: marker edits, 12,000-node export and nested import, solution lookup, branch copy/paste, setup replay, and 10,000-entry library import naming. Uses an isolated profile and the dev store; reports operation timings separately from production INP. Not in `verify` or CI. |
 | `npm run test:offline` | Check first-ever offline analysis and recovery in separate fresh profiles: cache the default board and unstarted engine, disable HTTP caches, cut page/service-worker networking and require real WASM results for newly played positions. An uncached worker fetch verifies the network boundary. Uses the deployment path in `dist/`; serves without COOP/COEP like GitHub Pages and requires the service worker to isolate the offline visit, so offline analysis runs on the threaded WASM build. Run `build` first. Not in `verify` or CI. |
+| `npm run test:webgpu` | Run the built engine on WebGPU in headless Chrome (SwiftShader, through `--enable-unsafe-webgpu`) and require the worker's self-check against the CPU backend to run, pass and keep the engine on WebGPU; a second worker must reuse the stored pass, and a WebGPU search must land near a WASM one. Skips when Chrome exposes no adapter, unless `WEBGPU_REQUIRED=1`. Run `build` first. Not in `verify` or CI. |
 | `npm run lint` | Run ESLint. |
 | `npm run build` | Run `tsc -b` and build Vite output into `dist/`. |
 | `npm run preview` | Serve `dist/` locally with preview headers. |
@@ -99,6 +100,7 @@ npm run test:responsiveness   # click-to-response budgets
 npm run test:analysis         # evaluation catches up after a move during search
 npm run test:study            # deep branch correctness and operation timings
 npm run test:offline          # first-ever WASM analysis and game recovery offline
+npm run test:webgpu           # WebGPU network matches the CPU's; no fallback
 ```
 
 Reach for `test:viewport` after a layout, breakpoint or board-sizing change, and
@@ -154,6 +156,20 @@ the server allows browser fetches from the app origin.
 
 The worker should fall back to WASM or CPU. You can also pin the backend in
 Settings.
+
+**The engine left WebGPU for WASM with "gave different results from the CPU"**
+
+Before a network runs on WebGPU, the worker evaluates two small positions on
+both WebGPU and the CPU backend and compares them
+(`src/engine/katago/backendSelfCheck.ts`). Float32 backends that agree differ by
+about 1e-5; the bands are a point of move probability or win rate and 0.05 of
+ownership. A failure means this GPU's driver computed the network wrongly, and
+the engine runs on WASM instead of answering wrongly. The browser console has a
+`[katago] webgpu self-check` line with the measured differences, which is what
+a bug report needs. A pass is stored per network and GPU in the
+`web-katrain-engine-checks` cache, and every app update clears it, so each
+release checks once more. The check costs about 0.2 s for the bundled network
+and about five seconds for the 18-block one, once.
 
 **Threaded WASM is unavailable**
 
