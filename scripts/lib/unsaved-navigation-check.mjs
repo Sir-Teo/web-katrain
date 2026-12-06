@@ -44,6 +44,8 @@ export async function assertUnsavedNavigation(cdp, appUrl, outputDir, { width, h
       }
     }
   };
+  // Each tab keeps its own recovery copy, under the id in its sessionStorage.
+  const recovery = `localStorage.getItem('web-katrain:tab_auto_saved_game.'+sessionStorage.getItem('web-katrain:tab_id:v1')+':v1')`;
   try {
     const before = await board();
     assert.ok(before.moves > 0, 'Navigation must start with a played game');
@@ -51,7 +53,7 @@ export async function assertUnsavedNavigation(cdp, appUrl, outputDir, { width, h
     // board below verifies that the saved SGF includes the latest position.
     await sleep(650);
     const saved = await wait(`(()=>{
-      const raw=localStorage.getItem('web-katrain:auto_saved_game:v1');
+      const raw=${recovery};
       return raw?JSON.parse(raw):false;
     })()`);
     const sgfRule = {
@@ -66,7 +68,7 @@ export async function assertUnsavedNavigation(cdp, appUrl, outputDir, { width, h
     const cancelMs = performance.now() - startedCancel;
     assert.equal(await evaluate(cdp, 'window.unsavedNavigationMarker'), stem, 'Cancel must preserve the same document');
     assert.deepEqual(await board(), before, 'Cancel must preserve the board and turn');
-    assert.equal(await evaluate(cdp, `JSON.parse(localStorage.getItem('web-katrain:auto_saved_game:v1')).sgf`), saved.sgf);
+    assert.equal(await evaluate(cdp, `JSON.parse(${recovery}).sgf`), saved.sgf);
     await screenshot('kept');
 
     const startedLeave = performance.now();
@@ -75,7 +77,7 @@ export async function assertUnsavedNavigation(cdp, appUrl, outputDir, { width, h
     assert.equal(await evaluate(cdp, 'window.unsavedNavigationMarker'), undefined, 'Accepted navigation must load a new document');
     const restore = `[...document.querySelectorAll('[role="dialog"] button')].find(b=>b.textContent.trim()==='Restore Game')`;
     await wait(`!!(${restore})`);
-    assert.equal(await evaluate(cdp, `JSON.parse(localStorage.getItem('web-katrain:auto_saved_game:v1')).sgf`), saved.sgf,
+    assert.equal(await evaluate(cdp, `JSON.parse(${recovery}).sgf`), saved.sgf,
       'Reload must preserve the complete SGF for recovery');
     await screenshot('recovery');
     await click(restore);
