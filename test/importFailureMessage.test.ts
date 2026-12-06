@@ -15,7 +15,7 @@ const reasonFor = (sgf: string): unknown => {
 
 describe('withFailureReason', () => {
   it('says why, using the parser own words', () => {
-    const error = reasonFor('(;GM[1]FF[4]SZ[19];B[aa]');
+    const error = reasonFor('(;GM[1]FF[4]SZ[19];B[zz])');
 
     expect(error, 'the sample should not parse').toBeTruthy();
     const message = withFailureReason('Could not open "game.sgf".', error);

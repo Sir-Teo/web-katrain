@@ -2,7 +2,7 @@ import type { AnalysisResult, CandidateMove, GameNode, BoardState, Player, Float
 import { DEFAULT_BOARD_SIZE } from "../types";
 import { encodeKaTrainKtFromAnalysis, KATRAIN_ANALYSIS_FORMAT_VERSION } from './katrainSgfAnalysis';
 import { encodeKayaKaFromAnalysis } from './kayaSgfAnalysis';
-import { createEmptyBoard, normalizeBoardSize } from './boardSize';
+import { MAX_BOARD_SIZE, createEmptyBoard, normalizeBoardSize } from './boardSize';
 import { DEFAULT_EVAL_THRESHOLDS, getEvaluationClass } from './nodeAnalysis';
 import { downloadBlob } from './objectUrl';
 import { stripUnsafeFilenameControls } from './filename';
@@ -671,7 +671,13 @@ export interface ParsedSgf {
     initialBoard: BoardState;
     komi: number;
     tree: ParsedSgfNode;
+    /** The text stopped before the game closed; `tree` is what came before. */
+    truncated?: boolean;
 }
+
+/** Said when a cut-off file is opened anyway; see `truncated` above. */
+export const SGF_TRUNCATED_WARNING =
+    'This file is cut off before the end of the game. The part that could be read was opened.';
 
 
 export const parseSgf = (sgfContent: string): ParsedSgf => {
@@ -692,7 +698,13 @@ export const parseSgf = (sgfContent: string): ParsedSgf => {
         while (i < len && /\s/.test(sgfContent[i]!)) i++;
     };
 
-    const parseValue = (): string => {
+    // A file that stops partway -- an interrupted download, a copy cut short --
+    // keeps everything before the break. It used to be refused whole, with the
+    // parser's own `expected ")"` as the only explanation.
+    let truncated = false;
+
+    /** Null when the text ends inside the value, which is then not used. */
+    const parseValue = (): string | null => {
         if (sgfContent[i] !== '[') return '';
         i++; // skip [
         let value = '';
@@ -721,7 +733,11 @@ export const parseSgf = (sgfContent: string): ParsedSgf => {
             value += char;
             i++;
         }
-        if (sgfContent[i] === ']') i++; // skip ]
+        if (sgfContent[i] !== ']') {
+            truncated = true;
+            return null;
+        }
+        i++; // skip ]
         return value;
     };
 
@@ -754,14 +770,19 @@ export const parseSgf = (sgfContent: string): ParsedSgf => {
             if (!raw) break;
             skipWhitespace();
             const values: string[] = [];
+            let cut = false;
             while (i < len && sgfContent[i] === '[') {
-                values.push(parseValue());
+                const value = parseValue();
+                if (value === null) cut = true;
+                else values.push(value);
                 skipWhitespace();
             }
+            if (i >= len && values.length === 0) cut = true;
             // An identifier that normalized away is consumed and dropped, values
             // and all. Skipping one property we cannot name beats refusing the
-            // game it belongs to.
-            if (!key) continue;
+            // game it belongs to. So is one whose only value the file cut off:
+            // `B[p` is no move, and must not read as a pass.
+            if (!key || (cut && values.length === 0)) continue;
             if (values.length > 0) {
                 props[key] = props[key] ? props[key]!.concat(values) : values;
             } else if (!props[key]) {
@@ -799,8 +820,17 @@ export const parseSgf = (sgfContent: string): ParsedSgf => {
         const endpoints: SgfNode[] = [last];
         while (endpoints.length > 0) {
             skipWhitespace();
+            if (i >= len) {
+                truncated = true;
+                break;
+            }
             if (sgfContent[i] === '(') {
                 i++;
+                skipWhitespace();
+                if (i >= len) {
+                    truncated = true;
+                    break;
+                }
                 const child = parseSequence();
                 endpoints[endpoints.length - 1]!.children.push(child.root);
                 endpoints.push(child.last);
@@ -833,6 +863,11 @@ export const parseSgf = (sgfContent: string): ParsedSgf => {
     const rootSize = root.props['SZ']?.[0];
     if (rootSize) {
         const sz = Number.parseInt(rootSize, 10);
+        // Read as 19x19, such a game failed on its first move past line 19
+        // with "B move ... is outside the 19x19 board", which blamed the file.
+        if (sz > MAX_BOARD_SIZE) {
+            throw new Error(`Boards larger than ${MAX_BOARD_SIZE}×${MAX_BOARD_SIZE} are not supported; this game is ${sz}×${sz}.`);
+        }
         boardSize = normalizeBoardSize(sz, boardSize);
         initialBoard = createEmptyBoard(boardSize);
     }
@@ -899,5 +934,5 @@ export const parseSgf = (sgfContent: string): ParsedSgf => {
         node = node.children[0] ?? null;
     }
 
-    return { moves, initialBoard, komi, tree: root };
+    return { moves, initialBoard, komi, tree: root, ...(truncated ? { truncated } : {}) };
 };

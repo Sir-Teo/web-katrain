@@ -1,6 +1,7 @@
 import type { BoardSize, BoardState } from '../types';
 
 export const BOARD_SIZES: BoardSize[] = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+export const MAX_BOARD_SIZE = 19;
 
 export const isBoardSize = (value: number): value is BoardSize =>
   BOARD_SIZES.includes(value as BoardSize);
@@ -10,9 +11,11 @@ export const normalizeBoardSize = (value: number | null | undefined, fallback: B
 
 /**
  * The board size a file asked for, when the app cannot honour it. Square
- * boards from 5 through 19 are supported; a 21x21 game is loaded as 19x19 —
- * the stones keep their coordinates but the shape is unrecognisable, and
- * reporting a plain "Loaded SGF" leaves the reader thinking it is broken.
+ * boards from 5 through 19 are supported. A smaller one, or a non-square
+ * SZ[w:h], is loaded as 19x19 — the stones keep their coordinates but the
+ * shape is unrecognisable, and reporting a plain "Loaded SGF" leaves the reader
+ * thinking it is broken. A larger one is not loaded at all: `parseSgf` refuses
+ * it and says why, since its stones past line 19 have nowhere to go.
  * Returns null for junk like SZ[abc]: there is no real board to name there.
  */
 export const unsupportedSgfBoardSize = (sgfText: string): string | null => {
