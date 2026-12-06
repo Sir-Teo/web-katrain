@@ -101,7 +101,7 @@ export const LocalEngineSettings: React.FC = () => {
                     href={DOCS_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="underline text-[var(--ui-accent)]"
+                    className="inline-flex min-h-6 items-center underline text-[var(--ui-accent)]"
                 >
                     Setup guide
                 </a>
