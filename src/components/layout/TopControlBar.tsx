@@ -49,6 +49,7 @@ import { useShortcutLabels } from '../../hooks/useShortcutLabels';
 import { useBackGestureToClose } from '../../hooks/useEscapeToClose';
 import { isFullscreenActive, subscribeFullscreenChange, toggleAppFullscreen } from '../../utils/fullscreen';
 import { getQuickNewGameWarning } from '../../utils/quickNewGame';
+import { getLayoutSurfaces } from '../../utils/layoutPreset';
 import type { InsertProgress } from '../../utils/insertMode';
 
 const TOP_CONTROL_SHORTCUT_IDS = [
@@ -227,6 +228,8 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
   const withShortcut = (label: string, id: TopControlShortcutId) => `${label} (${shortcutLabels[id]})`;
   const saveControlTitle = withShortcut(stripShortcutSuffix(saveTitle), 'save-sgf');
   const quickNewGameTitle = getQuickNewGameWarning(settings.defaultBoardSize, settings.defaultHandicap);
+  // Simple keeps the board theme in Settings rather than the top bar.
+  const headerPowerTools = getLayoutSurfaces(settings.layoutPreset).headerPowerTools;
   const boardThemeIndex = BOARD_THEME_OPTIONS.findIndex((theme) => theme.value === settings.boardTheme);
   const activeBoardThemeIndex = boardThemeIndex >= 0 ? boardThemeIndex : 0;
   const activeBoardThemeOption = BOARD_THEME_OPTIONS[activeBoardThemeIndex] ?? BOARD_THEME_OPTIONS[0]!;
@@ -922,7 +925,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
             >
               {settings.soundEnabled ? <FaVolumeUp aria-hidden="true" /> : <FaVolumeMute aria-hidden="true" />}
             </button>
-            <button
+            {headerPowerTools && <button
               type="button"
               className={mobileHeaderToggleClass}
               onClick={cycleBoardTheme}
@@ -950,7 +953,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
                   style={{ backgroundColor: activeBoardTheme.board.foregroundColor ?? 'var(--ui-border-strong)' }}
                 />
               </span>
-            </button>
+            </button>}
           </>
         )}
         <div className="hidden 2xl:flex items-center gap-1.5">

@@ -77,6 +77,16 @@ describe('TopControlBar', () => {
     expect(html).toContain(`Tap for ${escapedNextThemeLabel}.`);
   });
 
+  it('keeps the board-theme switch out of the Simple top bar', () => {
+    // Simple and Pro had the same top bar; the theme stays in Settings.
+    const html = renderToStaticMarkup(
+      <TopControlBar {...baseProps} settings={{ ...baseProps.settings, layoutPreset: 'simple' }} isMobile={true} />
+    );
+
+    expect(html).toContain('data-mobile-sound-toggle="true"');
+    expect(html).not.toContain('data-mobile-board-theme-cycle="true"');
+  });
+
   it('does not duplicate mobile quick toggles in the desktop header', () => {
     const html = renderToStaticMarkup(<TopControlBar {...baseProps} isMobile={false} />);
 

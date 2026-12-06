@@ -675,7 +675,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           </button>
         </div>
         <div className="iconcluster" id="wk-util-actions">
-          <button type="button" className="iconbtn" title="Command palette" aria-label="Command palette" onClick={onCommandPalette}><Icon name="search" /></button>
+          {surfaces.headerPowerTools && <button type="button" className="iconbtn" title="Command palette" aria-label="Command palette" onClick={onCommandPalette}><Icon name="search" /></button>}
           {/* Always here, unlike the start surface's button: this is where a
               player who has dismissed "Get started" sees cards fall due. */}
           {onPractice && (
@@ -720,7 +720,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           className="dashboard-language-switcher"
         />
 
-        <button
+        {(surfaces.headerPowerTools || engineState === 'loading' || engineState === 'error') && <button
           type="button"
           className="engine-pill"
           id="wk-engine-pill"
@@ -739,7 +739,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
               {formatEngineBackendLabel(engineBackend)}
             </span>
           ) : null}
-        </button>
+        </button>}
         <button
           type="button"
           className="analyze-toggle"
@@ -1360,12 +1360,12 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                     Play tab stays focused on the game itself. */}
                 {mode === 'analyze' && (
                 <div className="overlay-row overlay-row--toggles">
-                  {overlayBtn('analysisShowChildren', 'Children', 'sitemap')}
+                  {(surfaces.advancedOverlayToggles || settings.analysisShowChildren) && overlayBtn('analysisShowChildren', 'Children', 'sitemap')}
                   {overlayBtn('analysisShowEval', 'Dots', 'circle')}
                   {overlayBtn('analysisShowHints', 'Top moves', 'layers', settings.analysisShowPolicy)}
-                  {overlayBtn('analysisShowPolicy', 'Heatmap', 'grid')}
+                  {(surfaces.advancedOverlayToggles || settings.analysisShowPolicy) && overlayBtn('analysisShowPolicy', 'Heatmap', 'grid')}
                   {overlayBtn('analysisShowOwnership', 'Territory', 'map')}
-                  {overlayBtn('analysisShowSwing', 'Swing', 'chart', false, swingSummary)}
+                  {(surfaces.advancedOverlayToggles || settings.analysisShowSwing) && overlayBtn('analysisShowSwing', 'Swing', 'chart', false, swingSummary)}
                 </div>
                 )}
                 {legendOpen && (

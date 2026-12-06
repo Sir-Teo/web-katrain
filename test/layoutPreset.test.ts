@@ -27,6 +27,8 @@ describe('layout presets', () => {
       boardToolChips: true,
       inlineModeActions: true,
       reviewDetailSections: true,
+      headerPowerTools: true,
+      advancedOverlayToggles: true,
     });
   });
 
@@ -45,6 +47,9 @@ describe('layout presets', () => {
     expect(simple.boardToolChips).toBe(false);
     expect(simple.inlineModeActions).toBe(false);
     expect(simple.reviewDetailSections).toBe(false);
+    // Simple and Pro had the same top bar and the same overlay chips.
+    expect(simple.headerPowerTools).toBe(false);
+    expect(simple.advancedOverlayToggles).toBe(false);
   });
 
   it('falls back to Pro for anything it does not recognise, so a bad value never hides tools', () => {
