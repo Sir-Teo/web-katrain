@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { FirstRunChooserView } from '../src/components/FirstRunChooser';
+import { GameReportModal } from '../src/components/GameReportModal';
 import { GuidedReviewCard, type GuidedReviewCardActions } from '../src/components/GuidedReviewCard';
 import { MobileHome } from '../src/components/MobileHome';
 import { SettingsModal } from '../src/components/SettingsModal';
@@ -23,6 +24,14 @@ import {
 import { APP_LOCALE_OPTIONS, getAppLocaleHtmlLang, SWITCHER_LOCALE_OPTIONS } from '../src/utils/locales';
 import { gradeDrillGuess } from '../src/utils/mistakeDrill';
 import { DEFAULT_EVAL_THRESHOLDS } from '../src/utils/nodeAnalysis';
+import {
+  computeGameReport,
+  describeReportSwing,
+  formatPolicyRank,
+  getPhaseLabel,
+  getReportStudyFocus,
+  sortMoveReportEntries,
+} from '../src/utils/gameReport';
 import { reviewedTwelveMoveGame } from './helpers/reviewedGame';
 
 /**
@@ -298,5 +307,32 @@ describe('translated surfaces', () => {
     expect(text(html)).toContain('已跳过');
     // The result's class stays the English id the stylesheet knows.
     expect(html).toContain('guided-review-result--skipped');
+  });
+
+  it('opens the game report in Japanese', () => {
+    // The store a server render sees is the initial one, so this is the
+    // report with no game: its frame and empty state.
+    setStoredLocale('ja');
+    const visible = text(renderToStaticMarkup(<GameReportModal onClose={noop} setReportHoverMove={noop} />));
+    expect(visible).toContain('対局レポート');
+    expect(visible).toContain('対局解析のまとめ');
+    expect(visible).toContain('検討する手がありません');
+    expect(visible).toContain('完了');
+    expect(visible).not.toContain('Game Analysis Summary');
+    expect(visible).not.toContain('No moves to review');
+  });
+
+  it('words the report figures in the reader\'s language', () => {
+    const { nodes } = reviewedTwelveMoveGame();
+    const report = computeGameReport({ currentNode: nodes[nodes.length - 1]!, thresholds: DEFAULT_EVAL_THRESHOLDS });
+    const worst = sortMoveReportEntries(report.moveEntries, 'loss')[0]!;
+    expect(describeReportSwing(worst, 'zh')).toMatch(/^(黑方|白方)/);
+    expect(describeReportSwing(worst, 'zh')).not.toMatch(/[A-Za-z]{3,}/);
+    expect(getPhaseLabel('endgame', 'ja')).toBe('ヨセ');
+    expect(formatPolicyRank(undefined, 'ko')).toBe('순위 외');
+    const focus = getReportStudyFocus({ reportsByPhase: { all: report }, locale: 'zh-TW' })!;
+    for (const line of [focus.issueLabel, focus.beginnerTip, focus.proTip]) {
+      expect(line).not.toMatch(/\b(Review|Replay|Filter|Tighten|Fix)\b/);
+    }
   });
 });
