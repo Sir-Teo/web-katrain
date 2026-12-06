@@ -22,7 +22,7 @@ import { parseKataGoModelV8 } from './loadModelV8';
 import { KataGoModelV8Tf } from './modelV8';
 import { ENGINE_MAX_TIME_MS, ENGINE_MAX_VISITS } from './limits';
 import { createAnalyzeAbortCheck } from './analyzeAbort';
-import { MctsSearch, rootSymmetrySamplesForBackend, type OwnershipMode } from './analyzeMcts';
+import { MctsSearch, ROOT_EVAL_BUDGET_MS, rootSymmetrySamplesForBackend, type OwnershipMode } from './analyzeMcts';
 import { fillInputsV7FastForPosition } from './positionInputsV7';
 import {
   getKataGoWarmupFallbackBackend,
@@ -1023,6 +1023,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
         playoutDoublingAdvantage,
         playoutDoublingAdvantagePla,
         rootSymmetrySamples,
+        rootEvalBudgetMs: ROOT_EVAL_BUDGET_MS,
         regionOfInterest: msg.regionOfInterest,
         humanPolicy: humanMovePriors,
         humanSlRootExploreProbWeightless: humanSlRootExploreProb,

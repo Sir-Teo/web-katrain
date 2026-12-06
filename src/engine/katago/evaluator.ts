@@ -1,6 +1,8 @@
 import * as tf from '@tensorflow/tfjs-core';
 import type { GameRules, Player } from '../../types';
+import { getAnimationNow } from '../../utils/animationFrame';
 import { areaFeatureModeForRules, isSuicideLegal } from '../../utils/goRules';
+import type { BatchLatencyTracker } from './adaptiveBatch';
 import { postprocessKataGoV8 } from './evalV8';
 import { fillInputsV7Fast, type RecentMove } from './featuresV7Fast';
 import {
@@ -383,14 +385,15 @@ export function clampRootSymmetrySamples(samples?: number): number {
 }
 
 /**
- * How many symmetries to average at the root.
+ * The most symmetries to average at the root.
  *
  * The net is only approximately symmetry-equivariant, so a single view of a position
  * carries real noise -- on the shipped 6-block net that is worth up to ~0.25 of ownership
- * on a point. Averaging several views cancels most of it. It costs one extra batched
- * evaluation per position, which is small next to the hundreds a search does, so it is
- * only skipped on the pure-JS 'cpu' fallback where a single forward pass already
- * dominates.
+ * on a point. Averaging several views cancels most of it. The views cost one batched
+ * evaluation, which on a GPU is little more than one view, but on WASM it is one
+ * evaluation per view, and the search waits for it, so the worker also passes a time
+ * budget (ROOT_EVAL_BUDGET_MS) that lowers the count when the network is slow. The
+ * pure-JS 'cpu' fallback, where a single forward pass already dominates, takes one.
  */
 export function rootSymmetrySamplesForBackend(backend: string): number {
   if (backend === 'webgpu') return NUM_SYMMETRIES;
@@ -481,16 +484,64 @@ function averageRootEvals(evals: NeuralEval[], outputScaleMultiplier: number): N
 }
 
 /**
+ * The most a root evaluation should take when the number of symmetries it
+ * averages follows measured latency (`rootEvalBudgetMs`). Nothing is searched
+ * until it returns, and after a re-root it is the wait between the move and the
+ * first update. On single-threaded WASM at 19x19 four symmetries of the bundled
+ * b6 net took 158 ms against 38 ms for one, and of a b18 net about 3 s.
+ */
+export const ROOT_EVAL_BUDGET_MS = 100;
+
+/**
+ * How many root symmetries fit the budget: the most, up to `cap`, whose batch
+ * `estimate` expects to take at most `budgetMs`, and at least one. The sizes
+ * tried are powers of two and the cap, like leaf batches, so a GPU does not
+ * compile shaders for odd shapes. Null when `estimate` has nothing for one
+ * position.
+ */
+export function rootSymmetriesWithinBudget(
+  cap: number,
+  budgetMs: number,
+  estimate: (size: number) => number | null
+): number | null {
+  if (estimate(1) === null) return null;
+  let chosen = 1;
+  for (let size = 2; chosen < cap; size *= 2) {
+    const count = Math.min(size, cap);
+    const expectedMs = estimate(count);
+    if (expectedMs === null || expectedMs > budgetMs) break;
+    chosen = count;
+  }
+  return chosen;
+}
+
+const symmetryRange = (from: number, to: number): number[] => {
+  const out: number[] = [];
+  for (let symmetry = from; symmetry < to; symmetry++) out.push(symmetry);
+  return out;
+};
+
+/**
  * Evaluates the root position. Unlike leaf evaluations this never randomizes the
  * symmetry: either one fixed view, or a fixed set of views averaged together. The root
  * is evaluated once and its numbers are what the user reads, so randomizing it would
  * only add noise to the reported win rate, score and ownership map.
+ *
+ * With more than one symmetry allowed, symmetries 0, 1, 2... are averaged: all
+ * `rootSymmetrySamples` of them, or with `rootEvalBudgetMs` as many as measured
+ * latency says fit that budget (`rootSymmetriesWithinBudget`). The latency is
+ * the leaf batches' in `latencyTracker`. Before there is any, one symmetry is
+ * timed first and more are added in batches of 1, 2, 4 while the total fits;
+ * that first timing goes into the tracker.
  */
 export async function evaluateRootEval(args: {
   model: KataGoModelV8Tf;
   includeOwnership?: boolean;
   rules: GameRules;
   rootSymmetrySamples?: number;
+  /** Choose the symmetry count from latency, so the evaluation takes about this long at most. */
+  rootEvalBudgetMs?: number;
+  latencyTracker?: BatchLatencyTracker | null;
   policyOptimism: number;
   komi: number;
   playoutDoublingAdvantage?: number;
@@ -498,30 +549,8 @@ export async function evaluateRootEval(args: {
   outputScaleMultiplier: number;
   state: EvalState;
 }): Promise<NeuralEval> {
-  const rootSymmetrySamples = clampRootSymmetrySamples(args.rootSymmetrySamples);
-  if (rootSymmetrySamples <= 1) {
-    return (
-      await evaluateBatch({
-        model: args.model,
-        includeOwnership: args.includeOwnership,
-        rules: args.rules,
-        nnRandomize: false,
-        policyOptimism: args.policyOptimism,
-        komi: args.komi,
-        playoutDoublingAdvantage: args.playoutDoublingAdvantage,
-        playoutDoublingAdvantagePla: args.playoutDoublingAdvantagePla,
-        states: [{ ...args.state, symmetry: args.state.symmetry ?? 0 }],
-      })
-    )[0]!;
-  }
-
-  const states = new Array<EvalState>(rootSymmetrySamples);
-  for (let symmetry = 0; symmetry < rootSymmetrySamples; symmetry++) {
-    states[symmetry] = { ...args.state, symmetry };
-  }
-
-  return averageRootEvals(
-    await evaluateBatch({
+  const evaluate = (symmetries: number[]): Promise<NeuralEval[]> =>
+    evaluateBatch({
       model: args.model,
       includeOwnership: args.includeOwnership,
       rules: args.rules,
@@ -530,8 +559,27 @@ export async function evaluateRootEval(args: {
       komi: args.komi,
       playoutDoublingAdvantage: args.playoutDoublingAdvantage,
       playoutDoublingAdvantagePla: args.playoutDoublingAdvantagePla,
-      states,
-    }),
-    args.outputScaleMultiplier
-  );
+      states: symmetries.map((symmetry) => ({ ...args.state, symmetry })),
+    });
+
+  const cap = clampRootSymmetrySamples(args.rootSymmetrySamples);
+  if (cap <= 1) return (await evaluate([args.state.symmetry ?? 0]))[0]!;
+
+  const budgetMs = args.rootEvalBudgetMs;
+  if (budgetMs === undefined) return averageRootEvals(await evaluate(symmetryRange(0, cap)), args.outputScaleMultiplier);
+
+  const tracker = args.latencyTracker ?? null;
+  const planned = tracker ? rootSymmetriesWithinBudget(cap, budgetMs, (size) => tracker.estimate(size)) : null;
+  if (planned !== null) return averageRootEvals(await evaluate(symmetryRange(0, planned)), args.outputScaleMultiplier);
+
+  const startedAt = getAnimationNow();
+  let evals = await evaluate([0]);
+  const singleMs = getAnimationNow() - startedAt;
+  tracker?.record(1, singleMs);
+  const count = rootSymmetriesWithinBudget(cap, budgetMs, (size) => singleMs * size) ?? 1;
+  while (evals.length < count) {
+    const from = evals.length;
+    evals = evals.concat(await evaluate(symmetryRange(from, Math.min(count, from * 2))));
+  }
+  return averageRootEvals(evals, args.outputScaleMultiplier);
 }

@@ -54,7 +54,7 @@ import { createSuperkoHistory, type SuperkoHistory } from './superkoHistory';
 
 export type OwnershipMode = 'none' | 'root' | 'tree';
 
-export { rootSymmetrySamplesForBackend } from './evaluator';
+export { ROOT_EVAL_BUDGET_MS, rootSymmetrySamplesForBackend } from './evaluator';
 
 /** A PV as reported for one root candidate, with the child visits it was built at. */
 type PvCache = { visits: number; depth: number; moves: number[]; pvVisits: number[]; pvEdgeVisits: number[] };
@@ -746,6 +746,8 @@ async function buildRootEval(args: {
   ownershipMode: OwnershipMode;
   rules: GameRules;
   rootSymmetrySamples?: number;
+  /** Fit the root symmetry count to this many milliseconds (see evaluateRootEval). */
+  rootEvalBudgetMs?: number;
   komi: number;
   currentPlayer: Player;
   conservativePass: boolean;
@@ -807,6 +809,8 @@ async function buildRootEval(args: {
     includeOwnership,
     rules: args.rules,
     rootSymmetrySamples: args.rootSymmetrySamples,
+    rootEvalBudgetMs: args.rootEvalBudgetMs,
+    latencyTracker: args.rootEvalBudgetMs === undefined ? null : batchLatencyTrackerFor(args.model, BOARD_AREA),
     policyOptimism: ROOT_POLICY_OPTIMISM,
     komi: args.komi,
     playoutDoublingAdvantage: args.playoutDoublingAdvantage,
@@ -3031,6 +3035,7 @@ export class MctsSearch {
   readonly playoutDoublingAdvantage: number;
   readonly playoutDoublingAdvantagePla: Player;
   readonly rootSymmetrySamples: number;
+  private readonly rootEvalBudgetMs: number | undefined;
   private readonly outputScaleMultiplier: number;
 
   private rootStones: Uint8Array<ArrayBuffer>;
@@ -3130,6 +3135,7 @@ export class MctsSearch {
     playoutDoublingAdvantage: number;
     playoutDoublingAdvantagePla: Player;
     rootSymmetrySamples: number;
+    rootEvalBudgetMs: number | undefined;
     rootStones: Uint8Array<ArrayBuffer>;
     rootKoPoint: number;
     rootPrevStones: Uint8Array<ArrayBuffer>;
@@ -3181,6 +3187,7 @@ export class MctsSearch {
     this.playoutDoublingAdvantage = args.playoutDoublingAdvantage;
     this.playoutDoublingAdvantagePla = args.playoutDoublingAdvantagePla;
     this.rootSymmetrySamples = args.rootSymmetrySamples;
+    this.rootEvalBudgetMs = args.rootEvalBudgetMs;
 
     this.rootStones = args.rootStones;
     this.rootKoPoint = args.rootKoPoint;
@@ -3373,7 +3380,14 @@ export class MctsSearch {
     /** Doublings of search one colour is treated as having; 0 disables it. */
     playoutDoublingAdvantage?: number;
     playoutDoublingAdvantagePla?: Player;
+    /** The most symmetries to average at the root; defaults to one. */
     rootSymmetrySamples?: number;
+    /**
+     * Average only as many of those symmetries as measured network latency says
+     * fit in this many milliseconds (ROOT_EVAL_BUDGET_MS in the worker), on this
+     * search's root and every re-root. Without it all of them are averaged.
+     */
+    rootEvalBudgetMs?: number;
     regionOfInterest?: RegionOfInterest | null;
     rootSymmetryPruning?: boolean;
     /** Human SL policy for the root position, used to widen the candidate list. */
@@ -3489,6 +3503,7 @@ export class MctsSearch {
       ownershipMode: args.ownershipMode,
       rules: args.rules,
       rootSymmetrySamples,
+      rootEvalBudgetMs: args.rootEvalBudgetMs,
       komi: args.komi,
       currentPlayer: args.currentPlayer,
       conservativePass: args.conservativePass,
@@ -3551,6 +3566,7 @@ export class MctsSearch {
       playoutDoublingAdvantage: args.playoutDoublingAdvantage ?? 0,
       playoutDoublingAdvantagePla: args.playoutDoublingAdvantagePla ?? 'black',
       rootSymmetrySamples,
+      rootEvalBudgetMs: args.rootEvalBudgetMs,
       rootStones,
       rootKoPoint,
       rootPrevStones,
@@ -3661,6 +3677,7 @@ export class MctsSearch {
       rules: args.rules,
       rootSymmetryPruning: this.rootSymmetryPruning,
       rootSymmetrySamples: this.rootSymmetrySamples,
+      rootEvalBudgetMs: this.rootEvalBudgetMs,
       komi: args.komi,
       currentPlayer: args.currentPlayer,
       conservativePass: this.conservativePass,

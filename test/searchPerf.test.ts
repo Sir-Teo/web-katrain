@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as tf from '@tensorflow/tfjs-core';
 
 import { boardFromDiagram, hasModel, loadHarnessModel } from './helpers/engineHarness';
@@ -12,7 +12,12 @@ import {
   memoryInUse,
   useWasmBackend,
 } from './helpers/searchPerf';
-import { MctsSearch, rootSymmetrySamplesForBackend, type OwnershipMode } from '../src/engine/katago/analyzeMcts';
+import {
+  MctsSearch,
+  ROOT_EVAL_BUDGET_MS,
+  rootSymmetrySamplesForBackend,
+  type OwnershipMode,
+} from '../src/engine/katago/analyzeMcts';
 import { BOARD_SIZE, PASS_MOVE, setBoardSize } from '../src/engine/katago/fastBoard';
 import type { KataGoModelV8Tf } from '../src/engine/katago/modelV8';
 import type { BoardState, Move } from '../src/types';
@@ -29,7 +34,10 @@ import type { BoardState, Move } from '../src/types';
  * - ms per visit over the stub network: the search's own cost per visit;
  * - visits a second with the bundled b6 network on single-threaded WASM;
  * - time to the first visit after a re-root, which waits for the new root's
- *   evaluation (with however many symmetries it averages) and one batch.
+ *   evaluation (with however many symmetries it averages) and one batch, set
+ *   up as the worker sets it up: the backend's symmetry cap, the root
+ *   evaluation's time budget, adaptive batches; and for comparison with every
+ *   symmetry the cap allows.
  */
 
 const results: Record<string, number> = {};
@@ -128,21 +136,26 @@ async function reRootTiming(
   model: KataGoModelV8Tf,
   diagram: string,
   rootSymmetrySamples: number,
+  rootEvalBudgetMs: number | undefined,
   repeats: number,
-): Promise<{ reRootMs: number; firstVisitMs: number }> {
+): Promise<{ reRootMs: number; firstVisitMs: number; rootSymmetries: number }> {
   const board = boardFromDiagram(diagram);
   setBoardSize(board.length);
   let bestReRoot = Number.POSITIVE_INFINITY;
   let bestFirst = Number.POSITIVE_INFINITY;
+  let rootSymmetries = 0;
   for (let r = 0; r < repeats; r++) {
     const search = await MctsSearch.create({
       ...searchArgs(model, board, 'root', 64),
       rootSymmetrySamples,
+      rootEvalBudgetMs,
     });
-    await search.run({ visits: 120, maxTimeMs: 600000, batchSize: 4 });
+    await search.run({ visits: 120, maxTimeMs: 600000, batchSize: 4, adaptiveBatch: true });
     const best = search.getAnalysis({ topK: 1, analysisPvLen: 0 }).moves[0]!;
     expect(best.x).toBeGreaterThanOrEqual(0);
     const move = best.y * BOARD_SIZE + best.x;
+    // Only root evaluations ask for ownership here, so these are the root's views.
+    const rootForward = vi.spyOn(model, 'forward');
     const t0 = performance.now();
     const ok = await search.reRootToChild({
       move: move === PASS_MOVE ? PASS_MOVE : move,
@@ -155,6 +168,8 @@ async function reRootTiming(
     });
     const t1 = performance.now();
     expect(ok).toBe(true);
+    rootSymmetries = rootForward.mock.calls.reduce((sum, call) => sum + call[0].shape[0], 0);
+    rootForward.mockRestore();
     const visitsBefore = search.getAnalysis({ topK: 1, analysisPvLen: 0 }).rootVisits;
     await search.run({ visits: 50000, maxTimeMs: 25, batchSize: 1 });
     const t2 = performance.now();
@@ -163,7 +178,7 @@ async function reRootTiming(
     bestReRoot = Math.min(bestReRoot, t1 - t0);
     bestFirst = Math.min(bestFirst, t2 - t0);
   }
-  return { reRootMs: bestReRoot, firstVisitMs: bestFirst };
+  return { reRootMs: bestReRoot, firstVisitMs: bestFirst, rootSymmetries };
 }
 
 describe.skipIf(!hasModel() || !process.env.SEARCH_PERF)('search measurements', () => {
@@ -196,12 +211,16 @@ describe.skipIf(!hasModel() || !process.env.SEARCH_PERF)('search measurements', 
     report('wasm9.visitsPerSecond', await visitsPerSecond(real, MIDGAME_9, 400, 2));
 
     const wasmSamples = rootSymmetrySamplesForBackend('wasm');
-    const t19 = await reRootTiming(real, MIDGAME_19, wasmSamples, 2);
-    report('wasm19.reRootMs', t19.reRootMs);
-    report('wasm19.firstVisitAfterReRootMs', t19.firstVisitMs);
-    const t9 = await reRootTiming(real, MIDGAME_9, wasmSamples, 2);
-    report('wasm9.reRootMs', t9.reRootMs);
-    report('wasm9.firstVisitAfterReRootMs', t9.firstVisitMs);
+    for (const [name, diagram] of [['wasm19', MIDGAME_19], ['wasm9', MIDGAME_9]] as const) {
+      const budgeted = await reRootTiming(real, diagram, wasmSamples, ROOT_EVAL_BUDGET_MS, 2);
+      report(`${name}.reRootMs`, budgeted.reRootMs);
+      report(`${name}.firstVisitAfterReRootMs`, budgeted.firstVisitMs);
+      report(`${name}.rootSymmetries`, budgeted.rootSymmetries);
+      const every = await reRootTiming(real, diagram, wasmSamples, undefined, 2);
+      report(`${name}.allSymmetries.reRootMs`, every.reRootMs);
+      report(`${name}.allSymmetries.firstVisitAfterReRootMs`, every.firstVisitMs);
+      report(`${name}.allSymmetries.rootSymmetries`, every.rootSymmetries);
+    }
 
     if (process.env.SEARCH_PERF_OUT) {
       mkdirSync(dirname(process.env.SEARCH_PERF_OUT), { recursive: true });

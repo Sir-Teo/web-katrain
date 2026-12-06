@@ -183,8 +183,13 @@ root without changing the policy shown; "Analyze without the top move" uses the
 first.
 
 The leaves use random symmetries; the root, whose numbers the reader sees, uses
-a fixed one, averaging several when the backend is fast enough
-(`rootSymmetrySamplesForBackend`).
+a fixed one or averages several. The backend sets the most (8 on WebGPU, 4 on
+WASM, 1 on CPU; `rootSymmetrySamplesForBackend`), and the worker passes a
+100 ms budget (`ROOT_EVAL_BUDGET_MS`): the search waits for the root
+evaluation, on every re-root too, so it averages only as many as the measured
+batch latency says fit. On single-threaded WASM at 19x19 the bundled net gets
+one or two instead of four, and a re-root went from 136 ms to 56 ms. Before
+anything is measured one symmetry is timed and more are added while they fit.
 
 ## Human-like Moves
 
