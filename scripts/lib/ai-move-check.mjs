@@ -7,6 +7,8 @@ import { assertUnsavedNavigation } from './unsaved-navigation-check.mjs';
 // Uses the real worker instrumentation installed by test:analysis. Complete a
 // warm-up move, stop a second search in flight, then finish a fresh move. The
 // UI must agree with the worker and no rejected request may retry after Stop.
+// Then, with continuous analysis on, the AI's search must run to a move and
+// live analysis resume on the new position.
 export async function assertAiMoveCancellation(cdp, outputDir, gameRules) {
   const reports = [];
   const wait = async (expression) => {
@@ -32,9 +34,9 @@ export async function assertAiMoveCancellation(cdp, outputDir, gameRules) {
   const boardMoves = `Number(document.querySelector('[data-board-snapshot=true]')?.dataset.boardMoveCount)`;
   // The preceding live-analysis check leaves analysis mode enabled, and the
   // unsaved-game check's reload restores it. Disable it through its shortcut
-  // at each size, so playing a warm-up AI move does not also request a
-  // separate evaluation 500 ms later: a live search started then cancels a
-  // searching bot's move (the desktop pill and the phone's Analyze switch).
+  // at each size, so the warm-up, Stop and fresh moves are the only requests
+  // and their counts prove no retry (the desktop pill and the phone's Analyze
+  // switch). The analysis-on path is checked after them.
   const analysisOn = `document.querySelector('#wk-engine-pill-label')?.textContent==='Analysis mode'
     || document.querySelector('button[title^="Toggle analysis mode"]')?.getAttribute('aria-pressed')==='true'`;
   for (const [width, height] of [[1280, 800], [390, 844]]) {
@@ -115,9 +117,39 @@ export async function assertAiMoveCancellation(cdp, outputDir, gameRules) {
       assert.ok(await evaluate(cdp, `auditRequests.slice(${initialRequests}).every(r=>r.rules===${JSON.stringify(gameRules)})`),
         'Every AI request must retain the selected rules, including after recovery');
       await screenshot(`${width}x${height}-ai-restarted`);
+
+      // Continuous analysis on: a live search used to preempt the AI's, and the
+      // loop asks again 50 ms after each search ends, so a searching bot was
+      // cancelled every time it started and never moved. The AI's search goes
+      // first now, and live analysis resumes on the position it plays.
+      const beforeLive = await evaluate(cdp, 'auditRequests.at(-1)?.id ?? 0');
+      if (mobile) { await openTools(); await click(tool('Cont. analysis')); }
+      else await click(`document.querySelector('.analyze-toggle')`);
+      const live = await wait(`auditRequests.find(r=>r.id>${beforeLive}&&r.group==='interactive')`);
+      await wait(`auditResponses.some(r=>r.id===${live.id}&&r.ok&&r.visits>0)`);
+      const liveMoves = await evaluate(cdp, boardMoves);
+      const liveAiAskedAt = await evaluate(cdp, 'performance.now()');
+      await requestMove();
+      const liveAi = await wait(`auditRequests.find(r=>r.id>${live.id}&&r.group!=='interactive')`);
+      const liveAiResult = await wait(`auditResponses.find(r=>r.id===${liveAi.id}&&r.type==='katago:analyze_result')`);
+      assert.equal(liveAiResult.canceled, false, 'Live analysis must not cancel the AI search');
+      await wait(`${boardMoves}===${liveMoves + 1}`);
+      const liveAiMoveMs = await evaluate(cdp, 'performance.now()') - liveAiAskedAt;
+      await wait(`auditRequests.find(r=>r.id>${liveAi.id}&&r.group==='interactive'&&r.ply===${liveAi.ply + 1})`);
+      await screenshot(`${width}x${height}-ai-with-live-analysis`);
+      await key('Escape', 27);
+      if (await evaluate(cdp, analysisOn)) {
+        // From the button just clicked, Tab would only move the focus.
+        await evaluate(cdp, 'document.activeElement?.blur()');
+        await key('Tab', 9);
+        await wait(`!(${analysisOn})`);
+      }
+
       reports.push({ width, height, canceledAfterInputMs, warmVisits: warm.visits, freshVisits: fresh.visits,
+        liveAiMoveMs, liveAiVisits: liveAiResult.visits,
         ...await evaluate(cdp, '({requests:auditRequests,responses:auditResponses})') });
-      console.log(`AI move at ${width}x${height}: warm move, Stop, no retry, and fresh move passed.`);
+      console.log(`AI move at ${width}x${height}: warm move, Stop, no retry, and fresh move passed;`
+        + ` with continuous analysis on it moved in ${liveAiMoveMs.toFixed(0)} ms and analysis resumed.`);
       await assertUnsavedNavigation(cdp, await evaluate(cdp, 'location.href'), outputDir, { width, height, gameRules });
     } catch (error) {
       await screenshot(`${width}x${height}-ai-failure`);
