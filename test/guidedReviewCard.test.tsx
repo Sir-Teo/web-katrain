@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { GuidedReviewCard, type GuidedReviewCardActions } from '../src/components/GuidedReviewCard';
@@ -59,7 +60,13 @@ const setUp = () => {
 
 const render = (
   session: GuidedReviewSession,
-  extra: { onPosition?: boolean; summary?: ReturnType<typeof setUp>['summary'] | null; explanation?: string[] } = {},
+  extra: {
+    onPosition?: boolean;
+    summary?: ReturnType<typeof setUp>['summary'] | null;
+    explanation?: string[];
+    progress?: ComponentProps<typeof GuidedReviewCard>['progress'];
+    preliminary?: boolean;
+  } = {},
 ) =>
   renderToStaticMarkup(
     <GuidedReviewCard
@@ -67,7 +74,8 @@ const render = (
       summary={extra.summary ?? null}
       playerNames={{ black: 'Student', white: 'Rival' }}
       studentLevel="1d"
-      progress={{ done: 4, total: 13 }}
+      progress={extra.progress ?? { done: 4, total: 13 }}
+      preliminary={extra.preliminary}
       onPosition={extra.onPosition ?? true}
       explanation={extra.explanation}
       actions={actions}
@@ -213,6 +221,23 @@ describe('the guided review card, from summary to finish', () => {
     expect(html).toContain('aria-valuenow="4"');
     expect(html).toContain('aria-valuemax="13"');
     expect(text(html)).toContain('Stop and review what is done');
+  });
+
+  it('names the pass "Review game" is on while it analyses', () => {
+    const session = createGuidedReviewSession({ phase: 'analyzing', readFirstBefore: false });
+    const pass = text(render(session, { progress: { done: 40, total: 232, phase: 'pass' } }));
+    expect(pass).toContain('First pass over every move — 40 of 232 positions');
+    const deep = text(render(session, { progress: { done: 3, total: 20, phase: 'keyMoves' } }));
+    expect(deep).toContain('Searching the key moves deeper — 3 of 20 positions');
+  });
+
+  it('says when some key moves have only the quick first pass', () => {
+    const { summary, session } = setUp();
+    expect(render(session, { summary })).not.toContain('data-guided-review-preliminary');
+    const html = render(session, { summary, preliminary: true });
+    expect(html).toContain('data-guided-review-preliminary="true"');
+    expect(normalise(text(html))).toContain('Preliminary: some key moves have only the first pass’s quick search.');
+    expect(text(html)).toContain('Search them deeper');
   });
 
   it('keeps every action a full touch target on phones', () => {

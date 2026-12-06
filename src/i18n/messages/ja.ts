@@ -170,6 +170,10 @@ const ja: Catalog = {
   'review.analyzing.bar': '対局の検討のための解析',
   'review.analyzing.value': '{total} 局面中 {done} 局面',
   'review.analyzing.stop': '中止して、解析済みの分を検討',
+  'review.analyzing.pass': '全手を一通り解析しています — {total} 局面中 {done} 局面',
+  'review.analyzing.keyMoves': '重要な手を深く読んでいます — {total} 局面中 {done} 局面',
+  'review.preliminary': '暫定: 一部の重要な手は最初の簡易解析のみです。',
+  'review.finishKeyMoves': '深く読む',
 
   'drill.verdict.best': '{guess} はエンジンの最善手そのものです。正解！',
   'drill.verdict.goodNothing': '{guess} は損がありません。エンジンの手は {best} です。',

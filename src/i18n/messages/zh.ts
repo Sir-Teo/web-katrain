@@ -168,6 +168,10 @@ const zh: Catalog = {
   'review.analyzing.bar': '对局复盘分析',
   'review.analyzing.value': '{total} 个局面中的 {done} 个',
   'review.analyzing.stop': '停止，并复盘已分析的部分',
+  'review.analyzing.pass': '正在快速分析每一手 — 已完成 {total} 个局面中的 {done} 个',
+  'review.analyzing.keyMoves': '正在深入分析关键手 — 已完成 {total} 个局面中的 {done} 个',
+  'review.preliminary': '初步结果：部分关键手只经过第一遍的快速搜索。',
+  'review.finishKeyMoves': '深入分析',
 
   'drill.verdict.best': '{guess} 正是引擎的首选。答对了！',
   'drill.verdict.goodNothing': '{guess} 没有任何损失。引擎的选择是 {best}。',

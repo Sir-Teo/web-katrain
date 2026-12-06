@@ -178,6 +178,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
     gameAnalysisDone,
     gameAnalysisTotal,
     gameAnalysisType,
+    gameAnalysisPhase,
     isGameAnalysisRunning,
     isInsertMode,
     startFastGameAnalysis,
@@ -197,6 +198,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
       gameAnalysisDone: state.gameAnalysisDone,
       gameAnalysisTotal: state.gameAnalysisTotal,
       gameAnalysisType: state.gameAnalysisType,
+      gameAnalysisPhase: state.gameAnalysisPhase,
       isGameAnalysisRunning: state.isGameAnalysisRunning,
       isInsertMode: state.isInsertMode,
       startFastGameAnalysis: state.startFastGameAnalysis,
@@ -578,15 +580,28 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
       ? `Re-run ${reviewScopeLabel}`
       : `Run ${reviewScopeLabel}`;
   const coveragePercent = totalMoves > 0 ? Math.round(coverage * 100) : 0;
-  const analysisStatusTitle = isGameAnalysisRunning
+  // "Review game" grades every move with a shallow first pass and then
+  // searches the costliest ones again; until it ends the figures are
+  // preliminary and update in place.
+  const reviewProgress = gameAnalysisTotal > 0 ? ` (${gameAnalysisDone}/${gameAnalysisTotal})` : '';
+  const preliminaryDetail = !isGameAnalysisRunning || gameAnalysisType !== 'review'
+    ? null
+    : gameAnalysisPhase === 'keyMoves'
+      ? `Preliminary: the key moves are being searched deeper${reviewProgress}, and their figures update in place.`
+      : `Preliminary: a quick first pass over every move${reviewProgress}; the key moves are searched deeper next.`;
+  const analysisStatusTitle = preliminaryDetail
+    ? 'Preliminary report'
+    : isGameAnalysisRunning
     ? 'Review running'
     : hasFullCoverage
       ? 'Analysis complete'
       : hasReviewTargets
         ? 'Partial analysis'
         : 'No moves to review';
-  const analysisStatusDetail = isGameAnalysisRunning
-    ? `Fast review is updating the report${gameAnalysisTotal > 0 ? ` (${gameAnalysisDone}/${gameAnalysisTotal})` : ''}.`
+  const analysisStatusDetail = preliminaryDetail
+    ? preliminaryDetail
+    : isGameAnalysisRunning
+    ? `Fast review is updating the report${reviewProgress}.`
     : hasFullCoverage
       ? 'Every move in this filter has consecutive analysis, so the report is complete.'
       : hasReviewTargets

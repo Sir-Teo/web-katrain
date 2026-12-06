@@ -189,6 +189,10 @@ export const en = {
   'review.analyzing.bar': 'Game review analysis',
   'review.analyzing.value': '{done} of {total} positions',
   'review.analyzing.stop': 'Stop and review what is done',
+  'review.analyzing.pass': 'First pass over every move — {done} of {total} positions',
+  'review.analyzing.keyMoves': 'Searching the key moves deeper — {done} of {total} positions',
+  'review.preliminary': 'Preliminary: some key moves have only the first pass’s quick search.',
+  'review.finishKeyMoves': 'Search them deeper',
 
   // One sentence per case rather than a "(quick search)" fragment spliced in,
   // so a translation can put the note wherever its grammar wants it.

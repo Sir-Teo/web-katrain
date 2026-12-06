@@ -12,9 +12,11 @@ analysis server. It installs as an offline PWA.
 
 - Hints, principal variations, ownership, policy, win rate and score lead, with
   a Candidates list (rank, quality, points lost, visits) beside the board.
+- "Review game": a shallow pass over every move fills the graph and the report,
+  then the key moves are searched deeper and the guided review opens on them
+  ([Review game](docs/engine.md#review-game)).
 - Quick, fast and full-game analysis; KaTrain-style move quality, game reports
-  with printable diagrams, a guided review, and a swing map of what each move
-  changed.
+  with printable diagrams, and a swing map of what each move changed.
 - "Play elsewhere?" values a move by re-evaluating after a pass; "Play on from
   here" branches the game against the engine.
 - Drill your mistakes, and keep missed positions as spaced-repetition practice

@@ -2,7 +2,7 @@ import React from 'react';
 import { FaTimes } from 'react-icons/fa';
 import { shallow } from 'zustand/shallow';
 import type { Player } from '../types';
-import { useGameStore } from '../store/gameStore';
+import { gameReviewHasWork, useGameStore } from '../store/gameStore';
 import { MoveQualityIcon } from './MoveQualityIcon';
 import {
   computeGuidedReviewSummary,
@@ -21,6 +21,7 @@ import { KEY_MOMENT_COUNT_OPTIONS, type KeyMomentPlayerFilter } from '../utils/k
 import { MOVE_QUALITY_BANDS } from '../utils/moveQuality';
 import { describeGameTag } from '../utils/gameTags';
 import { useT } from '../i18n/useT';
+import type { GameReviewPhase } from '../utils/progressiveReview';
 import type { PlainMessageKey } from '../i18n/translate';
 import {
   formatStudentLevel,
@@ -64,7 +65,13 @@ interface GuidedReviewCardProps {
   summary: GuidedReviewSummary | null;
   playerNames: Record<Player, string>;
   studentLevel: StudentLevel;
-  progress: { done: number; total: number } | null;
+  /** The analysis run's progress; `phase` is "Review game"'s, when that is the run. */
+  progress: { done: number; total: number; phase?: GameReviewPhase | null } | null;
+  /**
+   * True when every move is graded but some key moves still carry only the
+   * first pass's shallow search (the review was stopped before its second phase).
+   */
+  preliminary?: boolean;
   /** True when the board shows the position the current moment asks about. */
   onPosition: boolean;
   /** Where a moment strip sits: on the half of the board away from the move. */
@@ -122,6 +129,7 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
   playerNames,
   studentLevel,
   actions,
+  preliminary = false,
 }) => {
   const t = useT();
   const players: Player[] = session.player === 'all' ? ['black', 'white'] : [session.player];
@@ -186,6 +194,12 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
                 {t('review.partial', { analyzed: summary.analyzedMoves, total: summary.totalMoves })}
               </p>
               <button type="button" className={ACTION_CLASS} onClick={actions.restartAnalysis}>{t('review.analyzeRest')}</button>
+            </div>
+          )}
+          {!partial && preliminary && (
+            <div className="flex flex-wrap items-center gap-2" data-guided-review-preliminary="true">
+              <p className="min-w-0 flex-1 text-[0.6875rem] text-[var(--ui-warning)]">{t('review.preliminary')}</p>
+              <button type="button" className={ACTION_CLASS} onClick={actions.restartAnalysis}>{t('review.finishKeyMoves')}</button>
             </div>
           )}
         </>
@@ -458,11 +472,19 @@ const AnalyzingView: React.FC<Pick<GuidedReviewCardProps, 'progress' | 'actions'
   const total = progress?.total ?? 0;
   const done = progress?.done ?? 0;
   const percent = total > 0 ? Math.round((done / total) * 100) : 0;
+  const phase = progress?.phase ?? null;
+  const status = total <= 0
+    ? t('review.analyzing.waiting')
+    : phase === 'pass'
+      ? t('review.analyzing.pass', { done, total })
+      : phase === 'keyMoves'
+        ? t('review.analyzing.keyMoves', { done, total })
+        : t('review.analyzing.progress', { done, total });
   return (
     <>
       <Header title={t('review.title')} onClose={actions.stop} />
-      <p className="text-xs text-[var(--ui-text)]" role="status">
-        {total > 0 ? t('review.analyzing.progress', { done, total }) : t('review.analyzing.waiting')}
+      <p className="text-xs text-[var(--ui-text)]" role="status" data-guided-review-phase={phase ?? undefined}>
+        {status}
       </p>
       <div
         className="h-2 overflow-hidden rounded bg-[var(--ui-surface-2)]"
@@ -523,6 +545,7 @@ export const GuidedReviewOverlay: React.FC<{
       settings: s.settings,
       gameAnalysisDone: s.gameAnalysisDone,
       gameAnalysisTotal: s.gameAnalysisTotal,
+      gameAnalysisPhase: s.gameAnalysisPhase,
     }),
     shallow
   );
@@ -539,6 +562,14 @@ export const GuidedReviewOverlay: React.FC<{
       result: readRootInfoValue(rootNode.properties ?? {}, 'RE') || undefined,
     });
   }, [activeBranchChildIds, needsSummary, rootNode, settings, treeVersion]);
+  // Read when the summary is drawn, like the summary itself: whether some key
+  // moves still carry only the first pass (the review was stopped early).
+  const preliminary = React.useMemo(() => {
+    void treeVersion;
+    void activeBranchChildIds;
+    void settings;
+    return needsSummary && gameReviewHasWork(useGameStore.getState());
+  }, [activeBranchChildIds, needsSummary, settings, treeVersion]);
   const playerNames = React.useMemo<Record<Player, string>>(() => {
     const props = rootNode.properties ?? {};
     return {
@@ -601,7 +632,8 @@ export const GuidedReviewOverlay: React.FC<{
       summary={summary}
       playerNames={playerNames}
       studentLevel={isStudentLevel(settings.studentLevel) ? settings.studentLevel : '1d'}
-      progress={{ done: state.gameAnalysisDone, total: state.gameAnalysisTotal }}
+      progress={{ done: state.gameAnalysisDone, total: state.gameAnalysisTotal, phase: state.gameAnalysisPhase }}
+      preliminary={preliminary}
       onPosition={!!moment && moment.parentNodeId === state.currentNodeId}
       placement={placement}
       actions={actions}

@@ -1,0 +1,103 @@
+import type { GameSettings } from '../types';
+import type { MoveReportEntry } from './gameReport';
+import { keyMomentImportance } from './keyMoments';
+import { clampAnalysisVisits } from './visitPresets';
+
+/**
+ * "Review game" in two passes, so the graph and report of a long game are
+ * usable after one shallow search of every move, not a full review of each.
+ *
+ * 1. **Pass.** A shallow search of every position on the line, in order and
+ *    with the search tree carried from each position to the next. It is enough
+ *    for the graph, the move-quality bands and the report, which read it as
+ *    preliminary while the review runs.
+ * 2. **Key moves.** The moves the pass found most costly (points lost plus the
+ *    win-rate swing, as the guided review ranks them) are searched again
+ *    deeper, the position before and after each, and replace the pass's
+ *    figures in place. The guided review picks its moments from the result.
+ *
+ * A value-only sweep (the "quick graph") is not a usable first pass: on the
+ * bundled network its point losses correlated 0.26 with a 100-visit search
+ * over a 231-move game and found 2 of that search's 5 costliest moves among
+ * its top 12, where a 16-visit search found all 5 (docs/engine.md).
+ */
+
+export type GameReviewPhase = 'pass' | 'keyMoves';
+
+/** How many of the pass's costliest moves the second phase searches again. */
+export const REVIEW_KEY_MOVE_COUNT = 12;
+
+interface ReviewEngineContext {
+  engineSource: GameSettings['engineSource'];
+  /** The browser backend the engine reported, or null before it started. */
+  backend: string | null | undefined;
+}
+
+const isFastEngine = (engine: ReviewEngineContext): boolean =>
+  engine.engineSource === 'local' || engine.backend === 'webgpu';
+
+/**
+ * Visits per position for the pass: what the slow engines can afford over a
+ * whole game in about half a minute, more where the engine is fast. Never more
+ * than the fast-review setting, which is what the user asked a quick search to
+ * cost.
+ */
+export function reviewPassBudget(
+  settings: Pick<GameSettings, 'katagoFastVisits'>,
+  engine: ReviewEngineContext
+): { visits: number; maxTimeMs: number } {
+  const fast = isFastEngine(engine);
+  const ceiling = fast ? 25 : 8;
+  const fastVisits = Number.isFinite(settings.katagoFastVisits) ? Math.floor(settings.katagoFastVisits) : ceiling;
+  return {
+    visits: Math.max(2, Math.min(ceiling, fastVisits)),
+    maxTimeMs: fast ? 400 : 300,
+  };
+}
+
+/**
+ * A position searched at least this deep (or as deep as the Visits setting,
+ * when that is lower) already counts as a key-move search: a KaTrain SGF's
+ * stored analysis, a second "Review game", or a long look in live analysis.
+ */
+export const REVIEW_KEY_SATISFIED_VISITS = 100;
+
+/**
+ * The second phase's search: the Visits setting, capped by time so that twelve
+ * moves (two positions each) take about half a minute on WASM.
+ */
+export function reviewKeyMoveBudget(
+  settings: Pick<GameSettings, 'katagoVisits'>,
+  engine: ReviewEngineContext
+): { visits: number; maxTimeMs: number } {
+  return {
+    visits: clampAnalysisVisits(settings.katagoVisits),
+    maxTimeMs: isFastEngine(engine) ? 2500 : 1200,
+  };
+}
+
+/**
+ * The moves the second phase deepens: the `count` most important by the guided
+ * review's own measure, returned in game order so the search tree can be
+ * carried from one position to the next. Passes and the engine's own first
+ * choice are skipped: neither can become a key moment.
+ */
+export function selectReviewKeyMoves(
+  entries: readonly MoveReportEntry[],
+  count = REVIEW_KEY_MOVE_COUNT
+): MoveReportEntry[] {
+  const ranked = entries
+    .filter((entry) => {
+      const move = entry.node.move;
+      return !!move && move.x >= 0 && move.y >= 0 && entry.isTopMove !== true;
+    })
+    .map((entry) => {
+      const winRateBefore = entry.player === 'black' ? entry.winRateBefore : 1 - entry.winRateBefore;
+      const winRateLost = Math.max(0, -entry.winRateSwing);
+      return { entry, importance: keyMomentImportance({ pointsLost: entry.pointsLost, winRateLost, winRateBefore }) };
+    })
+    .filter((item) => item.importance > 0)
+    .sort((a, b) => b.importance - a.importance || a.entry.moveNumber - b.entry.moveNumber)
+    .slice(0, Math.max(0, count));
+  return ranked.map((item) => item.entry).sort((a, b) => a.moveNumber - b.moveNumber);
+}

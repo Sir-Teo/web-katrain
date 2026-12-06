@@ -174,6 +174,10 @@ const ko: Catalog = {
   'review.analyzing.bar': '대국 복기 분석',
   'review.analyzing.value': '{total}개 국면 중 {done}개',
   'review.analyzing.stop': '중지하고 분석된 부분 복기',
+  'review.analyzing.pass': '모든 수를 한 번 훑는 중 — {total}개 국면 중 {done}개',
+  'review.analyzing.keyMoves': '중요한 수를 깊이 분석하는 중 — {total}개 국면 중 {done}개',
+  'review.preliminary': '잠정 결과: 일부 중요한 수는 첫 번째 빠른 분석만 거쳤습니다.',
+  'review.finishKeyMoves': '깊이 분석',
 
   'drill.verdict.best': '{guess} — 엔진의 최선수입니다. 정답!',
   'drill.verdict.goodNothing': '{guess} — 손해가 없습니다. 엔진의 수는 {best}입니다.',

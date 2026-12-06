@@ -241,6 +241,51 @@ replied in 8.1-8.3 s per move with the analysis budget, and in 0.16-0.28 s
 with one evaluation (1.3 s for the first move, which loads the network). A
 `default` bot on Automatic replied in 1.7-1.9 s, from 8.3-8.5 s.
 
+### Review game
+
+"Review game" analyzes the line in two passes (`src/utils/progressiveReview.ts`):
+
+1. **First pass.** Every position gets a shallow search: 8 visits within 300 ms
+   on WASM and the CPU, 25 within 400 ms on WebGPU and Local KataGo (never more
+   than Fast visits). That fills the graph, the move-quality bands, the report
+   and the choice of key moments. The report marks its figures as preliminary.
+2. **Key moves.** The 12 costliest moves are searched again at the analysis
+   visits, the position before and after each: up to 1.2 s a position on WASM,
+   2.5 s on fast engines. Their figures update in place. The guided review
+   opens on the result.
+
+Stopping keeps what is done. When some key moves are left with only the first
+pass, the review card says so and offers "Search them deeper".
+
+The first pass searches rather than reading the network's value alone, because
+it has to rank the moves. On the bundled network and a 231-move pro game, the
+points lost by each move correlated with a 100-visit search's like this:
+
+| First-pass search | Correlation | Top-5 costliest found in top 12 |
+| --- | --- | --- |
+| Value only | 0.26 | 2 |
+| 1 visit | 0.37 | 1 |
+| 4 visits | 0.56 | 3 |
+| 8 visits | 0.61 | 4 |
+| 16 visits | 0.70 | 5 |
+
+Searches of consecutive positions reuse the tree. The worker keeps the
+previous search's tree when a request names its position as the parent, and
+re-roots it at the move played. Game analysis and AI moves both ask for this.
+
+Measured on the production build in headless Chromium (threaded WASM, bundled
+network, the 231-move game, a 4-core machine shared with other work at load
+9-10), back to back:
+
+- Before, the guided review's fast analysis took 241 s before it showed the
+  summary.
+- "Review game" finished the first pass, with the graph and report usable, at
+  166 s. It showed the summary at 201 s, with the same three key moments.
+
+A full analysis run redraws the app once a second rather than with every
+result. At 120 ms intervals the main thread was the bottleneck: one run took
+266 s, against 148 s once a second.
+
 ## Accuracy checks
 
 - `test/engineGolden.test.ts` runs the shipped network on the 5x5 position whose
