@@ -231,7 +231,7 @@ async function main() {
       await closed;
     }
     server.kill('SIGTERM');
-    fs.rmSync(profile, { recursive: true, force: true });
+    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 }
 
