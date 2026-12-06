@@ -33,7 +33,7 @@ export const RecentGamesSection: React.FC<{ onOpen: (game: RecentGame) => void }
         ))}
         <button
           type="button"
-          className="px-2 py-1 text-[0.6875rem] ui-text-faint hover:text-[var(--ui-text)]"
+          className="inline-flex min-h-11 items-center px-2 text-[0.6875rem] ui-text-faint hover:text-[var(--ui-text)] desktop-shell:min-h-6"
           onClick={() => void clearRecentGames()}
         >
           Clear recent games
