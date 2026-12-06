@@ -24,6 +24,7 @@ import {
   FaRedo,
   FaPuzzlePiece,
   FaLayerGroup,
+  FaDownload,
 } from 'react-icons/fa';
 import { practiceActionLabel, practiceDueBadgeText } from '../../hooks/usePracticeDue';
 import { APP_BUILD_LABEL, APP_COMMIT_URL } from '../../utils/appInfo';
@@ -33,6 +34,7 @@ import { formatRecentLibraryFileDetail, type LibraryFile } from '../../utils/lib
 import { getQuickNewGameWarning } from '../../utils/quickNewGame';
 import { getUntranslatedStoredLocale, SWITCHER_LOCALE_OPTIONS } from '../../utils/locales';
 import { useT } from '../../i18n/useT';
+import { isStandalonePwa, requestPwaInstall } from '../../utils/pwa';
 import { loadLocaleCatalog, resolveRenderedLocale } from '../../i18n/translate';
 import type { AppLocaleId, BoardSize } from '../../types';
 
@@ -649,6 +651,24 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 </span>
                 <span className="text-xs ui-text-faint">Build</span>
               </button>
+              {/* The install card leaves on its own after a few seconds; this
+                  keeps it reachable. Dispatched inside the click, so the
+                  browser's own prompt still counts it as the user's. */}
+              {!isStandalonePwa() && (
+                <button
+                  type="button"
+                  className={`${menuAction} col-span-2`}
+                  onClick={() => {
+                    requestPwaInstall();
+                    onClose();
+                  }}
+                  data-menu-install-app="true"
+                >
+                  <span className="flex items-center gap-2">
+                    <FaDownload aria-hidden="true" /> Install app
+                  </span>
+                </button>
+              )}
             </div>
           </div>
         </nav>

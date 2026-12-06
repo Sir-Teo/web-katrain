@@ -2434,6 +2434,10 @@ async function main() {
             }
           }
 
+          // The card floats over the board and must never resize it: it used
+          // to take its height out of the board column, and a Pixel 7's 19x19
+          // board went from 385px to 243px while it was up.
+          const boardBeforeBanner = rect(document.querySelector('[data-board-snapshot="true"]'));
           window.dispatchEvent(new Event('web-katrain:pwa-offline-ready'));
           await waitForFrames(4);
           let banner = await waitForBanner();
@@ -2484,8 +2488,25 @@ async function main() {
           if (!(banner.textContent || '').includes('Offline ready')) {
             failures.push('offline-ready banner text missing');
           }
-          if (!getComputedStyle(document.documentElement).getPropertyValue('--pwa-banner-height').trim()) {
-            failures.push('offline-ready banner did not reserve root height');
+          if (getComputedStyle(document.documentElement).getPropertyValue('--pwa-banner-height').trim()) {
+            failures.push('offline-ready banner reserved root height');
+          }
+          const boardWithBanner = rect(document.querySelector('[data-board-snapshot="true"]'));
+          if (boardBeforeBanner && boardWithBanner && Math.abs(boardBeforeBanner.width - boardWithBanner.width) > 1) {
+            failures.push('offline-ready banner resized the board from ' + Math.round(boardBeforeBanner.width) + 'px to ' + Math.round(boardWithBanner.width) + 'px');
+          }
+          if (banner.getAttribute('data-pwa-banner-auto-dismiss') === 'off') {
+            failures.push('offline-ready banner does not dismiss itself');
+          }
+          // On the desktop dashboard the card stays inside the board stage,
+          // clear of the metrics bar and navbar below it.
+          const dashboardStage = document.querySelector('.wk-dashboard .board-stage');
+          if (dashboardStage) {
+            const stageRect = rect(dashboardStage);
+            const bannerRect = rect(banner);
+            if (stageRect && bannerRect && bannerRect.bottom > stageRect.bottom + 1) {
+              failures.push('offline-ready banner covers the bar below the board stage (' + Math.round(bannerRect.bottom - stageRect.bottom) + 'px)');
+            }
           }
           assertBannerFits(banner, 'offline-ready');
           if (${viewport.mobile}) smallTouchTargets.push(...auditSmallTouchTargets(banner));

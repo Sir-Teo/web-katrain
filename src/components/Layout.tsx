@@ -3949,7 +3949,7 @@ export const Layout: React.FC = () => {
              <main> only renders in the mobile shell, and combining both flags is
              what made so much of this layout unreachable in the first place. */
           inert={rightPanelOpen || (libraryOpen && !focusMode)}
-          style={isMobile ? { paddingBottom: 'calc(var(--mobile-tabbar-height) + var(--mobile-bottom-controls-height, 0px) + var(--pwa-banner-height, 0px) + env(safe-area-inset-bottom))' } : undefined}
+          style={isMobile ? { paddingBottom: 'calc(var(--mobile-tabbar-height) + var(--mobile-bottom-controls-height, 0px) + env(safe-area-inset-bottom))' } : undefined}
         >
           {/* The mobile shell has no visible app title to promote, so the page's
               top-level heading is screen-reader only. */}

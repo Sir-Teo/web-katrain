@@ -1084,13 +1084,13 @@
      the visible workspace, above its tab bar and below modal dialogs. */
   .notification-toast-region.notification-toast-region--mobile-panel {
     position: fixed;
-    inset: auto 0.5rem calc(var(--mobile-tabbar-height) + var(--pwa-banner-height, 0px) + env(safe-area-inset-bottom) + 0.5rem);
+    inset: auto 0.5rem calc(var(--mobile-tabbar-height) + env(safe-area-inset-bottom) + 0.5rem);
     z-index: 45;
     justify-content: center;
   }
 
   .notification-toast-region--mobile-panel .notification-toast {
-    max-height: calc(100dvh - var(--mobile-tabbar-height) - var(--pwa-banner-height, 0px) - env(safe-area-inset-bottom) - 5rem);
+    max-height: calc(100dvh - var(--mobile-tabbar-height) - env(safe-area-inset-bottom) - 5rem);
     overflow-y: auto;
   }
 
@@ -4082,7 +4082,7 @@
   .mobile-safe-bottom {
     padding-bottom: calc(
       var(--mobile-tabbar-height) + var(--mobile-bottom-controls-height, 0px) +
-        var(--pwa-banner-height, 0px) + env(safe-area-inset-bottom)
+        env(safe-area-inset-bottom)
     );
   }
 
@@ -4515,10 +4515,12 @@
     position: fixed;
     left: auto;
     right: max(12px, env(safe-area-inset-right));
-    /* The desktop dashboard measures what really sits below its board; see
-       --dashboard-navbar-height in DesktopDashboard. */
+    /* The desktop dashboard measures what really sits below its board stage
+       -- the metrics bar and the navbar -- so the card floats inside the stage
+       and never covers either; see --dashboard-stage-bottom-inset in
+       DesktopDashboard. */
     bottom: calc(
-      var(--dashboard-navbar-height, calc(var(--ui-bar-height) + var(--desktop-bottom-controls-height, 0px))) +
+      var(--dashboard-stage-bottom-inset, calc(var(--ui-bar-height) + var(--desktop-bottom-controls-height, 0px))) +
         max(12px, env(safe-area-inset-bottom))
     );
     z-index: 45;
@@ -4572,8 +4574,7 @@
      among them the iOS instructions ("Tap Share, then Add to Home Screen…") and
      the blocked-install advice, which are the two that have to be read to be
      acted on. Viewports under 640px already wrapped; the card has no
-     max-height, and its height is measured into --pwa-banner-height by a
-     ResizeObserver, so the board's reserve follows a two-line card on its own. */
+     max-height, and floats over the board, so a second line costs nothing. */
   .pwa-install-detail {
     margin-top: 2px;
     overflow: hidden;
@@ -4663,18 +4664,17 @@
      Two first-run invitations in one corner is one too many anyway, and asking
      someone to install lands better once they have started a game.
      `offline-ready` and `update-ready` are not promos and still show: they say
-     something happened, and the stage reserve below keeps them off the board. */
+     something happened. */
   :root[data-pwa-banner='install'][data-dashboard-hero='shown'] .pwa-install-banner,
   :root[data-pwa-banner='ios-install'][data-dashboard-hero='shown'] .pwa-install-banner {
     display: none;
   }
 
   /* And every card steps aside on a screen too short to spare the room. The
-     card is fixed and the board reserves its height, which on a landscape phone
-     means a 66px band out of 390px of screen and a board measured at 203px
-     where it is 250px without. A quarter of the board is too much to ask for an
-     invitation that will be waiting in portrait, where the same phone has the
-     height for it.
+     card floats over the board, and on a landscape phone it would sit on a
+     quarter of a 250px board. That is too much to ask for an invitation that
+     will be waiting in portrait, where the same phone has the height for it.
+     (The history below is from when the board reserved the card's height.)
 
      This used to exempt `offline-ready` and `update-ready` on the grounds that
      they report something that happened and "the stage reserve keeps them off

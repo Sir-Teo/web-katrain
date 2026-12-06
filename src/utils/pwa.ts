@@ -3,6 +3,8 @@ import { mediaQueryMatches } from './mediaQuery';
 
 export const PWA_OFFLINE_READY_EVENT = 'web-katrain:pwa-offline-ready';
 export const PWA_UPDATE_READY_EVENT = 'web-katrain:pwa-update-ready';
+/** Dispatched by a menu's "Install app" item; the install card answers it. */
+export const PWA_INSTALL_REQUEST_EVENT = 'web-katrain:pwa-install-request';
 export const PWA_INSTALL_DISMISSED_KEY = 'web-katrain:pwa-install-dismissed:v1';
 export const PWA_UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 export const PWA_VERSION_UPDATE_CHECK_INTERVAL_MS = 5 * 60 * 1000;
@@ -19,7 +21,7 @@ type PwaControllerChangeTarget = {
 type PwaUpdateRegistration = Pick<ServiceWorkerRegistration, 'update' | 'waiting'>;
 type PwaVersionResponse = Pick<Response, 'ok' | 'json'>;
 type PwaVersionFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<PwaVersionResponse>;
-type PwaBannerType = 'install' | 'ios-install' | 'offline-ready' | 'update-ready';
+export type PwaBannerType = 'install' | 'ios-install' | 'install-help' | 'offline-ready' | 'update-ready';
 type InstallPromptChoice = { outcome: 'accepted' | 'dismissed'; platform?: string };
 type InstallPromptLike = {
   prompt: () => Promise<void> | void;
@@ -82,6 +84,36 @@ export function shouldUseBrowserPwaInstallPrompt(target?: IosInstallNavigator | 
 
 export function shouldReplacePwaBanner(currentType: PwaBannerType | null, nextType: PwaBannerType): boolean {
   return currentType !== 'update-ready' || nextType === 'update-ready';
+}
+
+/**
+ * How long a card stays up on its own, or null for "until answered".
+ *
+ * The cards float over the board rather than taking room from it, so they have
+ * to leave by themselves: on a phone the offline card sat over the candidate
+ * chips until someone found its Dismiss button, and the install card sat there
+ * on every visit. A report ("Offline ready") needs a few seconds; an
+ * invitation a few more, and the menu's Install app item keeps it reachable.
+ * An update is something to act on, and a card the person asked for from the
+ * menu is theirs to close.
+ */
+export const PWA_OFFLINE_READY_DISMISS_MS = 6_000;
+export const PWA_INSTALL_PROMO_DISMISS_MS = 12_000;
+
+export function getPwaBannerAutoDismissMs(type: PwaBannerType, requested = false): number | null {
+  if (requested || type === 'update-ready') return null;
+  if (type === 'offline-ready') return PWA_OFFLINE_READY_DISMISS_MS;
+  return PWA_INSTALL_PROMO_DISMISS_MS;
+}
+
+/** Ask the install card to install now, or to say how. Call from a click. */
+export function requestPwaInstall(target?: Pick<Window, 'dispatchEvent'> | null): void {
+  try {
+    const eventTarget = target ?? (typeof window === 'undefined' ? null : window);
+    eventTarget?.dispatchEvent(new Event(PWA_INSTALL_REQUEST_EVENT));
+  } catch {
+    // Nothing is listening outside a browser.
+  }
 }
 
 export function getServiceWorkerContainer(target?: Navigator | null): ServiceWorkerContainer | null {

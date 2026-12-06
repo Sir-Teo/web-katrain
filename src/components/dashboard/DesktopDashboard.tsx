@@ -559,28 +559,31 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
   useDocumentFlag('dashboard-sidebar', sidebarOpen ? 'open' : null);
   useDocumentFlag('dashboard-gamestrip', gamestripOpen ? 'open' : null);
   useDocumentFlag('dashboard-hero', showHero && !showCompactStartStrip ? 'shown' : null);
-  // The install card is fixed above the bottom edge by the shell's bar heights,
-  // and here that sum (two 56px bars) is not what sits below the board: the
-  // navbar is one row, 50px. The card floated 62px above the reserve the board
-  // stage keeps for it, onto the start rail, where it covered Paste SGF and
-  // From photo on every first visit. Publish the navbar's real height instead.
+  // The install / offline card floats in the board stage's bottom corner. It
+  // was placed by the navbar's height alone, which put it over the metrics bar
+  // between the stage and the navbar -- the status line the card covered at
+  // 1024x768. Publish everything below the stage instead: metrics bar, navbar,
+  // whatever else is docked there. The stage resizes whenever any of them do.
   const navbarRef = useRef<HTMLDivElement>(null);
+  const boardStageRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const root = document.documentElement;
-    const navbar = navbarRef.current;
+    const stage = boardStageRef.current;
     const update = () => {
-      const height = navbar?.getBoundingClientRect().height ?? 0;
-      root.style.setProperty('--dashboard-navbar-height', `${Math.ceil(height)}px`);
+      const bottom = stage?.getBoundingClientRect().bottom;
+      const inset = bottom == null ? 0 : Math.max(0, window.innerHeight - bottom);
+      root.style.setProperty('--dashboard-stage-bottom-inset', `${Math.ceil(inset)}px`);
     };
     update();
     const ResizeObserverConstructor = getResizeObserverConstructor();
-    const observer = ResizeObserverConstructor && navbar ? new ResizeObserverConstructor(update) : null;
-    if (observer && navbar) observer.observe(navbar);
+    const observer = ResizeObserverConstructor && stage ? new ResizeObserverConstructor(update) : null;
+    if (observer && stage) observer.observe(stage);
+    if (observer && navbarRef.current) observer.observe(navbarRef.current);
     window.addEventListener('resize', update);
     return () => {
       observer?.disconnect();
       window.removeEventListener('resize', update);
-      root.style.removeProperty('--dashboard-navbar-height');
+      root.style.removeProperty('--dashboard-stage-bottom-inset');
     };
   }, []);
   const practiceDueBadge = practiceDueBadgeText(practiceDueCount);
@@ -831,7 +834,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           </div>
           )}
 
-          <div className="board-stage" data-board-tooltip-boundary="true">
+          <div className="board-stage" ref={boardStageRef} data-board-tooltip-boundary="true">
             {/* Panel toggles: named for the panel, as their label reads, with
                 aria-expanded for open or closed. A "Hide …"/"Show …" name that
                 was also aria-pressed said the state twice, and contradicted
