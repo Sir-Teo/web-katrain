@@ -65,6 +65,17 @@ import { formatEngineBackendLabel } from '../utils/engineStatusSummary';
 import { describeModelDownloadError } from '../utils/modelDownloadError';
 import { DEFAULT_EVAL_THRESHOLDS } from '../utils/nodeAnalysis';
 import {
+    formatEvalThreshold,
+    formatStudentLevel,
+    getEffectiveEvalThresholds,
+    getEffectiveMistakeThreshold,
+    isStudentLevel,
+    REFERENCE_STUDENT_LEVEL,
+    STUDENT_LEVELS,
+    studentLevelScale,
+} from '../utils/studentLevel';
+import { moveQualityBandFloor } from '../utils/moveQuality';
+import {
     detectWebGpuAvailability,
     isKataGoBackendAvailable,
     type BrowserBackendAvailability,
@@ -1447,6 +1458,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                 <div className={sectionClass}>
                                     <h3 className={sectionTitleClass}>Mistake Highlighting</h3>
                                     <div className="mt-4 space-y-4">
+                                        {(() => {
+                                            // What the level means in points, read off the
+                                            // same scaled ladder the board grades with.
+                                            const ladder = getEffectiveEvalThresholds(settings);
+                                            const mistakeFloor = moveQualityBandFloor('mistake', ladder);
+                                            const blunderFloor = moveQualityBandFloor('blunder', ladder);
+                                            const level = isStudentLevel(settings.studentLevel) ? settings.studentLevel : REFERENCE_STUDENT_LEVEL;
+                                            return (
+                                                <div className="space-y-2">
+                                                    <label htmlFor="settings-student-level" className="text-[var(--ui-text-muted)] block">Student Level</label>
+                                                    <select
+                                                        id="settings-student-level"
+                                                        value={level}
+                                                        onChange={(e) => {
+                                                            if (isStudentLevel(e.target.value)) updateSettings({ studentLevel: e.target.value });
+                                                        }}
+                                                        className={selectClass}
+                                                    >
+                                                        {STUDENT_LEVELS.map((option) => (
+                                                            <option key={option} value={option}>{formatStudentLevel(option)}</option>
+                                                        ))}
+                                                    </select>
+                                                    <p className={subtextClass}>
+                                                        How strictly moves are judged: the eval dots, quality icons, mistake
+                                                        navigation and Game review all scale with it.
+                                                        {mistakeFloor !== null && blunderFloor !== null && (
+                                                            <> At {formatStudentLevel(level)} a mistake gives up {formatEvalThreshold(mistakeFloor)}+ points and a blunder {formatEvalThreshold(blunderFloor)}+.</>
+                                                        )}
+                                                        {studentLevelScale(level) !== 1 && (
+                                                            <> The point values below are for {formatStudentLevel(REFERENCE_STUDENT_LEVEL)}.</>
+                                                        )}
+                                                    </p>
+                                                </div>
+                                            );
+                                        })()}
+
                                         <div className="space-y-2">
                                             <label htmlFor="settings-analysis-last-n-eval-dots" className="text-[var(--ui-text-muted)] block">Show Last N Eval Dots</label>
                                             <div className="flex items-center gap-2">
@@ -1483,6 +1530,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             </div>
                                             <p className={subtextClass}>
                                                 Minimum points lost to consider a move a mistake for navigation.
+                                                {getEffectiveMistakeThreshold(settings) !== (settings.mistakeThreshold ?? 3.0) && (
+                                                    <> At your level that is {formatEvalThreshold(getEffectiveMistakeThreshold(settings))}.</>
+                                                )}
                                             </p>
                                         </div>
                                     </div>  

@@ -9,6 +9,7 @@ import type { KataGoAnalysisPayload } from '../engine/katago/types';
 import { ENGINE_MAX_TIME_MS, ENGINE_MAX_VISITS } from '../engine/katago/limits';
 import { clampAnalysisVisits } from '../utils/visitPresets';
 import { computeNodePointsLost, DEFAULT_EVAL_THRESHOLDS } from '../utils/nodeAnalysis';
+import { DEFAULT_STUDENT_LEVEL, getEffectiveEvalThresholds, getEffectiveMistakeThreshold, isStudentLevel } from '../utils/studentLevel';
 import { KATAGO_HUMAN_MODEL_URL, KATAGO_RECOMMENDED_MODEL_URL, KATAGO_SMALL_MODEL_PATH } from '../engine/katago/modelDefaults';
 import { KATAGO_HUMAN_PROFILE_DEFAULT } from '../engine/katago/searchParams';
 import { decodeKaTrainKt, kaTrainAnalysisToAnalysisResult } from '../utils/katrainSgfAnalysis';
@@ -38,6 +39,24 @@ import {
 import { enginePositionForNode, illegalGuessText, playGuess, type EnginePosition } from '../utils/guessPosition';
 import { buildPracticeCard } from '../utils/practiceCards';
 import { usePracticeStore } from './practiceStore';
+import {
+  concealReadFirstNode,
+  revealReadFirstNode,
+  type ReadFirstState,
+} from '../utils/readFirst';
+import {
+  createGuidedReviewSession,
+  currentGuidedReviewMoment,
+  goToGuidedReviewMoment,
+  isGuidedReviewAnswered,
+  recordGuidedReviewAnswer,
+  retryGuidedReviewMoment,
+  selectGuidedReviewMoments,
+  stepGuidedReviewLine,
+  type GuidedReviewSession,
+} from '../utils/guidedReview';
+import { DEFAULT_KEY_MOMENT_COUNT, type KeyMomentPlayerFilter } from '../utils/keyMoments';
+import { isReportReadyAnalysis, summarizeAnalysisCoverage } from '../utils/analysisCoverage';
 import {
   analysisQueue,
   isAnalysisQueueCanceledError,
@@ -185,6 +204,36 @@ interface GameStore extends GameState {
    */
   punishQuizArmedNodeId: string | null;
   setPunishQuizArmedNodeId: (nodeId: string | null) => void;
+  /**
+   * Read-first: engine hints stay hidden on each position until a move has
+   * been played from it. Null when off. Session-only; see `utils/readFirst.ts`.
+   */
+  readFirst: ReadFirstState | null;
+  setReadFirst: (on: boolean) => void;
+  /**
+   * A guided review of the line's key moments, or null when none is running.
+   * See `utils/guidedReview.ts` for the flow.
+   */
+  guidedReview: GuidedReviewSession | null;
+  /** Open the guided review, running a fast review first when the line lacks analysis. */
+  startGuidedReview: (opts?: { player?: KeyMomentPlayerFilter; count?: number }) => void;
+  /** Called when the fast review the guided review started has stopped. */
+  finishGuidedReviewAnalysis: () => void;
+  /** Re-pick the moments for another side or count, back on the summary. */
+  setGuidedReviewOptions: (opts: { player?: KeyMomentPlayerFilter; count?: number }) => void;
+  /** Go to a key moment by index; past the last one is the finish screen. */
+  goToGuidedReviewMoment: (index: number) => void;
+  /** Grade a board point as the answer to the moment on screen. */
+  answerGuidedReview: (x: number, y: number) => void;
+  /** Show the answer without guessing. */
+  revealGuidedReview: () => void;
+  /** Ask the moment on screen again. */
+  retryGuidedReview: () => void;
+  /** Put the board back on the moment being reviewed. */
+  resumeGuidedReview: () => void;
+  /** Step through the engine's line on the board; null hides it. */
+  stepGuidedReviewLine: (delta: number | null) => void;
+  stopGuidedReview: () => void;
   analysisCacheSize: number;
   settings: GameSettings;
   engineStatus: 'idle' | 'loading' | 'ready' | 'error';
@@ -336,6 +385,16 @@ interface GameStore extends GameState {
 
 
 type StoreNotification = NonNullable<GameStore['notification']>;
+
+/**
+ * What ending a guided review puts back: read-first returns to how the
+ * student had it, rather than staying on because the review switched it on.
+ */
+const guidedReviewTeardown = (state: Pick<GameStore, 'guidedReview' | 'readFirst'>) => ({
+  guidedReview: null,
+  readFirst: state.guidedReview && !state.guidedReview.readFirstBefore ? null : state.readFirst,
+});
+
 
 const createEmptyTerritory = (boardSize: number): number[][] =>
   Array.from({ length: boardSize }, () => Array.from({ length: boardSize }, () => 0));
@@ -583,6 +642,7 @@ export function normalizeStoredSettings(
         'default', 'human', 'handicap', 'antimirror', 'rank', 'scoreloss', 'policy', 'weighted',
         'pick', 'local', 'tenuki', 'territory', 'influence', 'jigo', 'simple', 'settle',
       )],
+      ['studentLevel', isStudentLevel],
       ['teachNumUndoPrompts', (value) =>
         Array.isArray(value) && value.every((item) => typeof item === 'number' && Number.isFinite(item))],
     ];
@@ -1400,6 +1460,7 @@ const defaultSettings: GameSettings = {
   timerMinimalUseSeconds: 0,
   showLastNMistakes: 3,
   mistakeThreshold: 3.0,
+  studentLevel: DEFAULT_STUDENT_LEVEL,
   legacyGameEncoding: 'auto',
   loadSgfRewind: true,
   loadSgfFastAnalysis: false,
@@ -2032,6 +2093,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   tenukiAnalysis: null,
   mistakeDrill: null,
   punishQuizArmedNodeId: null,
+  readFirst: null,
+  guidedReview: null,
   setPunishQuizArmedNodeId: (nodeId) => {
     if (useGameStore.getState().punishQuizArmedNodeId !== nodeId) useGameStore.setState({ punishQuizArmedNodeId: nodeId });
   },
@@ -3756,7 +3819,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       : null;
     const mistakesOnly = opts.mistakesOnly === true;
 
-    const thresholds = state.settings.trainerEvalThresholds?.length ? state.settings.trainerEvalThresholds : DEFAULT_EVAL_THRESHOLDS;
+    // The student's ladder: "mistakes only" re-analyses what this player's
+    // review will call a mistake, not every move past the engine's bar.
+    const thresholds = getEffectiveEvalThresholds(state.settings);
     const mistakesThreshold =
       thresholds.length >= 4 ? thresholds[thresholds.length - 4]! : 3;
     const nodes = selectFullGameAnalysisNodes({
@@ -4261,9 +4326,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
             if (typeof parentScore !== 'number' || typeof childScore !== 'number') return;
 
             const pointsLost = (move.player === 'black' ? 1 : -1) * (parentScore - childScore);
-            const thresholds = latestState.settings.trainerEvalThresholds?.length
-              ? latestState.settings.trainerEvalThresholds
-              : DEFAULT_EVAL_THRESHOLDS;
+            const thresholds = getEffectiveEvalThresholds(latestState.settings);
 
             let i = 0;
             while (i < thresholds.length - 1 && pointsLost < thresholds[i]!) i++;
@@ -4642,6 +4705,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
        // same point replayed used to leave the game stalled on the human's
        // clock, because only the new-move path scheduled the reply.
        get().jumpToNode(existingChild);
+       // Read-first: a move played from a position is what lets its hints show.
+       if (state.readFirst) set({ readFirst: revealReadFirstNode(state.readFirst, state.currentNode.id) });
        lastPlayedNodeId = existingChild.id;
        const after = get();
        if (after.isAiPlaying && after.currentPlayer === after.aiColor) {
@@ -4745,6 +4810,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       analysisData: null, // Clear old analysis
       activeBranchChildIds: rememberActiveBranchPath(state.activeBranchChildIds, newNode),
       treeVersion: state.treeVersion + 1,
+      // Read-first: a move played from a position is what lets its hints show.
+      ...(state.readFirst && !isLoad ? { readFirst: revealReadFirstNode(state.readFirst, state.currentNode.id) } : {}),
     });
 
     if (!isLoad) {
@@ -5989,7 +6056,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
           currentNode: state.currentNode,
           direction,
           activeBranchChildIds: state.activeBranchChildIds,
-          threshold: state.settings.mistakeThreshold,
+          threshold: getEffectiveMistakeThreshold(state.settings),
       });
       if (!node) return {};
       return {
@@ -6256,7 +6323,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const mistakes = collectDrillMistakes({
       rootNode: state.rootNode,
       activeBranchChildIds: state.activeBranchChildIds,
-      threshold: state.settings.mistakeThreshold,
+      threshold: getEffectiveMistakeThreshold(state.settings),
       side,
     });
     if (mistakes.length === 0) {
@@ -6272,7 +6339,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         notification: {
           message: analysed === 0
             ? 'Run a fast or full review first — a drill grades answers against the engine\u2019s candidate moves, which the quick pass does not compute.'
-            : `No move on this line gave up ${state.settings.mistakeThreshold} points or more.`,
+            : `No move on this line gave up ${Number(getEffectiveMistakeThreshold(state.settings).toFixed(1))} points or more.`,
           type: 'info',
         },
       });
@@ -6289,6 +6356,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
         solvedIds: [],
         side,
       },
+      // The drill asked for last wins the board, as the review does over a
+      // drill (and "Drill all mistakes" on the review's finish screen is how
+      // one hands over to the other).
+      ...(state.guidedReview ? guidedReviewTeardown(state) : {}),
     });
     const target = findNodeOnLine(state.rootNode, state.activeBranchChildIds, first.parentNodeId);
     if (target) get().jumpToNode(target);
@@ -6473,6 +6544,158 @@ export const useGameStore = create<GameStore>((set, get) => ({
     });
   },
 
+  setReadFirst: (on: boolean) => set((state) => {
+    if (on === !!state.readFirst) return {};
+    return { readFirst: on ? { revealedNodeIds: [] } : null };
+  }),
+
+  startGuidedReview: (opts) => {
+    const state = get();
+    // Two quizzes cannot both own the board's next click; the review is the
+    // one just asked for. Quietly: the drill's closing tally would read as a
+    // result of the review.
+    if (state.mistakeDrill) set({ mistakeDrill: null });
+    const previous = state.guidedReview;
+    const readFirstBefore = previous ? previous.readFirstBefore : !!state.readFirst;
+    const player = opts?.player ?? previous?.player ?? 'all';
+    const count = opts?.count ?? previous?.count ?? DEFAULT_KEY_MOMENT_COUNT;
+    const lineNodes = getCurrentLineNodes(state.rootNode, state.activeBranchChildIds);
+    const coverage = summarizeAnalysisCoverage(lineNodes, { isAnalyzed: (node) => isReportReadyAnalysis(node.analysis) });
+    if (lineNodes.length > 1 && coverage.tone !== 'complete') {
+      // A review needs every move graded, which only a pass with candidate
+      // moves gives; run the same fast review the panel offers, and pick the
+      // moments when it stops (see the subscriber below the store).
+      set({ guidedReview: createGuidedReviewSession({ phase: 'analyzing', player, count, readFirstBefore }) });
+      if (!(state.isGameAnalysisRunning && state.gameAnalysisType === 'fast')) get().startFastGameAnalysis();
+      if (!get().isGameAnalysisRunning) get().finishGuidedReviewAnalysis();
+      return;
+    }
+    set({ guidedReview: createGuidedReviewSession({ phase: 'summary', player, count, readFirstBefore }) });
+    get().finishGuidedReviewAnalysis();
+  },
+
+  finishGuidedReviewAnalysis: () => {
+    const state = get();
+    const session = state.guidedReview;
+    if (!session || (session.phase !== 'analyzing' && session.phase !== 'summary')) return;
+    const moments = selectGuidedReviewMoments({
+      rootNode: state.rootNode,
+      activeBranchChildIds: state.activeBranchChildIds,
+      thresholds: getEffectiveEvalThresholds(state.settings),
+      player: session.player,
+      count: session.count,
+    });
+    const first = moments[0];
+    // The summary is read with the board already on the first key moment, so
+    // starting the questions is one step, not a walk from move 0; read-first
+    // keeps that position's answer off the board meanwhile.
+    let readFirst: ReadFirstState | null = state.readFirst ?? { revealedNodeIds: [] };
+    if (first) readFirst = concealReadFirstNode(readFirst, first.parentNodeId);
+    set({
+      guidedReview: { ...session, phase: 'summary', moments, index: 0, answers: {}, solvedNodeIds: [], attemptedNodeIds: [], lineStep: null },
+      readFirst,
+    });
+    const target = first ? findNodeOnLine(state.rootNode, state.activeBranchChildIds, first.parentNodeId) : null;
+    if (target) get().jumpToNode(target);
+  },
+
+  setGuidedReviewOptions: (opts) => {
+    const session = get().guidedReview;
+    if (!session || session.phase === 'analyzing') return;
+    set({
+      guidedReview: {
+        ...session,
+        phase: 'summary',
+        player: opts.player ?? session.player,
+        count: opts.count ?? session.count,
+      },
+    });
+    get().finishGuidedReviewAnalysis();
+  },
+
+  goToGuidedReviewMoment: (index: number) => {
+    const state = get();
+    const session = state.guidedReview;
+    if (!session || session.phase === 'analyzing') return;
+    const next = goToGuidedReviewMoment(session, index);
+    const moment = currentGuidedReviewMoment(next);
+    // A moment already answered keeps its reveal; one still to answer is a
+    // question again, whatever was looked at on the way.
+    const readFirst = moment && !isGuidedReviewAnswered(next, moment)
+      ? concealReadFirstNode(state.readFirst ?? { revealedNodeIds: [] }, moment.parentNodeId)
+      : state.readFirst;
+    set({ guidedReview: next, readFirst });
+    const target = moment ? findNodeOnLine(state.rootNode, state.activeBranchChildIds, moment.parentNodeId) : null;
+    if (target) get().jumpToNode(target);
+  },
+
+  answerGuidedReview: (x: number, y: number) => {
+    const state = get();
+    const session = state.guidedReview;
+    const moment = currentGuidedReviewMoment(session);
+    if (!session || !moment || isGuidedReviewAnswered(session, moment)) return;
+    if (state.currentNode.id !== moment.parentNodeId) return;
+    // The drill's grader, so a review and a drill can never grade the same
+    // answer differently.
+    const verdict = gradeDrillGuess(state.currentNode, { x, y }, moment.pointsLost, moment.played);
+    set({
+      guidedReview: recordGuidedReviewAnswer(session, { verdict, guess: { x, y } }),
+      readFirst: revealReadFirstNode(state.readFirst, moment.parentNodeId),
+    });
+  },
+
+  revealGuidedReview: () => {
+    const state = get();
+    const session = state.guidedReview;
+    const moment = currentGuidedReviewMoment(session);
+    if (!session || !moment || isGuidedReviewAnswered(session, moment)) return;
+    set({
+      guidedReview: recordGuidedReviewAnswer(session, { verdict: null, guess: null }),
+      readFirst: revealReadFirstNode(state.readFirst, moment.parentNodeId),
+    });
+  },
+
+  retryGuidedReview: () => {
+    const state = get();
+    const session = state.guidedReview;
+    const moment = currentGuidedReviewMoment(session);
+    if (!session || !moment) return;
+    set({
+      guidedReview: retryGuidedReviewMoment(session),
+      readFirst: concealReadFirstNode(state.readFirst, moment.parentNodeId),
+    });
+    if (state.currentNode.id !== moment.parentNodeId) get().resumeGuidedReview();
+  },
+
+  resumeGuidedReview: () => {
+    const state = get();
+    const moment = currentGuidedReviewMoment(state.guidedReview)
+      ?? (state.guidedReview?.phase === 'summary' ? state.guidedReview.moments[0] ?? null : null);
+    if (!moment) return;
+    const target = findNodeOnLine(state.rootNode, state.activeBranchChildIds, moment.parentNodeId);
+    if (!target) {
+      set({
+        notification: {
+          message: 'That position is on a different branch. Switch back to the reviewed line to continue the review.',
+          type: 'info',
+        },
+      });
+      return;
+    }
+    get().jumpToNode(target);
+  },
+
+  stepGuidedReviewLine: (delta: number | null) => set((state) => {
+    const session = state.guidedReview;
+    const moment = currentGuidedReviewMoment(session);
+    if (!session || !moment || !isGuidedReviewAnswered(session, moment)) return {};
+    if (delta === null) return session.lineStep === null ? {} : { guidedReview: { ...session, lineStep: null } };
+    const next = stepGuidedReviewLine(session, delta);
+    return next === session ? {} : { guidedReview: next };
+  }),
+
+  stopGuidedReview: () => set((state) => (state.guidedReview ? guidedReviewTeardown(state) : {})),
+
   navigateNextMistake: () => {
       get().findMistake('redo');
   },
@@ -6552,8 +6775,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       ...clearEditHistory(),
 
       // A drill describes positions in the tree being replaced, so it cannot
-      // survive the replacement.
+      // survive the replacement; nor can a guided review.
       mistakeDrill: null,
+      ...guidedReviewTeardown(get()),
       rootNode: newRoot,
       currentNode: newRoot,
       activeBranchChildIds: {},
@@ -6611,8 +6835,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       ...clearEditHistory(),
 
       // A drill describes positions in the tree being replaced, so it cannot
-      // survive the replacement.
+      // survive the replacement; nor can a guided review.
       mistakeDrill: null,
+      ...guidedReviewTeardown(get()),
 
       // Reset Tree
       rootNode: newRoot,
@@ -7013,8 +7238,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     set((state) => ({
       // A drill describes positions in the tree being replaced, so it cannot
-      // survive the replacement.
+      // survive the replacement; nor can a guided review.
       mistakeDrill: null,
+      ...guidedReviewTeardown(get()),
       sgfLoadWarning: describeRejected(),
       rootNode: newRoot,
       currentNode: current,
@@ -7201,6 +7427,18 @@ useGameStore.subscribe((state) => {
     const latest = useGameStore.getState();
     if (aiIsStranded(latest)) latest.scheduleAiMove(0);
   }, AI_WATCHDOG_DELAY_MS);
+});
+
+/**
+ * The guided review's analysis step: it starts the ordinary fast review and
+ * waits for it here, so the moments are picked when the pass stops whichever
+ * panel (if any) is on screen -- finished, or stopped early by the student, in
+ * which case the summary says how much of the game it covers.
+ */
+useGameStore.subscribe((state, previousState) => {
+  if (!previousState.isGameAnalysisRunning || state.isGameAnalysisRunning) return;
+  if (state.guidedReview?.phase !== 'analyzing') return;
+  state.finishGuidedReviewAnalysis();
 });
 
 let notificationAutoDismissTimer: ReturnType<typeof globalThis.setTimeout> | null = null;

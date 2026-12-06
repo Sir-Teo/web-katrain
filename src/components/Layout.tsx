@@ -39,7 +39,9 @@ import { DEFAULT_BOARD_SIZE } from '../types';
 import { parseGtpMove } from '../lib/gtp';
 import { computeJapaneseManualScoreFromOwnership, formatResultScoreLead, readRecordedResult, roundToHalf } from '../utils/manualScore';
 import { computeManualScoreEstimate, estimateDeadStonesByPlayout, estimateDeadStonesFromOwnership, NO_MANUAL_SCORE_ESTIMATE, toggleDeadStoneChain } from '../utils/scoring';
-import { isAnswerHidden } from '../utils/mistakeDrill';
+import { areEngineHintsHidden } from '../utils/readFirst';
+import { currentGuidedReviewMoment, isGuidedReviewAnswered } from '../utils/guidedReview';
+import { getEffectiveMistakeThreshold } from '../utils/studentLevel';
 import { summarizePointsLost } from '../utils/analysisSummary';
 import { getKaTrainEvalColors } from '../utils/katrainTheme';
 import { getEngineModelLabel } from '../utils/engineLabel';
@@ -322,6 +324,8 @@ export const Layout: React.FC = () => {
     findMistake,
     mistakeDrill,
     punishQuizArmedNodeId,
+    readFirst,
+    guidedReview,
     startMistakeDrill,
     stopMistakeDrill,
     loadGame,
@@ -411,6 +415,8 @@ export const Layout: React.FC = () => {
       findMistake: state.findMistake,
       mistakeDrill: state.mistakeDrill,
       punishQuizArmedNodeId: state.punishQuizArmedNodeId,
+      readFirst: state.readFirst,
+      guidedReview: state.guidedReview,
       startMistakeDrill: state.startMistakeDrill,
       stopMistakeDrill: state.stopMistakeDrill,
       loadGame: state.loadGame,
@@ -477,8 +483,9 @@ export const Layout: React.FC = () => {
 
   const boardSize = normalizeBoardSize(board.length, DEFAULT_BOARD_SIZE);
   // Surfaces that would name the engine's move have to withhold it while a
-  // drill is asking about the position they are describing.
-  const drillHidesAnswer = isAnswerHidden({ mistakeDrill, punishQuizArmedNodeId }, currentNode.id);
+  // drill is asking about the position they are describing, or while
+  // read-first is waiting for the student's own move.
+  const drillHidesAnswer = areEngineHintsHidden({ mistakeDrill, punishQuizArmedNodeId, readFirst }, currentNode.id);
   // Shared with the handicap AI strategy, which reads the same number to decide
   // how much search advantage to hand Black. Two copies of this had already
   // drifted: this one consulted HA first, the engine's did not.
@@ -696,7 +703,20 @@ export const Layout: React.FC = () => {
   const candidates = analysisData?.moves ?? currentNode.analysis?.moves;
   // The report can preview an earlier position. Board and candidate-panel
   // hovers instead select a coordinate in the current position's live search.
-  const activeReportHoverMove = isGameReportOpen ? reportHoverMove : resolveCandidatePreview(reportHoverMove, candidates);
+  // A guided review shows the engine's line for a moment the student has
+  // answered through this same explicit preview, stepped by the review card
+  // rather than by hover or the wheel.
+  const guidedLine = useMemo(() => {
+    void treeVersion;
+    const moment = currentGuidedReviewMoment(guidedReview);
+    if (!guidedReview || !moment || guidedReview.lineStep === null || moment.pv.length === 0) return null;
+    if (moment.parentNodeId !== currentNode.id || !isGuidedReviewAnswered(guidedReview, moment)) return null;
+    const candidate = currentNode.analysis?.moves.find((move) => move.x === moment.best.x && move.y === moment.best.y);
+    if (!candidate) return null;
+    return { move: { ...candidate, pv: [...moment.pv] }, step: Math.min(guidedReview.lineStep, moment.pv.length - 1) };
+  }, [currentNode, guidedReview, treeVersion]);
+  const activeReportHoverMove = guidedLine?.move
+    ?? (isGameReportOpen ? reportHoverMove : resolveCandidatePreview(reportHoverMove, candidates));
   const boardUiMode = activeReportHoverMove ? 'analyze' : mode;
   const shapeCoachEnabled = uiState.shapeCoachEnabled;
   const modeControls = uiState.analysisControls[mode];
@@ -1675,7 +1695,7 @@ export const Layout: React.FC = () => {
     };
   }, [pvAnim, pvAnimTimeS, pvKey, pvLen]);
 
-  const pvUpToMove = useMemo(() => {
+  const previewPvUpToMove = useMemo(() => {
     const pv = activeHoverMove?.pv;
     if (!pvOverlayEnabled || !pv || pv.length === 0) return null;
     if (pvAnim?.key === pvKey && pvAnim.manual) return Math.min(pv.length - 1, pvAnim.upToMove);
@@ -1683,6 +1703,7 @@ export const Layout: React.FC = () => {
     if (!pvAnim || pvAnim.key !== pvKey) return 0;
     return pvAnim.upToMove;
   }, [activeHoverMove, pvOverlayEnabled, pvAnim, pvAnimTimeS, pvKey]);
+  const pvUpToMove = guidedLine ? guidedLine.step : previewPvUpToMove;
 
   const handlePvScroll = useCallback((direction: 1 | -1) => {
     if (!pvKey || pvLen === 0 || previewContextRef.current !== previewContext) return;
@@ -1908,9 +1929,11 @@ export const Layout: React.FC = () => {
     return getMistakeNavigationAvailability({
       currentNode,
       activeBranchChildIds,
-      threshold: settings.mistakeThreshold,
+      // The store's mistake search scales with the student's level; the
+      // buttons that trigger it have to agree about whether there is one.
+      threshold: getEffectiveMistakeThreshold(settings),
     });
-  }, [activeBranchChildIds, currentNode, settings.mistakeThreshold, treeVersion]);
+  }, [activeBranchChildIds, currentNode, settings, treeVersion]);
   const passPolicyColor = useMemo(() => {
     if (!boardAnalysisOverlaysActive) return null;
     if (!settings.analysisShowPolicy) return null;
@@ -2003,6 +2026,21 @@ export const Layout: React.FC = () => {
       return;
     }
     openRightPanelForTab(tab);
+  };
+
+  /**
+   * "Review game", from any of its entry points. The review is asked and
+   * answered on the board, so it switches to the review mode and, on a phone,
+   * back to the board tab; a review already running is resumed rather than
+   * restarted, so a stray second click does not throw the student's answers
+   * away.
+   */
+  const openGuidedReview = () => {
+    setMode('analyze');
+    const store = useGameStore.getState();
+    if (!store.guidedReview) store.startGuidedReview();
+    else if (store.guidedReview.phase !== 'analyzing') store.resumeGuidedReview();
+    if (isMobile) handleMobileTabChange('board');
   };
 
   const handleToggleLibrary = () => {
@@ -3002,6 +3040,29 @@ export const Layout: React.FC = () => {
         disabledReason: mistakeNavigation.next ? undefined : 'No later analyzed mistake',
         run: () => guardNavigation(() => findMistake('redo')),
         keywords: ['review', 'blunder'],
+      },
+      {
+        id: 'review-game',
+        label: guidedReview ? 'Continue game review' : 'Review game',
+        category: 'Analysis',
+        run: openGuidedReview,
+        keywords: ['guided review', 'key moments', 'learn', 'mistakes', 'accuracy', 'summary', 'what went wrong', 'beginner'],
+      },
+      ...(guidedReview
+        ? [{
+            id: 'end-review-game',
+            label: 'End game review',
+            category: 'Analysis',
+            run: () => useGameStore.getState().stopGuidedReview(),
+            keywords: ['guided review', 'key moments', 'stop', 'close'],
+          }]
+        : []),
+      {
+        id: 'read-first',
+        label: readFirst ? 'Turn off read first' : 'Read first: hide engine hints until I move',
+        category: 'Analysis',
+        run: () => useGameStore.getState().setReadFirst(!readFirst),
+        keywords: ['hide hints', 'no hints', 'spoilers', 'think first', 'guess', 'candidates', 'heatmap', 'ownership'],
       },
       {
         id: 'drill-mistakes',
@@ -4334,6 +4395,7 @@ export const Layout: React.FC = () => {
                   scoreTerritory={manualScoreEstimate.territory}
                   deadStones={manualDeadStones}
                   onToggleDeadStone={toggleManualDeadStone}
+                  onOpenGameReport={() => setIsGameReportOpen(true)}
                 />
               </div>
             }
@@ -4447,6 +4509,7 @@ export const Layout: React.FC = () => {
             stopGameAnalysis={stopGameAnalysis}
             onClearAnalysisCache={requestClearAnalysisCache}
             onOpenGameReport={() => setIsGameReportOpen(true)}
+            onReviewGame={openGuidedReview}
             onChooseModel={openModelSettings}
             navigateBack={navigateBack}
             navigateForward={insertGuarded(navigateForward)}
@@ -4784,6 +4847,7 @@ export const Layout: React.FC = () => {
                 scoreTerritory={manualScoreEstimate.territory}
                 deadStones={manualDeadStones}
                 onToggleDeadStone={toggleManualDeadStone}
+                onOpenGameReport={() => setIsGameReportOpen(true)}
               />
             </div>
           </div>
@@ -4817,6 +4881,7 @@ export const Layout: React.FC = () => {
           analysisCacheSize={analysisCacheSize}
           onOpenGameAnalysis={() => setIsGameAnalysisOpen(true)}
           onOpenGameReport={() => setIsGameReportOpen(true)}
+          onReviewGame={openGuidedReview}
           onChooseModel={openModelSettings}
           currentPlayer={currentPlayer}
           navigateStart={navigateStart}

@@ -12,6 +12,7 @@ import { computeMoveTimes, formatMoveTime } from '../utils/moveTimes';
 import { getScoreWinrateGraphTheme } from '../utils/scoreWinrateGraphTheme';
 import { useResolvedUiTheme } from '../hooks/useResolvedUiTheme';
 import { formatAnalysisScoreLead } from '../utils/analysisSummary';
+import { getEffectiveEvalThresholds } from '../utils/studentLevel';
 
 const SCORE_GRANULARITY = 5;
 const WINRATE_GRANULARITY = 10;
@@ -99,7 +100,7 @@ export const ScoreWinrateGraph: React.FC<{
       jumpToNode: state.jumpToNode,
       trainerTheme: state.settings.trainerTheme,
       uiTheme: state.settings.uiTheme,
-      trainerEvalThresholds: state.settings.trainerEvalThresholds,
+      trainerEvalThresholds: getEffectiveEvalThresholds(state.settings),
       trainerShowDots: state.settings.trainerShowDots,
       treeVersion: state.treeVersion,
       gameAnalysisDone: state.gameAnalysisDone,

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { shallow } from 'zustand/shallow';
 import { useGameStore } from '../store/gameStore';
-import { isAnswerHidden } from '../utils/mistakeDrill';
+import { areEngineHintsHidden } from '../utils/readFirst';
+import { getEffectiveEvalThresholds } from '../utils/studentLevel';
 import type { CandidateMove } from '../types';
 import { DEFAULT_EVAL_THRESHOLDS, getEvaluationClass } from '../utils/nodeAnalysis';
 import { evalColorToCss, getKaTrainEvalColors } from '../utils/katrainTheme';
@@ -27,8 +28,9 @@ export const CandidatePvTiles: React.FC<CandidatePvTilesProps> = ({ pinnedKey, o
   const { moves, boardSize, nodeId, trainerTheme, evalThresholds, addPvVariation } = useGameStore(
     (state) => ({
       // These tiles are the engine's candidate moves, which is the answer a
-      // drill is asking for; show nothing while it is asking.
-      moves: isAnswerHidden(state, state.currentNode.id)
+      // drill is asking for; show nothing while it is asking, or while
+      // read-first is waiting for the student's own move.
+      moves: areEngineHintsHidden(state, state.currentNode.id)
         ? null
         : state.currentNode.analysis?.moves ?? null,
       boardSize: state.currentNode.gameState.board.length,
@@ -36,7 +38,7 @@ export const CandidatePvTiles: React.FC<CandidatePvTilesProps> = ({ pinnedKey, o
       trainerTheme: state.settings.trainerTheme,
       // The board, list and graph colour a loss by the player's thresholds;
       // with the defaults here, one move showed two colours side by side.
-      evalThresholds: state.settings.trainerEvalThresholds,
+      evalThresholds: getEffectiveEvalThresholds(state.settings),
       addPvVariation: state.addPvVariation,
     }),
     shallow

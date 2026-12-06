@@ -24,6 +24,10 @@ import { formatEngineBackendLabel, getEngineModelSource } from '../../utils/engi
 import { AnalysisModelNotice } from '../AnalysisModelNotice';
 import { saveSettingsActiveTab } from '../../utils/settingsTabs';
 import { DEFAULT_EVAL_THRESHOLDS, getEvaluationClass } from '../../utils/nodeAnalysis';
+import { formatEvalThreshold, getEffectiveEvalThresholds } from '../../utils/studentLevel';
+import { classifyNodeMoveQuality, MOVE_QUALITY_BAND_INFO } from '../../utils/moveQuality';
+import { MoveQualityIcon } from '../MoveQualityIcon';
+import { ReviewGameEntry } from '../ReviewGameEntry';
 import { evalColorToCss, getKaTrainEvalColors } from '../../utils/katrainTheme';
 import { ANALYSIS_VISIT_PRESETS, clampAnalysisVisits, visitPresetLabel } from '../../utils/visitPresets';
 import { formatRulesLabel } from '../../utils/gameInfoDisplay';
@@ -122,6 +126,8 @@ export interface DesktopDashboardProps {
   stopGameAnalysis: () => void;
   onClearAnalysisCache: () => void;
   onOpenGameReport: () => void;
+  /** Starts or resumes the guided review (and puts the board in front of it). */
+  onReviewGame: () => void;
 
   // ---- navigation / play ----
   navigateBack: () => void;
@@ -201,7 +207,7 @@ function evalColorForPointsLost(pl: number, thresholds: readonly number[], theme
 }
 
 function evalLegendRows(thresholds: readonly number[], theme: unknown): Array<[string, string, string]> {
-  const t = thresholds.length > 0 ? thresholds : DEFAULT_EVAL_THRESHOLDS;
+  const t = (thresholds.length > 0 ? thresholds : DEFAULT_EVAL_THRESHOLDS).map(formatEvalThreshold);
   const colors = getKaTrainEvalColors(theme);
   const ranges = [`${t[0]}+`, `${t[1]}-${t[0]}`, `${t[2]}-${t[1]}`, `${t[3]}-${t[2]}`, `${t[4]}-${t[3]}`, `0-${t[4]}`];
   return EVAL_CLASS_LABELS.map((label, index) => [
@@ -267,7 +273,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     hasMoveTimes = false,
     libraryOpen, setLibraryOpen, libraryPanel, libraryWidth, sidebarOpen, setSidebarOpen, focusMode = false,
     isGameAnalysisRunning, gameAnalysisType, gameAnalysisDone, gameAnalysisTotal,
-    startQuickGameAnalysis, startFastGameAnalysis, stopGameAnalysis, onClearAnalysisCache, onOpenGameReport,
+    startQuickGameAnalysis, startFastGameAnalysis, stopGameAnalysis, onClearAnalysisCache, onOpenGameReport, onReviewGame,
     navigateBack, navigateForward, canNavigateBack, canNavigateForward, navigateStart, navigateEnd, navigateToMove,
     jumpBack, jumpForward, findMistake, canFindPreviousMistake, canFindNextMistake, rotateBoard, switchBranch, undoToBranchPoint, makeCurrentNodeMainBranch,
     passTurn, onUndo, onAiMove, onResign, onPlayBest, engineOpponent, onPlayFromHere,
@@ -455,6 +461,13 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
   // metric strip has to withhold it too -- hiding the board hints and then
   // printing "BEST MOVE G4" under the board answers the question anyway.
   const bestMove = drillHidesAnswer ? null : currentNode.analysis?.moves?.[0] ?? null;
+  // The student-scaled ladder, like the board's dots: the readout, its icon
+  // and the legend must not grade one move two ways.
+  const evalThresholds = getEffectiveEvalThresholds(settings);
+  const playedBand = useMemo(() => {
+    void treeVersion;
+    return classifyNodeMoveQuality(currentNode, evalThresholds);
+  }, [currentNode, evalThresholds, treeVersion]);
   const isProDetail = settings.analysisExperience === 'pro';
   // "Fast review" matches the command bar's name for the same operation;
   // avoid exposing MCTS jargon in one surface and not the other.
@@ -926,7 +939,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                     <div className="k">Played</div>
                     <div className="v">
                       {pointsLost != null ? (
-                        <><span className="cb-quality-dot" aria-hidden="true" style={{ background: evalColorForPointsLost(pointsLost, settings.trainerEvalThresholds, settings.trainerTheme) }} />{pointsLostLabel}</>
+                        <><span className="cb-quality-dot" aria-hidden="true" style={{ background: evalColorForPointsLost(pointsLost, evalThresholds, settings.trainerTheme) }} />{playedBand && <MoveQualityIcon band={playedBand} size={13} label={MOVE_QUALITY_BAND_INFO[playedBand].label} className="cb-quality-icon" />}{pointsLostLabel}</>
                       ) : '—'}
                     </div>
                     <div className={`sub ${pointsLost != null && pointsLost > 1.5 ? 'delta-bad' : 'delta-good'}`}>
@@ -1203,6 +1216,46 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                     <AnalysisModelNotice modelUrl={settings.katagoModelUrl} modelName={engineModelLabel} onChooseModel={chooseModel} />
                   </div>
                 )}
+                {/* Review game is this section's one prominent action; the
+                    analyst's passes and the report wait under More, in the
+                    same three columns they always had. */}
+                {mode === 'analyze' && (
+                  <ReviewGameEntry
+                    variant="dashboard"
+                    onReview={onReviewGame}
+                    more={(
+                    <div className="overlay-row overlay-row--actions">
+                      <button
+                        type="button"
+                        className="pbtn"
+                        aria-label="Run quick graph analysis"
+                        title="Run quick graph analysis"
+                        onClick={startQuickGameAnalysis}
+                      >
+                        <Icon name="chart" size={12} />Quick graph
+                      </button>
+                      <button
+                        type="button"
+                        className={`pbtn${isGameAnalysisRunning ? ' danger' : ''}`}
+                        aria-label={dashboardFastMctsLabel}
+                        title={dashboardFastMctsTitle}
+                        onClick={() => (isGameAnalysisRunning ? stopGameAnalysis() : startFastGameAnalysis())}
+                      >
+                        <Icon name="gauge" size={12} />{isGameAnalysisRunning ? 'Stop' : 'Fast review'}
+                      </button>
+                      <button
+                        type="button"
+                        className="pbtn"
+                        aria-label="Open game report"
+                        title="Open game report"
+                        onClick={onOpenGameReport}
+                      >
+                        <Icon name="file" size={12} />Report
+                      </button>
+                    </div>
+                    )}
+                  />
+                )}
                 {/* Mounted whether or not a review runs, so the live region is
                     in place before its text changes. Quarter steps rather than
                     every position: a 300-move review would otherwise read out
@@ -1291,7 +1344,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                     <div className="eyebrow">Move quality · points lost</div>
                     <p className="qlegend-note">{POINTS_LOST_EXPLANATION}</p>
                     <div className="qgrid">
-                      {evalLegendRows(settings.trainerEvalThresholds, settings.trainerTheme).map(([label, color, range]) => (
+                      {evalLegendRows(evalThresholds, settings.trainerTheme).map(([label, color, range]) => (
                         <div className="qi" key={label}>
                           <span className="qd" aria-hidden="true" style={{ background: color }} />
                           <span className="ql">{label}</span>
@@ -1300,37 +1353,6 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                       ))}
                     </div>
                   </div>
-                )}
-                {mode === 'analyze' && (
-                <div className="overlay-row overlay-row--actions" style={{ paddingTop: 8 }}>
-                  <button
-                    type="button"
-                    className="pbtn"
-                    aria-label="Run quick graph analysis"
-                    title="Run quick graph analysis"
-                    onClick={startQuickGameAnalysis}
-                  >
-                    <Icon name="chart" size={12} />Quick graph
-                  </button>
-                  <button
-                    type="button"
-                    className={`pbtn${isGameAnalysisRunning ? ' danger' : ''}`}
-                    aria-label={dashboardFastMctsLabel}
-                    title={dashboardFastMctsTitle}
-                    onClick={() => (isGameAnalysisRunning ? stopGameAnalysis() : startFastGameAnalysis())}
-                  >
-                    <Icon name="gauge" size={12} />{isGameAnalysisRunning ? 'Stop' : 'Fast review'}
-                  </button>
-                  <button
-                    type="button"
-                    className="pbtn"
-                    aria-label="Open game report"
-                    title="Open game report"
-                    onClick={onOpenGameReport}
-                  >
-                    <Icon name="file" size={12} />Report
-                  </button>
-                </div>
                 )}
                 {mode === 'analyze' && <TenukiRow className="tenuki-row" />}
                 {!showAnalysis && (

@@ -19,7 +19,10 @@ import {
 } from 'react-icons/fa';
 import type { Player, GameNode, CandidateMove } from '../../types';
 import { useGameStore } from '../../store/gameStore';
-import { AnalysisPanel } from '../AnalysisPanel';
+import { AnalysisPanel, AnalysisStatsActions } from '../AnalysisPanel';
+import { ReviewGameEntry } from '../ReviewGameEntry';
+import { isReportReadyAnalysis, summarizeAnalysisCoverage } from '../../utils/analysisCoverage';
+import { getFastMctsPanelButtonState } from '../../utils/fastReviewButtonState';
 import { CandidateMoveList } from '../CandidateMoveList';
 import { AnalysisExperienceToggle } from '../AnalysisExperienceToggle';
 import { GameInfoPanel } from '../GameInfoPanel';
@@ -48,6 +51,9 @@ import { useShortcutLabels } from '../../hooks/useShortcutLabels';
 import { parseIntegerDraft } from '../../utils/numberDraft';
 import { readLocalStorage, writeLocalStorage } from '../../utils/storage';
 import { restoreFocusIfUnclaimed } from '../../utils/focusRestore';
+import { getEffectiveEvalThresholds, getEffectiveMistakeThreshold } from '../../utils/studentLevel';
+import { classifyNodeMoveQuality, MOVE_QUALITY_BAND_INFO } from '../../utils/moveQuality';
+import { MoveQualityIcon } from '../MoveQualityIcon';
 
 const RIGHT_PANEL_SHORTCUT_IDS = [
   'nav-back',
@@ -105,6 +111,8 @@ interface RightPanelProps {
   analysisCacheSize: number;
   onOpenGameAnalysis: () => void;
   onOpenGameReport: () => void;
+  /** Starts or resumes the guided review; on a phone it also returns to the board. */
+  onReviewGame?: () => void;
   onChooseModel?: () => void;
   // Player info
   currentPlayer: Player;
@@ -173,6 +181,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   analysisCacheSize,
   onOpenGameAnalysis,
   onOpenGameReport,
+  onReviewGame,
   onChooseModel,
   currentPlayer,
   navigateStart,
@@ -227,7 +236,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   const activeBranchChildIds = useGameStore((state) => state.activeBranchChildIds);
   // The same threshold the graphical tree marks its nodes with, so the two
   // views never disagree about what counted as a mistake.
-  const mistakeThreshold = useGameStore((state) => state.settings.mistakeThreshold);
+  const mistakeThreshold = useGameStore((state) => getEffectiveMistakeThreshold(state.settings));
+  // And the ladder the board's dots use, for the band icon beside each move.
+  const evalThresholds = useGameStore((state) => getEffectiveEvalThresholds(state.settings));
   const treeListNodes = React.useMemo(() => {
     void treeVersion;
     return getCurrentLineNodes(currentNode, activeBranchChildIds);
@@ -469,6 +480,75 @@ export const RightPanel: React.FC<RightPanelProps> = ({
         <span className="sr-only">{MOVE_TREE_NODE_MARKER_LABELS[marker]}</span>
       </span>
     ) : null;
+
+  /**
+   * The move's band as an icon, beside the dot rather than instead of it: the
+   * dot marks only what the tree marks, the icon grades every analysed move,
+   * and its shape reads where the dot's colour alone does not. Named for
+   * assistive tech unless the dot beside it already says the same word.
+   */
+  const renderQualityIcon = (node: GameNode, marker: MoveQualityMarker | null) => {
+    const band = classifyNodeMoveQuality(node, evalThresholds);
+    if (!band) return null;
+    const label = MOVE_QUALITY_BAND_INFO[band].label;
+    return (
+      <MoveQualityIcon
+        band={band}
+        size={12}
+        className="move-list-quality-icon"
+        label={marker && MOVE_TREE_NODE_MARKER_LABELS[marker] === label ? undefined : label}
+      />
+    );
+  };
+
+  // The review tools under Review game's More. Fast review's state comes from
+  // the same rules the dashboard and the command bar use.
+  const fastReviewButton = getFastMctsPanelButtonState({
+    isGameAnalysisRunning,
+    gameAnalysisType,
+    gameAnalysisDone,
+    gameAnalysisTotal,
+    analysisCoverage: summarizeAnalysisCoverage(treeListNodes, { isAnalyzed: (node) => isReportReadyAnalysis(node.analysis) }),
+  });
+  const quickGraphRunning = isGameAnalysisRunning && gameAnalysisType === 'quick';
+  const reviewMoreActions = (
+    <div className="flex flex-col gap-1.5" data-review-more-actions="true">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          className={['panel-action-button', fastReviewButton.state === 'running' ? 'danger active' : ''].join(' ')}
+          onClick={() => (fastReviewButton.state === 'running' ? stopGameAnalysis() : startFastGameAnalysis())}
+          disabled={fastReviewButton.disabled}
+          title={fastReviewButton.title}
+          aria-label={fastReviewButton.ariaLabel}
+        >
+          {fastReviewButton.label}
+        </button>
+        <button
+          type="button"
+          className={['panel-action-button', quickGraphRunning ? 'danger active' : ''].join(' ')}
+          onClick={() => (quickGraphRunning ? stopGameAnalysis() : startQuickGameAnalysis())}
+          title={quickGraphRunning ? 'Stop quick graph analysis' : 'Run a quick policy graph pass'}
+          aria-label={quickGraphRunning ? 'Stop quick graph analysis' : 'Run quick graph analysis'}
+        >
+          {quickGraphRunning ? `Stop quick (${gameAnalysisDone}/${gameAnalysisTotal})` : 'Quick graph'}
+        </button>
+        <button
+          type="button"
+          className="panel-action-button"
+          onClick={() => {
+            useGameStore.getState().startMistakeDrill('both');
+            // The drill asks on the board.
+            if (isMobile && useGameStore.getState().mistakeDrill) onClose();
+          }}
+          title="Replay each position where a mistake was made and find a better move"
+        >
+          Drill my mistakes
+        </button>
+      </div>
+      <AnalysisStatsActions onOpenGameAnalysis={onOpenGameAnalysis} onOpenGameReport={onOpenGameReport} />
+    </div>
+  );
 
   const treeToolbarSeparatorClass = [
     'h-5 w-px bg-[var(--ui-border)] mx-1',
@@ -763,6 +843,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                                     {player}
                                   </span>
                                   <span className="text-xs font-medium">{label}</span>
+                                  {renderQualityIcon(node, qualityMarker)}
                                   {renderQualityDot(qualityMarker)}
                                 </>
                               ) : (
@@ -800,6 +881,14 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 </>
               ),
             })}
+
+            {/* Review game: the one prominent action here (and the first thing on
+                the phone's Review tab), outside the collapsible Analysis section
+                so collapsing that never hides it. The passes and the report it
+                stands in front of are under its More. */}
+            {showAnalysis && showAnalysisSection && onReviewGame && (
+              <ReviewGameEntry variant="panel" onReview={onReviewGame} more={reviewMoreActions} />
+            )}
 
             {/* Analysis */}
             {renderSection({

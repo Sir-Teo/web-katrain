@@ -36,6 +36,7 @@ import {
   WHEEL_NAVIGATION_THROTTLE_MS,
 } from '../utils/wheelNavigation';
 import { getMoveTreeCommandFromEvent, MOVE_TREE_COMMAND_EVENT } from '../utils/moveTreeCommands';
+import { getEffectiveMistakeThreshold } from '../utils/studentLevel';
 import { hasCollapsedMoveTreeBranches } from '../utils/moveTreeCollapse';
 import { useShortcutLabels } from '../hooks/useShortcutLabels';
 
@@ -94,7 +95,7 @@ export const MoveTree: React.FC<{ onSelectNode?: (node: GameNode) => void }> = (
       jumpToNode: state.jumpToNode,
       treeVersion: state.treeVersion,
       isInsertMode: state.isInsertMode,
-      mistakeThreshold: state.settings.mistakeThreshold,
+      mistakeThreshold: getEffectiveMistakeThreshold(state.settings),
       navigateBack: state.navigateBack,
       navigateForward: state.navigateForward,
       navigateNextMistake: state.navigateNextMistake,

@@ -24,7 +24,7 @@ import {
 import { gestureForPointer } from '../utils/pointerGesture';
 import { publicUrl } from '../utils/publicUrl';
 import { getBoardTheme } from '../utils/boardThemes';
-import { computeNodePointsLost, DEFAULT_EVAL_THRESHOLDS, getEvaluationClass } from '../utils/nodeAnalysis';
+import { computeNodePointsLost, getEvaluationClass } from '../utils/nodeAnalysis';
 import { getHoshiPoints, normalizeBoardSize } from '../utils/boardSize';
 import { expandSgfPointList, sgfCoordToXy } from '../utils/sgf';
 import { getHorizontalSwipeNavigationAction } from '../utils/swipeNavigation';
@@ -32,6 +32,12 @@ import { buildStonePlacementGrid } from '../utils/stonePlacementMove';
 import { getMoveAnimation } from '../utils/moveAnimation';
 import { getPunishQuizPrompt, gradePunishGuess, punishQuizPromptText, punishQuizVerdictText } from '../utils/punishQuiz';
 import { DRILL_EVALUATING_TEXT, drillPromptText, drillRevealText, drillSummaryText, drillVerdictText } from '../utils/mistakeDrill';
+import { currentGuidedReviewMoment, isGuidedReviewAsking } from '../utils/guidedReview';
+import { classifyNodeMoveQuality, describeMoveQuality } from '../utils/moveQuality';
+import { GuidedReviewOverlay } from './GuidedReviewCard';
+import { MoveQualityIcon } from './MoveQualityIcon';
+import { isReadFirstHiding } from '../utils/readFirst';
+import { getEffectiveEvalThresholds, getEffectiveMistakeThreshold } from '../utils/studentLevel';
 
 /** Shared look for the drill chip's actions, which match the punish quiz's. */
 const DRILL_ACTION_CLASS =
@@ -194,6 +200,8 @@ interface GoBoardProps {
   scoreTerritory?: number[][] | null;
   deadStones?: ReadonlySet<string>;
   onToggleDeadStone?: (x: number, y: number) => void;
+  /** Lets the guided review's finish screen hand over to the full report. */
+  onOpenGameReport?: () => void;
 }
 
 type EditDragState = {
@@ -235,6 +243,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
   scoreTerritory = null,
   deadStones,
   onToggleDeadStone,
+  onOpenGameReport,
 }) => {
   const {
     board,
@@ -271,6 +280,9 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     advanceMistakeDrill,
     resumeMistakeDrill,
     stopMistakeDrill,
+    readFirst,
+    guidedReview,
+    answerGuidedReview,
   } = useGameStore(
     (state) => ({
       board: state.board,
@@ -307,6 +319,9 @@ export const GoBoard: React.FC<GoBoardProps> = ({
       advanceMistakeDrill: state.advanceMistakeDrill,
       resumeMistakeDrill: state.resumeMistakeDrill,
       stopMistakeDrill: state.stopMistakeDrill,
+      readFirst: state.readFirst,
+      guidedReview: state.guidedReview,
+      answerGuidedReview: state.answerGuidedReview,
     }),
     shallow
   );
@@ -489,12 +504,16 @@ export const GoBoard: React.FC<GoBoardProps> = ({
       ? regionResultRaw
       : null;
 
+  // Scaled to the student's level, like the dots and the move tree, so the
+  // board does not call a move a blunder that the tree calls fine.
+  const effectiveMistakeThreshold = getEffectiveMistakeThreshold(settings);
+
   // One-shot animation when landing on a notable move. Fully derived: the
   // JSX below is keyed by node id, so the CSS animation replays once per
   // visit and ends invisible — no state or timers needed.
   const moveAnimationSpec =
     currentNode.move && currentNode.move.x >= 0 && currentNode.move.y >= 0
-      ? getMoveAnimation(currentNode, settings.mistakeThreshold)
+      ? getMoveAnimation(currentNode, effectiveMistakeThreshold)
       : null;
   const moveAnimation =
     moveAnimationSpec && currentNode.move
@@ -508,8 +527,8 @@ export const GoBoard: React.FC<GoBoardProps> = ({
   const [punishQuizResponse, setPunishQuizResponse] = useState<{ nodeId: string; phase: 'armed' | 'result' | 'dismissed'; text: string } | null>(null);
   const punishQuizResponseForNode = punishQuizResponse?.nodeId === currentNode.id ? punishQuizResponse : null;
   const punishQuizOffer =
-    !punishQuizResponseForNode && uiMode === 'analyze' && !isEditMode && !scoringMode && !isAiPlaying
-      ? getPunishQuizPrompt(currentNode, settings.mistakeThreshold)
+    !punishQuizResponseForNode && uiMode === 'analyze' && !isEditMode && !scoringMode && !isAiPlaying && !guidedReview
+      ? getPunishQuizPrompt(currentNode, effectiveMistakeThreshold)
       : null;
   const punishQuiz: { phase: 'offer' | 'armed' | 'result'; text: string } | null =
     punishQuizResponseForNode && punishQuizResponseForNode.phase !== 'dismissed'
@@ -529,6 +548,20 @@ export const GoBoard: React.FC<GoBoardProps> = ({
   const drillOnThisPosition = !!drillMistake && drillMistake.parentNodeId === currentNode.id;
   const drillAsking = drillOnThisPosition && mistakeDrill?.phase === 'asking' && !isEditMode && !scoringMode;
   const drillAnswered = drillOnThisPosition && mistakeDrill?.phase === 'answered';
+  // The guided review asks the drill's question about its key moments, with
+  // the same rule: it owns the board only on the position it is asking about.
+  const guidedMoment = currentGuidedReviewMoment(guidedReview);
+  const guidedOnThisPosition = !!guidedMoment && guidedMoment.parentNodeId === currentNode.id;
+  const guidedAsking = guidedOnThisPosition && isGuidedReviewAsking(guidedReview, currentNode.id) && !isEditMode && !scoringMode;
+  const guidedAnswer = guidedOnThisPosition && guidedReview ? guidedReview.answers[guidedMoment!.nodeId] ?? null : null;
+  // Read-first: the position is the student's to read before the engine says
+  // anything. It hides what a drill hides plus the ownership wash, which is a
+  // read of the position the student is meant to make for themselves.
+  const readFirstHides = isReadFirstHiding(readFirst, currentNode.id);
+  // The overlays that give away what was played here (child rings, the
+  // next-move ghost) or where the engine would play (the policy map). A punish
+  // quiz is about the reply to a move already on the board, so it keeps them.
+  const boardWithholdsAnswer = drillAsking || readFirstHides;
   const [containerSize, setContainerSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
   const resolvedUiTheme = useResolvedUiTheme(settings.uiTheme);
   const [canvasThemeVersion, setCanvasThemeVersion] = useState(0);
@@ -568,7 +601,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
   const [isKeyboardCursorActive, setIsKeyboardCursorActive] = useState(false);
   const boardPointerFocusRef = useRef(false);
 
-  const evalThresholds: readonly number[] = settings.trainerEvalThresholds?.length ? settings.trainerEvalThresholds : DEFAULT_EVAL_THRESHOLDS;
+  const evalThresholds = getEffectiveEvalThresholds(settings);
   const boardTheme = useMemo(() => getBoardTheme(settings.boardTheme), [settings.boardTheme]);
   const evalColors = useMemo(() => getKaTrainEvalColors(settings.trainerTheme), [settings.trainerTheme]);
   const showEvalDotsForPlayer = useMemo(() => {
@@ -784,6 +817,22 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     if (rotation === 3) return { x: y, y: boardSize - 1 - x };
     return { x, y };
   }, [boardSize, rotation]);
+  // While asking, the drill's rule for its chip: sit on the half of the board
+  // away from the move in question, which is where the answer is not. Once
+  // answered there is nothing left to give away, and the strip moves to the
+  // half holding fewer of the marks it is talking about.
+  let guidedPlacement: 'top' | 'bottom' = 'bottom';
+  if (guidedMoment) {
+    const inLowerHalf = (point: { x: number; y: number }) => toDisplay(point.x, point.y).y * 2 >= boardSize;
+    guidedPlacement = inLowerHalf(guidedMoment.played) ? 'top' : 'bottom';
+    if (guidedAnswer) {
+      const marks = [guidedMoment.played, guidedMoment.best, guidedAnswer.guess].filter(
+        (point): point is { x: number; y: number } => !!point && point.x >= 0 && point.y >= 0
+      );
+      const lower = marks.filter(inLowerHalf).length;
+      if (lower * 2 !== marks.length) guidedPlacement = lower * 2 > marks.length ? 'top' : 'bottom';
+    }
+  }
 
   const toInternal = useCallback((x: number, y: number): { x: number; y: number } => {
     if (rotation === 1) return { x: y, y: boardSize - 1 - x };
@@ -826,11 +875,37 @@ export const GoBoard: React.FC<GoBoardProps> = ({
   // not the node's identity, says the rings are out of date.
   const childMoveRings = useMemo(() => {
     void treeVersion;
-    if (!hasAnalysisOverlay || !settings.analysisShowChildren || drillAsking) return [];
+    if (!hasAnalysisOverlay || !settings.analysisShowChildren || boardWithholdsAnswer) return [];
     return currentNode.children
       .map((c) => c.move)
       .filter((m): m is NonNullable<typeof m> => !!m && m.x >= 0 && m.y >= 0);
-  }, [currentNode, drillAsking, hasAnalysisOverlay, settings.analysisShowChildren, treeVersion]);
+  }, [boardWithholdsAnswer, currentNode, hasAnalysisOverlay, settings.analysisShowChildren, treeVersion]);
+
+  /**
+   * The quality icon on the stone just played. It rides with the eval dots
+   * (same switches, same ladder) and adds a shape to their colour, so the
+   * verdict on the last move reads without telling green from red. Only the
+   * last move: an icon on every dotted stone would bury the board.
+   */
+  const playedMoveQuality = useMemo(() => {
+    void treeVersion;
+    if (!hasAnalysisOverlay || !settings.analysisShowEval || settings.showLastNMistakes === 0) return null;
+    const move = currentNode.move;
+    if (!move || move.x < 0 || move.y < 0 || board[move.y]?.[move.x] !== move.player) return null;
+    if (!showEvalDotsForPlayer[move.player]) return null;
+    const band = classifyNodeMoveQuality(currentNode, evalThresholds);
+    if (!band) return null;
+    return { x: move.x, y: move.y, band, label: describeMoveQuality(band, computeNodePointsLost(currentNode)) };
+  }, [
+    board,
+    currentNode,
+    evalThresholds,
+    hasAnalysisOverlay,
+    settings.analysisShowEval,
+    settings.showLastNMistakes,
+    showEvalDotsForPlayer,
+    treeVersion,
+  ]);
 
   const analysisHintMoves = useMemo(
     () => selectAnalysisHintMoves(visibleAnalysis?.moves ?? [], compactAnalysisHints),
@@ -843,7 +918,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     return best ? { x: best.x, y: best.y } : null;
   }, [analysisHintMoves, hasAnalysisOverlay, settings.analysisShowHints, settings.analysisShowPolicy]);
 
-  const showOwnership = hasAnalysisOverlay && settings.analysisShowOwnership;
+  const showOwnership = hasAnalysisOverlay && settings.analysisShowOwnership && !readFirstHides;
   const editSetupPlayer: 'black' | 'white' | null =
     editTool === 'setup-black' ? 'black' : editTool === 'setup-white' ? 'white' : null;
   const analysisTerritory =
@@ -857,8 +932,9 @@ export const GoBoard: React.FC<GoBoardProps> = ({
   const punishQuizArmed = punishQuiz?.phase === 'armed';
   // A drill that is still asking hides every overlay that would answer it: the
   // hints and the policy heatmap say where the engine wants to play, and the
-  // child rings and next-move ghost say what was played.
-  const hidesAnswer = punishQuizArmed || drillAsking;
+  // child rings and next-move ghost say what was played. Read-first (which the
+  // guided review switches on for its moments) closes the same gate.
+  const hidesAnswer = punishQuizArmed || drillAsking || readFirstHides;
   // Tell the panels too: the answer is this node's candidate list.
   const setPunishQuizArmedNodeId = useGameStore((s) => s.setPunishQuizArmedNodeId);
   const armedNodeId = punishQuizArmed ? currentNode.id : null;
@@ -901,7 +977,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     treeVersion,
     visibleAnalysis,
   ]);
-  const shouldShowPolicy = settings.analysisShowPolicy && !drillAsking;
+  const shouldShowPolicy = settings.analysisShowPolicy && !boardWithholdsAnswer;
   const shouldShowHints =
     hasAnalysisOverlay && !!visibleAnalysis && settings.analysisShowHints && !settings.analysisShowPolicy && !hidesAnswer;
   const canHoverAnalysisMove = hasAnalysisOverlay && !!visibleAnalysis && (shouldShowHints || shouldShowPolicy);
@@ -1578,14 +1654,14 @@ export const GoBoard: React.FC<GoBoardProps> = ({
       }
     }
 
-    if (settings.showNextMovePreview && !drillAsking) {
+    if (settings.showNextMovePreview && !boardWithholdsAnswer) {
       const nextMove = getActiveChild(currentNode, activeBranchChildIds)?.move;
       if (nextMove && nextMove.x >= 0 && nextMove.y >= 0 && !board[nextMove.y]?.[nextMove.x]) {
         drawGhost(nextMove.x, nextMove.y, nextMove.player, 0.35);
       }
     }
   }, [
-    drillAsking,
+    boardWithholdsAnswer,
     board,
     cellSize,
     cursorPt,
@@ -1836,6 +1912,10 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     // not add the guess to the game tree.
     if (drillAsking) {
       if (!board[pt.y]?.[pt.x]) answerMistakeDrill(pt.x, pt.y); // an occupied point is not an answer
+      return true;
+    }
+    if (guidedAsking) {
+      if (!board[pt.y]?.[pt.x]) answerGuidedReview(pt.x, pt.y);
       return true;
     }
     if (punishQuiz?.phase === 'armed') {
@@ -3234,6 +3314,76 @@ export const GoBoard: React.FC<GoBoardProps> = ({
           );
         })()}
 
+        {/* Guided review: once answered, the engine's move, the move played
+            and the student's own guess, each labelled; points that coincide
+            share one ring. */}
+        {guidedOnThisPosition && guidedAnswer && guidedMoment && (() => {
+          const marks = new Map<string, { x: number; y: number; labels: string[]; tone: 'best' | 'played' | 'guess' }>();
+          const add = (point: { x: number; y: number }, label: string, tone: 'best' | 'played' | 'guess') => {
+            if (point.x < 0 || point.y < 0) return;
+            const key = `${point.x},${point.y}`;
+            const existing = marks.get(key);
+            if (existing) existing.labels.push(label);
+            else marks.set(key, { x: point.x, y: point.y, labels: [label], tone });
+          };
+          add(guidedMoment.best, 'Engine', 'best');
+          add(guidedMoment.played, 'Played', 'played');
+          if (guidedAnswer.guess) add(guidedAnswer.guess, 'You', 'guess');
+          return [...marks.entries()].map(([key, mark]) => {
+            const d = toDisplay(mark.x, mark.y);
+            return (
+              <div
+                key={key}
+                className="drill-mark"
+                data-drill-mark={mark.tone}
+                data-guided-review-mark={mark.tone}
+                style={{
+                  left: originX + d.x * cellSize,
+                  top: originY + d.y * cellSize,
+                  width: cellSize * 0.92,
+                  height: cellSize * 0.92,
+                }}
+              >
+                <span className="drill-mark-label">{mark.labels.join(' · ')}</span>
+              </div>
+            );
+          });
+        })()}
+
+        {/* The played move's quality icon, at the stone's shoulder so the
+            last-move marker and the eval dot stay visible. */}
+        {playedMoveQuality && !isEditMode && !scoringMode && (() => {
+          const d = toDisplay(playedMoveQuality.x, playedMoveQuality.y);
+          const size = Math.max(11, Math.round(cellSize * 0.42));
+          return (
+            <div
+              className="move-quality-badge"
+              data-move-quality-badge={playedMoveQuality.band}
+              style={{ left: originX + d.x * cellSize + cellSize * 0.34, top: originY + d.y * cellSize - cellSize * 0.34 }}
+            >
+              <MoveQualityIcon band={playedMoveQuality.band} size={size} label={playedMoveQuality.label} />
+            </div>
+          );
+        })()}
+
+        {/* Guided review: a card over the board for the summary and the finish
+            screen, a strip on the far side from the move for each moment. */}
+        {guidedReview && !mistakeDrill && !isEditMode && !scoringMode && (
+          <div
+            className={
+              guidedReview.phase === 'moment'
+                ? [
+                    'absolute left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1rem)] max-w-[34rem]',
+                    guidedPlacement === 'top' ? 'top-3' : 'bottom-3',
+                  ].join(' ')
+                : 'guided-review-host absolute inset-2 z-40 flex items-center justify-center'
+            }
+            data-guided-review-host={guidedReview.phase}
+          >
+            <GuidedReviewOverlay placement={guidedPlacement} onOpenGameReport={onOpenGameReport} />
+          </div>
+        )}
+
         {/* Mistake drill chip */}
         {mistakeDrill && !isEditMode && !scoringMode && (
           /* The chip covers part of the board, so put it on the half the
@@ -3303,7 +3453,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
         )}
 
         {/* Auto-offered "find the punish" quiz chip */}
-        {punishQuiz && !mistakeDrill && !isEditMode && !scoringMode && (
+        {punishQuiz && !mistakeDrill && !guidedReview && !isEditMode && !scoringMode && (
           <div
             /* w-max: an absolutely positioned box at left 50% shrinks to fit
                the space right of that point, so without an explicit width the
