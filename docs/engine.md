@@ -69,6 +69,11 @@ against the CPU on two positions; a GPU that computes it wrongly falls back to
 WASM. Threaded WASM needs cross-origin isolation (see
 [Deployment](deployment.md#headers)); without it WASM runs single-threaded.
 
+ONNX Runtime Web was measured against TensorFlow.js on WASM and is no faster
+once both write Mish the same way; see [Runtime decision](runtime-decision.md).
+`onnxExport.ts` writes any parsed residual network as ONNX for such
+comparisons; the app does not use it.
+
 ## Local KataGo
 
 The browser manages about one b18 evaluation a second on single-threaded WASM.
