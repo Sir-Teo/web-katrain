@@ -121,6 +121,7 @@ import {
 } from './layout/types';
 import { formatBoardAnnouncement, rgba } from './layout/ui-utils';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import { useStableCallback } from '../hooks/useStableCallback';
 import { useShortcutLabels } from '../hooks/useShortcutLabels';
 import { useGamepadNavigation } from '../hooks/useGamepadNavigation';
 import { useTournamentWatcher } from '../hooks/useTournamentWatcher';
@@ -893,7 +894,7 @@ export const Layout: React.FC = () => {
     () => board.some((row) => row.some((stone) => stone !== null)),
     [board]
   );
-  const scoreEstimateSource = hasScoringOwnership
+  const scoreEstimateSource: 'ownership' | 'playout' | null = hasScoringOwnership
     ? 'ownership'
     : canEstimateFromBoardShape
       ? 'playout'
@@ -1889,9 +1890,12 @@ export const Layout: React.FC = () => {
     useGameStore.getState().addPvVariation(pv, Math.min(pv.length, (pvUpToMove ?? pv.length - 1) + 1));
   }, [activeHoverMove, pvOverlayEnabled, pvUpToMove, previewContext]);
 
-  const pvScrollHint = pvKey && pvAnim?.key === pvKey && pvAnim.manual && pvUpToMove !== null
-    ? { shown: pvUpToMove + 1, total: pvLen }
-    : null;
+  const pvScrollHintShown = pvKey && pvAnim?.key === pvKey && pvAnim.manual && pvUpToMove !== null ? pvUpToMove + 1 : null;
+  // Kept as one object between renders, so the memoized board sees no change.
+  const pvScrollHint = useMemo(
+    () => (pvScrollHintShown === null ? null : { shown: pvScrollHintShown, total: pvLen }),
+    [pvLen, pvScrollHintShown]
+  );
 
   const passPv = useMemo(() => {
     const pv = activeHoverMove?.pv;
@@ -3132,6 +3136,83 @@ export const Layout: React.FC = () => {
     [currentNode, insertAnchorNodeId],
   );
 
+  // One description of the board, and of the scoring strip under it, for both
+  // shells. The desktop dashboard and the phone stage each spelled out the same
+  // props, so every new one had to be added twice. Built once, they are also
+  // the same objects between renders that change none of them, which lets the
+  // memoized board and strip skip the shell's other re-renders.
+  const openGameReportFromBoard = useStableCallback(() => setIsGameReportOpen(true));
+  const reviewGameFromBoard = useStableCallback(openGuidedReview);
+  const useManualScore = useCallback(() => setManualScoreMode('manual'), []);
+  const boardProps = useMemo<React.ComponentProps<typeof GoBoard>>(() => ({
+    hoveredMove: activeHoverMove,
+    onHoverMove: setHoveredMove,
+    pvUpToMove,
+    onPvScroll: pvOverlayEnabled ? handlePvScroll : undefined,
+    onPvCommit: pvOverlayEnabled ? handlePvCommit : undefined,
+    pvScrollHint,
+    uiMode: boardUiMode,
+    forcePvOverlay: !!activeReportHoverMove && allowExplicitPvPreview,
+    scoringMode,
+    scoreTerritory: manualScoreEstimate.territory,
+    deadStones: manualDeadStones,
+    onToggleDeadStone: toggleManualDeadStone,
+    onOpenGameReport: openGameReportFromBoard,
+    onReviewGame: reviewGameFromBoard,
+  }), [
+    activeHoverMove,
+    activeReportHoverMove,
+    allowExplicitPvPreview,
+    boardUiMode,
+    handlePvCommit,
+    handlePvScroll,
+    manualDeadStones,
+    manualScoreEstimate.territory,
+    openGameReportFromBoard,
+    pvOverlayEnabled,
+    pvScrollHint,
+    pvUpToMove,
+    reviewGameFromBoard,
+    scoringMode,
+    setHoveredMove,
+    toggleManualDeadStone,
+  ]);
+  const scoringToggleShortcut = layoutShortcutLabels['toggle-scoring'];
+  const scorePanelProps = useMemo(() => ({
+    active: scoringMode,
+    disabled: isEditMode || isInsertMode || isSelectingRegionOfInterest,
+    score: manualScoreEstimate,
+    blackName,
+    whiteName,
+    deadStoneCount: manualDeadStones.size,
+    shortcutLabel: scoringToggleShortcut,
+    scoreMode: manualScoreMode,
+    onToggle: toggleScoringMode,
+    onAutoEstimate: autoEstimateDeadStones,
+    onUseManualScore: useManualScore,
+    canAutoEstimate: scoreEstimateSource !== null,
+    estimateSource: scoreEstimateSource,
+    onClear: clearManualDeadStones,
+    onDone: finishScoring,
+  }), [
+    autoEstimateDeadStones,
+    blackName,
+    clearManualDeadStones,
+    finishScoring,
+    isEditMode,
+    isInsertMode,
+    isSelectingRegionOfInterest,
+    manualDeadStones.size,
+    manualScoreEstimate,
+    manualScoreMode,
+    scoreEstimateSource,
+    scoringMode,
+    scoringToggleShortcut,
+    toggleScoringMode,
+    useManualScore,
+    whiteName,
+  ]);
+
   const gamepadBlockedByOverlay = Boolean(
     firstRunChooser ||
     isSettingsOpen ||
@@ -3779,22 +3860,7 @@ export const Layout: React.FC = () => {
           <DesktopDashboard
             board={
               <div className="relative flex h-full min-h-0 w-full min-w-0">
-                <GoBoard
-                  hoveredMove={activeHoverMove}
-                  onHoverMove={setHoveredMove}
-                  pvUpToMove={pvUpToMove}
-                  onPvScroll={pvOverlayEnabled ? handlePvScroll : undefined}
-                  onPvCommit={pvOverlayEnabled ? handlePvCommit : undefined}
-                  pvScrollHint={pvScrollHint}
-                  uiMode={boardUiMode}
-                  forcePvOverlay={!!activeReportHoverMove && allowExplicitPvPreview}
-                  scoringMode={scoringMode}
-                  scoreTerritory={manualScoreEstimate.territory}
-                  deadStones={manualDeadStones}
-                  onToggleDeadStone={toggleManualDeadStone}
-                  onOpenGameReport={() => setIsGameReportOpen(true)}
-                  onReviewGame={openGuidedReview}
-                />
+                <GoBoard {...boardProps} />
               </div>
             }
             boardControls={
@@ -3803,24 +3869,10 @@ export const Layout: React.FC = () => {
                     whichever mode is inactive so the strip stays a single row. */}
                 {!scoringMode && <EditToolbar isMobile={false} analysisCommandBarVisible={false} docked />}
                 {!isEditMode && <ManualScorePanel
-                  active={scoringMode}
-                  disabled={isEditMode || isInsertMode || isSelectingRegionOfInterest}
+                  {...scorePanelProps}
                   isCompact={false}
                   commandBarOffset={false}
                   docked
-                  score={manualScoreEstimate}
-                  blackName={blackName}
-                  whiteName={whiteName}
-                  deadStoneCount={manualDeadStones.size}
-                  shortcutLabel={layoutShortcutLabels['toggle-scoring']}
-                  scoreMode={manualScoreMode}
-                  onToggle={toggleScoringMode}
-                  onAutoEstimate={autoEstimateDeadStones}
-                  onUseManualScore={() => setManualScoreMode('manual')}
-                  canAutoEstimate={scoreEstimateSource !== null}
-                  estimateSource={scoreEstimateSource}
-                  onClear={clearManualDeadStones}
-                  onDone={finishScoring}
                 />}
               </>
             }
@@ -4130,24 +4182,10 @@ export const Layout: React.FC = () => {
               <EditToolbar isMobile={isMobile} analysisCommandBarVisible={showBoardAnalysisCommandBar} hideIdleLauncher={isMobile} />
             )}
             <ManualScorePanel
-              active={scoringMode}
-              disabled={isEditMode || isInsertMode || isSelectingRegionOfInterest}
+              {...scorePanelProps}
               isCompact={isMobile}
               hideLauncher={isMobile}
               commandBarOffset={showBoardAnalysisCommandBar}
-              score={manualScoreEstimate}
-              blackName={blackName}
-              whiteName={whiteName}
-              deadStoneCount={manualDeadStones.size}
-              shortcutLabel={layoutShortcutLabels['toggle-scoring']}
-              scoreMode={manualScoreMode}
-              onToggle={toggleScoringMode}
-              onAutoEstimate={autoEstimateDeadStones}
-              onUseManualScore={() => setManualScoreMode('manual')}
-              canAutoEstimate={scoreEstimateSource !== null}
-              estimateSource={scoreEstimateSource}
-              onClear={clearManualDeadStones}
-              onDone={finishScoring}
             />
             <div
               ref={analysisCommandBarRef}
@@ -4240,22 +4278,7 @@ export const Layout: React.FC = () => {
                         : 'items-center portrait:py-6',
               ].join(' ')}
             >
-              <GoBoard
-                hoveredMove={activeHoverMove}
-                onHoverMove={setHoveredMove}
-                pvUpToMove={pvUpToMove}
-                onPvScroll={pvOverlayEnabled ? handlePvScroll : undefined}
-                onPvCommit={pvOverlayEnabled ? handlePvCommit : undefined}
-                pvScrollHint={pvScrollHint}
-                uiMode={boardUiMode}
-                forcePvOverlay={!!activeReportHoverMove && allowExplicitPvPreview}
-                scoringMode={scoringMode}
-                scoreTerritory={manualScoreEstimate.territory}
-                deadStones={manualDeadStones}
-                onToggleDeadStone={toggleManualDeadStone}
-                onOpenGameReport={() => setIsGameReportOpen(true)}
-                onReviewGame={openGuidedReview}
-              />
+              <GoBoard {...boardProps} />
             </div>
           </div>
 
