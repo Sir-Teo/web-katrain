@@ -48,6 +48,7 @@ import type { RecentMove } from './featuresV7Fast';
 import { groupTaxPerRegion, isAreaScoring, isSuicideLegal, rulesOf } from '../../utils/goRules';
 import { POLICY_OPTIMISM, ROOT_POLICY_OPTIMISM } from './searchParams';
 import { activatedOwnership, clampRootSymmetrySamples, evaluateBatch, evaluateRootEval } from './evaluator';
+import type { NnCache } from './nnCache';
 import { NUM_SYMMETRIES, getSymPosMap } from './symmetry';
 
 import { createSuperkoHistory, type SuperkoHistory } from './superkoHistory';
@@ -748,6 +749,7 @@ async function buildRootEval(args: {
   rootSymmetrySamples?: number;
   /** Fit the root symmetry count to this many milliseconds (see evaluateRootEval). */
   rootEvalBudgetMs?: number;
+  nnCache: NnCache | null;
   komi: number;
   currentPlayer: Player;
   conservativePass: boolean;
@@ -811,6 +813,7 @@ async function buildRootEval(args: {
     rootSymmetrySamples: args.rootSymmetrySamples,
     rootEvalBudgetMs: args.rootEvalBudgetMs,
     latencyTracker: args.rootEvalBudgetMs === undefined ? null : batchLatencyTrackerFor(args.model, BOARD_AREA),
+    cache: args.nnCache,
     policyOptimism: ROOT_POLICY_OPTIMISM,
     komi: args.komi,
     playoutDoublingAdvantage: args.playoutDoublingAdvantage,
@@ -3036,6 +3039,7 @@ export class MctsSearch {
   readonly playoutDoublingAdvantagePla: Player;
   readonly rootSymmetrySamples: number;
   private readonly rootEvalBudgetMs: number | undefined;
+  private readonly nnCache: NnCache | null;
   private readonly outputScaleMultiplier: number;
 
   private rootStones: Uint8Array<ArrayBuffer>;
@@ -3136,6 +3140,7 @@ export class MctsSearch {
     playoutDoublingAdvantagePla: Player;
     rootSymmetrySamples: number;
     rootEvalBudgetMs: number | undefined;
+    nnCache: NnCache | null;
     rootStones: Uint8Array<ArrayBuffer>;
     rootKoPoint: number;
     rootPrevStones: Uint8Array<ArrayBuffer>;
@@ -3188,6 +3193,7 @@ export class MctsSearch {
     this.playoutDoublingAdvantagePla = args.playoutDoublingAdvantagePla;
     this.rootSymmetrySamples = args.rootSymmetrySamples;
     this.rootEvalBudgetMs = args.rootEvalBudgetMs;
+    this.nnCache = args.nnCache;
 
     this.rootStones = args.rootStones;
     this.rootKoPoint = args.rootKoPoint;
@@ -3388,6 +3394,11 @@ export class MctsSearch {
      * search's root and every re-root. Without it all of them are averaged.
      */
     rootEvalBudgetMs?: number;
+    /**
+     * Network outputs to reuse and add to, kept across searches of the same
+     * network (nnCacheFor in the worker). Without it every position is evaluated.
+     */
+    nnCache?: NnCache | null;
     regionOfInterest?: RegionOfInterest | null;
     rootSymmetryPruning?: boolean;
     /** Human SL policy for the root position, used to widen the candidate list. */
@@ -3504,6 +3515,7 @@ export class MctsSearch {
       rules: args.rules,
       rootSymmetrySamples,
       rootEvalBudgetMs: args.rootEvalBudgetMs,
+      nnCache: args.nnCache ?? null,
       komi: args.komi,
       currentPlayer: args.currentPlayer,
       conservativePass: args.conservativePass,
@@ -3567,6 +3579,7 @@ export class MctsSearch {
       playoutDoublingAdvantagePla: args.playoutDoublingAdvantagePla ?? 'black',
       rootSymmetrySamples,
       rootEvalBudgetMs: args.rootEvalBudgetMs,
+      nnCache: args.nnCache ?? null,
       rootStones,
       rootKoPoint,
       rootPrevStones,
@@ -3678,6 +3691,7 @@ export class MctsSearch {
       rootSymmetryPruning: this.rootSymmetryPruning,
       rootSymmetrySamples: this.rootSymmetrySamples,
       rootEvalBudgetMs: this.rootEvalBudgetMs,
+      nnCache: this.nnCache,
       komi: args.komi,
       currentPlayer: args.currentPlayer,
       conservativePass: this.conservativePass,
@@ -4283,6 +4297,7 @@ export class MctsSearch {
 
       const includeOwnership = this.ownershipMode === 'tree';
       const batchStartedAt = latencyTracker ? getAnimationNow() : 0;
+      const hitsBefore = this.nnCache ? this.nnCache.stats().hits : 0;
       const evals = await evaluateBatch({
         model: this.model,
         includeOwnership,
@@ -4293,8 +4308,11 @@ export class MctsSearch {
         playoutDoublingAdvantage: this.playoutDoublingAdvantage,
         playoutDoublingAdvantagePla: this.playoutDoublingAdvantagePla,
         states: jobs,
+        cache: this.nnCache,
       });
-      latencyTracker?.record(jobs.length, getAnimationNow() - batchStartedAt);
+      // Only what went to the network says how fast the network is.
+      const networkJobs = jobs.length - (this.nnCache ? this.nnCache.stats().hits - hitsBefore : 0);
+      if (networkJobs > 0) latencyTracker?.record(networkJobs, getAnimationNow() - batchStartedAt);
       timeCheckCounter = 0;
 
       for (let i = 0; i < jobs.length; i++) {

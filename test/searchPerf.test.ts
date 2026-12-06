@@ -18,7 +18,8 @@ import {
   rootSymmetrySamplesForBackend,
   type OwnershipMode,
 } from '../src/engine/katago/analyzeMcts';
-import { BOARD_SIZE, PASS_MOVE, setBoardSize } from '../src/engine/katago/fastBoard';
+import { BOARD_AREA, BOARD_SIZE, PASS_MOVE, playMove, setBoardSize } from '../src/engine/katago/fastBoard';
+import { NnCache } from '../src/engine/katago/nnCache';
 import type { KataGoModelV8Tf } from '../src/engine/katago/modelV8';
 import type { BoardState, Move } from '../src/types';
 
@@ -37,7 +38,10 @@ import type { BoardState, Move } from '../src/types';
  *   evaluation (with however many symmetries it averages) and one batch, set
  *   up as the worker sets it up: the backend's symmetry cap, the root
  *   evaluation's time budget, adaptive batches; and for comparison with every
- *   symmetry the cap allows.
+ *   symmetry the cap allows;
+ * - how often the network output cache answers, over consecutive positions of
+ *   a game searched one after another (with and without pre-root history in
+ *   the inputs), and over the same positions searched a second time.
  */
 
 const results: Record<string, number> = {};
@@ -181,6 +185,78 @@ async function reRootTiming(
   return { reRootMs: bestReRoot, firstVisitMs: bestFirst, rootSymmetries };
 }
 
+/** The board after `player` plays at (x, y), captures included. */
+function play(board: BoardState, x: number, y: number, player: 'black' | 'white'): BoardState {
+  const stones = new Uint8Array(BOARD_AREA);
+  board.forEach((row, yy) =>
+    row.forEach((c, xx) => {
+      if (c) stones[yy * BOARD_SIZE + xx] = c === 'black' ? 1 : 2;
+    })
+  );
+  playMove({ stones, koPoint: -1 }, y * BOARD_SIZE + x, player === 'black' ? 1 : 2, []);
+  return board.map((row, yy) =>
+    row.map((_, xx) => {
+      const v = stones[yy * BOARD_SIZE + xx];
+      return v === 1 ? 'black' : v === 2 ? 'white' : null;
+    })
+  );
+}
+
+/**
+ * Cache hits as a share of lookups, searching the positions of a short game one
+ * after another with a fresh search each (as the worker does when the tree
+ * cannot be reused), all sharing one cache.
+ */
+async function cacheHitRates(
+  model: KataGoModelV8Tf,
+  diagram: string,
+  positions: number,
+  visits: number,
+): Promise<{ consecutive: number; consecutiveWithHistory: number; secondPass: number }> {
+  const start = boardFromDiagram(diagram);
+  setBoardSize(start.length);
+  const boards: BoardState[] = [start];
+  const moves: Move[] = [];
+  for (let k = 0; k < positions - 1; k++) {
+    const player = k % 2 === 0 ? 'black' : 'white';
+    const search = await MctsSearch.create({
+      ...searchArgs(model, boards[k]!, 'root', 64),
+      currentPlayer: player,
+      moveHistory: moves.slice(),
+      previousBoard: boards[k - 1],
+    });
+    await search.run({ visits: 100, maxTimeMs: 600000, batchSize: 4 });
+    const best = search.getAnalysis({ topK: 1, analysisPvLen: 0 }).moves[0]!;
+    moves.push({ x: best.x, y: best.y, player });
+    boards.push(best.x < 0 ? boards[k]! : play(boards[k]!, best.x, best.y, player));
+  }
+
+  const pass = async (cache: NnCache, ignorePreRootHistory: boolean): Promise<number> => {
+    const before = cache.stats();
+    for (let k = 0; k < positions; k++) {
+      const search = await MctsSearch.create({
+        ...searchArgs(model, boards[k]!, 'root', 64),
+        currentPlayer: k % 2 === 0 ? 'black' : 'white',
+        moveHistory: moves.slice(0, k),
+        previousBoard: boards[k - 1],
+        previousPreviousBoard: boards[k - 2],
+        ignorePreRootHistory,
+        nnCache: cache,
+      });
+      await search.run({ visits, maxTimeMs: 600000, batchSize: 4 });
+    }
+    const after = cache.stats();
+    const hits = after.hits - before.hits;
+    return hits / (hits + after.misses - before.misses);
+  };
+
+  const shared = new NnCache();
+  const consecutive = await pass(shared, true);
+  const secondPass = await pass(shared, true);
+  const consecutiveWithHistory = await pass(new NnCache(), false);
+  return { consecutive, consecutiveWithHistory, secondPass };
+}
+
 describe.skipIf(!hasModel() || !process.env.SEARCH_PERF)('search measurements', () => {
   it('measures memory and time per visit over a stub network', async () => {
     const real = await loadHarnessModel();
@@ -221,6 +297,11 @@ describe.skipIf(!hasModel() || !process.env.SEARCH_PERF)('search measurements', 
       report(`${name}.allSymmetries.firstVisitAfterReRootMs`, every.firstVisitMs);
       report(`${name}.allSymmetries.rootSymmetries`, every.rootSymmetries);
     }
+
+    const rates = await cacheHitRates(real, MIDGAME_9, 8, 200);
+    report('wasm9.cache.consecutive.hitRate', rates.consecutive);
+    report('wasm9.cache.consecutiveWithHistory.hitRate', rates.consecutiveWithHistory);
+    report('wasm9.cache.secondPass.hitRate', rates.secondPass);
 
     if (process.env.SEARCH_PERF_OUT) {
       mkdirSync(dirname(process.env.SEARCH_PERF_OUT), { recursive: true });

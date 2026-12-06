@@ -18,6 +18,7 @@ import {
 } from './fastBoard';
 import { historyFeaturesV7 } from './historyV7';
 import type { KataGoModelV8Tf } from './modelV8';
+import { ANY_SYMMETRY, hashInputs, type NnCache, type NnCacheEntry } from './nnCache';
 import { NUM_SYMMETRIES, getSymPosMap } from './symmetry';
 
 /*
@@ -108,6 +109,10 @@ type InputScratch = {
   prevPrevLadderedStonesScratch: Uint8Array;
   spatialScratch: Float32Array;
   globalScratch: Float32Array;
+  /** The same two planes' bits, for the cache's hash. */
+  spatialWords: Uint32Array;
+  globalWords: Uint32Array;
+  hash: Uint32Array;
 };
 
 let inputScratch: InputScratch | null = null;
@@ -119,6 +124,8 @@ function getInputScratch(batch: number): InputScratch {
   if (inputScratch && inputScratchBoardArea === BOARD_AREA && inputScratch.spatialBatch.length >= neededSpatial) {
     return inputScratch;
   }
+  const spatialScratch = new Float32Array(BOARD_AREA * 22);
+  const globalScratch = new Float32Array(19);
   inputScratch = {
     spatialBatch: new Float32Array(neededSpatial),
     globalBatch: new Float32Array(neededGlobal),
@@ -127,8 +134,11 @@ function getInputScratch(batch: number): InputScratch {
     ladderWorkingMovesScratch: new Uint8Array(BOARD_AREA),
     prevLadderedStonesScratch: new Uint8Array(BOARD_AREA),
     prevPrevLadderedStonesScratch: new Uint8Array(BOARD_AREA),
-    spatialScratch: new Float32Array(BOARD_AREA * 22),
-    globalScratch: new Float32Array(19),
+    spatialScratch,
+    globalScratch,
+    spatialWords: new Uint32Array(spatialScratch.buffer),
+    globalWords: new Uint32Array(globalScratch.buffer),
+    hash: new Uint32Array(2),
   };
   inputScratchBoardArea = BOARD_AREA;
   return inputScratch;
@@ -146,8 +156,11 @@ export async function evaluateBatch(args: {
   /** Which colour that advantage belongs to. */
   playoutDoublingAdvantagePla?: Player;
   states: EvalState[];
+  /** Outputs kept from earlier evaluations of the same network (nnCache.ts). */
+  cache?: NnCache | null;
 }): Promise<NeuralEval[]> {
   const { model, states } = args;
+  const cache = args.cache ?? null;
   const includeOwnership = args.includeOwnership === true;
   const rules = args.rules;
   const nnRandomize = args.nnRandomize;
@@ -165,6 +178,13 @@ export async function evaluateBatch(args: {
   const globalScratch = scratch.globalScratch;
   const symmetries = new Uint8Array(batch);
   const libertyMaps = new Array<Uint8Array>(batch);
+  // Where each position's outputs come from: a row of this batch's network
+  // read-back, or a cached row.
+  const networkRows = new Int32Array(batch).fill(-1);
+  const cachedRows: Array<NnCacheEntry | null> = cache ? new Array<NnCacheEntry | null>(batch).fill(null) : [];
+  const cacheKeys = cache ? new Float64Array(batch) : null;
+  const cacheChecks = cache ? new Float64Array(batch) : null;
+  let networkBatch = 0;
 
   for (let i = 0; i < batch; i++) {
     const state = states[i]!;
@@ -255,14 +275,32 @@ export async function evaluateBatch(args: {
     });
 
     const requestedSymmetry = state.symmetry;
-    const sym =
-      typeof requestedSymmetry === 'number' && Number.isFinite(requestedSymmetry)
-        ? Math.max(0, Math.min(NUM_SYMMETRIES - 1, Math.floor(requestedSymmetry)))
-        : nnRandomize
-          ? ((Math.random() * NUM_SYMMETRIES) | 0)
-          : 0;
+    const fixedSymmetry = typeof requestedSymmetry === 'number' && Number.isFinite(requestedSymmetry);
+    const sym = fixedSymmetry
+      ? Math.max(0, Math.min(NUM_SYMMETRIES - 1, Math.floor(requestedSymmetry)))
+      : nnRandomize
+        ? ((Math.random() * NUM_SYMMETRIES) | 0)
+        : 0;
     symmetries[i] = sym;
-    const spatialOffset = i * BOARD_AREA * 22;
+
+    if (cache) {
+      // A random symmetry takes whichever one the cache has; the draw above
+      // still happens, so the random sequence does not depend on hits.
+      const hash = scratch.hash;
+      hashInputs(scratch.spatialWords, scratch.globalWords, fixedSymmetry || !nnRandomize ? sym : ANY_SYMMETRY, BOARD_AREA, hash);
+      const entry = cache.get(hash[0]!, hash[1]!, includeOwnership);
+      if (entry) {
+        cachedRows[i] = entry;
+        symmetries[i] = entry.symmetry;
+        continue;
+      }
+      cacheKeys![i] = hash[0]!;
+      cacheChecks![i] = hash[1]!;
+    }
+
+    const networkRow = networkBatch++;
+    networkRows[i] = networkRow;
+    const spatialOffset = networkRow * BOARD_AREA * 22;
     if (sym === 0) {
       spatialBatch.set(spatialScratch, spatialOffset);
     } else {
@@ -279,39 +317,58 @@ export async function evaluateBatch(args: {
       }
     }
 
-    globalBatch.set(globalScratch, i * 19);
+    globalBatch.set(globalScratch, networkRow * 19);
   }
 
   const layout = outputLayout(model, includeOwnership);
-  const spatialTensor = tf.tensor4d(spatialBatch, [batch, BOARD_SIZE, BOARD_SIZE, 22]);
-  const globalTensor = tf.tensor2d(globalBatch, [batch, 19]);
-  let out: PolicyValueOwnershipOutput | PolicyValueOutput | null = null;
-  let packed: Float32Array;
-  try {
-    out = includeOwnership ? model.forward(spatialTensor, globalTensor) : model.forwardPolicyValue(spatialTensor, globalTensor);
-    packed = await readOutputs(out, batch, includeOwnership, layout);
-  } finally {
-    // Without this a forward pass that throws (a lost GPU device, an
-    // out-of-memory read-back) stranded the batch's inputs and outputs.
-    spatialTensor.dispose();
-    globalTensor.dispose();
-    if (out) {
-      out.policy.dispose();
-      out.policyPass.dispose();
-      out.value.dispose();
-      out.scoreValue.dispose();
-      if (hasOwnership(out)) out.ownership.dispose();
+  let packed: Float32Array = new Float32Array(0);
+  if (networkBatch > 0) {
+    const spatialTensor = tf.tensor4d(spatialBatch.subarray(0, networkBatch * BOARD_AREA * 22), [
+      networkBatch,
+      BOARD_SIZE,
+      BOARD_SIZE,
+      22,
+    ]);
+    const globalTensor = tf.tensor2d(globalBatch.subarray(0, networkBatch * 19), [networkBatch, 19]);
+    let out: PolicyValueOwnershipOutput | PolicyValueOutput | null = null;
+    try {
+      out = includeOwnership ? model.forward(spatialTensor, globalTensor) : model.forwardPolicyValue(spatialTensor, globalTensor);
+      packed = await readOutputs(out, networkBatch, includeOwnership, layout);
+    } finally {
+      // Without this a forward pass that throws (a lost GPU device, an
+      // out-of-memory read-back) stranded the batch's inputs and outputs.
+      spatialTensor.dispose();
+      globalTensor.dispose();
+      if (out) {
+        out.policy.dispose();
+        out.policyPass.dispose();
+        out.value.dispose();
+        out.scoreValue.dispose();
+        if (hasOwnership(out)) out.ownership.dispose();
+      }
     }
   }
 
   const results: NeuralEval[] = [];
   for (let i = 0; i < batch; i++) {
+    const cached = cache ? cachedRows[i] : null;
+    let row = packed;
+    let rowStart = 0;
+    if (cached) {
+      row = cached.row;
+    } else {
+      rowStart = networkRows[i]! * layout.rowLength;
+      // A copy, so the cache never shares memory with what this batch returns.
+      if (cache) {
+        cache.set(cacheKeys![i]!, cacheChecks![i]!, symmetries[i]!, includeOwnership, packed.slice(rowStart, rowStart + layout.rowLength));
+      }
+    }
     results.push(
       decodeOutputs({
         model,
         layout,
-        row: packed,
-        rowStart: i * layout.rowLength,
+        row,
+        rowStart,
         policyOptimism,
         includeOwnership,
         state: states[i]!,
@@ -604,8 +661,9 @@ const symmetryRange = (from: number, to: number): number[] => {
  * `rootSymmetrySamples` of them, or with `rootEvalBudgetMs` as many as measured
  * latency says fit that budget (`rootSymmetriesWithinBudget`). The latency is
  * the leaf batches' in `latencyTracker`. Before there is any, one symmetry is
- * timed first and more are added in batches of 1, 2, 4 while the total fits;
- * that first timing goes into the tracker.
+ * timed first (views the cache answers are free and not timed) and more are
+ * added in batches of 1, 2, 4 while the total fits; that first timing goes into
+ * the tracker.
  */
 export async function evaluateRootEval(args: {
   model: KataGoModelV8Tf;
@@ -621,6 +679,7 @@ export async function evaluateRootEval(args: {
   playoutDoublingAdvantagePla?: Player;
   outputScaleMultiplier: number;
   state: EvalState;
+  cache?: NnCache | null;
 }): Promise<NeuralEval> {
   const evaluate = (symmetries: number[]): Promise<NeuralEval[]> =>
     evaluateBatch({
@@ -633,6 +692,7 @@ export async function evaluateRootEval(args: {
       playoutDoublingAdvantage: args.playoutDoublingAdvantage,
       playoutDoublingAdvantagePla: args.playoutDoublingAdvantagePla,
       states: symmetries.map((symmetry) => ({ ...args.state, symmetry })),
+      cache: args.cache,
     });
 
   const cap = clampRootSymmetrySamples(args.rootSymmetrySamples);
@@ -645,14 +705,25 @@ export async function evaluateRootEval(args: {
   const planned = tracker ? rootSymmetriesWithinBudget(cap, budgetMs, (size) => tracker.estimate(size)) : null;
   if (planned !== null) return averageRootEvals(await evaluate(symmetryRange(0, planned)), args.outputScaleMultiplier);
 
-  const startedAt = getAnimationNow();
-  let evals = await evaluate([0]);
-  const singleMs = getAnimationNow() - startedAt;
-  tracker?.record(1, singleMs);
-  const count = rootSymmetriesWithinBudget(cap, budgetMs, (size) => singleMs * size) ?? 1;
+  const cache = args.cache ?? null;
+  let evals: NeuralEval[] = [];
+  let count = cap;
+  let timed = false;
   while (evals.length < count) {
     const from = evals.length;
-    evals = evals.concat(await evaluate(symmetryRange(from, Math.min(count, from * 2))));
+    if (timed) {
+      evals = evals.concat(await evaluate(symmetryRange(from, Math.min(count, from * 2))));
+      continue;
+    }
+    const hitsBefore = cache ? cache.stats().hits : 0;
+    const startedAt = getAnimationNow();
+    evals = evals.concat(await evaluate([from]));
+    // A view the cache answered says nothing about the network's speed.
+    if (cache && cache.stats().hits > hitsBefore) continue;
+    const singleMs = getAnimationNow() - startedAt;
+    timed = true;
+    tracker?.record(1, singleMs);
+    count = Math.max(evals.length, rootSymmetriesWithinBudget(cap, budgetMs, (size) => singleMs * size) ?? 1);
   }
   return averageRootEvals(evals, args.outputScaleMultiplier);
 }

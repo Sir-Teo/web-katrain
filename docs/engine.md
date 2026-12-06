@@ -16,6 +16,7 @@ use a native KataGo instead ([Local KataGo](#local-katago)).
 | `fastBoard.ts` | Compact board: legality, ko, captures, ladders, board size. |
 | `analyzeMcts.ts` | The search: PUCT, play selection, PVs, ownership. |
 | `evaluator.ts` | Network evaluation for the search: input planes, batches, read-back, root symmetries. |
+| `nnCache.ts` | Network outputs kept by their inputs, across the worker's searches. |
 | `evalV8.ts` | Post-processing of value and score outputs. |
 | `backendFallback.ts`, `backendSelfCheck.ts` | Backend order, and the WebGPU-against-CPU check. |
 | `humanSlProfile.ts` | Profiles for KataGo's human network. |
@@ -190,6 +191,16 @@ evaluation, on every re-root too, so it averages only as many as the measured
 batch latency says fit. On single-threaded WASM at 19x19 the bundled net gets
 one or two instead of four, and a re-root went from 136 ms to 56 ms. Before
 anything is measured one symmetry is timed and more are added while they fit.
+
+The worker's searches share a cache of network outputs (`nnCacheFor`, 64 MB,
+least recently used out first, emptied when the network changes). The key is a
+hash of the input planes themselves plus the symmetry, so it covers everything
+the inputs encode: stones, history, ko, komi, rules, side to move. Leaves with a
+random symmetry take whichever one the cache holds, as in KataGo. With the
+bundled net on 9x9, fresh searches of eight consecutive positions found 9% of
+their evaluations cached (26% with pre-root history in the inputs, since the
+default `ignorePreRootHistory` makes the same position at another depth a
+different input); searching the same positions again found 87%.
 
 ## Human-like Moves
 
