@@ -14,7 +14,7 @@ import { readLibraryPosition, writeLibraryPosition } from '../utils/libraryPosit
 import { NOTHING_TO_TAKE_BACK_MESSAGE, getPlayerUndoSteps } from '../utils/playerUndo';
 import { getNodePath, resolveNodePath } from '../utils/pinnedVariations';
 import { pickSharedImportText, readSharedFromQuery } from '../utils/pwaOpen';
-import { AUTO_SAVE_MAX_LABEL, clearAutoSavedGame, readAutoSavedGame, writeAutoSavedGame, type AutoSavedGame } from '../utils/autoSave';
+import { AUTO_SAVE_MAX_LABEL, clearAutoSavedGame, findRecoverableAutoSave, readAutoSavedGame, writeAutoSavedGame, type AutoSavedGame } from '../utils/autoSave';
 import type { AutoSaveStatus } from '../utils/saveStatusDisplay';
 import {
   LIBRARY_CURRENT_FOLDER_STORAGE_KEY,
@@ -22,6 +22,7 @@ import {
   getLibraryFolderOptions,
   getLibrarySaveTargetFolderId,
   getUniqueLibraryItemName,
+  importSgfCollectionToLibrary,
   loadLibrary,
   updateStoredLibrary,
   nextLibraryGameSaveRequestId,
@@ -31,8 +32,11 @@ import {
   type LibraryFolderOption,
   nextUntitledGameName,
   selectRecentLibraryFiles,
+  subscribeToLibraryChanges,
   type RecentLibraryFiles,
 } from '../utils/library';
+import { noteBoardReplaced, pickRecentGameToRestore, recentGameFromLibraryFile, type RecentGame } from '../utils/recentGames';
+import { useRecentGameRecorder, useRecentGames } from '../hooks/useRecentGames';
 import { loadSgfOrOgs } from '../utils/ogs';
 import type { BoardSize, CandidateMove, EditTool, GameNode, Player } from '../types';
 import { DEFAULT_BOARD_SIZE } from '../types';
@@ -151,11 +155,13 @@ import { eventMatchesShortcut } from '../utils/shortcuts';
 import { dispatchMoveTreeCommand, type MoveTreeCommand } from '../utils/moveTreeCommands';
 import { getDroppedSgfOrOgsText, getFirstDraggedFile, hasDraggedFiles, hasPotentialGameImportDrag } from '../utils/dragImport';
 import { appendRestoredAnalysisSummary, withFailureReason } from '../utils/importSummary';
+import { OPEN_GAME_NOTIFICATION } from '../utils/notificationQueue';
 import { getResizeObserverConstructor } from '../utils/resizeObserver';
 import { countInsertedMoves, describeInsertProgress } from '../utils/insertMode';
 import { resetSoundFailureReport, setSoundInitErrorHandler, warmAudioContext } from '../utils/sound';
 import { getSgfImportSizeError } from '../utils/sgfImportLimits';
 import { GAME_RECORD_ACCEPT, GAME_RECORD_EXTENSION, isGameRecordFile, readGameRecordFile } from '../utils/gameRecordImport';
+import { countSgfGames } from '../utils/sgfScan';
 import { getPvAnimationProgress } from '../utils/pvAnimation';
 import { resolveCandidatePreview } from '../utils/candidatePreview';
 import { commitPendingGameDrafts, GAME_DRAFT_COMMITTED_EVENT } from '../utils/gameDrafts';
@@ -312,6 +318,37 @@ const UNREADABLE_SHARE_LINK_MESSAGE =
 
 /** How often, at most, a streaming tree change re-checks for unsaved changes. */
 const DIRTY_CHECK_INTERVAL_MS = 1500;
+
+/**
+ * A collection -- several games in one file -- opens at its first game, and
+ * nothing on screen reached the rest. They now go to the Library, in a folder
+ * named after the file. Returns the sentence for the open's message, or ''
+ * for a file holding one game.
+ */
+const importCollectionNotice = async (text: string, folderName: string): Promise<string> => {
+  const games = countSgfGames(text);
+  if (games < 2) return '';
+  try {
+    const added = await importSgfCollectionToLibrary(text, folderName);
+    if (added) return ` It holds ${games} games; this is the first, and all ${games} are in the Library folder "${added.folderName}".`;
+  } catch {
+    // Said below.
+  }
+  return ` It holds ${games} games; only the first opened, as the Library could not take them.`;
+};
+
+/**
+ * The warning `loadGame` left about the game just opened, taken so the open's
+ * own message carries it. Left to the effect that says it alone, it could be
+ * shown while the open awaited the Library and then replaced, unread, by the
+ * open's message under the same operation.
+ */
+const takeSgfLoadWarning = (): string => {
+  const { sgfLoadWarning } = useGameStore.getState();
+  if (!sgfLoadWarning) return '';
+  useGameStore.setState({ sgfLoadWarning: null });
+  return ` ${sgfLoadWarning}`;
+};
 
 export const Layout: React.FC = () => {
   const {
@@ -967,6 +1004,11 @@ export const Layout: React.FC = () => {
   const toast = useCallback((message: string, type: 'info' | 'error' | 'success' = 'info', copyText?: string, operationId?: string) => {
     useGameStore.setState({ notification: { message, type, ...(copyText ? { copyText } : {}), ...(operationId ? { operationId } : {}) } });
   }, []);
+  /** For what an attempt to open a game reports; see OPEN_GAME_NOTIFICATION. */
+  const toastOpen = useCallback(
+    (message: string, type: 'info' | 'error' | 'success') => toast(message, type, undefined, OPEN_GAME_NOTIFICATION),
+    [toast]
+  );
 
   // The dashboard's navigation buttons, refused while inserting as the
   // keyboard, side panel and palette already refuse them. Unguarded, To start
@@ -1000,9 +1042,9 @@ export const Layout: React.FC = () => {
   const sgfLoadWarning = useGameStore((state) => state.sgfLoadWarning);
   useEffect(() => {
     if (!sgfLoadWarning) return;
-    toast(sgfLoadWarning, 'error');
+    toastOpen(sgfLoadWarning, 'error');
     useGameStore.setState({ sgfLoadWarning: null });
-  }, [sgfLoadWarning, toast]);
+  }, [sgfLoadWarning, toastOpen]);
 
   useEffect(() => {
     setSoundInitErrorHandler((error) => {
@@ -1181,6 +1223,18 @@ export const Layout: React.FC = () => {
     [sgfExportOptions]
   );
 
+  // What "unsaved" compares: the game without anything analysis contributes
+  // (see `contentOnly`), so evaluations streaming in leave a game clean.
+  const contentSgfCacheRef = useRef<{ treeVersion: number; sgf: string } | null>(null);
+  const generateCurrentContentSgf = useCallback(() => {
+    const { rootNode: currentRoot, treeVersion: currentTreeVersion } = useGameStore.getState();
+    const cached = contentSgfCacheRef.current;
+    if (cached && cached.treeVersion === currentTreeVersion) return cached.sgf;
+    const sgf = generateSgfFromTree(currentRoot, { contentOnly: true });
+    contentSgfCacheRef.current = { treeVersion: currentTreeVersion, sgf };
+    return sgf;
+  }, []);
+
   // Whether the game differs from its last saved form. Kept in state rather
   // than read during render: the read serializes the whole tree, and analysis
   // bumps treeVersion twice a second, so every progress update rebuilt the SGF
@@ -1192,19 +1246,21 @@ export const Layout: React.FC = () => {
   const currentGameDirtyRef = useRef(currentGameDirty);
   currentGameDirtyRef.current = currentGameDirty;
 
-  const markCurrentGameClean = useCallback((sgf?: string) => {
-    cleanGameSgfRef.current = sgf ?? generateCurrentSgf();
-    setCurrentGameDirty(cleanGameSgfRef.current !== generateCurrentSgf());
-  }, [generateCurrentSgf]);
+  const markCurrentGameClean = useCallback(() => {
+    cleanGameSgfRef.current = generateCurrentContentSgf();
+    setCurrentGameDirty(false);
+  }, [generateCurrentContentSgf]);
 
   const markCurrentGameCleanAndClearAutoSave = useCallback((sgf?: string) => {
     // Async saves can finish after another edit or game replacement. Only
     // the snapshot that still matches the current game may clear recovery
     // or replace its clean baseline.
     if (sgf !== undefined && sgf !== generateCurrentSgf()) return;
-    markCurrentGameClean(sgf);
+    markCurrentGameClean();
     clearAutoSavedGame();
     setAutoSaveStatus(null);
+    // Loads and new games: the next game recorded in Recent is another one.
+    if (sgf === undefined) noteBoardReplaced();
     // Only a save names the snapshot it wrote; loads and new games pass none.
     // A saved game is the plainest sign of someone who will be back, which is
     // when the install card is worth showing.
@@ -1254,11 +1310,11 @@ export const Layout: React.FC = () => {
   const hasUnsavedChanges = useCallback(() => {
     if (cleanGameSgfRef.current === null) return false;
     try {
-      return generateCurrentSgf() !== cleanGameSgfRef.current;
+      return generateCurrentContentSgf() !== cleanGameSgfRef.current;
     } catch {
       return false;
     }
-  }, [generateCurrentSgf]);
+  }, [generateCurrentContentSgf]);
 
   const lastDirtyCheckRef = useRef(0);
   useEffect(() => {
@@ -1388,22 +1444,27 @@ export const Layout: React.FC = () => {
               const file = await handle.getFile();
               await pwaOpenHandlersRef.current?.openFile(file);
             } catch (error) {
-              toast(withFailureReason('Could not open the file.', error), 'error');
+              toastOpen(withFailureReason('Could not open the file.', error), 'error');
             }
           }
         })();
       });
     }
-  }, [loadGame, markCurrentGameCleanAndClearAutoSave, navigateEnd, setLoadedLibraryFile, toast]);
+  }, [loadGame, markCurrentGameCleanAndClearAutoSave, navigateEnd, setLoadedLibraryFile, toast, toastOpen]);
 
   useEffect(() => {
     if (autoSaveRecoveryCheckedRef.current) return;
     autoSaveRecoveryCheckedRef.current = true;
-    const snapshot = readAutoSavedGame();
-    if (snapshot && snapshot.sgf !== generateCurrentSgf()) {
-      setAutoSaveRecovery(snapshot);
-    }
-    setAutoSaveRecoveryChecked(true);
+    // This tab's copy after a reload; in a new tab, one left by a tab that has
+    // closed. Telling those apart asks the other tabs, so it is not instant.
+    void findRecoverableAutoSave()
+      .catch(() => null)
+      .then((snapshot) => {
+        if (snapshot && snapshot.sgf !== generateCurrentSgf()) {
+          setAutoSaveRecovery(snapshot);
+        }
+        setAutoSaveRecoveryChecked(true);
+      });
   }, [generateCurrentSgf]);
 
   // Whether there is anything to write is decided when the write is due, not
@@ -1465,6 +1526,46 @@ export const Layout: React.FC = () => {
       document.removeEventListener('visibilitychange', writeOnHide);
     };
   }, [autoSaveRecovery, autoSaveRecoveryChecked, generateCurrentSgf, hasUnsavedChanges, toast, treeVersion]);
+
+  useRecentGameRecorder({
+    enabled: autoSaveRecoveryChecked && !autoSaveRecovery,
+    generateCurrentSgf,
+    generateCurrentContentSgf,
+    hasUnsavedChanges,
+    loadedLibraryFileId,
+    nameHint: loadedLibraryFileName ?? loadedExternalFile?.name ?? null,
+  });
+
+  // Nothing to recover, nothing opened: put back the game this tab last
+  // showed (after a reload) or the newest one (in a new tab). An opened game
+  // left unchanged used to come back as an empty board.
+  const recentRestoreCheckedRef = useRef(false);
+  useEffect(() => {
+    if (!autoSaveRecoveryChecked || recentRestoreCheckedRef.current) return;
+    recentRestoreCheckedRef.current = true;
+    if (autoSaveRecovery) return;
+    const startRoot = useGameStore.getState().rootNode;
+    void pickRecentGameToRestore().then((game) => {
+      // Something was opened or played meanwhile: that wins.
+      const { rootNode: currentRoot } = useGameStore.getState();
+      if (!game || currentRoot !== startRoot || currentRoot.children.length > 0) return;
+      try {
+        loadGame(parseSgf(game.sgf));
+      } catch {
+        return;
+      }
+      if (game.libraryFileId) {
+        setLoadedLibraryFile(game.libraryFileId, game.name);
+        const savedPath = readLibraryPosition(game.libraryFileId);
+        const node = savedPath?.length ? resolveNodePath(useGameStore.getState().rootNode, savedPath) : null;
+        if (node) useGameStore.getState().jumpToNode(node);
+      } else {
+        setLoadedLibraryFile(null);
+        if (game.name) setLoadedExternalFile({ kind: 'file', name: game.name });
+      }
+      markCurrentGameCleanAndClearAutoSave();
+    }).catch(() => undefined);
+  }, [autoSaveRecovery, autoSaveRecoveryChecked, loadGame, markCurrentGameCleanAndClearAutoSave, setLoadedLibraryFile]);
 
   const discardAutoSaveRecovery = useCallback(() => {
     clearAutoSavedGame();
@@ -2321,6 +2422,7 @@ export const Layout: React.FC = () => {
     const parsed = parseSgf(text);
     if (!(await prepareForGameReplacement())) return false;
     loadGame(parsed);
+    const loadWarning = takeSgfLoadWarning();
     const restoredAnalysisCount = useGameStore.getState().analysisCacheSize;
     setLoadedLibraryFile(null);
     setLoadedExternalFile({ kind: 'file', name: sourceName || getImportedSgfNameFromProperties(parsed.tree?.props, 'Loaded SGF') });
@@ -2328,10 +2430,14 @@ export const Layout: React.FC = () => {
     // Opening a game of their own is using the app; the install card may show.
     markPwaInstallEngaged();
     const sizeNotice = boardSizeCoercionNotice(text);
-    toast(
+    const collectionNotice = await importCollectionNotice(
+      text,
+      sourceName.replace(GAME_RECORD_EXTENSION, '') || 'Opened games'
+    );
+    toastOpen(
       appendRestoredAnalysisSummary(`Loaded "${sourceName || 'SGF'}".`, restoredAnalysisCount)
-        + (sizeNotice ? ` ${sizeNotice}` : ''),
-      sizeNotice ? 'info' : 'success'
+        + (sizeNotice ? ` ${sizeNotice}` : '') + collectionNotice + loadWarning,
+      loadWarning ? 'error' : sizeNotice || collectionNotice ? 'info' : 'success'
     );
     return true;
   };
@@ -2346,26 +2452,26 @@ export const Layout: React.FC = () => {
       }
       if (isPhotoBoardImageFile(file)) {
         openPhotoBoard(file);
-        toast('Opened photo board from image.', 'info');
+        toastOpen('Opened photo board from image.', 'info');
         return;
       }
       if (isUnsupportedPhotoBoardImageFile(file)) {
-        toast(PHOTO_BOARD_UNSUPPORTED_IMAGE_MESSAGE, 'error');
+        toastOpen(PHOTO_BOARD_UNSUPPORTED_IMAGE_MESSAGE, 'error');
         return;
       }
       if (!isGameRecordFile(file)) {
-        toast('Choose an SGF, GIB, or NGF game, board photo, or KataGo model weights.', 'error');
+        toastOpen('Choose an SGF, GIB, or NGF game, board photo, or KataGo model weights.', 'error');
         return;
       }
       const sizeError = getSgfImportSizeError(file.size);
       if (sizeError) {
-        toast(sizeError, 'error');
+        toastOpen(sizeError, 'error');
         return;
       }
       const text = await readGameRecordFile(file, settings.legacyGameEncoding);
       await loadLocalSgfText(text, file.name);
     } catch (error) {
-      toast(withFailureReason(`Could not open "${file.name}".`, error), 'error');
+      toastOpen(withFailureReason(`Could not open "${file.name}".`, error), 'error');
     } finally {
       e.target.value = '';
     }
@@ -2396,10 +2502,10 @@ export const Layout: React.FC = () => {
       markCurrentGameCleanAndClearAutoSave();
       markPwaInstallEngaged();
       const sizeNotice = boardSizeCoercionNotice(sgfText);
-      if (sizeNotice) toast(sizeNotice, 'info');
+      if (sizeNotice) toastOpen(sizeNotice, 'info');
       return true;
     } catch (error) {
-      toast(withFailureReason('Could not load that game from the library.', error), 'error');
+      toastOpen(withFailureReason('Could not load that game from the library.', error), 'error');
       return false;
     }
   };
@@ -2549,6 +2655,7 @@ export const Layout: React.FC = () => {
       const parsed = parseSgf(result.sgf);
       if (!(await prepareForGameReplacement())) return 'cancelled';
       loadGame(parsed);
+      const loadWarning = takeSgfLoadWarning();
       const restoredAnalysisCount = useGameStore.getState().analysisCacheSize;
       setLoadedLibraryFile(null);
       setLoadedExternalFile(
@@ -2565,7 +2672,10 @@ export const Layout: React.FC = () => {
       markCurrentGameCleanAndClearAutoSave();
       markPwaInstallEngaged();
       const sizeNotice = boardSizeCoercionNotice(result.sgf);
-      toast(
+      const collectionNotice = result.source === 'direct'
+        ? await importCollectionNotice(result.sgf, 'Pasted games')
+        : '';
+      toastOpen(
         appendRestoredAnalysisSummary(
           result.source === 'ogs'
             ? `Downloaded OGS game ${result.gameId ?? ''}.`
@@ -2573,52 +2683,58 @@ export const Layout: React.FC = () => {
               ? 'Loaded the position from the pasted diagram.'
               : 'Loaded SGF.',
           restoredAnalysisCount
-        ) + (sizeNotice ? ` ${sizeNotice}` : ''),
-        sizeNotice ? 'info' : 'success'
+        ) + (sizeNotice ? ` ${sizeNotice}` : '') + collectionNotice + loadWarning,
+        loadWarning ? 'error' : sizeNotice || collectionNotice ? 'info' : 'success'
       );
       return 'loaded';
     } catch (error) {
       if (options.notifyFailure !== false) {
-        toast(withFailureReason('Could not load that SGF or OGS link.', error), 'error');
+        toastOpen(withFailureReason('Could not load that SGF or OGS link.', error), 'error');
       }
       return 'failed';
     }
-  }, [markCurrentGameCleanAndClearAutoSave, prepareForGameReplacement, loadGame, setLoadedLibraryFile, toast]);
+  }, [markCurrentGameCleanAndClearAutoSave, prepareForGameReplacement, loadGame, setLoadedLibraryFile, toastOpen]);
 
   // Plain function (not memoised): only consumed via the handler ref assigned
   // below during render, so it never feeds an effect/callback dependency list.
   const handleOpenLaunchFile = async (file: File) => {
     if (isPhotoBoardImageFile(file)) {
       openPhotoBoard(file);
-      toast('Opened photo board from shared image.', 'info');
+      toastOpen('Opened photo board from shared image.', 'info');
       return;
     }
     if (isGameRecordFile(file)) {
       try {
         const sizeError = getSgfImportSizeError(file.size);
         if (sizeError) {
-          toast(sizeError, 'error');
+          toastOpen(sizeError, 'error');
           return;
         }
         const text = await readGameRecordFile(file, settings.legacyGameEncoding);
         await loadLocalSgfText(text, file.name);
       } catch (error) {
-        toast(withFailureReason('Failed to open the game file.', error), 'error');
+        toastOpen(withFailureReason('Failed to open the game file.', error), 'error');
       }
       return;
     }
-    toast('Unsupported file type. Open an SGF, GIB, or NGF game or board image.', 'error');
+    toastOpen('Unsupported file type. Open an SGF, GIB, or NGF game or board image.', 'error');
   };
 
   // Keep the startup-effect handler ref pointed at the current callbacks.
   pwaOpenHandlersRef.current = { openText: handleOpenSgfFromText, openFile: handleOpenLaunchFile };
 
-  const handleOpenRecent = async (item: LibraryFile) => {
-    const loaded = await handleLoadFromLibrary(item.sgf);
+  const handleOpenRecent = async (item: RecentGame) => {
+    const loaded = await handleLoadFromLibrary(item.sgf, item.libraryFileId ?? undefined);
     if (!loaded) return;
     const restoredAnalysisCount = useGameStore.getState().analysisCacheSize;
-    setLoadedLibraryFile(item.id, item.name);
-    toast(appendRestoredAnalysisSummary(`Loaded "${item.name}".`, restoredAnalysisCount), 'success');
+    const name = item.name || 'Untitled game';
+    if (item.libraryFileId) {
+      setLoadedLibraryFile(item.libraryFileId, name);
+    } else {
+      setLoadedLibraryFile(null);
+      setLoadedExternalFile({ kind: 'file', name });
+    }
+    toastOpen(appendRestoredAnalysisSummary(`Loaded "${name}".`, restoredAnalysisCount), 'success');
   };
 
   useEffect(() => {
@@ -2779,7 +2895,7 @@ export const Layout: React.FC = () => {
       if (droppedText) {
         await handleOpenSgfFromText(droppedText);
       } else {
-        toast('Drop SGF text or an Online-Go game URL here.', 'error');
+        toastOpen('Drop SGF text or an Online-Go game URL here.', 'error');
       }
       return;
     }
@@ -2788,7 +2904,7 @@ export const Layout: React.FC = () => {
       if (droppedText) {
         await handleOpenSgfFromText(droppedText);
       } else {
-        toast('Drop SGF text or an Online-Go game URL here.', 'error');
+        toastOpen('Drop SGF text or an Online-Go game URL here.', 'error');
       }
       return;
     }
@@ -2798,27 +2914,27 @@ export const Layout: React.FC = () => {
     }
     if (isPhotoBoardImageFile(file)) {
       openPhotoBoard(file);
-      toast('Opened photo board from dropped image.', 'info');
+      toastOpen('Opened photo board from dropped image.', 'info');
       return;
     }
     if (isUnsupportedPhotoBoardImageFile(file)) {
-      toast(PHOTO_BOARD_UNSUPPORTED_IMAGE_MESSAGE, 'error');
+      toastOpen(PHOTO_BOARD_UNSUPPORTED_IMAGE_MESSAGE, 'error');
       return;
     }
     if (!isGameRecordFile(file)) {
-      toast('Drop an SGF, GIB, or NGF game, OGS URL, board photo, or KataGo model weights here.', 'error');
+      toastOpen('Drop an SGF, GIB, or NGF game, OGS URL, board photo, or KataGo model weights here.', 'error');
       return;
     }
     try {
       const sizeError = getSgfImportSizeError(file.size);
       if (sizeError) {
-        toast(sizeError, 'error');
+        toastOpen(sizeError, 'error');
         return;
       }
       const text = await readGameRecordFile(file, settings.legacyGameEncoding);
       await loadLocalSgfText(text, file.name);
     } catch (error) {
-      toast(withFailureReason('Failed to load the dropped game file.', error), 'error');
+      toastOpen(withFailureReason('Failed to load the dropped game file.', error), 'error');
     }
   };
 
@@ -2844,6 +2960,19 @@ export const Layout: React.FC = () => {
       cancelled = true;
     };
   }, [libraryOpen, libraryVersion]);
+
+  // Another tab saved to the library: the recent rows read it again.
+  useEffect(() => subscribeToLibraryChanges(() => setLibraryVersion((prev) => prev + 1)), []);
+
+  // Games opened or played here; until there are any, the Library's own
+  // newest files, or the bundled games on a first visit.
+  const recentGames = useRecentGames();
+  const recentItems = useMemo<{ kind: 'recent' | 'featured'; games: RecentGame[] }>(
+    () => recentGames.length > 0
+      ? { kind: 'recent', games: recentGames }
+      : { kind: recentLibraryItems.kind, games: recentLibraryItems.files.map(recentGameFromLibraryFile) },
+    [recentGames, recentLibraryItems]
+  );
 
   const saveControlLabel = loadedLibraryFileId ? 'Save to Library' : 'Save SGF';
 
@@ -3611,8 +3740,8 @@ export const Layout: React.FC = () => {
         onLocaleChange={(appLocale) => updateSettings({ appLocale })}
         quickNewGameBoardSize={settings.defaultBoardSize}
           quickNewGameHandicap={settings.defaultHandicap}
-        recentItems={recentLibraryItems.files}
-        recentKind={recentLibraryItems.kind}
+        recentItems={recentItems.games}
+        recentKind={recentItems.kind}
         onOpenRecent={handleOpenRecent}
       />
 
@@ -3628,8 +3757,8 @@ export const Layout: React.FC = () => {
           engineMeta={engineMeta}
           gamepadName={gamepadStatus.connected ? gamepadStatus.name : null}
           gamepadCount={gamepadStatus.count}
-          recentItems={recentLibraryItems.files}
-        recentKind={recentLibraryItems.kind}
+          recentItems={recentItems.games}
+          recentKind={recentItems.kind}
           onClose={closeMobileHome}
           onGamepadNavigationDisable={handleDisableGamepadNavigation}
           quickNewGameBoardSize={settings.defaultBoardSize}

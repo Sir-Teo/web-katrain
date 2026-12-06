@@ -62,6 +62,7 @@ const zhTW: Catalog = {
   'home.section.manage': '管理棋局與應用程式',
   'home.heading.recent': '最近',
   'home.heading.featured': '名局',
+  'home.recent.untitled': '未命名對局',
   'home.heading.manage': '管理',
   'home.action.continueBoard': '繼續棋局',
   'home.action.continueBoard.short': '繼續',

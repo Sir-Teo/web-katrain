@@ -43,9 +43,10 @@ describe('the fallback copy after IndexedDB recovers', () => {
     const b = createLibraryItem('B', '(;GM[1]SZ[9];B[bb])');
     await saveLibrary([a, b]);
 
-    // One refused write puts the whole library in the fallback.
+    // One refused write puts the whole library in the fallback. It has to
+    // change something: a save that changes nothing writes nothing.
     idb.failWrites = true;
-    await saveLibrary([a, b]);
+    await saveLibrary([a, { ...b, updatedAt: b.updatedAt + 1 }]);
     idb.failWrites = false;
     expect(ls.getItem('web-katrain:library:v1')).toContain('"B"');
 

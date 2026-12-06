@@ -1,6 +1,7 @@
-// Minimal fake IndexedDB sufficient for src/utils/library.ts and
-// src/utils/practiceCardStorage.ts. Every database shares one map of stores,
-// which is fine while their store names differ ('items'/'meta' vs 'cards').
+// Minimal fake IndexedDB sufficient for src/utils/library.ts,
+// src/utils/practiceCardStorage.ts and src/utils/recentGames.ts. Every
+// database shares one map of stores, which is fine while their store names
+// differ ('items'/'meta', 'cards', 'recentGames').
 export type FakeIdb = {
   factory: unknown;
   stores: Map<string, Map<string, unknown>>;
@@ -57,7 +58,8 @@ export const createFakeIdb = (): FakeIdb => {
       later(() => {
         const db = makeDb();
         r.result = db;
-        const created = name === 'web-katrain-practice' ? state.stores.has('cards') : state.stores.has('items');
+        const storeName = name === 'web-katrain-practice' ? 'cards' : name === 'web-katrain-recent' ? 'recentGames' : 'items';
+        const created = state.stores.has(storeName);
         if (!created) (r.onupgradeneeded as () => void)?.();
         (r.onsuccess as () => void)?.();
       });

@@ -17,7 +17,8 @@ import {
   FaLayerGroup,
 } from 'react-icons/fa';
 import { practiceActionLabel, practiceDueBadgeText } from '../hooks/usePracticeDue';
-import { formatRecentLibraryFileDetail, type LibraryFile } from '../utils/library';
+import { formatRecentLibraryFileDetail } from '../utils/library';
+import type { RecentGame } from '../utils/recentGames';
 import { formatGamepadLabel } from '../utils/gamepadLabel';
 import { getQuickNewGameWarning } from '../utils/quickNewGame';
 import type { BoardSize } from '../types';
@@ -37,7 +38,7 @@ interface MobileHomeProps {
   engineMeta: string;
   gamepadName?: string | null;
   gamepadCount?: number;
-  recentItems: LibraryFile[];
+  recentItems: RecentGame[];
   /** 'featured' when the list is the bundled games, not the player's own. */
   recentKind?: 'recent' | 'featured';
   onClose: () => void;
@@ -59,7 +60,7 @@ interface MobileHomeProps {
   onOpenLibrary: () => void;
   onOpenReport: () => void;
   onOpenSettings: () => void;
-  onOpenRecent: (item: LibraryFile) => void;
+  onOpenRecent: (item: RecentGame) => void;
 }
 
 interface HomeActionProps {
@@ -407,7 +408,7 @@ export const MobileHome: React.FC<MobileHomeProps> = ({
                         one truncated line on a phone shows the players and
                         nothing that tells two games of theirs apart. The title
                         covers the rest, and a pointer that can hover. */}
-                    <div className="line-clamp-2 text-sm font-semibold text-[var(--ui-text)]" title={item.name}>{item.name}</div>
+                    <div className="line-clamp-2 text-sm font-semibold text-[var(--ui-text)]" title={item.name || undefined}>{item.name || t('home.recent.untitled')}</div>
                     <div className="mt-1 truncate text-xs ui-text-faint">
                       {formatRecentLibraryFileDetail(item, recentKind, t.locale)}
                     </div>

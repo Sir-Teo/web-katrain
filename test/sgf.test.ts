@@ -95,7 +95,14 @@ describe('SGF Parser', () => {
 
   it('throws on malformed SGF instead of returning an empty game', () => {
       expect(() => parseSgf('not sgf')).toThrow('Invalid SGF');
-      expect(() => parseSgf('(;GM[1]SZ[19];B[pd]')).toThrow('Invalid SGF');
+      expect(() => parseSgf('(;GM[1]SZ[19];B[pd]])')).toThrow('Invalid SGF');
+  });
+
+  it('opens a file cut off before its closing parenthesis, and says it was cut', () => {
+      // More in test/sgfCutOff.test.ts.
+      const result = parseSgf('(;GM[1]SZ[19];B[pd]');
+      expect(result.moves).toEqual([{ x: 15, y: 3, player: 'black' }]);
+      expect(result.truncated).toBe(true);
   });
 
   it('parses escaped line continuations without losing real newlines', () => {

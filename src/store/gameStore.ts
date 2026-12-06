@@ -18,7 +18,7 @@ import {
 import { findMistakeNavigationTarget } from '../utils/mistakeNavigation';
 import { applyCapturesInPlace, applySelfCaptureInPlace, boardsEqual, getLiberties, getLegalMoves, isEye, isValidMove } from '../utils/gameLogic';
 import { playStoneSound, playCaptureSound, playPassSound, playNewGameSound } from '../utils/sound';
-import { coordinateToSgf, extractKaTrainUserNoteFromSgfComment, formatSgfDate, type ParsedSgf } from '../utils/sgf';
+import { coordinateToSgf, extractKaTrainUserNoteFromSgfComment, formatSgfDate, SGF_TRUNCATED_WARNING, type ParsedSgf } from '../utils/sgf';
 import { getKataGoEngineClient, isKataGoCanceledError } from '../engine/katago/client';
 import { setKataGoEngineSource } from '../engine/katago/engineSource';
 import type { KataGoAnalysisPayload } from '../engine/katago/types';
@@ -6243,7 +6243,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       // survive the replacement; nor can a guided review.
       mistakeDrill: null,
       ...guidedReviewTeardown(get()),
-      sgfLoadWarning: describeRejected(),
+      sgfLoadWarning: [sgf.truncated ? SGF_TRUNCATED_WARNING : null, describeRejected()].filter(Boolean).join(' ') || null,
       rootNode: newRoot,
       currentNode: current,
       pinnedVariations: restorePinnedVariations(newRoot),

@@ -15,7 +15,7 @@ const reasonFor = (sgf: string): unknown => {
 
 describe('withFailureReason', () => {
   it('says why, using the parser own words', () => {
-    const error = reasonFor('(;GM[1]FF[4]SZ[19];B[aa]');
+    const error = reasonFor('(;GM[1]FF[4]SZ[19];B[zz])');
 
     expect(error, 'the sample should not parse').toBeTruthy();
     const message = withFailureReason('Could not open "game.sgf".', error);
@@ -43,7 +43,7 @@ describe('a failure toast says why', () => {
     // failed, which cannot tell a corrupt file from a broken app, or a full
     // disk from a bug.
     const layout = readFileSync('src/components/Layout.tsx', 'utf8');
-    const bare = [...layout.matchAll(/\} catch \{\s*\n\s*([^\n]*toast\([^\n]*)/g)]
+    const bare = [...layout.matchAll(/\} catch \{\s*\n\s*([^\n]*toast(?:Open)?\([^\n]*)/g)]
       .map((match) => match[1]!.trim())
       .filter((line) => !line.includes('withFailureReason') && !line.includes('error instanceof Error'));
 

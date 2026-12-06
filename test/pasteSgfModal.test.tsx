@@ -14,7 +14,7 @@ describe('PasteSgfModal', () => {
     // twice. Anchored on the guard and the call it wraps.
     const guard = layoutSource.indexOf('if (options.notifyFailure !== false)');
     expect(guard, 'the notifyFailure guard is gone').toBeGreaterThan(-1);
-    expect(layoutSource.slice(guard, guard + 220)).toContain('toast(');
+    expect(layoutSource.slice(guard, guard + 220)).toMatch(/toast(Open)?\(/);
   });
 
   it('explains supported SGF and OGS inputs in the empty state', () => {

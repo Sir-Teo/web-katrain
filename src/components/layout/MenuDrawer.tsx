@@ -29,7 +29,8 @@ import { practiceActionLabel, practiceDueBadgeText } from '../../hooks/usePracti
 import { APP_BUILD_LABEL, APP_COMMIT_URL } from '../../utils/appInfo';
 import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import { useShortcutLabels } from '../../hooks/useShortcutLabels';
-import { formatRecentLibraryFileDetail, type LibraryFile } from '../../utils/library';
+import { formatRecentLibraryFileDetail } from '../../utils/library';
+import type { RecentGame } from '../../utils/recentGames';
 import { getQuickNewGameWarning } from '../../utils/quickNewGame';
 import { getUntranslatedStoredLocale, SWITCHER_LOCALE_OPTIONS } from '../../utils/locales';
 import { useT } from '../../i18n/useT';
@@ -77,10 +78,10 @@ interface MenuDrawerProps {
   onLocaleChange?: (locale: AppLocaleId) => void;
   quickNewGameBoardSize?: BoardSize;
   quickNewGameHandicap?: number;
-  recentItems?: LibraryFile[];
+  recentItems?: RecentGame[];
   /** 'featured' when the list is the bundled games, not the player's own. */
   recentKind?: 'recent' | 'featured';
-  onOpenRecent?: (item: LibraryFile) => void;
+  onOpenRecent?: (item: RecentGame) => void;
 }
 
 export const MenuDrawer: React.FC<MenuDrawerProps> = ({
@@ -667,7 +668,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                     onClose();
                   }}
                 >
-                  <div className="truncate">{item.name}</div>
+                  <div className="truncate">{item.name || 'Untitled game'}</div>
                   <div className="text-[0.6875rem] ui-text-faint">
                     {formatRecentLibraryFileDetail(item, recentKind)}
                   </div>
