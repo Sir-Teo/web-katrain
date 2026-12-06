@@ -442,9 +442,12 @@ export function normalizeStoredSettings(
     if ('katagoModelUrl' in parsed) {
       const normalized = normalizeModelUrl((parsed as { katagoModelUrl?: unknown }).katagoModelUrl);
       if (normalized) {
-        (parsed as { katagoModelUrl: string }).katagoModelUrl = isLegacySettings && isLegacyDefaultModelUrl(normalized)
-          ? publicUrl(KATAGO_SMALL_MODEL_PATH)
-          : normalized;
+        // katagotraining.org sends no CORS headers, so a stored link to its b18
+        // could never load; the same network is now a tier this site serves.
+        (parsed as { katagoModelUrl: string }).katagoModelUrl =
+          (isLegacySettings && isLegacyDefaultModelUrl(normalized)) || normalized === KATAGO_RECOMMENDED_MODEL_URL
+            ? publicUrl(KATAGO_SMALL_MODEL_PATH)
+            : normalized;
       } else {
         delete (parsed as { katagoModelUrl?: unknown }).katagoModelUrl;
       }

@@ -102,6 +102,29 @@ games and SGF URLs are CORS fetches, and other outside hosts are links. Keep it
 that way when adding features, or the subresource will fail on every visit
 after the first.
 
+## Model Tiers
+
+The deploy runs `node scripts/fetch-model-tiers.mjs dist` after the build. It
+downloads the Balanced (`g170e-b10c128`, CC0) and Strong
+(`kata1-b18c384nbt-s9996604416-d4316597426`, KataGo network license) networks,
+refuses either if its SHA-256 differs from the one pinned in
+`src/engine/katago/modelTiers.ts`, rewrites their large weight arrays in half
+precision, and writes:
+
+- `models/<network>.<sha12>.half.bin.gz`: 5.6 MB and 49 MB. The name carries
+  the content hash, so a cached copy can never disagree with the manifest.
+- `model-tiers.json`: sizes and hashes, for the file as served and decompressed
+  (some hosts send `.gz` with `Content-Encoding: gzip`).
+- `models/NETWORK-LICENSES.txt`: the notice the kata1 license requires.
+
+The sources are cached between runs with `actions/cache`. Neither network can be
+loaded from its upstream host in the browser, because neither host sends CORS
+headers; serving them from this site is what makes them usable.
+
+GitHub Pages has a soft bandwidth limit of 100 GB a month. Each first download
+of Strong is 49 MB, so about 2,000 of them a month reach it. The service worker
+caches the file, so a reader downloads it once.
+
 ## Service Worker and Offline Cache
 
 The production app registers `sw.js` after page load. Development builds do not

@@ -9,10 +9,6 @@ import { ENGINE_MAX_TIME_MS, ENGINE_MAX_VISITS } from '../engine/katago/limits';
 import {
     KATAGO_HUMAN_MODEL_SIZE,
     KATAGO_HUMAN_MODEL_URL,
-    KATAGO_RECOMMENDED_MODEL_NAME,
-    KATAGO_RECOMMENDED_MODEL_SIZE,
-    KATAGO_RECOMMENDED_MODEL_UPLOADED,
-    KATAGO_RECOMMENDED_MODEL_URL,
     KATAGO_SMALL_MODEL_PATH,
 } from '../engine/katago/modelDefaults';
 import { KATAGO_HUMAN_PROFILES } from '../engine/katago/searchParams';
@@ -74,6 +70,7 @@ import {
     type BrowserBackendAvailability,
 } from '../utils/backendAvailability';
 import { DraftNumberInput } from './DraftNumberInput';
+import { ModelTierPicker } from './ModelTierPicker';
 
 const OFFICIAL_MODELS: Array<{
     label: string;
@@ -85,16 +82,6 @@ const OFFICIAL_MODELS: Array<{
     downloadAndLoad?: boolean;
     browserLoadable?: boolean;
 }> = [
-    {
-        label: 'Strong Browser (b18)',
-        name: KATAGO_RECOMMENDED_MODEL_NAME,
-        url: KATAGO_RECOMMENDED_MODEL_URL,
-        badge: 'Optional',
-        uploaded: KATAGO_RECOMMENDED_MODEL_UPLOADED,
-        size: KATAGO_RECOMMENDED_MODEL_SIZE,
-        downloadAndLoad: true,
-        browserLoadable: true,
-    },
     {
         label: 'Latest / Strongest (b40)',
         name: 'kata1-zhizi-b40c768nbt-fdx6d',
@@ -2324,26 +2311,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         <AnalysisModelNotice modelUrl={settings.katagoModelUrl} modelName={engineModelName} />
                                     </div>
 
+                                    <div className="mt-4">
+                                        <ModelTierPicker
+                                            modelUrl={settings.katagoModelUrl}
+                                            modelName={engineModelName}
+                                            backend={engineBackend ?? null}
+                                            onSelect={(url) => {
+                                                setModelUploadError(null);
+                                                if (isUploadedModel) {
+                                                    // Revokes the blob and forgets the saved upload.
+                                                    clearUploadedModelUrl(url);
+                                                    setUploadedModelInfo(null);
+                                                }
+                                                updateSettings({ katagoModelUrl: url });
+                                            }}
+                                        />
+                                    </div>
+
                                     <div className="mt-4 space-y-2">
                                         <label htmlFor="settings-katago-model-url" className="text-[var(--ui-text-muted)] block">Model URL</label>
-                                        <div className="flex flex-wrap gap-2">
-                                            <button
-                                                type="button"
-                                                className={pillButtonClass}
-                                                onClick={() => updateSettings({ katagoModelUrl: SMALL_MODEL_URL })}
-                                                title="Lightweight test weights for trying the app"
-                                            >
-                                                Small Model (test)
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className={pillButtonClass}
-                                                onClick={() => updateSettings({ katagoModelUrl: KATAGO_RECOMMENDED_MODEL_URL })}
-                                                title={`Stronger b18 browser weights (${KATAGO_RECOMMENDED_MODEL_SIZE})`}
-                                            >
-                                                Strong b18 ({KATAGO_RECOMMENDED_MODEL_SIZE})
-                                            </button>
-                                        </div>
                                         <input
                                             id="settings-katago-model-url"
                                             type="text"

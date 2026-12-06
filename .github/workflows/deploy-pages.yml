@@ -48,6 +48,22 @@ jobs:
       - name: Build
         run: npm run build
 
+      # The Balanced and Strong networks are not in the repository (the strong
+      # one is 98 MB). The script downloads them, checks them against the
+      # SHA-256 pinned in src/engine/katago/modelTiers.ts, halves their large
+      # weight arrays and writes them, model-tiers.json and the license notice
+      # into dist/. The cache keeps one upstream outage from blocking a deploy
+      # of app code; a changed upstream file fails the build instead of shipping.
+      - name: Cache model sources
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/web-katrain-models
+          key: model-tier-sources-${{ hashFiles('src/engine/katago/modelTiers.ts') }}
+          restore-keys: model-tier-sources-
+
+      - name: Fetch model tiers
+        run: node scripts/fetch-model-tiers.mjs dist
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:

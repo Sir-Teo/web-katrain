@@ -144,6 +144,9 @@ export interface KataGoAnalyzeResponse {
   canceled?: boolean;
   backend?: string;
   modelName?: string;
+  /** Network evaluations a second at the best batch size so far, on this board. */
+  evalsPerSecond?: number;
+  boardArea?: number;
   analysis?: KataGoAnalysisPayload;
   error?: string;
   humanPolicyError?: string;

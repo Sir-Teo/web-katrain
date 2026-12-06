@@ -1,10 +1,66 @@
+/**
+ * Where one weight array sits in a model file: from its marker to the end of
+ * its data. Reported to an observer so a tool can rewrite the arrays -- to half
+ * precision, say -- without its own copy of the model's layout, which only the
+ * parser knows: the file gives each array's length nowhere but in the shapes
+ * that precede it.
+ */
+export interface BinaryBlock {
+  readonly markerStart: number;
+  readonly dataStart: number;
+  readonly dataEnd: number;
+  readonly count: number;
+  readonly half: boolean;
+}
+
+export type BinaryBlockObserver = (block: BinaryBlock) => void;
+
+const FLOAT_MARKER = [0x40, 0x42, 0x49, 0x4e, 0x40] as const; // @BIN@
+/**
+ * This app's own marker: IEEE half-precision little-endian values follow. Not
+ * a KataGo format -- KataGo writes `@BIN@` float32 only. Halving the large
+ * convolution and matrix weights halves a network's download, and the error it
+ * adds is far below what changes a search (see modelHalf.ts).
+ */
+const HALF_MARKER = [0x40, 0x48, 0x41, 0x4c, 0x46, 0x40] as const; // @HALF@
+
+let halfToFloatTable: Float32Array | null = null;
+
+/** Every half-precision bit pattern as a float32, built once on first use. */
+function halfTable(): Float32Array {
+  if (halfToFloatTable) return halfToFloatTable;
+  const table = new Float32Array(65536);
+  for (let bits = 0; bits < 65536; bits++) {
+    const sign = bits & 0x8000 ? -1 : 1;
+    const exponent = (bits >> 10) & 0x1f;
+    const mantissa = bits & 0x3ff;
+    let value: number;
+    if (exponent === 0) value = mantissa * 2 ** -24;
+    else if (exponent === 31) value = mantissa === 0 ? Infinity : Number.NaN;
+    else value = (1 + mantissa / 1024) * 2 ** (exponent - 15);
+    table[bits] = sign * value;
+  }
+  halfToFloatTable = table;
+  return table;
+}
+
 export class KataGoBinModelParser {
   private readonly data: Uint8Array;
   private idx = 0;
   private readonly decoder = new TextDecoder('utf-8');
+  private readonly observer: BinaryBlockObserver | null;
 
-  constructor(data: Uint8Array) {
+  constructor(data: Uint8Array, observer?: BinaryBlockObserver) {
     this.data = data;
+    this.observer = observer ?? null;
+  }
+
+  private markerAt(marker: readonly number[]): boolean {
+    if (this.idx + marker.length > this.data.length) return false;
+    for (let i = 0; i < marker.length; i++) {
+      if (this.data[this.idx + i] !== marker[i]) return false;
+    }
+    return true;
   }
 
   private skipWhitespace(): void {
@@ -48,29 +104,29 @@ export class KataGoBinModelParser {
 
   readBinaryFloats(count: number): Float32Array {
     this.skipWhitespace();
-    const marker = this.data.subarray(this.idx, this.idx + 5);
-    if (
-      marker.length !== 5 ||
-      marker[0] !== 0x40 || // @
-      marker[1] !== 0x42 || // B
-      marker[2] !== 0x49 || // I
-      marker[3] !== 0x4e || // N
-      marker[4] !== 0x40 // @
-    ) {
-      throw new Error('Expected @BIN@ marker');
-    }
-    this.idx += 5;
+    const markerStart = this.idx;
+    const half = this.markerAt(HALF_MARKER);
+    if (!half && !this.markerAt(FLOAT_MARKER)) throw new Error('Expected @BIN@ marker');
+    this.idx += half ? HALF_MARKER.length : FLOAT_MARKER.length;
 
-    const byteLen = count * 4;
+    const dataStart = this.idx;
+    const byteLen = count * (half ? 2 : 4);
     const absStart = this.data.byteOffset + this.idx;
     const absEnd = absStart + byteLen;
-    if (absEnd > this.data.buffer.byteLength) throw new Error('Unexpected EOF while reading binary floats');
+    if (absEnd > this.data.byteOffset + this.data.length) throw new Error('Unexpected EOF while reading binary floats');
 
+    // slice() copies, which also aligns the view for the typed array.
     const buf = this.data.buffer.slice(absStart, absEnd);
     this.idx += byteLen;
+    this.observer?.({ markerStart, dataStart, dataEnd: this.idx, count, half });
     this.skipWhitespace();
 
-    return new Float32Array(buf);
+    if (!half) return new Float32Array(buf);
+    const bits = new Uint16Array(buf);
+    const table = halfTable();
+    const out = new Float32Array(count);
+    for (let i = 0; i < count; i++) out[i] = table[bits[i]!]!;
+    return out;
   }
 }
 

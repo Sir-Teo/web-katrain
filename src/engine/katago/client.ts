@@ -1,6 +1,7 @@
 import type { KataGoWorkerRequest, KataGoWorkerResponse } from './types';
 import type { BoardState, GameRules, KataGoBackendPreference, Move, Player, RegionOfInterest } from '../../types';
 import { getWorkerConstructor } from '../../utils/browserWorker';
+import { recordEngineSpeed } from '../../utils/engineSpeed';
 import type { AnalysisQueueSignal } from '../../utils/analysisQueue';
 
 type Analysis = NonNullable<Extract<KataGoWorkerResponse, { type: 'katago:analyze_result' }>['analysis']>;
@@ -122,8 +123,12 @@ class KataGoEngineClient {
         }
         this.syncEngineInfo(msg);
         this.reportHumanPolicyError(msg.humanPolicyError);
-        if (!msg.ok || !msg.analysis) pending.reject(new Error(msg.error ?? 'Analysis failed'));
-        else pending.resolve(msg.analysis);
+        if (!msg.ok || !msg.analysis) {
+          pending.reject(new Error(msg.error ?? 'Analysis failed'));
+          return;
+        }
+        recordEngineSpeed(msg);
+        pending.resolve(msg.analysis);
         return;
       }
       if (msg.type === 'katago:eval_result') {

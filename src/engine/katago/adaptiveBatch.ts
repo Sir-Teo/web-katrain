@@ -77,6 +77,21 @@ export class BatchLatencyTracker {
     return chosen;
   }
 
+  /**
+   * Network evaluations a second at the best batch size measured so far, or
+   * null before the first batch. A search visit costs about one evaluation,
+   * so this is close to the visits a second the device can sustain.
+   */
+  bestThroughputPerSecond(): number | null {
+    let best: number | null = null;
+    for (const [size, ms] of this.latencyBySize) {
+      if (!(ms > 0)) continue;
+      const perSecond = (size * 1000) / ms;
+      if (best === null || perSecond > best) best = perSecond;
+    }
+    return best;
+  }
+
   record(size: number, elapsedMs: number): void {
     if (!(size >= 1) || !Number.isFinite(elapsedMs) || elapsedMs < 0) return;
     const previous = this.latencyBySize.get(size);

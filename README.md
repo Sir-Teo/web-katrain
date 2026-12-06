@@ -147,10 +147,23 @@ testing and casual UI work, not strong analysis.
 The review panel identifies this model and offers **Choose model**, which opens
 the model setting directly. More visits alone do not replace stronger weights.
 
-For real analysis, Settings offers the recommended browser-practical b18
-network:
+For real analysis, Settings offers three networks under **Network**:
 
-`kata1-b18c384nbt-s9996604416-d4316597426.bin.gz` (~96 MB)
+| Tier | Network | Download |
+| --- | --- | --- |
+| Quick | `g170-b6c96` (bundled) | 3.8 MB |
+| Balanced | `g170e-b10c128` | 5.6 MB |
+| Strong | `kata1-b18c384nbt-s9996604416-d4316597426` | 49 MB |
+
+Balanced and Strong are served from this site. The deploy fetches them, checks
+them against pinned SHA-256 hashes, and stores their large weight arrays in half
+precision, which halves the download and moves policy priors by under a tenth
+of a percentage point (`scripts/fetch-model-tiers.mjs`, `npm run models:tiers`
+for local development). The picker shows each tier's expected speed on your
+device, estimated from the speed of your last analysis, and recommends the
+strongest one that runs comfortably. Downloads show progress, are verified,
+and stay available offline. Network licenses ship in
+`models/NETWORK-LICENSES.txt`.
 
 You can also enter a KataGo model URL or upload `.bin`, `.gz`, or `.bin.gz`
 weights for the session. The parser supports KataGo model versions 8 through

@@ -30,6 +30,7 @@ import {
   shouldCacheKataGoFallbackForRequest,
 } from './backendFallback';
 import { BOARD_AREA, BOARD_SIZE, PASS_MOVE, setBoardSize } from './fastBoard';
+import { batchLatencyTrackerFor } from './adaptiveBatch';
 import { postprocessKataGoV8 } from './evalV8';
 import { humanSlMetadataRow } from './humanSlProfile';
 import { detectSearchThreadCount } from '../../utils/workerThreads';
@@ -135,6 +136,12 @@ function postBackendNote(): void {
   if (!backendNote || backendNote === postedBackendNote) return;
   postedBackendNote = backendNote;
   post({ type: 'katago:notice', level: 'warn', message: backendNote });
+}
+
+/** What the search has measured of this network's speed, for the model picker. */
+function speedReport(net: object): { evalsPerSecond?: number; boardArea?: number } {
+  const evalsPerSecond = batchLatencyTrackerFor(net, BOARD_AREA).bestThroughputPerSecond();
+  return evalsPerSecond === null ? {} : { evalsPerSecond, boardArea: BOARD_AREA };
 }
 
 function describeError(err: unknown): string {
@@ -969,6 +976,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
           modelName: loadedModelName,
           analysis,
           humanPolicyError,
+          ...(type === 'katago:analyze_result' && model ? speedReport(model) : {}),
         },
         collectAnalysisTransferables(analysis)
       );

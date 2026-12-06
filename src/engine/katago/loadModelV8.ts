@@ -1,4 +1,5 @@
 import {
+  type BinaryBlockObserver,
   KataGoBinModelParser,
   parseActivationKind,
   parseBatchNormV8,
@@ -11,8 +12,8 @@ import type { ParsedKataGoModelV8 } from './modelV8';
 /** KataGo SGFMetadata::METADATA_INPUT_NUM_CHANNELS for meta encoder version 1. */
 export const NUM_INPUT_META_CHANNELS_V1 = 192;
 
-export function parseKataGoModelV8(data: Uint8Array): ParsedKataGoModelV8 {
-  const p = new KataGoBinModelParser(data);
+export function parseKataGoModelV8(data: Uint8Array, onBinaryBlock?: BinaryBlockObserver): ParsedKataGoModelV8 {
+  const p = new KataGoBinModelParser(data, onBinaryBlock);
 
   const modelName = p.readToken();
   const modelVersion = p.readInt();

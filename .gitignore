@@ -17,6 +17,9 @@ dist-ssr
 public/models/*.bin.gz
 public/models/*.txt.gz
 !public/models/katago-small.bin.gz
+# Written by scripts/fetch-model-tiers.mjs for local development.
+public/model-tiers.json
+public/models/NETWORK-LICENSES.txt
 public/tfjs/*.wasm
 
 # Editor directories and files
