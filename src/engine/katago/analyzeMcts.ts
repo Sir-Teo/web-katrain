@@ -3581,6 +3581,29 @@ export class MctsSearch {
   }
 
   /**
+   * The size of the tree under the current root: distinct nodes (a transposition
+   * counts once), how many of them have been expanded, and how many candidate
+   * moves those expansions hold. For memory measurements and diagnostics.
+   */
+  getTreeStats(): { nodes: number; expandedNodes: number; candidateMoves: number } {
+    const seen = new Set<Node>();
+    const stack: Node[] = [this.rootNode];
+    let expandedNodes = 0;
+    let candidateMoves = 0;
+    while (stack.length > 0) {
+      const node = stack.pop()!;
+      if (seen.has(node)) continue;
+      seen.add(node);
+      const edges = node.edges;
+      if (!edges) continue;
+      expandedNodes++;
+      candidateMoves += edges.length;
+      for (const e of edges) if (e.child) stack.push(e.child);
+    }
+    return { nodes: seen.size, expandedNodes, candidateMoves };
+  }
+
+  /**
    * KataGo Search::shouldSuppressPass (cpp/search/searchhelpers.cpp). Under territory
    * scoring, passing is taken off the table while some move that is not deep in the
    * opponent's territory still costs nothing to play, so dame get filled instead of
