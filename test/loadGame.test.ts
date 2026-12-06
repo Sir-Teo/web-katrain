@@ -28,18 +28,8 @@ describe('GameStore loadGame', () => {
         // Reset
         store.resetGame();
 
-        const sgfData = {
-            moves: [
-                { x: 3, y: 3, player: 'black' as const },
-                { x: 15, y: 15, player: 'white' as const }
-            ],
-            initialBoard: Array(DEFAULT_BOARD_SIZE).fill(null).map(() => Array(DEFAULT_BOARD_SIZE).fill(null)),
-            komi: 7.5
-        };
-        // Add a handicap stone manually to initialBoard
-        sgfData.initialBoard[9][9] = 'black';
-
-        store.loadGame(sgfData);
+        // A setup stone at the center, then two moves.
+        store.loadGame(parseSgf('(;GM[1]SZ[19]KM[7.5]AB[jj];B[dd];W[pp])'));
 
         const state = useGameStore.getState();
 

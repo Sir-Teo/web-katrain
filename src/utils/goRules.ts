@@ -5,12 +5,8 @@ import type { GameRules } from '../types';
  *
  * The parameters below are a direct transcription of `parseRulesHelper` in
  * KataGo's `cpp/game/rules.cpp`. They drive three things: the rule inputs the
- * network is given (`featuresV7`), whether multi-stone suicide is a legal move,
- * and how the position is scored.
- *
- * These definitions select the intended behavior; each engine path still needs
- * validation against it. Network rule inputs alone do not establish search or
- * endgame parity (see docs/continuous-audit.md).
+ * network is given (`featuresV7Fast`), whether multi-stone suicide is a legal
+ * move, and how the position is scored.
  */
 
 type ScoringRule = 'area' | 'territory';

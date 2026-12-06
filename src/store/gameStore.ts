@@ -175,8 +175,6 @@ import {
   rebuildDescendants,
 } from './gameTree';
 import { loadStoredSettings, saveStoredSettings, defaultSettings } from './settingsPersistence';
-export { DEFAULT_KATAGO_VISITS, normalizeStoredSettings } from './settingsPersistence';
-export { selectFullGameAnalysisNodes, type SegmentProperty } from './gameTree';
 
 type ApplyEditToolOptions = {
   paintOnly?: boolean;
@@ -648,8 +646,6 @@ const scheduleAiMoveTask = (run: () => void, delayMs: number, onPositionChanged?
   }, delayMs);
   scheduledAiMoveTimers.add(timer);
 };
-
-export { lineViolatesSuperko } from '../utils/treeSuperko';
 
 /**
  * Both players have passed, so the game is over.
@@ -5878,12 +5874,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
       : createEmptyBoard(state.settings.defaultBoardSize ?? DEFAULT_BOARD_SIZE);
     const boardSize = getBoardSizeFromBoard(currentBoard);
 
-    const sgfProps = sgf.tree?.props;
-    const hasExplicitRootSetup = !!(sgfProps?.['AB']?.length || sgfProps?.['AW']?.length || sgfProps?.['AE']?.length);
-    const plRaw = sgfProps?.['PL']?.[0]?.toUpperCase();
+    const sgfProps = sgf.tree.props;
+    const hasExplicitRootSetup = !!(sgfProps['AB']?.length || sgfProps['AW']?.length || sgfProps['AE']?.length);
+    const plRaw = sgfProps['PL']?.[0]?.toUpperCase();
     const pl: Player | null = plRaw === 'B' ? 'black' : plRaw === 'W' ? 'white' : null;
     const firstMovePlayer = sgf.moves[0]?.player;
-    const ha = parseInt(sgfProps?.['HA']?.[0] ?? '0', 10);
+    const ha = parseInt(sgfProps['HA']?.[0] ?? '0', 10);
     const safeHandicap = Number.isFinite(ha) ? Math.max(0, Math.min(ha, getMaxHandicap(boardSize))) : 0;
     // Only a declared handicap of two or more places stones, and only when the
     // file does not place them itself -- in the root or, as Tygem and other
@@ -5892,7 +5888,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     // game was dropped; stones in the first node were placed twice over, and
     // White's first move usually landed on one of them. KaTrain applies the
     // same two conditions.
-    const firstChildProps = sgf.tree?.children?.[0]?.props;
+    const firstChildProps = sgf.tree.children[0]?.props;
     const firstChildPlacesStones = !!(firstChildProps?.['AB']?.length || firstChildProps?.['AW']?.length);
     const placesHandicapStones = safeHandicap >= 2 && !hasExplicitRootSetup && !firstChildPlacesStones;
     if (placesHandicapStones) {
@@ -6085,92 +6081,69 @@ export const useGameStore = create<GameStore>((set, get) => ({
       return createNode(parent, newMove, newGameState);
     };
 
-    if (sgf.tree) {
-      const rootPropsCopy = cloneProps(sgf.tree.props);
-      const rootMoveProps: Record<string, string[]> = {};
-      if (extractMove(sgf.tree.props)) {
-        for (const key of Object.keys(rootPropsCopy)) {
-          if (!ROOT_MOVE_NODE_PROPERTIES.has(key)) continue;
-          rootMoveProps[key] = rootPropsCopy[key]!;
-          delete rootPropsCopy[key];
-        }
+    const rootPropsCopy = cloneProps(sgf.tree.props);
+    const rootMoveProps: Record<string, string[]> = {};
+    if (extractMove(sgf.tree.props)) {
+      for (const key of Object.keys(rootPropsCopy)) {
+        if (!ROOT_MOVE_NODE_PROPERTIES.has(key)) continue;
+        rootMoveProps[key] = rootPropsCopy[key]!;
+        delete rootPropsCopy[key];
       }
-      delete rootPropsCopy.B;
-      delete rootPropsCopy.W;
-      const rootNote = extractKaTrainUserNoteFromSgfComment(rootPropsCopy['C']);
-      if (rootNote) newRoot.note = rootNote;
-      delete rootPropsCopy['C'];
-      if (!rootPropsCopy['RU']?.length) rootPropsCopy['RU'] = [rulesToSgfRu(rules)];
-      if (!rootPropsCopy['SZ']?.length) rootPropsCopy['SZ'] = [String(boardSize)];
-      if (safeHandicap > 0) {
-        rootPropsCopy['HA'] = [String(safeHandicap)];
-        if (!rootPropsCopy['PL']?.length && safeHandicap >= 2 && !firstChildPlacesStones) rootPropsCopy['PL'] = ['W'];
-        if (placesHandicapStones) syncRootSetupPropertiesFromBoard(rootPropsCopy, rootState.board, boardSize, safeHandicap);
-      }
-      newRoot.properties = rootPropsCopy;
-      const rootMove = extractMove(sgf.tree.props);
-      if (!rootMove && sgf.tree.props['KT'] && !newRoot.analysis) {
-        applyKtAnalysis(newRoot, sgf.tree.props['KT']);
-      }
-      if (!rootMove && sgf.tree.props['KA'] && !newRoot.analysis) {
-        applyKaAnalysis(newRoot, sgf.tree.props['KA']);
-      }
+    }
+    delete rootPropsCopy.B;
+    delete rootPropsCopy.W;
+    const rootNote = extractKaTrainUserNoteFromSgfComment(rootPropsCopy['C']);
+    if (rootNote) newRoot.note = rootNote;
+    delete rootPropsCopy['C'];
+    if (!rootPropsCopy['RU']?.length) rootPropsCopy['RU'] = [rulesToSgfRu(rules)];
+    if (!rootPropsCopy['SZ']?.length) rootPropsCopy['SZ'] = [String(boardSize)];
+    if (safeHandicap > 0) {
+      rootPropsCopy['HA'] = [String(safeHandicap)];
+      if (!rootPropsCopy['PL']?.length && safeHandicap >= 2 && !firstChildPlacesStones) rootPropsCopy['PL'] = ['W'];
+      if (placesHandicapStones) syncRootSetupPropertiesFromBoard(rootPropsCopy, rootState.board, boardSize, safeHandicap);
+    }
+    newRoot.properties = rootPropsCopy;
+    const rootMove = extractMove(sgf.tree.props);
+    if (!rootMove && sgf.tree.props['KT'] && !newRoot.analysis) {
+      applyKtAnalysis(newRoot, sgf.tree.props['KT']);
+    }
+    if (!rootMove && sgf.tree.props['KA'] && !newRoot.analysis) {
+      applyKaAnalysis(newRoot, sgf.tree.props['KA']);
+    }
 
-      // Depth-first with an explicit stack. Recursing here spent one frame per
-      // SGF node, and a game is a chain one node deep per move, so a long
-      // record overflowed the stack during import — the same ceiling the SGF
-      // parser's own walks had. Children are pushed in reverse so siblings are
-      // still built left to right, which is the order variations are shown in.
-      type SgfBuildTask = { parent: GameNode; node: NonNullable<ParsedSgf['tree']> };
-      const pushChildren = (stack: SgfBuildTask[], parent: GameNode, node: NonNullable<ParsedSgf['tree']>) => {
-        for (let i = node.children.length - 1; i >= 0; i--) {
-          stack.push({ parent, node: node.children[i]! });
-        }
-      };
+    // Depth-first with an explicit stack. Recursing here spent one frame per
+    // SGF node, and a game is a chain one node deep per move, so a long
+    // record overflowed the stack during import — the same ceiling the SGF
+    // parser's own walks had. Children are pushed in reverse so siblings are
+    // still built left to right, which is the order variations are shown in.
+    type SgfBuildTask = { parent: GameNode; node: NonNullable<ParsedSgf['tree']> };
+    const pushChildren = (stack: SgfBuildTask[], parent: GameNode, node: NonNullable<ParsedSgf['tree']>) => {
+      for (let i = node.children.length - 1; i >= 0; i--) {
+        stack.push({ parent, node: node.children[i]! });
+      }
+    };
 
-      const buildFromSgfNodes = (tasks: SgfBuildTask[]) => {
-        const stack = [...tasks].reverse();
-        while (stack.length > 0) {
-          const { parent, node } = stack.pop()!;
-          const move = extractMove(node.props);
-          if (!move) {
-            const note = extractKaTrainUserNoteFromSgfComment(node.props['C']);
-            const propsNoComments = cloneProps(node.props);
-            delete propsNoComments['C'];
-            const hasAnalysis = !!(node.props['KT']?.length || node.props['KA']?.length);
-            const hasContent = Object.keys(propsNoComments).length > 0 || !!note || hasAnalysis;
-            if (!hasContent) {
-              pushChildren(stack, parent, node);
-              continue;
-            }
-
-            const childNode = createNode(parent, null, cloneGameState(parent.gameState));
-            childNode.properties = propsNoComments;
-            if (note) childNode.note = note;
-            const rebuiltState = replayChildMove(parent, childNode, isSuicideLegal(rules));
-            childNode.gameState = rebuiltState ?? childNode.gameState;
-            if (node.props['KT'] && !childNode.analysis) {
-              applyKtAnalysis(childNode, node.props['KT']);
-            }
-            if (node.props['KA'] && !childNode.analysis) {
-              applyKaAnalysis(childNode, node.props['KA']);
-            }
-            parent.children.push(childNode);
-            pushChildren(stack, childNode, node);
+    const buildFromSgfNodes = (tasks: SgfBuildTask[]) => {
+      const stack = [...tasks].reverse();
+      while (stack.length > 0) {
+        const { parent, node } = stack.pop()!;
+        const move = extractMove(node.props);
+        if (!move) {
+          const note = extractKaTrainUserNoteFromSgfComment(node.props['C']);
+          const propsNoComments = cloneProps(node.props);
+          delete propsNoComments['C'];
+          const hasAnalysis = !!(node.props['KT']?.length || node.props['KA']?.length);
+          const hasContent = Object.keys(propsNoComments).length > 0 || !!note || hasAnalysis;
+          if (!hasContent) {
+            pushChildren(stack, parent, node);
             continue;
           }
 
-          const childNode = applyMoveToNode(parent, move);
-          if (!childNode) {
-            noteRejectedMove(parent, move, countMovesIn(node));
-            continue;
-          }
-          childNode.properties = cloneProps(node.props);
-          applySetupPropsToNode(childNode, childNode.properties, boardSize);
-          applySgfPlayerToMoveToNode(childNode, childNode.properties);
-          const nodeNote = extractKaTrainUserNoteFromSgfComment(childNode.properties['C']);
-          if (nodeNote) childNode.note = nodeNote;
-          delete childNode.properties['C'];
+          const childNode = createNode(parent, null, cloneGameState(parent.gameState));
+          childNode.properties = propsNoComments;
+          if (note) childNode.note = note;
+          const rebuiltState = replayChildMove(parent, childNode, isSuicideLegal(rules));
+          childNode.gameState = rebuiltState ?? childNode.gameState;
           if (node.props['KT'] && !childNode.analysis) {
             applyKtAnalysis(childNode, node.props['KT']);
           }
@@ -6178,43 +6151,53 @@ export const useGameStore = create<GameStore>((set, get) => ({
             applyKaAnalysis(childNode, node.props['KA']);
           }
           parent.children.push(childNode);
-
           pushChildren(stack, childNode, node);
+          continue;
         }
-      };
 
-      if (rootMove) {
-        const first = applyMoveToNode(newRoot, rootMove);
-        if (!first) {
-          noteRejectedMove(newRoot, rootMove, 1 + sgf.tree.children.reduce((n, child) => n + countMovesIn(child), 0));
+        const childNode = applyMoveToNode(parent, move);
+        if (!childNode) {
+          noteRejectedMove(parent, move, countMovesIn(node));
+          continue;
         }
-        if (first) {
-          first.properties = rootMoveProps;
-          if (sgf.tree.props['KT'] && !first.analysis) {
-            applyKtAnalysis(first, sgf.tree.props['KT']);
-          }
-          if (sgf.tree.props['KA'] && !first.analysis) {
-            applyKaAnalysis(first, sgf.tree.props['KA']);
-          }
-          newRoot.children.push(first);
-          buildFromSgfNodes(sgf.tree.children.map((child) => ({ parent: first, node: child })));
+        childNode.properties = cloneProps(node.props);
+        applySetupPropsToNode(childNode, childNode.properties, boardSize);
+        applySgfPlayerToMoveToNode(childNode, childNode.properties);
+        const nodeNote = extractKaTrainUserNoteFromSgfComment(childNode.properties['C']);
+        if (nodeNote) childNode.note = nodeNote;
+        delete childNode.properties['C'];
+        if (node.props['KT'] && !childNode.analysis) {
+          applyKtAnalysis(childNode, node.props['KT']);
         }
-      } else {
-        buildFromSgfNodes(sgf.tree.children.map((child) => ({ parent: newRoot, node: child })));
+        if (node.props['KA'] && !childNode.analysis) {
+          applyKaAnalysis(childNode, node.props['KA']);
+        }
+        parent.children.push(childNode);
+
+        pushChildren(stack, childNode, node);
+      }
+    };
+
+    if (rootMove) {
+      const first = applyMoveToNode(newRoot, rootMove);
+      if (!first) {
+        noteRejectedMove(newRoot, rootMove, 1 + sgf.tree.children.reduce((n, child) => n + countMovesIn(child), 0));
+      }
+      if (first) {
+        first.properties = rootMoveProps;
+        if (sgf.tree.props['KT'] && !first.analysis) {
+          applyKtAnalysis(first, sgf.tree.props['KT']);
+        }
+        if (sgf.tree.props['KA'] && !first.analysis) {
+          applyKaAnalysis(first, sgf.tree.props['KA']);
+        }
+        newRoot.children.push(first);
+        buildFromSgfNodes(sgf.tree.children.map((child) => ({ parent: first, node: child })));
       }
     } else {
-      // Legacy: just the main line (no SGF tree provided)
-      let cursor: GameNode = newRoot;
-      for (const [index, mv] of sgf.moves.entries()) {
-        const child = applyMoveToNode(cursor, { x: mv.x, y: mv.y, player: mv.player });
-        if (!child) {
-          noteRejectedMove(cursor, { x: mv.x, y: mv.y, player: mv.player }, sgf.moves.length - index);
-          break;
-        }
-        cursor.children.push(child);
-        cursor = child;
-      }
+      buildFromSgfNodes(sgf.tree.children.map((child) => ({ parent: newRoot, node: child })));
     }
+
 
     const rootPropsForNavigation = newRoot.properties ?? {};
     const hasMarkersAtRoot = !!(

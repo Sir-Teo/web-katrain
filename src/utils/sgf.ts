@@ -653,7 +653,7 @@ export interface ParsedSgf {
     moves: { x: number, y: number, player: Player }[];
     initialBoard: BoardState;
     komi: number;
-    tree?: ParsedSgfNode;
+    tree: ParsedSgfNode;
 }
 
 

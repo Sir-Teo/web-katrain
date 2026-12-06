@@ -24,7 +24,7 @@ describe('DesktopDashboard', () => {
     // here. An interface this wide accumulates that kind of thing quietly, and
     // a dead prop is a thing Layout still has to compute and keep correct.
     const source = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
-    const match = /export interface DesktopDashboardProps \{([\s\S]*?)\n\}/.exec(source);
+    const match = /interface DesktopDashboardProps \{([\s\S]*?)\n\}/.exec(source);
     expect(match, 'DesktopDashboardProps not found').not.toBeNull();
 
     const body = match![1]!;

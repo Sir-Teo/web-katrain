@@ -14,7 +14,6 @@ import {
   hasStoredSettings,
   readFirstRunAnswer,
   readFirstRunDecision,
-  STORED_SETTINGS_KEYS,
   writeFirstRunAnswer,
 } from '../src/utils/firstRun';
 import { isLayoutPreset } from '../src/utils/layoutPreset';
@@ -164,16 +163,11 @@ describe('first-run storage', () => {
     expect(readFirstRunAnswer()).toBe('kyu');
   });
 
-  it('counts settings under any of the stored keys as a previous visit', () => {
+  it('counts stored settings as a previous visit', () => {
     stubStorage();
     expect(hasStoredSettings()).toBe(false);
-
-    for (const key of STORED_SETTINGS_KEYS) {
-      stubStorage({ [key]: '{}' });
-      expect(hasStoredSettings(), key).toBe(true);
-    }
-    // The same key the store saves to, so seeded test fixtures count.
-    expect(STORED_SETTINGS_KEYS[0]).toBe('web-katrain:settings:v3');
+    stubStorage({ 'web-katrain:settings:v3': '{}' });
+    expect(hasStoredSettings()).toBe(true);
   });
 
   it('decides from what the browser holds', () => {

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { normalizeStoredSettings, useGameStore } from '../src/store/gameStore';
+import { useGameStore } from '../src/store/gameStore';
+import { normalizeStoredSettings } from '../src/store/settingsPersistence';
 import { layoutSource } from './helpers/sourceFiles';
 import {
   DEFAULT_LAYOUT_PRESET,
@@ -65,13 +66,13 @@ describe('layout presets', () => {
 
 describe('stored layout preset', () => {
   it('keeps a valid stored preset', () => {
-    expect(normalizeStoredSettings({ layoutPreset: 'simple' }, null)?.layoutPreset).toBe('simple');
-    expect(normalizeStoredSettings({ layoutPreset: 'pro' }, null)?.layoutPreset).toBe('pro');
+    expect(normalizeStoredSettings({ layoutPreset: 'simple' })?.layoutPreset).toBe('simple');
+    expect(normalizeStoredSettings({ layoutPreset: 'pro' })?.layoutPreset).toBe('pro');
   });
 
   it('drops an invalid one so the default takes over', () => {
     for (const layoutPreset of ['beginner', 3, null, ['simple']]) {
-      const settings = normalizeStoredSettings({ layoutPreset, soundEnabled: false }, null);
+      const settings = normalizeStoredSettings({ layoutPreset, soundEnabled: false });
       expect(settings).not.toBeNull();
       expect(settings).not.toHaveProperty('layoutPreset');
       expect(settings?.soundEnabled).toBe(false);
@@ -79,7 +80,7 @@ describe('stored layout preset', () => {
   });
 
   it('leaves settings saved before presets existed without one, so they load as Pro', () => {
-    const settings = normalizeStoredSettings({ soundEnabled: false, analysisExperience: 'coach' }, null);
+    const settings = normalizeStoredSettings({ soundEnabled: false, analysisExperience: 'coach' });
     expect(settings).not.toHaveProperty('layoutPreset');
     expect({ ...useGameStore.getState().settings, ...settings }.layoutPreset).toBe('pro');
   });

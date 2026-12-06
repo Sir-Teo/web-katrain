@@ -17,17 +17,7 @@ import { getMaxHandicap, normalizeBoardSize } from '../utils/boardSize';
 import { isGameRules } from '../utils/goRules';
 import { readLocalStorage, writeLocalStorage } from '../utils/storage';
 
-const SETTINGS_STORAGE_KEY = 'web-katrain:settings:v3';
-const LEGACY_SETTINGS_STORAGE_KEYS = ['web-katrain:settings:v2', 'web-katrain:settings:v1'] as const;
-const OLD_DEFAULT_KATAGO_VISITS = 500;
-/**
- * Stamped on every save. The visits default went from 500 to 5000 while this
- * key was current, so stored settings holding 500 had to be read as the old
- * default -- but a 500 chosen afterwards is a choice, and it came back as 5000
- * on every reload. Settings saved since carry this, and keep their 500.
- */
-const SETTINGS_REVISION_FIELD = 'settingsRevision';
-const SETTINGS_REVISION = 1;
+export const SETTINGS_STORAGE_KEY = 'web-katrain:settings:v3';
 export const DEFAULT_KATAGO_VISITS = 5000;
 
 const normalizeModelUrl = (value: unknown): string | null => {
@@ -48,18 +38,6 @@ const normalizeKataGoBackend = (value: unknown): KataGoBackendPreference | null 
   return value === 'wasm' || value === 'webgpu' || value === 'cpu' ? value : null;
 };
 
-const isLegacyDefaultModelUrl = (value: string): boolean => {
-  const legacyPath = `/${KATAGO_SMALL_MODEL_PATH}`;
-  return (
-    value === KATAGO_RECOMMENDED_MODEL_URL ||
-    value === publicUrl(KATAGO_SMALL_MODEL_PATH) ||
-    value === KATAGO_SMALL_MODEL_PATH ||
-    value === legacyPath ||
-    value.endsWith(legacyPath)
-  );
-};
-
-
 /**
  * Make sense of whatever is in localStorage under the settings key.
  *
@@ -73,13 +51,8 @@ const isLegacyDefaultModelUrl = (value: string): boolean => {
  * Separated from the read so it can be tested and fuzzed, which is the only
  * reason it is exported.
  */
-export function normalizeStoredSettings(
-  parsed: unknown,
-  legacyKey?: string | null,
-): Partial<GameSettings> | null {
+export function normalizeStoredSettings(parsed: unknown): Partial<GameSettings> | null {
   {
-    const isLegacySettings = legacyKey != null;
-    const isV1Settings = legacyKey === 'web-katrain:settings:v1';
     // An array is an object as far as typeof is concerned, and spreading one
     // over the defaults would put numeric keys into the settings.
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
@@ -97,9 +70,7 @@ export function normalizeStoredSettings(
         // katagotraining.org sends no CORS headers, so a stored link to its b18
         // could never load; the same network is now a tier this site serves.
         (parsed as { katagoModelUrl: string }).katagoModelUrl =
-          (isLegacySettings && isLegacyDefaultModelUrl(normalized)) || normalized === KATAGO_RECOMMENDED_MODEL_URL
-            ? publicUrl(KATAGO_SMALL_MODEL_PATH)
-            : normalized;
+          normalized === KATAGO_RECOMMENDED_MODEL_URL ? publicUrl(KATAGO_SMALL_MODEL_PATH) : normalized;
       } else {
         delete (parsed as { katagoModelUrl?: unknown }).katagoModelUrl;
       }
@@ -107,17 +78,10 @@ export function normalizeStoredSettings(
     if ('katagoBackend' in parsed) {
       const backend = normalizeKataGoBackend((parsed as { katagoBackend?: unknown }).katagoBackend);
       if (backend) {
-        (parsed as { katagoBackend: KataGoBackendPreference }).katagoBackend =
-          isV1Settings && backend === 'wasm' ? 'webgpu' : backend;
+        (parsed as { katagoBackend: KataGoBackendPreference }).katagoBackend = backend;
       } else {
         delete (parsed as { katagoBackend?: unknown }).katagoBackend;
       }
-    }
-    const revision = (parsed as Record<string, unknown>)[SETTINGS_REVISION_FIELD];
-    delete (parsed as Record<string, unknown>)[SETTINGS_REVISION_FIELD];
-    const savedBeforeRevisions = typeof revision !== 'number';
-    if (savedBeforeRevisions && (parsed as { katagoVisits?: unknown }).katagoVisits === OLD_DEFAULT_KATAGO_VISITS) {
-      (parsed as { katagoVisits: number }).katagoVisits = DEFAULT_KATAGO_VISITS;
     }
     if ('boardTheme' in parsed) {
       if (!isBoardThemeId((parsed as { boardTheme?: unknown }).boardTheme)) {
@@ -270,20 +234,15 @@ export function normalizeStoredSettings(
 
 export const loadStoredSettings = (): Partial<GameSettings> | null => {
   try {
-    const rawCurrent = readLocalStorage(SETTINGS_STORAGE_KEY);
-    const legacyEntry = rawCurrent
-      ? null
-      : LEGACY_SETTINGS_STORAGE_KEYS.map((key) => ({ key, raw: readLocalStorage(key) })).find((entry) => entry.raw);
-    const raw = rawCurrent ?? legacyEntry?.raw;
-    if (!raw) return null;
-    return normalizeStoredSettings(JSON.parse(raw), legacyEntry?.key ?? null);
+    const raw = readLocalStorage(SETTINGS_STORAGE_KEY);
+    return raw ? normalizeStoredSettings(JSON.parse(raw)) : null;
   } catch {
     return null;
   }
 };
 
 export const saveStoredSettings = (settings: GameSettings): void => {
-  writeLocalStorage(SETTINGS_STORAGE_KEY, JSON.stringify({ ...settings, [SETTINGS_REVISION_FIELD]: SETTINGS_REVISION }));
+  writeLocalStorage(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
 };
 
 

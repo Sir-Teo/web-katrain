@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeStoredSettings } from '../src/store/gameStore';
+import { normalizeStoredSettings } from '../src/store/settingsPersistence';
 
 /**
  * localStorage is input the app did not write: editable by hand, kept across
@@ -22,14 +22,6 @@ describe('normalizeStoredSettings', () => {
 
   it.each(['latin42', 7, null, [], {}])('drops an invalid legacy game encoding: %j', (legacyGameEncoding) => {
     expect(normalizeStoredSettings({ legacyGameEncoding })).not.toHaveProperty('legacyGameEncoding');
-  });
-
-  it('moves a visit count off the old default rather than pinning someone to it', () => {
-    // Anyone who never touched the setting is carrying the previous default,
-    // and leaving it would keep them on it forever. A number they chose that
-    // happens to differ is left alone.
-    expect(normalizeStoredSettings({ katagoVisits: 500 })?.katagoVisits).not.toBe(500);
-    expect(normalizeStoredSettings({ katagoVisits: 501 })?.katagoVisits).toBe(501);
   });
 
   it('refuses anything that is not a settings object', () => {

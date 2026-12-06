@@ -11,7 +11,8 @@ import {
   STUDENT_LEVELS,
   studentLevelScale,
 } from '../src/utils/studentLevel';
-import { normalizeStoredSettings, useGameStore } from '../src/store/gameStore';
+import { useGameStore } from '../src/store/gameStore';
+import { normalizeStoredSettings } from '../src/store/settingsPersistence';
 
 describe('student level', () => {
   it('runs from 20 kyu to 5 dan', () => {

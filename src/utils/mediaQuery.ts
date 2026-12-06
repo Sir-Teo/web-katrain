@@ -1,8 +1,3 @@
-type LegacyMediaQueryList = MediaQueryList & {
-  addListener?: (listener: (event: MediaQueryListEvent) => void) => void;
-  removeListener?: (listener: (event: MediaQueryListEvent) => void) => void;
-};
-
 export function getMediaQueryList(query: string): MediaQueryList | null {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return null;
   try {
@@ -20,23 +15,12 @@ export function subscribeMediaQueryList(
   mediaQueryList: MediaQueryList,
   listener: (event: MediaQueryListEvent) => void
 ): () => void {
-  const legacyMediaQueryList = mediaQueryList as LegacyMediaQueryList;
-
   try {
-    if (typeof mediaQueryList.addEventListener === 'function') {
-      mediaQueryList.addEventListener('change', listener);
-      return () => mediaQueryList.removeEventListener('change', listener);
-    }
-
-    if (typeof legacyMediaQueryList.addListener === 'function') {
-      legacyMediaQueryList.addListener(listener);
-      return () => legacyMediaQueryList.removeListener?.(listener);
-    }
+    mediaQueryList.addEventListener('change', listener);
+    return () => mediaQueryList.removeEventListener('change', listener);
   } catch {
     return () => {};
   }
-
-  return () => {};
 }
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';

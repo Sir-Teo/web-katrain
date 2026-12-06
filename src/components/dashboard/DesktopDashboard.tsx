@@ -33,7 +33,7 @@ import { ANALYSIS_VISIT_PRESETS, clampAnalysisVisits, visitPresetLabel } from '.
 import { formatRulesLabel } from '../../utils/gameInfoDisplay';
 import { GameInfoPanel } from '../GameInfoPanel';
 import { formatReadableScoreLead, formatWinRateFavorLabel, POINTS_LOST_EXPLANATION } from '../../utils/analysisSummary';
-import { readLocalStorage, removeLocalStorage, writeLocalStorage } from '../../utils/storage';
+import { readLocalStorage, writeLocalStorage } from '../../utils/storage';
 import { getResizeObserverConstructor } from '../../utils/resizeObserver';
 import { useDocumentFlag } from '../../hooks/useDocumentFlag';
 import { getLayoutSurfaces } from '../../utils/layoutPreset';
@@ -238,7 +238,6 @@ type PopoverInputMode = 'pointer' | 'keyboard';
  * on it, which is what the prefix is for.
  */
 const HERO_DISMISSED_KEY = 'web-katrain:hero_dismissed:v1';
-const LEGACY_HERO_DISMISSED_KEY = 'wk-getting-started-dismissed';
 type DashboardOverlayKey = keyof Pick<
   GameSettings,
   | 'analysisShowChildren'
@@ -349,16 +348,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
   const moveInputValue = moveInputDraft ?? String(moveCount);
 
   // ---- first-run hero ----
-  const [heroDismissed, setHeroDismissed] = useState(() => {
-    if (readLocalStorage(HERO_DISMISSED_KEY) === 'true') return true;
-    // Anyone who dismissed this before the rename should not meet it again.
-    if (readLocalStorage(LEGACY_HERO_DISMISSED_KEY) === 'true') {
-      writeLocalStorage(HERO_DISMISSED_KEY, 'true');
-      removeLocalStorage(LEGACY_HERO_DISMISSED_KEY);
-      return true;
-    }
-    return false;
-  });
+  const [heroDismissed, setHeroDismissed] = useState(() => readLocalStorage(HERO_DISMISSED_KEY) === 'true');
   const dismissHero = useCallback(() => {
     setHeroDismissed(true);
     writeLocalStorage(HERO_DISMISSED_KEY, 'true');

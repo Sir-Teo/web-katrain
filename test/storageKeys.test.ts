@@ -16,9 +16,6 @@ const files = sources('src').map((path) => ({ path, source: readFileSync(path, '
  * with every other project on it, so every key this app stores carries the
  * `web-katrain:` prefix. It also carries a version, because a stored value that
  * changes meaning has nowhere else to say so.
- *
- * One key had neither: `wk-getting-started-dismissed`, which is exactly why a
- * sweep for `'web-katrain:...'` never found it.
  */
 describe('stored keys', () => {
   it('are namespaced and versioned', () => {
@@ -33,7 +30,6 @@ describe('stored keys', () => {
       // not storage at all.
       for (const match of source.matchAll(/const (\w*KEY)\s*=\s*'([^']+)'/g)) {
         const [, name, key] = match as unknown as [string, string, string];
-        if (/^LEGACY/.test(name)) continue;
         const reachesStorage = new RegExp(
           `(?:read|write|remove)(?:Local|Session)Storage\\(\\s*${name}\\b`,
         ).test(source);

@@ -1636,10 +1636,6 @@ export const Layout: React.FC = () => {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // NOTE: desktop responsive panel behavior (library/sidebar open state per
-  // viewport width) is now owned by DesktopDashboard. The legacy auto-collapse
-  // effect was removed to avoid fighting that logic.
-
   const getPanelLimits = useCallback(() => {
     const minLeft = 220;
     const minRight = 280;

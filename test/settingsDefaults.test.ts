@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_KATAGO_VISITS, normalizeStoredSettings, useGameStore } from '../src/store/gameStore';
+import { useGameStore } from '../src/store/gameStore';
+import { DEFAULT_KATAGO_VISITS, normalizeStoredSettings } from '../src/store/settingsPersistence';
 
 describe('settings defaults', () => {
   it('defaults full-strength KataGo visits to 5000', () => {
@@ -20,17 +21,7 @@ describe('settings defaults', () => {
   });
 });
 
-describe('the old 500-visit default', () => {
-  it('is read as the old default in settings saved before revisions', () => {
-    expect(normalizeStoredSettings({ katagoVisits: 500 }, null)?.katagoVisits).toBe(5000);
-  });
-
-  it('is kept when chosen and saved since', () => {
-    const settings = normalizeStoredSettings({ katagoVisits: 500, settingsRevision: 1 }, null);
-    expect(settings?.katagoVisits).toBe(500);
-    expect(settings && 'settingsRevision' in settings).toBe(false);
-  });
-
+describe('stored settings', () => {
   it('drops stored values of the wrong type instead of crashing the UI on them', () => {
     const settings = normalizeStoredSettings({
       humanSlProfile: null,
@@ -40,7 +31,7 @@ describe('the old 500-visit default', () => {
       teachNumUndoPrompts: 'abc',
       showCoordinates: 'yes',
       katagoVisits: 800,
-    }, null);
+    });
     expect(settings).toEqual({ katagoVisits: 800 });
   });
 });

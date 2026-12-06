@@ -2,6 +2,7 @@ import type { AppLocaleId, BoardSize, GameSettings, Player } from '../types';
 import { translate } from '../i18n/translate';
 import { formatStudentLevel } from './studentLevel';
 import { getLocalStorage, readLocalStorage, writeLocalStorage } from './storage';
+import { SETTINGS_STORAGE_KEY } from '../store/settingsPersistence';
 
 /**
  * The first-run question: how well does this person know Go?
@@ -16,20 +17,6 @@ import { getLocalStorage, readLocalStorage, writeLocalStorage } from './storage'
 
 /** Present once the question has been answered, skipped, or ruled out. */
 export const FIRST_RUN_STORAGE_KEY = 'web-katrain:first-run:v1';
-
-/**
- * Every key the settings have been saved under (gameStore reads the same
- * three). Any of them in storage, with nothing at all stored for the question,
- * means this browser used the app before the question existed, and a
- * returning player is not asked who they are. The browser checks and test
- * fixtures seed settings through the first of these, which is what keeps the
- * question out of their way.
- */
-export const STORED_SETTINGS_KEYS = [
-  'web-katrain:settings:v3',
-  'web-katrain:settings:v2',
-  'web-katrain:settings:v1',
-] as const;
 
 export const FIRST_RUN_CHOICES = ['new', 'rules', 'kyu', 'dan'] as const;
 
@@ -196,8 +183,14 @@ export function readFirstRunAnswer(): string | null {
   return readLocalStorage(FIRST_RUN_STORAGE_KEY);
 }
 
+/**
+ * Stored settings with no stored answer mean this browser used the app before
+ * the question existed, so a returning player is not asked who they are. The
+ * browser checks and test fixtures seed settings, which keeps the question out
+ * of their way.
+ */
 export function hasStoredSettings(): boolean {
-  return STORED_SETTINGS_KEYS.some((key) => readLocalStorage(key) !== null);
+  return readLocalStorage(SETTINGS_STORAGE_KEY) !== null;
 }
 
 export function writeFirstRunAnswer(answer: FirstRunAnswer): void {

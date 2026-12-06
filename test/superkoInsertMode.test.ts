@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { lineViolatesSuperko, useGameStore } from '../src/store/gameStore';
+import { useGameStore } from '../src/store/gameStore';
+import { lineViolatesSuperko } from '../src/utils/treeSuperko';
 import type { BoardState, GameNode, Player } from '../src/types';
 import { applyCapturesInPlace } from '../src/utils/gameLogic';
 import { parseSgf } from '../src/utils/sgf';

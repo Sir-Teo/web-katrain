@@ -8,7 +8,8 @@ import { SettingsModal } from '../src/components/SettingsModal';
 import { LanguageSwitcher } from '../src/components/layout/LanguageSwitcher';
 import { MenuDrawer } from '../src/components/layout/MenuDrawer';
 import { loadLocaleCatalog, resolveRenderedLocale } from '../src/i18n/translate';
-import { normalizeStoredSettings, useGameStore } from '../src/store/gameStore';
+import { useGameStore } from '../src/store/gameStore';
+import { normalizeStoredSettings } from '../src/store/settingsPersistence';
 import type { AppLocaleId } from '../src/types';
 import { describeFirstRunSettings, getFirstRunOption } from '../src/utils/firstRun';
 import {

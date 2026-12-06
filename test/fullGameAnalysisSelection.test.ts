@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { selectFullGameAnalysisNodes, useGameStore } from '../src/store/gameStore';
+import { useGameStore } from '../src/store/gameStore';
+import { selectFullGameAnalysisNodes } from '../src/store/gameTree';
 import type { AnalysisResult, CandidateMove } from '../src/types';
 
 const EMPTY_TERRITORY: number[][] = Array.from({ length: 19 }, () => Array.from({ length: 19 }, () => 0));
