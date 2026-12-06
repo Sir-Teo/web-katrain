@@ -36,7 +36,8 @@ async function main() {
       await sleep(100);
     }
     const result = await evaluate(cdp, `(async () => {
-      const { useGameStore, lineViolatesSuperko } = await import('/src/store/gameStore.ts');
+      const { useGameStore } = await import('/src/store/gameStore.ts');
+      const { lineViolatesSuperko } = await import('/src/utils/treeSuperko.ts');
       const { parseSgf, generateSgfFromTree } = await import('/src/utils/sgf.ts');
       const { findSolutionPath } = await import('/src/utils/problemMode.ts');
       const { createLibraryItem, prependLibraryImports, getLibraryFolderOptions, formatLibraryFolderOptionLabel,
