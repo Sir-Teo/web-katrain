@@ -416,7 +416,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
           display: block !important;
           width: auto !important;
           max-width: 100% !important;
-          height: 122mm !important;
+          height: 110mm !important;
           object-fit: contain !important;
         }
         .report-print .pdf-board-wrap {

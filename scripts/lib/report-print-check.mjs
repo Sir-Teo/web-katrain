@@ -90,7 +90,7 @@ export async function assertReportPrinting(devtoolsPort, appUrl, screenshotDir) 
         // The line is drawn on the board as numbered stones; in this fixture it
         // keeps returning to the same four points, so the caption names the rest.
         assert.equal(await evaluate(cdp, `[...document.querySelectorAll('.pdf-position')].every(p=>!!p.querySelector('[data-report-line-repeats]'))`), true, 'Moves played on a numbered point are not captioned');
-        assert.equal(await evaluate(cdp, `(()=>{const g=document.querySelector('[data-report-print-graph] svg');if(!g)return false;
+        assert.equal(await evaluate(cdp, `(()=>{const g=document.querySelector('[data-report-print-graph] svg.pdf-graph-svg');if(!g)return false;
           const d=k=>g.querySelector('[data-report-graph-line="'+k+'"]')?.getAttribute('d')??'';
           return d('winrate').split('L').length>20&&d('score').split('L').length>20&&g.querySelectorAll('[data-report-graph-marker]').length===10;})()`), true, 'Printed report lost its win-rate and score graph');
         for (const section of ['phase-accuracy', 'study-focus', 'legend']) {
