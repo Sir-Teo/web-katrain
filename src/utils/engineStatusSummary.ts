@@ -1,5 +1,6 @@
 import type { KataGoBackendPreference } from '../types';
 import { isSmallKataGoModel } from '../engine/katago/modelDefaults';
+import { isNativeKataGoBackend } from '../engine/katago/engineSource';
 
 export type EngineStatus = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -12,6 +13,8 @@ export interface EngineActivityPresentationArgs {
   isAnalysisMode: boolean;
   modelUrl?: string | null;
   modelName?: string | null;
+  /** The backend the engine reported; a native KataGo never runs the browser's model URL. */
+  activeBackend?: string | null;
 }
 
 export interface EngineActivityPresentation {
@@ -29,7 +32,8 @@ export function getEngineActivityPresentation(
     return { state: 'running', label: 'Analyzing…' };
   }
   if (args.isAnalysisMode) return { state: 'ready', label: 'Analysis mode' };
-  return { state: 'ready', label: isSmallKataGoModel(args.modelUrl, args.modelName) ? 'Test model ready' : 'KataGo ready' };
+  const modelUrl = isNativeKataGoBackend(args.activeBackend) ? null : args.modelUrl;
+  return { state: 'ready', label: isSmallKataGoModel(modelUrl, args.modelName) ? 'Test model ready' : 'KataGo ready' };
 }
 
 /**
@@ -90,6 +94,8 @@ export function formatEngineBackendLabel(backend: string | null | undefined): st
       return 'Native GPU';
     case 'native-cpu':
       return 'Native CPU';
+    case 'katago (native)':
+      return 'KataGo (native)';
     case 'pytorch':
       return 'PyTorch';
     case '':
@@ -149,6 +155,9 @@ function getEngineBackendReason(args: {
   }
 
   const normalized = args.activeBackend?.trim().toLowerCase();
+  if (isNativeKataGoBackend(normalized)) {
+    return 'Native KataGo on this computer, through the local bridge.';
+  }
   if (normalized === 'webgpu' || normalized === 'webgpu-gc') {
     return 'Browser GPU acceleration is active.';
   }
@@ -178,12 +187,15 @@ export function getEngineStatusSummary(args: EngineStatusSummaryArgs): EngineSta
   const activeBackend = args.activeBackend ?? args.requestedBackend;
   const activeBackendLabel = formatEngineBackendLabel(activeBackend);
   const requestedBackendLabel = formatEngineBackendLabel(args.requestedBackend);
-  const isFallback = !!args.activeBackend && args.activeBackend !== args.requestedBackend;
+  // The native engine is a choice, not a fallback from the browser backend that
+  // is still selected underneath it.
+  const isNative = isNativeKataGoBackend(args.activeBackend);
+  const isFallback = !isNative && !!args.activeBackend && args.activeBackend !== args.requestedBackend;
   const stateDisplay = isFallback ? `${stateLabel} fallback` : stateLabel;
   // Model names are long developer detail (often a training-run hash); the
   // compact label stays at state · backend and the title carries the model.
   const parts = [stateDisplay, activeBackendLabel];
-  const modelSource = getEngineModelSource(args.modelUrl);
+  const modelSource = isNative ? 'Native KataGo' : getEngineModelSource(args.modelUrl);
   const isReady = stateLabel === 'Ready';
   const reasonLabel = getEngineBackendReason({
     status: args.status,
@@ -200,7 +212,7 @@ export function getEngineStatusSummary(args: EngineStatusSummaryArgs): EngineSta
     `Backend: ${activeBackendLabel}`,
     isFallback ? `Requested: ${requestedBackendLabel}` : '',
     args.modelLabel ? `Model: ${args.modelLabel}` : '',
-    isSmallKataGoModel(args.modelUrl, args.modelLabel) ? 'Lightweight test model. Choose stronger weights in Settings → AI for serious review.' : '',
+    isSmallKataGoModel(isNative ? null : args.modelUrl, args.modelLabel) ? 'Lightweight test model. Choose stronger weights in Settings → AI for serious review.' : '',
     `Source: ${modelSource}`,
     reasonLabel ? `Reason: ${reasonLabel}` : '',
     args.error ? `Error: ${args.error}` : '',

@@ -156,6 +156,13 @@ You can also enter a KataGo model URL or upload `.bin`, `.gz`, or `.bin.gz`
 weights for the session. The parser supports KataGo model versions 8 through
 16. Uploaded browser models are capped at 128 MB.
 
+For full native speed, the app can instead use KataGo installed on your own
+computer. Run `node scripts/katago-bridge.mjs --katago <katago> --config
+<analysis.cfg> --model <model.bin.gz>`, then paste the URL it prints into
+**Settings → AI/Engine → Local KataGo**. The bridge only listens on 127.0.0.1,
+only answers allowlisted pages, and wants the token in that URL. See
+[Local KataGo](docs/engine.md#local-katago).
+
 The engine prefers TensorFlow.js WebGPU, then falls back to WASM, then CPU.
 Threaded WASM needs `SharedArrayBuffer`, which browsers only expose when the
 page is cross-origin isolated:

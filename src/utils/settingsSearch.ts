@@ -122,6 +122,9 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
   { id: 'settings-katago-root-policy-temperature', tab: 'ai', label: 'Root Policy Temperature' },
   { id: 'settings-katago-model-url', tab: 'ai', label: "Model URL" },
   { id: 'settings-katago-backend', tab: 'ai', label: "Backend", keywords: ['webgpu', 'gpu', 'wasm', 'cpu', 'engine'] },
+  // The native engine is a different program, so it answers to the words people
+  // use for running KataGo outside the browser.
+  { id: 'settings-engine-source', tab: 'ai', label: 'Local KataGo', keywords: ['native', 'bridge', 'websocket', 'desktop', 'engine source', 'gpu'] },
   { id: 'settings-katago-visits', tab: 'ai', label: "Visits" },
   { id: 'settings-katago-fast-review-depth', tab: 'ai', label: "Fast review depth" },
   { id: 'settings-katago-max-time', tab: 'ai', label: "Max Time (ms)" },

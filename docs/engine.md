@@ -2,7 +2,8 @@
 
 The engine is a browser-native KataGo-style pipeline built from TypeScript,
 TensorFlow.js, and a dedicated Web Worker. It is not a wrapper around the KataGo
-binary and does not require a backend server.
+binary and does not require a backend server. As an opt-in, the app can also
+use a native KataGo on the same computer; see [Local KataGo](#local-katago).
 
 ## Key Files
 
@@ -19,6 +20,10 @@ binary and does not require a backend server.
 | `src/engine/katago/positionInputsV7.ts` | Board position to v7 input planes, including ko, ladder, and area features. |
 | `src/engine/katago/backendFallback.ts` | TensorFlow.js backend preference and fallback helpers. |
 | `src/engine/katago/humanSlProfile.ts` | Metadata rows for KataGo's human SL net (rank, era, time control). |
+| `src/engine/katago/remoteClient.ts` | Client for a native KataGo behind the local bridge: connection, queries, cancellation, errors. |
+| `src/engine/katago/remoteProtocol.ts` | Translation between the app's requests and KataGo's JSON analysis protocol, both ways. |
+| `src/engine/katago/engineSource.ts` | Which engine answers: the browser worker or the local bridge. |
+| `scripts/katago-bridge.mjs` | Runs `katago analysis` and relays it to the page over a local WebSocket. |
 
 ## Model Loading
 
@@ -68,6 +73,134 @@ Cross-Origin-Embedder-Policy: require-corp
 ```
 
 The app still runs without those headers; it just cannot use threaded WASM.
+
+## Local KataGo
+
+A web page only gets so much of the computer: the recommended b18 network manages
+about one evaluation a second on single-threaded WASM. If KataGo is installed on
+the same computer, the app can send its analysis there instead, through
+`scripts/katago-bridge.mjs`. Analysis, game review, AI moves and position
+evaluation then run on the native engine with its own network, GPU and threads.
+Everything else in the app stays the same, and the browser engine stays the
+default.
+
+### Starting the bridge
+
+You need Node.js 22 or newer (the bridge has no dependencies, so `npm install`
+is not needed for it), a [KataGo build](https://github.com/lightvector/KataGo/releases)
+for your machine, an analysis config (KataGo ships `analysis_example.cfg`) and a
+[network](https://katagotraining.org/networks/).
+
+```sh
+node scripts/katago-bridge.mjs \
+  --katago /path/to/katago \
+  --config /path/to/analysis_example.cfg \
+  --model /path/to/kata1-b28c512nbt-s....bin.gz
+```
+
+The bridge starts `katago analysis` and prints a URL:
+
+```text
+KataGo bridge listening on 127.0.0.1:41950
+...
+  ws://127.0.0.1:41950/?token=Qm9...
+```
+
+In the app, open **Settings → AI/Engine → Local KataGo** (or search for "local
+katago"), paste the URL, press **Test connection**, and pick **Local KataGo**.
+The test reports KataGo's version and network, and the engine status then reads
+"KataGo (native)" with the network KataGo reports. Leave the terminal open:
+stopping the bridge (Ctrl+C) stops KataGo.
+
+| Flag | Environment variable | Meaning |
+| --- | --- | --- |
+| `--katago <path>` | `KATAGO_PATH` | KataGo executable. Defaults to `katago` on the `PATH`. |
+| `--config <path>` | `KATAGO_CONFIG` | Analysis engine config. |
+| `--model <path>` | `KATAGO_MODEL` | Network file. |
+| `--human-model <path>` | `KATAGO_HUMAN_MODEL` | Optional human SL network, for the `human` AI and human-like policy. |
+| `--port <n>` | `KATAGO_BRIDGE_PORT` | Port on 127.0.0.1. Default 41950. |
+| `--allow-origin <url>` | `KATAGO_BRIDGE_ALLOW_ORIGINS` | Another page origin to accept. Repeat it, or separate origins with commas. |
+| `--token <text>` | `KATAGO_BRIDGE_TOKEN` | A fixed token of at least 16 characters instead of a random one, so the saved URL keeps working across restarts. |
+| `-- <args>` | | Passed to KataGo as they are, e.g. `-- -override-config numAnalysisThreads=4`. |
+
+### Security
+
+Any page open in any tab can try to connect to 127.0.0.1, so the bridge does not
+trust a connection just because it is local:
+
+- It listens on 127.0.0.1 only, so other machines cannot reach it.
+- The `Host` header must be its own address (`127.0.0.1`, `localhost` or
+  `[::1]` with its port). That defeats DNS rebinding, where a site points its own
+  name at 127.0.0.1.
+- The page's `Origin` must be on the allowlist. By default that is
+  `http://localhost:5173`, `http://127.0.0.1:5173` (the dev server) and
+  `https://teozeng.dev`. Add a preview build (`http://localhost:4173`) or your
+  own deployment with `--allow-origin`.
+- The URL carries a random token that the bridge prints at startup and checks
+  in constant time. A page without it is turned away, so treat the URL like a
+  password.
+
+A refused page is told why, and the app turns that into advice: a wrong token
+(close code 4401) or an origin not on the list (4403, with the `--allow-origin`
+flag to add it). The terminal names the refused origin too. The page only learns
+the network's file name, never its path on disk.
+
+### How requests map onto KataGo
+
+`src/engine/katago/remoteProtocol.ts` translates between the app's requests and
+KataGo's [analysis engine protocol](https://github.com/lightvector/KataGo/blob/master/docs/Analysis_Engine.md).
+`src/engine/katago/remoteClient.ts` handles the connection.
+
+- **Perspective.** The app keeps every number from Black's point of view: win
+  rate, score lead, `lcb`, `utility` and ownership. KataGo's default config
+  reports from the side to move, so the bridge starts KataGo with
+  `reportAnalysisWinratesAs=BLACK` and every query also sets it in
+  `overrideSettings`. `test/fixtures/katagoAnalysisRecordings.json` holds real
+  KataGo 1.16.4 output for the same searches under both settings, and the tests
+  check that both convert to the same payload.
+- **Position.** Moves go out as GTP vertices, and handicap or set-up stones as
+  `initialStones`. The app does not send the root's stones, so the client takes
+  them to be the stones on points nobody ever played, then replays the game to
+  check. When the replay does not reproduce the board (a set-up stone was
+  captured, or the node was edited), it sends the last two moves, then the last
+  move, then the bare position. Simple ko is kept whenever the last move is
+  known. In those fallback cases, superko cycles longer than two moves are
+  lost. If KataGo still refuses the history, the query is retried once as the
+  bare position.
+- **Komi.** The app's komi already includes the handicap compensation, so
+  queries set `whiteHandicapBonus` to `"0"`. KataGo only takes whole or half
+  points, so komi is rounded to the nearest half point.
+- **Search settings.** Visits, time limit, PV length, wide root noise,
+  fill-dame-before-pass, conservative pass, playout doubling advantage, root
+  policy temperature, avoid/allow moves and the region of interest (sent as
+  `allowMoves` for the side to move) all carry over. Settings that only concern
+  the browser search do not apply: backend, batch size, maximum children, tree
+  reuse and the model URL.
+- **Progress and cancellation.** Live updates use `reportDuringSearchEvery`.
+  Stopping, or a newer request in the same group, sends KataGo's `terminate`.
+- **Evaluations.** `evaluate` and `evaluateBatch` are one-visit queries, read
+  from KataGo's raw network values (`rawWinrate`, `rawLead`, ...).
+- **Human-like policy.** This needs `--human-model`. Without it, queries go out
+  without the human profile (KataGo would refuse them otherwise), the console
+  notes it once, and the `human` AI plays the engine's move.
+
+### When something goes wrong
+
+The app does not quietly fall back to the browser engine: you chose the native
+one, and the weaker browser network's numbers would be misleading. If the bridge
+is not running, analysis stops with an engine error that says so and how to
+start it. **Use browser engine**, in the same settings section, switches back. If
+KataGo exits, the bridge passes on the last lines KataGo printed, closes
+connections, and stops.
+
+Two tabs can share one bridge. Each tab's queries are kept apart, and a tab can
+only cancel its own.
+
+Browsers treat 127.0.0.1 as a secure address, so Chrome, Edge and Firefox let the
+published HTTPS site connect to `ws://127.0.0.1`. Safari may block that as mixed
+content; there, use the dev server (`npm run dev`, `http://localhost:5173`).
+Recent Chrome versions may ask whether the site may access devices on your local
+network the first time. Allow it, or the connection is refused.
 
 ## Feature Extraction
 
