@@ -71,6 +71,31 @@ export function skipIfSearchWasCutShort(
   ctx.skip(reached < wanted, note);
 }
 
+/** A TensorFlow.js backend that runs in Node. */
+export type TestBackend = 'wasm' | 'cpu';
+
+let wasmPathsSet = false;
+
+/**
+ * Makes `backend` the active one. WASM is what browsers without WebGPU run, and
+ * in Node it runs single-threaded from the package's own binaries; the CPU
+ * backend is pure JavaScript and several times slower.
+ */
+export async function useTestBackend(backend: TestBackend): Promise<void> {
+  if (backend === 'wasm' && !wasmPathsSet) {
+    const { setWasmPaths } = await import('@tensorflow/tfjs-backend-wasm');
+    setWasmPaths(`${path.resolve(__dirname, '../../node_modules/@tensorflow/tfjs-backend-wasm/dist')}${path.sep}`);
+    wasmPathsSet = true;
+  }
+  if (!(await tf.setBackend(backend))) throw new Error(`The ${backend} backend did not start`);
+  await tf.ready();
+}
+
+/** The bundled network, on whichever backend is active. */
+export function loadModelOnActiveBackend(): KataGoModelV8Tf {
+  return new KataGoModelV8Tf(parseKataGoModelV8(new Uint8Array(zlib.gunzipSync(fs.readFileSync(MODEL_PATH)))));
+}
+
 let modelPromise: Promise<KataGoModelV8Tf> | null = null;
 
 export function loadHarnessModel(): Promise<KataGoModelV8Tf> {
