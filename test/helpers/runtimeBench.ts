@@ -32,6 +32,9 @@ export interface RuntimeBenchRow {
   /** Median milliseconds for one batch. */
   readonly tfjsMs: number;
   readonly ortMs: number;
+  /** The fastest batch of each: on a contended machine, the closest to what the runtime can do. */
+  readonly tfjsMinMs: number;
+  readonly ortMinMs: number;
   /** tfjsMs / ortMs: above 1, ONNX Runtime is faster. */
   readonly speedup: number;
 }
@@ -133,6 +136,8 @@ export async function runRuntimeBench(options: RuntimeBenchOptions): Promise<Run
         rounds: tfjsTimes.length,
         tfjsMs,
         ortMs,
+        tfjsMinMs: Math.min(...tfjsTimes),
+        ortMinMs: Math.min(...ortTimes),
         speedup: tfjsMs / ortMs,
       };
       rows.push(row);
@@ -154,6 +159,7 @@ export function formatRuntimeBenchRow(row: RuntimeBenchRow): string {
     `${row.network} ${row.size}x${row.size} batch ${row.batch}, ${threadLabel(row)}, ${row.rounds} rounds:`,
     `tfjs ${row.tfjsMs.toFixed(1)} ms (${perPosition(row.tfjsMs)}/pos),`,
     `ort ${row.ortMs.toFixed(1)} ms (${perPosition(row.ortMs)}/pos),`,
-    `x${row.speedup.toFixed(2)}`,
+    `x${row.speedup.toFixed(2)};`,
+    `fastest tfjs ${row.tfjsMinMs.toFixed(1)} ms, ort ${row.ortMinMs.toFixed(1)} ms, x${(row.tfjsMinMs / row.ortMinMs).toFixed(2)}`,
   ].join(' ');
 }
