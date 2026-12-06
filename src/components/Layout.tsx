@@ -1181,6 +1181,18 @@ export const Layout: React.FC = () => {
     [sgfExportOptions]
   );
 
+  // What "unsaved" compares: the game without anything analysis contributes
+  // (see `contentOnly`), so evaluations streaming in leave a game clean.
+  const contentSgfCacheRef = useRef<{ treeVersion: number; sgf: string } | null>(null);
+  const generateCurrentContentSgf = useCallback(() => {
+    const { rootNode: currentRoot, treeVersion: currentTreeVersion } = useGameStore.getState();
+    const cached = contentSgfCacheRef.current;
+    if (cached && cached.treeVersion === currentTreeVersion) return cached.sgf;
+    const sgf = generateSgfFromTree(currentRoot, { contentOnly: true });
+    contentSgfCacheRef.current = { treeVersion: currentTreeVersion, sgf };
+    return sgf;
+  }, []);
+
   // Whether the game differs from its last saved form. Kept in state rather
   // than read during render: the read serializes the whole tree, and analysis
   // bumps treeVersion twice a second, so every progress update rebuilt the SGF
@@ -1192,17 +1204,17 @@ export const Layout: React.FC = () => {
   const currentGameDirtyRef = useRef(currentGameDirty);
   currentGameDirtyRef.current = currentGameDirty;
 
-  const markCurrentGameClean = useCallback((sgf?: string) => {
-    cleanGameSgfRef.current = sgf ?? generateCurrentSgf();
-    setCurrentGameDirty(cleanGameSgfRef.current !== generateCurrentSgf());
-  }, [generateCurrentSgf]);
+  const markCurrentGameClean = useCallback(() => {
+    cleanGameSgfRef.current = generateCurrentContentSgf();
+    setCurrentGameDirty(false);
+  }, [generateCurrentContentSgf]);
 
   const markCurrentGameCleanAndClearAutoSave = useCallback((sgf?: string) => {
     // Async saves can finish after another edit or game replacement. Only
     // the snapshot that still matches the current game may clear recovery
     // or replace its clean baseline.
     if (sgf !== undefined && sgf !== generateCurrentSgf()) return;
-    markCurrentGameClean(sgf);
+    markCurrentGameClean();
     clearAutoSavedGame();
     setAutoSaveStatus(null);
     // Only a save names the snapshot it wrote; loads and new games pass none.
@@ -1254,11 +1266,11 @@ export const Layout: React.FC = () => {
   const hasUnsavedChanges = useCallback(() => {
     if (cleanGameSgfRef.current === null) return false;
     try {
-      return generateCurrentSgf() !== cleanGameSgfRef.current;
+      return generateCurrentContentSgf() !== cleanGameSgfRef.current;
     } catch {
       return false;
     }
-  }, [generateCurrentSgf]);
+  }, [generateCurrentContentSgf]);
 
   const lastDirtyCheckRef = useRef(0);
   useEffect(() => {

@@ -59,6 +59,21 @@ type KaTrainSgfExportTrainerConfig = {
 
 export type KaTrainSgfExportOptions = {
     trainer?: Partial<KaTrainSgfExportTrainerConfig>;
+    /**
+     * The game as the player made it: moves, setup, properties and notes, and
+     * nothing the engine contributed -- no analysis blobs, no feedback comments,
+     * no marks -- and no date stamped in for a record that lacks one. This is
+     * what "unsaved changes" compares. With "Save analysis" on, browsing a game
+     * while analysis ran turned it "unsaved", because each new evaluation went
+     * into the SGF the comparison read, and Save then prompted on a game nobody
+     * had touched.
+     */
+    contentOnly?: boolean;
+};
+
+type ResolvedTrainerConfig = KaTrainSgfExportTrainerConfig & {
+    /** KaTrain's feedback text after a move, built from its analysis. */
+    autoComments: boolean;
 };
 
 const DEFAULT_TRAINER_CONFIG: KaTrainSgfExportTrainerConfig = {
@@ -69,14 +84,16 @@ const DEFAULT_TRAINER_CONFIG: KaTrainSgfExportTrainerConfig = {
     saveMarks: false,
 };
 
-function normalizeTrainerConfig(opts: KaTrainSgfExportOptions | undefined): KaTrainSgfExportTrainerConfig {
+function normalizeTrainerConfig(opts: KaTrainSgfExportOptions | undefined): ResolvedTrainerConfig {
     const t = opts?.trainer;
+    const contentOnly = !!opts?.contentOnly;
     return {
         evalThresholds: t?.evalThresholds?.length ? t.evalThresholds : DEFAULT_TRAINER_CONFIG.evalThresholds,
         saveFeedback: t?.saveFeedback?.length ? t.saveFeedback : DEFAULT_TRAINER_CONFIG.saveFeedback,
         saveCommentsPlayer: t?.saveCommentsPlayer ?? DEFAULT_TRAINER_CONFIG.saveCommentsPlayer,
-        saveAnalysis: typeof t?.saveAnalysis === 'boolean' ? t.saveAnalysis : DEFAULT_TRAINER_CONFIG.saveAnalysis,
-        saveMarks: typeof t?.saveMarks === 'boolean' ? t.saveMarks : DEFAULT_TRAINER_CONFIG.saveMarks,
+        saveAnalysis: !contentOnly && (typeof t?.saveAnalysis === 'boolean' ? t.saveAnalysis : DEFAULT_TRAINER_CONFIG.saveAnalysis),
+        saveMarks: !contentOnly && (typeof t?.saveMarks === 'boolean' ? t.saveMarks : DEFAULT_TRAINER_CONFIG.saveMarks),
+        autoComments: !contentOnly,
     };
 }
 
@@ -457,7 +474,7 @@ function encodedKt(entry: EncodedAnalysisProps, analysis: AnalysisResult): strin
     return [...entry.kt];
 }
 
-function serializeMoveNode(node: GameNode, trainer: KaTrainSgfExportTrainerConfig): string {
+function serializeMoveNode(node: GameNode, trainer: ResolvedTrainerConfig): string {
     const move = node.move;
     const boardSize = normalizeBoardSize(node.gameState.board.length, DEFAULT_BOARD_SIZE);
     const props = cloneProps(node.properties);
@@ -486,7 +503,7 @@ function serializeMoveNode(node: GameNode, trainer: KaTrainSgfExportTrainerConfi
 
     let internalSegments: string[] | undefined;
     const parent = node.parent;
-    if (move && parent?.analysis && node.analysis) {
+    if (trainer.autoComments && move && parent?.analysis && node.analysis) {
         const pointsLost = computePointsLost(node);
         const cls = typeof pointsLost === 'number'
             ? getEvaluationClass(pointsLost, trainer.evalThresholds, trainer.evalThresholds.length)
@@ -526,7 +543,7 @@ function serializeMoveNode(node: GameNode, trainer: KaTrainSgfExportTrainerConfi
  * of the root is lifted like any other: wrapped per child, its branches came
  * out double-parenthesized.
  */
-function serializeVariationsBelow(root: GameNode, trainer: KaTrainSgfExportTrainerConfig): string {
+function serializeVariationsBelow(root: GameNode, trainer: ResolvedTrainerConfig): string {
     // First identify the nonempty subtrees. Empty annotation nodes are omitted,
     // and only surviving siblings need variation parentheses. Using an explicit
     // stack here lets every record the importer accepts be saved again without
@@ -604,7 +621,7 @@ export const generateSgfFromTree = (rootNode: GameNode, opts?: KaTrainSgfExportO
     props.KTV = props.KTV?.length ? props.KTV : [KATRAIN_ANALYSIS_FORMAT_VERSION];
     props.SZ = [String(boardSize)];
     props.KM = [formatSgfNumber(rootNode.gameState.komi)];
-    if (!props.DT?.length) props.DT = [date];
+    if (!props.DT?.length && !opts?.contentOnly) props.DT = [date];
 
     const placements = rootPlacementsFromBoard(rootNode.gameState.board);
     if (placements.AB) props.AB = placements.AB;
