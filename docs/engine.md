@@ -16,7 +16,9 @@ use a native KataGo instead ([Local KataGo](#local-katago)).
 | `fastBoard.ts` | Compact board: legality, ko, captures, ladders, board size. |
 | `analyzeMcts.ts` | The search: PUCT, play selection, PVs, ownership. |
 | `evalV8.ts` | Post-processing of value and score outputs. |
+| `backendModules.ts` | Loads each TensorFlow.js backend when it is first selected. |
 | `backendFallback.ts`, `backendSelfCheck.ts` | Backend order, and the WebGPU-against-CPU check. |
+| `gunzip.ts` | Unpacks `.gz` networks: `DecompressionStream`, or pako loaded on demand. |
 | `humanSlProfile.ts` | Profiles for KataGo's human network. |
 | `remoteClient.ts`, `remoteProtocol.ts`, `engineSource.ts` | Local KataGo: connection, protocol translation, which engine answers. |
 | `scripts/katago-bridge.mjs` | Runs `katago analysis` and relays it over a local WebSocket. |
@@ -30,8 +32,10 @@ offers Balanced and Strong tiers served from the site (see
 [Deployment](deployment.md#model-tiers)), a URL, or an upload (`.bin`, `.gz`,
 `.bin.gz`, up to 128 MB).
 
-The worker fetches the model, gunzips it with `pako` when needed, parses it,
-builds and warms the graph, and keeps it until the URL changes. Unsupported
+The worker fetches the model, gunzips it when needed (with the browser's
+`DecompressionStream`, or pako loaded on demand where that is missing or
+refuses the file), parses it, builds and warms the graph, and keeps it until
+the URL changes. Unsupported
 versions or block kinds fail with a visible engine error.
 
 ### Transformer nets (model version 17)
@@ -64,9 +68,13 @@ that needs measuring on real GPUs before a transformer becomes a tier.
 
 ## Backends
 
-WebGPU first, then WASM, then CPU. Before a network runs on WebGPU it is checked
-against the CPU on two positions; a GPU that computes it wrongly falls back to
-WASM. Threaded WASM needs cross-origin isolation (see
+WebGPU first, then WASM, then CPU. The worker chunk carries tfjs-core and the
+engine; each backend is a chunk of its own, imported the first time it is
+selected (`backendModules.ts`), so a session downloads only the backends it
+tries.
+
+Before a network runs on WebGPU it is checked against the CPU on two positions;
+a GPU that computes it wrongly falls back to WASM. Threaded WASM needs cross-origin isolation (see
 [Deployment](deployment.md#headers)); without it WASM runs single-threaded.
 
 ## Local KataGo

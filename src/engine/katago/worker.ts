@@ -1,16 +1,11 @@
 /// <reference lib="webworker" />
 
-// tfjs-core plus the three backends this engine can select. The umbrella
-// '@tensorflow/tfjs' package also bundled layers, the graph-model converter,
-// the data API and the WebGL backend -- none of which the engine touches --
-// and they made up a large share of the worker's download.
+// tfjs-core alone; each backend is loaded when it is selected (see
+// backendModules.ts). The umbrella '@tensorflow/tfjs' package also bundled
+// layers, the graph-model converter, the data API and the WebGL backend --
+// none of which the engine touches.
 import * as tf from '@tensorflow/tfjs-core';
-import '@tensorflow/tfjs-backend-cpu';
 import { isGameRules } from '../../utils/goRules';
-import '@tensorflow/tfjs-backend-webgpu';
-import '@tensorflow/tfjs-backend-wasm';
-import { setThreadsCount, setWasmPaths } from '@tensorflow/tfjs-backend-wasm';
-import pako from 'pako';
 
 import type { KataGoAnalyzeRequest, KataGoWorkerRequest, KataGoWorkerResponse } from './types';
 import { looksLikeMarkup, modelResponseError } from './modelResponse';
@@ -42,6 +37,8 @@ import { postprocessKataGoV8 } from './evalV8';
 import { humanSlMetadataRow } from './humanSlProfile';
 import { humanMoveLogLikelihoods } from './humanLikelihood';
 import { detectSearchThreadCount } from '../../utils/workerThreads';
+import { activateBackend, loadBackendModule } from './backendModules';
+import { maybeGunzip } from './gunzip';
 
 let model: KataGoModelV8Tf | null = null;
 let loadedModelName: string | undefined;
@@ -158,8 +155,15 @@ function describeError(err: unknown): string {
   return String(err);
 }
 
-async function initWasmBackend(): Promise<void> {
-  try {
+let wasmConfigured: Promise<void> | null = null;
+
+/**
+ * Loads the WASM backend's code and points it at its binaries, once. Both must
+ * happen before the backend first starts: tfjs reads the paths and the thread
+ * count when it initialises, and refuses new paths afterwards.
+ */
+function configureWasmBackend(): Promise<void> {
+  wasmConfigured ??= loadBackendModule('wasm').then(({ setThreadsCount, setWasmPaths }) => {
     // Vite serves `public/` at the site root.
     setWasmPaths(publicUrl('tfjs/'));
     // Use a reasonable thread count for XNNPACK when cross-origin isolated (SharedArrayBuffer).
@@ -171,6 +175,22 @@ async function initWasmBackend(): Promise<void> {
       // below 4GB.
       setThreadsCount(detectSearchThreadCount());
     }
+  });
+  // A chunk that failed to load (offline, say) gets another try next time.
+  wasmConfigured.catch(() => {
+    wasmConfigured = null;
+  });
+  return wasmConfigured;
+}
+
+async function startCpuBackend(): Promise<void> {
+  if (!(await activateBackend('cpu'))) throw new Error('tf.setBackend(\'cpu\') returned false');
+  await tf.ready();
+}
+
+async function initWasmBackend(): Promise<void> {
+  try {
+    await configureWasmBackend();
     // setBackend resolves false, without throwing, when the backend fails to
     // initialise; the old bare await treated that as success.
     if (!(await tf.setBackend('wasm'))) throw new Error('tf.setBackend(\'wasm\') returned false');
@@ -182,8 +202,7 @@ async function initWasmBackend(): Promise<void> {
       .join('. ');
   }
 
-  await tf.setBackend('cpu');
-  await tf.ready();
+  await startCpuBackend();
 }
 
 /**
@@ -213,14 +232,13 @@ function watchWebGpuDeviceLoss(): void {
 
 async function initBackend(preferredBackend: KataGoBackendPreference): Promise<void> {
   if (preferredBackend === 'cpu') {
-    await tf.setBackend('cpu');
-    await tf.ready();
+    await startCpuBackend();
     return;
   }
 
   if (preferredBackend === 'webgpu') {
     try {
-      if (!(await tf.setBackend('webgpu'))) throw new Error('tf.setBackend(\'webgpu\') returned false');
+      if (!(await activateBackend('webgpu'))) throw new Error('tf.setBackend(\'webgpu\') returned false');
       await tf.ready();
       watchWebGpuDeviceLoss();
       return;
@@ -231,12 +249,6 @@ async function initBackend(preferredBackend: KataGoBackendPreference): Promise<v
   }
 
   await initWasmBackend();
-}
-
-function maybeUngzip(data: Uint8Array): Uint8Array {
-  // gzip magic bytes 0x1f8b
-  if (data.length >= 2 && data[0] === 0x1f && data[1] === 0x8b) return pako.ungzip(data);
-  return data;
 }
 
 
@@ -353,7 +365,7 @@ async function verifyBackendAgainstCpu(candidate: KataGoModelV8Tf, parsed: Parse
   }
   const observed = await evaluateForSelfCheck(candidate);
   let expected: Awaited<ReturnType<typeof evaluateForSelfCheck>>;
-  if (!(await tf.setBackend('cpu'))) throw new Error('the CPU backend for the self-check did not start');
+  if (!(await activateBackend('cpu'))) throw new Error('the CPU backend for the self-check did not start');
   try {
     const reference = new KataGoModelV8Tf(parsed);
     try {
@@ -415,7 +427,7 @@ async function ensureModel(modelUrl: string, backend?: KataGoBackendPreference):
   if (!res.ok) throw new Error(`Failed to fetch model: ${res.status} ${res.statusText}`);
   const buf = new Uint8Array(await res.arrayBuffer());
   if (looksLikeMarkup(buf)) throw modelResponseError(modelUrl);
-  const data = maybeUngzip(buf);
+  const data = await maybeGunzip(buf);
 
   const parsed = parseKataGoModelV8(data);
   const attemptedFallbacks = new Set<KataGoBackendPreference>();
@@ -458,7 +470,7 @@ async function ensureHumanModel(modelUrl: string): Promise<KataGoModelV8Tf> {
   if (!res.ok) throw new Error(`Failed to fetch human model: ${res.status} ${res.statusText}`);
   const buf = new Uint8Array(await res.arrayBuffer());
   if (looksLikeMarkup(buf)) throw modelResponseError(modelUrl);
-  const parsed = parseKataGoModelV8(maybeUngzip(buf));
+  const parsed = parseKataGoModelV8(await maybeGunzip(buf));
   if (parsed.metaEncoderVersion !== 1) {
     throw new Error('That model is not a human SL net (it has no metadata encoder)');
   }
