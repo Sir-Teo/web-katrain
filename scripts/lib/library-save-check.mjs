@@ -167,7 +167,15 @@ export async function assertLibrarySaveRecovery(devtoolsPort, appUrl, runDir, sc
         await navigate(cdp, appUrl);
         await wait(`!!document.querySelector('[data-board-snapshot=true]')`);
         if (action === 'initialize') {
-          if (mobile) await click('#mobile-tab-library');
+          // Under load a tap can land while the first layout is still
+          // settling and be lost: the 320px run once sat on the Board tab for
+          // the whole wait below. Tap again until the Library tab is showing.
+          for (let attempt = 1; mobile; attempt++) {
+            await click('#mobile-tab-library');
+            const shown = await waitForExpression(cdp, `document.querySelector('#mobile-tab-library')?.getAttribute('aria-selected')==='true'`, { label: 'Library tab', timeoutMs: 5_000 })
+              .then(() => true, error => { if (attempt >= 3) throw error; return false; });
+            if (shown) break;
+          }
           await wait(`document.querySelector('[data-library-storage-badge=true]')?.textContent==='Error'`);
           await evaluate(cdp, `librarySaveAudit.mode='normal'`);
           await clickElement(`[...document.querySelectorAll('button')].find(e=>e.textContent==='Retry saving library')`);
