@@ -1069,9 +1069,12 @@ export const Layout: React.FC = () => {
     // was recorded: the same panel estimates mid-game, and an estimate is not a
     // result to announce.
     const recorded = recordCountedResult(manualScoreEstimate.result);
-    if (recorded) toast(`Result: ${manualScoreEstimate.result}`, 'info');
+    if (recorded) {
+      const ladder = useGameStore.getState().adaptHumanBotToResult(manualScoreEstimate.result, isAiPlaying ? aiColor : null);
+      toast(ladder ? `Result: ${manualScoreEstimate.result}. ${ladder}` : `Result: ${manualScoreEstimate.result}`, 'info');
+    }
     setScoringMode(false);
-  }, [manualScoreEstimate.result, recordCountedResult, toast]);
+  }, [aiColor, isAiPlaying, manualScoreEstimate.result, recordCountedResult, toast]);
 
   const clearManualDeadStones = useCallback(() => {
     setManualDeadStones(new Set());
@@ -3870,9 +3873,12 @@ export const Layout: React.FC = () => {
     const resigningPlayer = pendingResignPlayer ?? currentPlayer;
     const result = getResignResult(resigningPlayer);
     setPendingResignPlayer(null);
+    // Resigning stops the bot, so read who it was playing first.
+    const botColor = isAiPlaying ? aiColor : null;
     resign(resigningPlayer);
-    toast(`Result: ${result}`, 'info');
-  }, [currentPlayer, pendingResignPlayer, resign, toast]);
+    const ladder = useGameStore.getState().adaptHumanBotToResult(result, botColor);
+    toast(ladder ? `Result: ${result}. ${ladder}` : `Result: ${result}`, 'info');
+  }, [aiColor, currentPlayer, isAiPlaying, pendingResignPlayer, resign, toast]);
 
   const cancelResign = useCallback(() => {
     setPendingResignPlayer(null);

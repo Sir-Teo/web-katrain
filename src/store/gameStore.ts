@@ -89,11 +89,14 @@ import { clampTsumegoFrameMargin } from '../utils/tsumegoFrameOptions';
 import { isGameRules, isSuicideLegal, rulesFromSgf, rulesLabel, rulesOf, rulesToSgf, suicideAllowingRulesLabel, type KoRule } from '../utils/goRules';
 import { readRecordedResult, toSgfResult } from '../utils/manualScore';
 import { engineHistoryBoards, koReferenceBoard } from '../utils/positionHistory';
+import { resolveModelUrlForFetch } from '../utils/modelUrl';
 import { situationalKey, superkoRejectionMessage } from '../utils/superko';
 import { lineViolatesSuperko, repetitionHistoryForNode } from '../utils/treeSuperko';
 import { chooseAntiMirrorMove, isOpponentMirroring } from '../utils/antiMirrorAi';
 import { countRootHandicapStones, handicapPlayoutDoublingAdvantage } from '../utils/handicapAi';
 import { getResignResult } from '../utils/resign';
+import { adaptedProfile, winnerOf } from '../utils/adaptiveOpponent';
+import { describeHumanProfile } from '../utils/humanProfileLabel';
 import {
   admitNotification,
   autoDismissDelay,
@@ -328,6 +331,12 @@ interface GameStore extends GameState {
   /** Write the result of a counted game onto the record; see the action. */
   /** True when the result was recorded; false when this was only an estimate. */
   recordCountedResult: (result: string) => boolean;
+  /**
+   * After a finished game against the human-style bot, move it one rank
+   * toward the player when the ladder is on. Returns a sentence saying so, or
+   * null when nothing changed.
+   */
+  adaptHumanBotToResult: (result: string, aiColor: Player | null) => string | null;
   runAnalysis: (opts?: {
     force?: boolean;
     /** Automatic triggers may await current work with the same position and search settings,
@@ -454,19 +463,6 @@ const isLegacyDefaultModelUrl = (value: string): boolean => {
   );
 };
 
-const resolveModelUrlForFetch = (value: string): string => {
-  const trimmed = value.trim();
-  if (!trimmed) return trimmed;
-  if (/^(blob:|data:|https?:|file:)/i.test(trimmed)) return trimmed;
-  if (trimmed.startsWith('//')) return trimmed;
-  if (typeof window === 'undefined') return trimmed;
-  // Absolute paths (starting with /) resolve against the origin
-  if (trimmed.startsWith('/')) {
-    return new URL(trimmed, window.location.origin).toString();
-  }
-  // Relative paths resolve against the current page href
-  return new URL(trimmed, window.location.href).toString();
-};
 
 /**
  * Make sense of whatever is in localStorage under the settings key.
@@ -1512,6 +1508,7 @@ const defaultSettings: GameSettings = {
   humanSlModelUrl: KATAGO_HUMAN_MODEL_URL,
   humanSlProfile: KATAGO_HUMAN_PROFILE_DEFAULT,
   humanSlBotStyle: 'imitate',
+  humanSlAdaptive: false,
   analysisPolicySource: 'engine',
   teachNumUndoPrompts: [1, 1, 1, 0.5, 0, 0],
 
@@ -7395,6 +7392,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     set((s) => ({ treeVersion: s.treeVersion + 1 }));
     return true;
+  },
+
+  adaptHumanBotToResult: (result, aiColor) => {
+    const { settings } = get();
+    if (!settings.humanSlAdaptive || settings.aiStrategy !== 'human') return null;
+    const next = adaptedProfile(settings.humanSlProfile, result, aiColor);
+    if (!next) return null;
+    get().updateSettings({ humanSlProfile: next });
+    const stronger = winnerOf(result) !== aiColor;
+    return `The human-style bot moves ${stronger ? 'up' : 'down'} to ${describeHumanProfile(next)} for your next game.`;
   },
 
   rotateBoard: () =>

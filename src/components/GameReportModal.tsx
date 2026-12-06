@@ -28,6 +28,7 @@ import type { CandidateMove, GameNode, Player } from '../types';
 import { DEFAULT_BOARD_SIZE } from '../types';
 import { ScoreWinrateGraph } from './ScoreWinrateGraph';
 import { PanelHeaderButton } from './layout/ui';
+import { PlayingLevelCard } from './PlayingLevelCard';
 import { captureBoardSnapshot } from '../utils/boardSnapshot';
 import { normalizeBoardSize } from '../utils/boardSize';
 import { captureReportBoardSnapshot } from '../utils/reportBoardSnapshot';
@@ -1430,6 +1431,11 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
             <p className={`mt-3 text-xs ${faintClass}`}>
               Requires analysis on consecutive moves (both parent and child) to compute point loss.
             </p>
+          </div>
+
+          <div className={sectionClass} data-game-report-playing-level="true">
+            <div className={sectionTitleClass}>Playing Level</div>
+            <PlayingLevelCard playerNames={playerNames} />
           </div>
 
           <div className={sectionClass}>

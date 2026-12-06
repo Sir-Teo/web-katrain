@@ -15,7 +15,7 @@ import { BotPersonaPicker } from './BotPersonaPicker';
 import { botPersonaAiPatch, type BotPersona } from '../data/botPersonas';
 import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
 import { KATAGO_HUMAN_PROFILES } from '../engine/katago/searchParams';
-import { describeHumanProfile } from '../utils/humanProfileLabel';
+import { describeHumanProfile, humanProfileOptions } from '../utils/humanProfileLabel';
 
 export type GameInfoValues = {
   blackName: string;
@@ -530,7 +530,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                       onChange={(e) => updateAiConfig({ humanSlProfile: e.target.value })}
                       className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
                     >
-                      {KATAGO_HUMAN_PROFILES.map((profile) => (
+                      {humanProfileOptions(KATAGO_HUMAN_PROFILES, aiConfig.humanSlProfile).map((profile) => (
                         <option key={profile} value={profile}>
                           {describeHumanProfile(profile)}
                         </option>

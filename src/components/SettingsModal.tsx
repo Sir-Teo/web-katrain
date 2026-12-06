@@ -12,7 +12,7 @@ import {
     KATAGO_SMALL_MODEL_PATH,
 } from '../engine/katago/modelDefaults';
 import { KATAGO_HUMAN_PROFILES } from '../engine/katago/searchParams';
-import { describeHumanProfile } from '../utils/humanProfileLabel';
+import { describeHumanProfile, humanProfileOptions } from '../utils/humanProfileLabel';
 import { isLegacyGameEncoding, LEGACY_GAME_ENCODINGS } from '../utils/gameRecordImport';
 import { publicUrl } from '../utils/publicUrl';
 import { preferredScrollBehavior } from '../utils/mediaQuery';
@@ -2283,7 +2283,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                         onChange={(e) => updateSettings({ humanSlProfile: e.target.value })}
                                                         className={selectClass}
                                                     >
-                                                        {KATAGO_HUMAN_PROFILES.map((profile) => (
+                                                        {humanProfileOptions(KATAGO_HUMAN_PROFILES, settings.humanSlProfile).map((profile) => (
                                                             <option key={profile} value={profile}>
                                                                 {describeHumanProfile(profile)}
                                                             </option>
@@ -2313,6 +2313,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                             KataGo ships both: the first imitates the profile faithfully, the second
                                                             keeps the human's choice of moves but lets the search steer away from the
                                                             bad ones, which plays a good deal stronger than the rank.
+                                                        </p>
+                                                    </div>
+                                                ) : null}
+
+                                                {settings.aiStrategy === 'human' ? (
+                                                    <div className="space-y-2">
+                                                        <div className={rowClass}>
+                                                            <label htmlFor="settings-human-sl-adaptive" className={labelClass}>
+                                                                Adjust the rank after each game
+                                                            </label>
+                                                            <input
+                                                                id="settings-human-sl-adaptive"
+                                                                type="checkbox"
+                                                                checked={settings.humanSlAdaptive}
+                                                                onChange={(e) => updateSettings({ humanSlAdaptive: e.target.checked })}
+                                                                className="toggle"
+                                                            />
+                                                        </div>
+                                                        <p className={subtextClass}>
+                                                            When you finish a game against it, the bot moves one rank up if you won and
+                                                            one down if you lost, so it settles where you win about half your games.
+                                                            Pre-AlphaGo and pro-year profiles stay as they are.
                                                         </p>
                                                     </div>
                                                 ) : null}

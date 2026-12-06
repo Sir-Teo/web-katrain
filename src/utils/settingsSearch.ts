@@ -122,6 +122,7 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
   { id: 'settings-human-sl-enabled', tab: 'ai', label: 'Show what a human would play' },
   { id: 'settings-human-sl-profile', tab: 'ai', label: 'Player profile' },
   { id: 'settings-human-sl-bot-style', tab: 'ai', label: 'Opponent plays' },
+  { id: 'settings-human-sl-adaptive', tab: 'ai', label: 'Adjust the rank after each game', keywords: ['adaptive', 'ladder', 'level', 'handicap'] },
   { id: 'settings-human-sl-source', tab: 'ai', label: 'Policy overlay shows' },
   { id: 'settings-human-sl-url', tab: 'ai', label: 'Human model URL' },
   { id: 'settings-katago-root-policy-temperature', tab: 'ai', label: 'Root Policy Temperature' },

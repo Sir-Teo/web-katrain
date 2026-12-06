@@ -40,6 +40,7 @@ import {
 } from './backendSelfCheck';
 import { postprocessKataGoV8 } from './evalV8';
 import { humanSlMetadataRow } from './humanSlProfile';
+import { humanMoveLogLikelihoods } from './humanLikelihood';
 import { detectSearchThreadCount } from '../../utils/workerThreads';
 
 let model: KataGoModelV8Tf | null = null;
@@ -743,6 +744,20 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
     return;
   }
 
+  if (msg.type === 'katago:human_likelihood') {
+    await ensureModel(msg.modelUrl, msg.backend);
+    const net = await ensureHumanModel(msg.humanModelUrl);
+    if (msg.positions[0]) ensureBoardSizeForWorker(msg.positions[0].board.length);
+    const logLikelihoods = await humanMoveLogLikelihoods(net, {
+      positions: msg.positions,
+      profiles: msg.profiles,
+      rules: isGameRules(msg.rules) ? msg.rules : 'japanese',
+      conservativePass: msg.conservativePass !== false,
+    });
+    post({ type: 'katago:human_likelihood_result', id: msg.id, ok: true, logLikelihoods });
+    return;
+  }
+
   if (msg.type === 'katago:analyze') {
     const meta = analyzeMeta.get(msg);
     const analysisGroup = meta?.analysisGroup ?? msg.analysisGroup ?? 'background';
@@ -1183,6 +1198,15 @@ self.onmessage = (ev: MessageEvent<KataGoWorkerRequest>) => {
       if (msg.type === 'katago:eval_batch') {
         post({
           type: 'katago:eval_batch_result',
+          id: msg.id,
+          ok: false,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        return;
+      }
+      if (msg.type === 'katago:human_likelihood') {
+        post({
+          type: 'katago:human_likelihood_result',
           id: msg.id,
           ok: false,
           error: err instanceof Error ? err.message : String(err),

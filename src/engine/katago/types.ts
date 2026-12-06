@@ -219,13 +219,58 @@ export interface KataGoEvalBatchResponse {
   error?: string;
 }
 
+/**
+ * How probable each played move is under KataGo's human SL net, for several
+ * rank profiles at once: the input to a playing-level estimate
+ * (utils/rankEstimate.ts). Each position runs as one batch with a row per
+ * profile, so the board inputs are built once.
+ */
+export interface KataGoHumanLikelihoodRequest {
+  type: 'katago:human_likelihood';
+  id: number;
+  /** The main model: loading it settles the backend the human net runs on. */
+  modelUrl: string;
+  backend?: KataGoBackendPreference;
+  humanModelUrl: string;
+  /** humanSLProfile strings, e.g. rank_5k. */
+  profiles: string[];
+  positions: Array<{
+    board: BoardState;
+    previousBoard?: BoardState;
+    previousPreviousBoard?: BoardState;
+    currentPlayer: Player;
+    moveHistory: Move[];
+    repetitionHistory?: readonly string[];
+    komi: number;
+    /** The move that was played from this position; passes are not scored. */
+    move: { x: number; y: number };
+  }>;
+  rules?: GameRules;
+  conservativePass?: boolean;
+}
+
+export interface KataGoHumanLikelihoodResponse {
+  type: 'katago:human_likelihood_result';
+  id: number;
+  ok: boolean;
+  /** Natural log of each played move's probability, as [position][profile]. */
+  logLikelihoods?: number[][];
+  error?: string;
+}
+
 export interface KataGoCancelRequest {
   type: 'katago:cancel';
   id: number;
   analysisGroup: 'interactive' | 'background';
 }
 
-export type KataGoWorkerRequest = KataGoInitRequest | KataGoAnalyzeRequest | KataGoCancelRequest | KataGoEvalRequest | KataGoEvalBatchRequest;
+export type KataGoWorkerRequest =
+  | KataGoInitRequest
+  | KataGoAnalyzeRequest
+  | KataGoCancelRequest
+  | KataGoEvalRequest
+  | KataGoEvalBatchRequest
+  | KataGoHumanLikelihoodRequest;
 /** A one-off diagnostic from the worker, such as why a backend fell back. */
 /**
  * The result of comparing a GPU backend's network with the CPU's (see
@@ -267,4 +312,5 @@ export type KataGoWorkerResponse =
   | KataGoAnalyzeUpdate
   | KataGoAnalyzeResponse
   | KataGoEvalResponse
-  | KataGoEvalBatchResponse;
+  | KataGoEvalBatchResponse
+  | KataGoHumanLikelihoodResponse;

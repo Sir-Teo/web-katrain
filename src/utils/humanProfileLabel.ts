@@ -21,3 +21,25 @@ function readRank(rank: string): string {
   if (!match) return rank;
   return `${match[1]} ${match[2] === 'k' ? 'kyu' : 'dan'}`;
 }
+
+/**
+ * The profiles a picker offers: the shipped list, plus the current profile if
+ * it is a plain rank the list skips (6k, say, set by "match my level" or the
+ * adaptive bot), so the picker shows what is really set.
+ */
+export function humanProfileOptions(shipped: readonly string[], current: string): string[] {
+  if (shipped.includes(current)) return [...shipped];
+  const rank = /^rank_(\d{1,2})([kd])$/.exec(current);
+  if (!rank) return [...shipped];
+  // Kyu ranks count down toward 1k and dan ranks up from 1d.
+  const strength = (k: string, kd: string) => (kd === 'k' ? -Number(k) : Number(k) - 1);
+  const target = strength(rank[1]!, rank[2]!);
+  const out = [...shipped];
+  const at = out.findIndex((p) => {
+    const m = /^rank_(\d{1,2})([kd])$/.exec(p);
+    return m !== null && strength(m[1]!, m[2]!) > target;
+  });
+  const lastRank = out.reduce((last, p, i) => (p.startsWith('rank_') ? i : last), -1);
+  out.splice(at >= 0 ? at : lastRank + 1, 0, current);
+  return out;
+}

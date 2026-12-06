@@ -49,6 +49,7 @@ class KataGoEngineClient {
   >();
   private pendingEval = new Map<number, { resolve: (e: EvalResult) => void; reject: (e: Error) => void }>();
   private pendingEvalBatch = new Map<number, { resolve: (e: EvalBatchResult) => void; reject: (e: Error) => void }>();
+  private pendingHumanLikelihood = new Map<number, { resolve: (rows: number[][]) => void; reject: (e: Error) => void }>();
   private backend: string | null = null;
   private modelName: string | null = null;
   private lastLoggedBackendNote: string | null = null;
@@ -158,6 +159,14 @@ class KataGoEngineClient {
         this.syncEngineInfo(msg);
         if (!msg.ok || !msg.evals) pending.reject(new Error(msg.error ?? 'Eval batch failed'));
         else pending.resolve(msg.evals);
+        return;
+      }
+      if (msg.type === 'katago:human_likelihood_result') {
+        const pending = this.pendingHumanLikelihood.get(msg.id);
+        if (!pending) return;
+        this.pendingHumanLikelihood.delete(msg.id);
+        if (!msg.ok || !msg.logLikelihoods) pending.reject(new Error(msg.error ?? 'Human move likelihoods failed'));
+        else pending.resolve(msg.logLikelihoods);
       }
     };
 
@@ -223,9 +232,12 @@ class KataGoEngineClient {
     this.pendingEval.clear();
     const pendingEvalBatch = [...this.pendingEvalBatch.values()];
     this.pendingEvalBatch.clear();
+    const pendingHumanLikelihood = [...this.pendingHumanLikelihood.values()];
+    this.pendingHumanLikelihood.clear();
     for (const entry of pendingAnalyze) entry.reject(error);
     for (const entry of pendingEval) entry.reject(error);
     for (const entry of pendingEvalBatch) entry.reject(error);
+    for (const entry of pendingHumanLikelihood) entry.reject(error);
   }
 
   private rejectIfCrashed(): void {
@@ -518,6 +530,53 @@ class KataGoEngineClient {
       this.postToWorker(req);
     } catch (err) {
       this.pendingEvalBatch.delete(id);
+      throw err;
+    }
+    return promise;
+  }
+
+  /**
+   * The log-probability of each played move under each human SL profile:
+   * [position][profile]. See utils/rankEstimate.ts.
+   */
+  async humanMoveLikelihoods(args: {
+    modelUrl: string;
+    backend?: KataGoBackendPreference;
+    humanModelUrl: string;
+    profiles: string[];
+    positions: Array<{
+      board: BoardState;
+      previousBoard?: BoardState;
+      previousPreviousBoard?: BoardState;
+      currentPlayer: Player;
+      moveHistory: Move[];
+      repetitionHistory?: readonly string[];
+      komi: number;
+      move: { x: number; y: number };
+    }>;
+    rules?: GameRules;
+    conservativePass?: boolean;
+  }): Promise<number[][]> {
+    this.rejectIfCrashed();
+    const id = this.nextId++;
+    const req: KataGoWorkerRequest = {
+      type: 'katago:human_likelihood',
+      id,
+      modelUrl: args.modelUrl,
+      backend: args.backend,
+      humanModelUrl: args.humanModelUrl,
+      profiles: args.profiles,
+      positions: args.positions.map((p) => ({ ...p, moveHistory: takeFeatureHistory(p.moveHistory) })),
+      rules: args.rules,
+      conservativePass: args.conservativePass,
+    };
+    const promise = new Promise<number[][]>((resolve, reject) => {
+      this.pendingHumanLikelihood.set(id, { resolve, reject });
+    });
+    try {
+      this.postToWorker(req);
+    } catch (err) {
+      this.pendingHumanLikelihood.delete(id);
       throw err;
     }
     return promise;
