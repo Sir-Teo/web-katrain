@@ -73,7 +73,7 @@ export async function assertDepthDismissal(devtoolsPort, appUrl, screenshotDir) 
         const folded = 'document.querySelector("[data-analysis-expand=true][aria-expanded=false]")';
         if (await evaluate(cdp, `!!${folded}`)) {
           await click(folded);
-          await wait(trigger);
+          await wait(`!!${trigger}`);
         }
         const rootId = await evaluate(cdp, 'depthDismissStore.getState().rootNode.id');
 
