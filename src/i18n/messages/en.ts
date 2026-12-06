@@ -598,6 +598,22 @@ export const en = {
   'report.done': 'Done',
 
   'report.mistakes.review': 'Review {count}',
+
+  // The mistake drill chip on the board (components/GoBoard, utils/mistakeDrill).
+  // {index} counts from 1. The marks name points on the board once answered.
+  'drill.prompt': '{index}/{total} · Move {move}: {player} lost {points} pts — find a better move.',
+  'drill.evaluating': 'Evaluating your move…',
+  'drill.reveal': '{played} lost {points} points. The engine plays {best}.',
+  'drill.revealNoBest': '{played} lost {points} points.',
+  'drill.summary.none': 'No mistakes to drill on this line.',
+  'drill.summary.all': 'Found a better move in all {count}. Drill complete.',
+  'drill.summary.some': 'Drill complete: {solved} of {total} found.',
+  'drill.paused': 'Drill paused at position {index} of {total}.',
+  'drill.saved': 'Saved to Practice.',
+  'drill.end': 'End mistake drill',
+  'drill.mark.engine': 'Engine',
+  'drill.mark.played': 'Played',
+  'drill.mark.you': 'You',
 } as const;
 
 export type MessageKey = keyof typeof en;

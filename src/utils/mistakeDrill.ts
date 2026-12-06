@@ -1,5 +1,6 @@
 import type { AppLocaleId, CandidateMove, GameNode, Player } from '../types';
 import { translate } from '../i18n/translate';
+import { en } from '../i18n/messages/en';
 import { getActiveChild, type ActiveBranchMap } from './branchNavigation';
 import { computeNodePointsLost } from './nodeAnalysis';
 import { formatBoardMoveLabel } from '../lib/gtp';
@@ -369,12 +370,14 @@ function isDrillHidingAnswer(drill: MistakeDrillSession | null, nodeId: string):
   return drill.mistakes[drill.index]?.parentNodeId === nodeId;
 }
 
-export function drillPromptText(mistake: DrillMistake, index: number, total: number): string {
-  const side = mistake.player === 'black' ? 'Black' : 'White';
-  return (
-    `${index + 1}/${total} · Move ${mistake.moveNumber}: ${side} lost ` +
-    `${mistake.pointsLost.toFixed(1)} pts — find a better move.`
-  );
+export function drillPromptText(mistake: DrillMistake, index: number, total: number, locale: AppLocaleId = 'en'): string {
+  return translate(locale, 'drill.prompt', {
+    index: index + 1,
+    total,
+    move: mistake.moveNumber,
+    player: translate(locale, mistake.player === 'black' ? 'common.black' : 'common.white'),
+    points: mistake.pointsLost.toFixed(1),
+  });
 }
 
 export function drillVerdictText(verdict: DrillVerdict, locale: AppLocaleId = 'en'): string {
@@ -415,20 +418,26 @@ export function drillVerdictText(verdict: DrillVerdict, locale: AppLocaleId = 'e
 }
 
 /** What the drill chip says while a guess is being searched. */
-export const DRILL_EVALUATING_TEXT = 'Evaluating your move…';
+export const DRILL_EVALUATING_TEXT = en['drill.evaluating'];
+
+export function drillEvaluatingText(locale: AppLocaleId = 'en'): string {
+  return translate(locale, 'drill.evaluating');
+}
 
 /** What to say when the player asked to be shown the answer instead of finding it. */
-export function drillRevealText(mistake: DrillMistake, parentNode: GameNode): string {
+export function drillRevealText(mistake: DrillMistake, parentNode: GameNode, locale: AppLocaleId = 'en'): string {
   const boardSize = parentNode.gameState.board.length;
   const played = formatBoardMoveLabel(mistake.played, boardSize);
   const best = bestCandidate(parentNode.analysis?.moves ?? []);
   const bestLabel = best ? formatBoardMoveLabel(best, boardSize) : null;
-  const cost = `${played} lost ${mistake.pointsLost.toFixed(1)} points`;
-  return bestLabel ? `${cost}. The engine plays ${bestLabel}.` : `${cost}.`;
+  const points = mistake.pointsLost.toFixed(1);
+  return bestLabel
+    ? translate(locale, 'drill.reveal', { played, points, best: bestLabel })
+    : translate(locale, 'drill.revealNoBest', { played, points });
 }
 
-export function drillSummaryText(solved: number, total: number): string {
-  if (total === 0) return 'No mistakes to drill on this line.';
-  if (solved === total) return `Found a better move in all ${total}. Drill complete.`;
-  return `Drill complete: ${solved} of ${total} found.`;
+export function drillSummaryText(solved: number, total: number, locale: AppLocaleId = 'en'): string {
+  if (total === 0) return translate(locale, 'drill.summary.none');
+  if (solved === total) return translate(locale, 'drill.summary.all', { count: total });
+  return translate(locale, 'drill.summary.some', { solved, total });
 }

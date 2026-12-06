@@ -482,6 +482,20 @@ const zh: Catalog = {
   'report.done': '完成',
 
   'report.mistakes.review': '复盘 {count} 手',
+
+  'drill.prompt': '{index}/{total} · 第 {move} 手：{player}损失 {points} 目 — 请找一手更好的棋。',
+  'drill.evaluating': '正在评估你的着手…',
+  'drill.reveal': '{played} 损失 {points} 目。引擎下 {best}。',
+  'drill.revealNoBest': '{played} 损失 {points} 目。',
+  'drill.summary.none': '这条变化里没有可以练习的失误。',
+  'drill.summary.all': '全部 {count} 题都找到了更好的着手。训练完成。',
+  'drill.summary.some': '训练完成：{total} 题中找到 {solved} 题。',
+  'drill.paused': '训练暂停在第 {index}/{total} 题。',
+  'drill.saved': '已存入练习。',
+  'drill.end': '结束失误训练',
+  'drill.mark.engine': '引擎',
+  'drill.mark.played': '实战',
+  'drill.mark.you': '你',
 };
 
 export default zh;

@@ -485,6 +485,20 @@ const ja: Catalog = {
   'report.done': '完了',
 
   'report.mistakes.review': '{count} 手を検討',
+
+  'drill.prompt': '{index}/{total} · {move} 手目：{player}が {points} 目の損 — より良い手を探してください。',
+  'drill.evaluating': 'あなたの手を評価しています…',
+  'drill.reveal': '{played} は {points} 目の損です。エンジンの手は {best} です。',
+  'drill.revealNoBest': '{played} は {points} 目の損です。',
+  'drill.summary.none': 'この手順には練習するミスがありません。',
+  'drill.summary.all': '{count} 問すべてでより良い手を見つけました。練習完了です。',
+  'drill.summary.some': '練習完了：{total} 問中 {solved} 問正解。',
+  'drill.paused': '{index}/{total} 問目で練習を一時停止中。',
+  'drill.saved': '練習に保存しました。',
+  'drill.end': 'ミス練習を終える',
+  'drill.mark.engine': 'エンジン',
+  'drill.mark.played': '実戦',
+  'drill.mark.you': 'あなた',
 };
 
 export default ja;

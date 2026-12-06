@@ -482,6 +482,20 @@ const zhTW: Catalog = {
   'report.done': '完成',
 
   'report.mistakes.review': '覆盤 {count} 手',
+
+  'drill.prompt': '{index}/{total} · 第 {move} 手：{player}損失 {points} 目 — 請找一手更好的棋。',
+  'drill.evaluating': '正在評估你的著手…',
+  'drill.reveal': '{played} 損失 {points} 目。引擎下 {best}。',
+  'drill.revealNoBest': '{played} 損失 {points} 目。',
+  'drill.summary.none': '這條變化裡沒有可以練習的失誤。',
+  'drill.summary.all': '全部 {count} 題都找到了更好的著手。訓練完成。',
+  'drill.summary.some': '訓練完成：{total} 題中找到 {solved} 題。',
+  'drill.paused': '訓練暫停在第 {index}/{total} 題。',
+  'drill.saved': '已存入練習。',
+  'drill.end': '結束失誤訓練',
+  'drill.mark.engine': '引擎',
+  'drill.mark.played': '實戰',
+  'drill.mark.you': '你',
 };
 
 export default zhTW;

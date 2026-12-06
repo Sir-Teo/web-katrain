@@ -490,6 +490,20 @@ const ko: Catalog = {
   'report.done': '완료',
 
   'report.mistakes.review': '{count}수 복기',
+
+  'drill.prompt': '{index}/{total} · {move}수째: {player} {points}집 손해 — 더 나은 수를 찾으세요.',
+  'drill.evaluating': '내 수를 평가하는 중…',
+  'drill.reveal': '{played} — {points}집 손해입니다. 엔진의 수는 {best}입니다.',
+  'drill.revealNoBest': '{played} — {points}집 손해입니다.',
+  'drill.summary.none': '이 수순에는 연습할 실수가 없습니다.',
+  'drill.summary.all': '{count}문제 모두 더 나은 수를 찾았습니다. 훈련 완료.',
+  'drill.summary.some': '훈련 완료: {total}문제 중 {solved}문제를 찾았습니다.',
+  'drill.paused': '{index}/{total}번째 문제에서 훈련 일시 정지.',
+  'drill.saved': '연습에 저장했습니다.',
+  'drill.end': '실수 훈련 끝내기',
+  'drill.mark.engine': '엔진',
+  'drill.mark.played': '실전',
+  'drill.mark.you': '나',
 };
 
 export default ko;

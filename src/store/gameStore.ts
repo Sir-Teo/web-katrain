@@ -5873,7 +5873,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       return {
         mistakeDrill: null,
         notification: attempted > 0
-          ? { message: drillSummaryText(drill.solvedIds.length, attempted), type: 'info' as const }
+          ? { message: drillSummaryText(drill.solvedIds.length, attempted, state.settings.appLocale), type: 'info' as const }
           : state.notification,
       };
     });
