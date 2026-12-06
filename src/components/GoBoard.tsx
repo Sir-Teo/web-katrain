@@ -72,6 +72,7 @@ import { getActiveChild, findCurrentLineNodeByPlayedMoves } from '../utils/branc
 import { fuzzyStoneOffset } from '../utils/fuzzyPlacement';
 import { formatBoardMoveLabel, parseGtpMove } from '../lib/gtp';
 import { setTimedNotification, type TimedNotificationType } from '../utils/timedNotification';
+import { scheduleThemeRepaint } from '../utils/canvasThemeRepaint';
 import { claimTapConfirmHint, getTapConfirmAction, TAP_CONFIRM_TIMEOUT_MS, type TapConfirmPoint } from '../utils/tapConfirm';
 import { getLocalStorage } from '../utils/storage';
 import { playNavigationHaptic, playStoneHaptic } from '../utils/haptics';
@@ -589,37 +590,12 @@ export const GoBoard: React.FC<GoBoardProps> = ({
   const resolvedUiTheme = useResolvedUiTheme(settings.uiTheme);
   const [canvasThemeVersion, setCanvasThemeVersion] = useState(0);
 
-  useEffect(() => {
-    // Theme changes often happen under a blurred modal or tools sheet. Some
-    // accelerated canvas implementations clear their backing stores when that
-    // composited surface is removed, so repaint after the surface has closed.
-    let frame: number | null = null;
-    let observer: MutationObserver | null = null;
-    const repaint = () => {
-      if (frame !== null) return;
-      frame = window.requestAnimationFrame(() => {
-        frame = window.requestAnimationFrame(() => {
-          setCanvasThemeVersion((version) => version + 1);
-        });
-      });
-    };
-    const repaintWhenClear = () => {
-      if (document.querySelector('[role="dialog"]')) return;
-      observer?.disconnect();
-      repaint();
-    };
-
-    repaintWhenClear();
-    if (frame === null) {
-      observer = new MutationObserver(repaintWhenClear);
-      observer.observe(document.body, { childList: true, subtree: true });
-    }
-
-    return () => {
-      observer?.disconnect();
-      if (frame !== null) window.cancelAnimationFrame(frame);
-    };
-  }, [resolvedUiTheme]);
+  useEffect(() => scheduleThemeRepaint({
+    doc: document,
+    frames: window,
+    Observer: typeof MutationObserver === 'undefined' ? null : MutationObserver,
+    repaint: () => setCanvasThemeVersion((version) => version + 1),
+  }), [resolvedUiTheme]);
   const [pendingTap, setPendingTap] = useState<TapConfirmPoint | null>(null);
   // The ghost stone the one-time "Tap again to place" label belongs to.
   const [tapHintFor, setTapHintFor] = useState<TapConfirmPoint | null>(null);
