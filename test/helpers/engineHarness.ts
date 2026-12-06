@@ -38,13 +38,19 @@ export function runsEngineSuites(): boolean {
 }
 
 /**
- * Skip a search assertion that this machine, not the search, failed.
+ * Skip a search assertion that this machine, not the search, failed -- unless
+ * the run asked for the engine suites outright.
  *
  * These suites hand a search a wall-clock budget and then assert on the tree it
  * built. A box that runs out of clock before the visit budget returns a
  * fragment, so every count in it measures throughput instead -- which is all
  * "expected 484 to be greater than or equal to 800" was ever saying. Skipping
  * says that; asserting reports a defect that is not there.
+ *
+ * With ENGINE_TESTS=1 (the nightly engine workflow, or a developer opting in)
+ * a skip would be silent: the golden search once ran for 302s and then skipped
+ * itself, and the run stayed green. There the full search is the point, so a
+ * cut-short search fails, with the same numbers.
  *
  * The note carries the numbers so a skip is never just a blank. It rides on the
  * test result, so `--reporter=verbose` prints it beside the test and structured
@@ -56,11 +62,13 @@ export function skipIfSearchWasCutShort(
   reached: number,
   wanted: number,
   budgetMs: number,
+  env: Readonly<Record<string, string | undefined>> = process.env,
 ): void {
-  ctx.skip(
-    reached < wanted,
-    `search reached ${reached} of ${wanted} visits inside ${budgetMs}ms`,
-  );
+  const note = `search reached ${reached} of ${wanted} visits inside ${budgetMs}ms`;
+  if (reached < wanted && env.ENGINE_TESTS) {
+    throw new Error(`${note}; ENGINE_TESTS is set, so a cut-short search is a failure, not a skip`);
+  }
+  ctx.skip(reached < wanted, note);
 }
 
 let modelPromise: Promise<KataGoModelV8Tf> | null = null;
