@@ -62,7 +62,7 @@ describe('parseOgsGameList', () => {
         game({ id: 1, ended: null }), // still in progress
         game({ id: 2, annulled: true }),
         game({ id: 3, width: 19, height: 13 }),
-        game({ id: 4, width: 8, height: 8 }),
+        game({ id: 4, width: 21, height: 21 }),
         game({ id: 5 }),
       ],
     };

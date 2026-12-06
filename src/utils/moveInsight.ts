@@ -204,6 +204,12 @@ function ordinal(line: number): string {
 }
 
 function getStarLines(boardSize: number): number[] {
+  // An even board's middle falls between two lines, so it has no centre or
+  // side star points to name -- only the corners' (see utils/boardSize).
+  if (boardSize % 2 === 0) {
+    if (boardSize < 8) return [];
+    return boardSize >= 13 ? [4, boardSize - 3] : [3, boardSize - 2];
+  }
   if (boardSize >= 15) {
     const center = Math.ceil(boardSize / 2);
     return [4, center, boardSize - 3];

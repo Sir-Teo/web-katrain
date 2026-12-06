@@ -1,6 +1,6 @@
 import type { BoardSize, BoardState } from '../types';
 
-export const BOARD_SIZES: BoardSize[] = [5, 7, 9, 11, 13, 15, 17, 19];
+export const BOARD_SIZES: BoardSize[] = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
 
 export const isBoardSize = (value: number): value is BoardSize =>
   BOARD_SIZES.includes(value as BoardSize);
@@ -9,7 +9,7 @@ export const normalizeBoardSize = (value: number | null | undefined, fallback: B
   typeof value === 'number' && isBoardSize(value) ? value : fallback;
 
 /**
- * The board size a file asked for, when the app cannot honour it. Odd square
+ * The board size a file asked for, when the app cannot honour it. Square
  * boards from 5 through 19 are supported; a 21x21 game is loaded as 19x19 —
  * the stones keep their coordinates but the shape is unrecognisable, and
  * reporting a plain "Loaded SGF" leaves the reader thinking it is broken.
@@ -33,12 +33,20 @@ export const unsupportedSgfBoardSize = (sgfText: string): string | null => {
 export const createEmptyBoard = (size: BoardSize): BoardState =>
   Array.from({ length: size }, () => Array(size).fill(null));
 
-const hoshiOffset = (size: BoardSize): number => size === 5 ? 1 : size < 13 ? 2 : 3;
+const hoshiOffset = (size: BoardSize): number => size < 7 ? 1 : size < 13 ? 2 : 3;
+
+/**
+ * An even board has no centre point, and no middle of a side either: those
+ * lines fall between two intersections. Its star points and handicap stones
+ * are the four corner points only, as in Sabaki and on OGS.
+ */
+const isEven = (size: BoardSize): boolean => size % 2 === 0;
 
 const handicapPoints = (size: BoardSize): Array<[number, number]> => {
   const low = hoshiOffset(size);
   const high = size - low - 1;
   const center = Math.floor(size / 2);
+  if (isEven(size)) return [[high, low], [low, high], [high, high], [low, low]];
   return [
     [high, low], [low, high], [high, high], [low, low], [center, center],
     [low, center], [high, center], [center, low], [center, high],
@@ -61,6 +69,11 @@ export const getHoshiPoints = (size: BoardSize): Array<[number, number]> => {
   if (size === 5) return [[center, center]];
   const low = hoshiOffset(size);
   const high = size - low - 1;
+  if (isEven(size)) {
+    // On 6x6 the 2-2 points would sit beside each other at the middle; no
+    // marks reads better than a cluster.
+    return size < 8 ? [] : [[low, low], [low, high], [high, low], [high, high]];
+  }
   if (size < 15) return [[low, low], [low, high], [high, low], [high, high], [center, center]];
   return [low, center, high].flatMap(x => [low, center, high].map(y => [x, y] as [number, number]));
 };

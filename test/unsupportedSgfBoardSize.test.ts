@@ -4,7 +4,7 @@ import { unsupportedSgfBoardSize } from '../src/utils/boardSize';
 
 describe('unsupported SGF board size', () => {
   it('says nothing for the sizes the app actually supports', () => {
-    for (const size of [5, 7, 9, 11, 13, 15, 17, 19]) {
+    for (let size = 5; size <= 19; size++) {
       expect(unsupportedSgfBoardSize(`(;GM[1]FF[4]SZ[${size}]KM[6.5];B[cc])`)).toBeNull();
     }
     // Square SZ[w:h] is still just that size.
@@ -12,9 +12,9 @@ describe('unsupported SGF board size', () => {
   });
 
   it('names a legal board the app cannot open at its own size', () => {
-    // Even and oversized boards still require a clear fallback notice.
-    expect(unsupportedSgfBoardSize('(;GM[1]FF[4]SZ[6]KM[6.5];B[cc])')).toBe('6');
-    expect(unsupportedSgfBoardSize('(;GM[1]FF[4]SZ[8];B[cc])')).toBe('8');
+    // Tiny and oversized boards still require a clear fallback notice.
+    expect(unsupportedSgfBoardSize('(;GM[1]FF[4]SZ[4]KM[6.5];B[cc])')).toBe('4');
+    expect(unsupportedSgfBoardSize('(;GM[1]FF[4]SZ[3];B[cc])')).toBe('3');
     expect(unsupportedSgfBoardSize('(;GM[1]FF[4]SZ[21];B[cc])')).toBe('21');
     expect(unsupportedSgfBoardSize('(;GM[1]FF[4]SZ[25];B[cc])')).toBe('25');
   });

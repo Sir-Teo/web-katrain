@@ -70,8 +70,8 @@ describe('formatBoardTextDiagram', () => {
       board[0]![0] = 'black';
       board[size - 1]![size - 1] = 'white';
       board[2]![3] = 'white';
-      // A stone on a star point has to win over the star glyph.
-      const [starX, starY] = getHoshiPoints(size)[0]!;
+      // A stone on a star point has to win over the star glyph. (6x6 has none.)
+      const [starX, starY] = getHoshiPoints(size)[0] ?? [1, 1];
       board[starY]![starX] = 'black';
 
       const diagram = formatBoardTextDiagram({ board });
@@ -191,7 +191,7 @@ describe('parseBoardTextDiagram', () => {
     expect(parseBoardTextDiagram(Array(9).fill('.........').join('\n'))).toBe(null);
     // Ragged rows, and a row count no board has.
     expect(parseBoardTextDiagram(['..X......', '....'].join('\n'))).toBe(null);
-    expect(parseBoardTextDiagram(Array(10).fill('.........X').join('\n'))).toBe(null);
+    expect(parseBoardTextDiagram(Array(4).fill('...X').join('\n'))).toBe(null);
   });
 
   it('stops at the end of the first grid rather than merging two', () => {

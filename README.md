@@ -58,7 +58,7 @@ PWA. There is no analysis server to run.
   rather than the engine's own move, so the mistakes look like a person's. See
   [Human-like moves](docs/engine.md#human-like-moves).
 - Teach mode, byo-yomi clocks, resign/pass handling, manual scoring, and every
-  odd board size from 5x5 through 19x19.
+  board size from 5x5 through 19x19, even sizes included.
 - Japanese, Korean, Chinese, AGA, New Zealand, Tromp-Taylor, and Ancient
   Chinese (stone scoring) rules, honored by the engine inputs, move legality
   (including superko and suicide), and area or territory scoring with the
