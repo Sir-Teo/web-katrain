@@ -24,9 +24,9 @@ import { countMoveQualityBands, type MoveQualityCounts } from './moveQuality';
  * ask rather than a second copy of the game.
  */
 
-export type GuidedReviewPhase = 'analyzing' | 'summary' | 'moment' | 'done';
+type GuidedReviewPhase = 'analyzing' | 'summary' | 'moment' | 'done';
 
-export interface GuidedReviewAnswer {
+interface GuidedReviewAnswer {
   /** The grade, or null when the student asked to be shown instead. */
   verdict: DrillVerdict | null;
   /** The point the student chose, for the board mark. */

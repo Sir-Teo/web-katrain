@@ -28,7 +28,7 @@ export type GameInfoValues = {
   gameName: string;
 };
 
-export type AiOpponent = 'none' | Player;
+type AiOpponent = 'none' | Player;
 
 export type AiConfigValues = {
   opponent: AiOpponent;

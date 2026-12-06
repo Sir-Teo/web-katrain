@@ -7,7 +7,7 @@ import {
 import { findBoardPattern, type BoardPattern } from './boardPatterns';
 import { getLiberties, getOpponent } from './gameLogic';
 
-export type MoveInsightTone = 'corner' | 'side' | 'center' | 'pass' | 'tactical' | 'neutral';
+type MoveInsightTone = 'corner' | 'side' | 'center' | 'pass' | 'tactical' | 'neutral';
 
 export interface MoveInsight {
   label: string;

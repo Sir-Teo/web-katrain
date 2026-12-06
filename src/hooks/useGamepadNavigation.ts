@@ -3,13 +3,13 @@ import { cancelAnimationFrameSafe, getAnimationNow, requestAnimationFrameSafe, t
 import { getConnectedGamepads, getGamepadConnectionSnapshot, getGamepadTimestamp } from '../utils/gamepadAccess';
 import { getGamepadNavigationInput, type GamepadNavigationCommand } from '../utils/gamepadNavigation';
 
-export type GamepadNavigationStatus = {
+type GamepadNavigationStatus = {
   connected: boolean;
   name: string | null;
   count: number;
 };
 
-export type GamepadNavigationHandlers = Record<GamepadNavigationCommand, () => void>;
+type GamepadNavigationHandlers = Record<GamepadNavigationCommand, () => void>;
 
 interface UseGamepadNavigationOptions {
   enabled: boolean;

@@ -1,9 +1,9 @@
-export type NoteEditorSyncDecision = {
+type NoteEditorSyncDecision = {
   draft: string;
   editing: boolean;
 };
 
-export type NoteEditorSyncInput = {
+type NoteEditorSyncInput = {
   previousNodeId: string;
   currentNodeId: string;
   currentNote: string;
@@ -33,7 +33,7 @@ export function getNoteEditorSyncDecision({
   return null;
 }
 
-export type NoteDraftRescueInput = {
+type NoteDraftRescueInput = {
   previousNodeId: string;
   currentNodeId: string;
   isEditing: boolean;

@@ -4,9 +4,9 @@ import { parseBoardTextDiagram } from './boardTextDiagram';
 
 export type PasteSgfSubmitResult = 'loaded' | 'cancelled' | 'failed';
 
-export type PasteSgfInputKind = 'diagram' | 'empty' | 'ogs' | 'sgf' | 'text' | 'url';
+type PasteSgfInputKind = 'diagram' | 'empty' | 'ogs' | 'sgf' | 'text' | 'url';
 
-export type PasteSgfInputInfo = {
+type PasteSgfInputInfo = {
   kind: PasteSgfInputKind;
   gameId?: string;
   helper: string;

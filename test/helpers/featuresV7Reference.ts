@@ -1,8 +1,12 @@
-import { historyFeaturesV7 } from './historyV7';
-import type { BoardState, GameRules, Move, Player } from '../../types';
-import { BOARD_SIZE, PASS_MOVE } from './fastBoard';
-import { getOpponent } from '../../utils/gameLogic';
-import { rulesOf } from '../../utils/goRules';
+/**
+ * A plain, slow encoding of KataGo's v7 inputs, kept as the reference the fast
+ * path in src/engine/katago/featuresV7Fast.ts is checked against.
+ */
+import { historyFeaturesV7 } from '../../src/engine/katago/historyV7';
+import type { BoardState, GameRules, Move, Player } from '../../src/types';
+import { BOARD_SIZE, PASS_MOVE } from '../../src/engine/katago/fastBoard';
+import { getOpponent } from '../../src/utils/gameLogic';
+import { rulesOf } from '../../src/utils/goRules';
 
 const INPUT_SPATIAL_CHANNELS_V7 = 22;
 const INPUT_GLOBAL_CHANNELS_V7 = 19;

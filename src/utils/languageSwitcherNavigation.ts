@@ -1,4 +1,4 @@
-export type LanguageSwitcherNavigationKey = 'ArrowDown' | 'ArrowUp' | 'Home' | 'End';
+type LanguageSwitcherNavigationKey = 'ArrowDown' | 'ArrowUp' | 'Home' | 'End';
 
 export function isLanguageSwitcherNavigationKey(key: string): key is LanguageSwitcherNavigationKey {
   return key === 'ArrowDown' || key === 'ArrowUp' || key === 'Home' || key === 'End';

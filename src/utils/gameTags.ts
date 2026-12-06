@@ -2,7 +2,7 @@ import type { AppLocaleId, Player } from '../types';
 import { translate, translatePlural } from '../i18n/translate';
 import type { MoveReportEntry, PlayerReportStats } from './gameReport';
 
-export type GameTagId =
+type GameTagId =
   | 'epic-comeback'
   | 'missed-win'
   | 'rollercoaster'
@@ -14,7 +14,7 @@ export type GameTagId =
  * The numbers and side a tag's description is written from, kept so the
  * description can be written again in another language.
  */
-export type GameTagFacts = {
+type GameTagFacts = {
   count?: number;
   percent?: number;
   player?: Player;
@@ -71,7 +71,7 @@ export function describeGameTag(
 
 const englishTag = (id: GameTagId, facts: GameTagFacts): GameTag => ({ id, ...describeGameTag({ id, facts }), facts });
 
-export type GameTagsInput = {
+type GameTagsInput = {
   /** Move report entries in move order (as produced by computeGameReport). */
   entries: MoveReportEntry[];
   stats: Record<Player, PlayerReportStats>;

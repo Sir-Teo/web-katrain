@@ -1,7 +1,7 @@
 import type { BoardSize } from '../types';
 import type { PhotoBoardStone } from './photoBoard';
 
-export type PhotoBoardRecognitionImage = {
+type PhotoBoardRecognitionImage = {
   width: number;
   height: number;
   data: ArrayLike<number>;
@@ -16,7 +16,7 @@ export type PhotoBoardPoint = { x: number; y: number };
  */
 export type PhotoBoardCorners = readonly [PhotoBoardPoint, PhotoBoardPoint, PhotoBoardPoint, PhotoBoardPoint];
 
-export type PhotoBoardRecognitionOptions = {
+type PhotoBoardRecognitionOptions = {
   marginFraction?: number;
   blackDelta?: number;
   whiteDelta?: number;
@@ -32,7 +32,7 @@ export type PhotoBoardRecognitionOptions = {
   corners?: PhotoBoardCorners;
 };
 
-export type PhotoBoardRecognitionResult = {
+type PhotoBoardRecognitionResult = {
   stones: PhotoBoardStone[];
   black: number;
   white: number;

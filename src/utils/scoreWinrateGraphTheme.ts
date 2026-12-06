@@ -13,7 +13,7 @@ const KATRAN_SCORE_MARKER_COLOR = 'rgb(125, 211, 252)';
 const KATRAN_TIME_COLOR = 'rgba(214, 170, 92, 0.55)';
 const KATRAN_WINRATE_MARKER_COLOR = 'rgb(74, 222, 128)';
 
-export type ScoreWinrateGraphTheme = {
+type ScoreWinrateGraphTheme = {
   boxStyle: CSSProperties;
   scoreColor: string;
   winrateColor: string;

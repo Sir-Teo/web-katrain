@@ -25,11 +25,11 @@ const RANKS = [
   '11k', '12k', '13k', '14k', '15k', '16k', '17k', '18k', '19k', '20k',
 ] as const;
 
-export type RankLabel = (typeof RANKS)[number];
+type RankLabel = (typeof RANKS)[number];
 
 /** 9d = 1 ... 20k = 29, as KataGo's metadata counts. */
-export const STRONGEST_INVERSE_RANK = 1;
-export const WEAKEST_INVERSE_RANK = RANKS.length;
+const STRONGEST_INVERSE_RANK = 1;
+const WEAKEST_INVERSE_RANK = RANKS.length;
 
 /**
  * Ranks the net is asked about, strongest first. Ten profiles spread across
@@ -50,7 +50,7 @@ export function rankLabelOf(inverseRank: number): RankLabel {
 export const MIN_MOVES_FOR_ESTIMATE = 20;
 
 /** How far below the peak, in summed log-likelihood, the reported range reaches. */
-export const RANGE_LOG_LIKELIHOOD = 2;
+const RANGE_LOG_LIKELIHOOD = 2;
 
 /** Per-move log-likelihoods summed over a set of moves: one entry per grid rank. */
 export interface RankCurve {

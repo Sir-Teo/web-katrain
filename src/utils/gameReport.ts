@@ -12,7 +12,7 @@ const KAYA_PHASE_THRESHOLDS: Record<number, { openingEnd: number; middleEnd: num
 };
 
 export type MovePolicyCategory = 'aiMove' | 'good' | 'inaccuracy' | 'mistake' | 'blunder';
-export type MovePolicyDistribution = Record<MovePolicyCategory, number> & { total: number };
+type MovePolicyDistribution = Record<MovePolicyCategory, number> & { total: number };
 
 export const MOVE_POLICY_CATEGORIES: MovePolicyCategory[] = ['aiMove', 'good', 'inaccuracy', 'mistake', 'blunder'];
 
@@ -33,7 +33,7 @@ const POLICY_CLASSIFICATION_THRESHOLDS = {
   mistakeMinRelativePrior: 0.02,
 } as const;
 
-export type GameReportPhase = 'opening' | 'middleGame' | 'endgame';
+type GameReportPhase = 'opening' | 'middleGame' | 'endgame';
 export type GameReportPhaseFilter = 'all' | GameReportPhase;
 export type GameReportMistakeSort = 'loss' | 'policy';
 
@@ -338,7 +338,7 @@ export type GameReport = {
   movesInFilter: number;
 };
 
-export type GameReportStudyFocus = {
+type GameReportStudyFocus = {
   phase: GameReportPhaseFilter;
   player: Player;
   score: number;

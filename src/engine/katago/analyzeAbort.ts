@@ -1,4 +1,4 @@
-export type AnalysisGroup = 'interactive' | 'background';
+type AnalysisGroup = 'interactive' | 'background';
 
 /**
  * Whether an analyze request should give up its turn on the engine.

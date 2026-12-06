@@ -67,44 +67,6 @@ export const isNodeDescendantOf = (node: GameNode, ancestor: GameNode): boolean 
   return false;
 };
 
-/**
- * The nearest collapsed ancestor hiding `node`, if any.
- *
- * It kept walking to the root and overwriting its answer, so with two collapsed
- * runs in the same chain it returned the outermost one -- the opposite of what
- * the name says. Nothing broke, because the only caller is `isHiddenByCollapse`
- * and either answer is non-null; but the next caller to ask *which* run to
- * expand would have been told to open the whole tree.
- */
-export const getCollapsedAncestor = (node: GameNode): GameNode | null => {
-  let current: GameNode | null = node.parent ?? null;
-  while (current) {
-    if (current.collapsed === true) return current;
-    current = current.parent ?? null;
-  }
-  return null;
-};
-
-/** True when a collapsed ancestor is keeping `node` out of the tree view. */
-export const isHiddenByCollapse = (node: GameNode): boolean => getCollapsedAncestor(node) !== null;
-
-/**
- * Clear collapse flags on every ancestor of `node` so it becomes visible.
- * Returns true when something actually changed.
- */
-export const expandCollapsedAncestors = (node: GameNode): boolean => {
-  let changed = false;
-  let current: GameNode | null = node.parent ?? null;
-  while (current) {
-    if (current.collapsed === true) {
-      current.collapsed = false;
-      changed = true;
-    }
-    current = current.parent ?? null;
-  }
-  return changed;
-};
-
 /** Clear every collapse flag in the tree. Returns true when something changed. */
 export const expandAllMoveTreeBranches = (root: GameNode): boolean => {
   let changed = false;
@@ -129,31 +91,4 @@ export const hasCollapsedMoveTreeBranches = (root: GameNode): boolean => {
     for (const child of node.children) stack.push(child);
   }
   return false;
-};
-
-export type MoveTreeCollapseStatus = {
-  /** The node the action would flip, or null when there is nothing to collapse. */
-  target: GameNode | null;
-  /** Whether that flip would collapse (true) or expand (false). */
-  willCollapse: boolean;
-  /** How many moves are hidden, or would be. */
-  hiddenCount: number;
-  /** Button/menu wording for the current state. */
-  label: string;
-};
-
-export const getMoveTreeCollapseStatus = (node: GameNode): MoveTreeCollapseStatus => {
-  const target = getMoveTreeCollapseTarget(node);
-  if (!target) {
-    return { target: null, willCollapse: false, hiddenCount: 0, label: 'Collapse branch' };
-  }
-  const willCollapse = target.collapsed !== true;
-  const hiddenCount = countMoveTreeDescendants(target);
-  const moves = `${hiddenCount} move${hiddenCount === 1 ? '' : 's'}`;
-  return {
-    target,
-    willCollapse,
-    hiddenCount,
-    label: willCollapse ? `Collapse branch (${moves})` : `Expand branch (${moves})`,
-  };
 };

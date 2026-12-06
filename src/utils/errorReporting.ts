@@ -3,7 +3,7 @@ import { getSessionStorage } from './storage';
 
 export const APP_ERROR_STORAGE_KEY = 'web-katrain:last-error:v1';
 
-export type AppErrorKind = 'global-error' | 'unhandled-rejection' | 'react-render';
+type AppErrorKind = 'global-error' | 'unhandled-rejection' | 'react-render';
 
 export type AppErrorReport = {
   type: AppErrorKind;
@@ -136,12 +136,6 @@ export function clearStoredErrorReport(storage: Storage | null = getSessionStora
   } catch {
     return false;
   }
-}
-
-export function consumeStoredErrorReport(storage: Storage | null = getSessionStorage()): AppErrorReport | null {
-  const report = readStoredErrorReport(storage);
-  if (report) clearStoredErrorReport(storage);
-  return report;
 }
 
 export function formatAppErrorReport(report: AppErrorReport): string {

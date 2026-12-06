@@ -19,7 +19,7 @@ import { DEFAULT_BOARD_SIZE } from '../types';
  * point either way, and without them a 19x19 grid of dots is very hard to count
  * across.
  */
-export interface BoardTextDiagramOptions {
+interface BoardTextDiagramOptions {
   board: BoardState;
   /** The move that produced this position. Named in the caption when given. */
   lastMove?: Move | null;

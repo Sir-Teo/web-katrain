@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   APP_ERROR_STORAGE_KEY,
   clearStoredErrorReport,
-  consumeStoredErrorReport,
   createAppErrorReport,
   formatAppErrorReport,
   installGlobalErrorHandlers,
@@ -52,7 +51,7 @@ describe('app error reporting', () => {
     expect(formatted).toContain('at GoBoard');
   });
 
-  it('stores, reads, clears, and consumes reports safely', () => {
+  it('stores, reads and clears reports safely', () => {
     const storage = createMemoryStorage();
     const report = createAppErrorReport('global-error', 'boom', {
       now: new Date('2026-05-31T12:00:00.000Z'),
@@ -60,7 +59,7 @@ describe('app error reporting', () => {
 
     expect(storeErrorReport(report, storage)).toBe(true);
     expect(readStoredErrorReport(storage)).toEqual(report);
-    expect(consumeStoredErrorReport(storage)).toEqual(report);
+    expect(clearStoredErrorReport(storage)).toBe(true);
     expect(readStoredErrorReport(storage)).toBeNull();
 
     storage.setItem(APP_ERROR_STORAGE_KEY, '{broken');

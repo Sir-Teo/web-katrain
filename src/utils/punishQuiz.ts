@@ -6,7 +6,7 @@ import { formatBoardMoveLabel } from '../lib/gtp';
 // Auto-triggered "find the punish" quiz: offered when the move just played
 // was a blunder and the position has analysis to grade a guess against.
 
-export interface PunishQuizPrompt {
+interface PunishQuizPrompt {
   /** Side that blundered, e.g. 'White'. */
   blunderer: 'Black' | 'White';
   /** Side to answer for. */
@@ -14,7 +14,7 @@ export interface PunishQuizPrompt {
   pointsLost: number;
 }
 
-export interface PunishQuizVerdict {
+interface PunishQuizVerdict {
   verdict: 'best' | 'close' | 'miss';
   bestLabel: string;
   guessLabel: string;

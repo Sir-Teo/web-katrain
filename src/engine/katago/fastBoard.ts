@@ -786,7 +786,7 @@ const INDEPENDENT_LIFE_SEKI = new Uint8Array(BOARD_AREA);
 const INDEPENDENT_LIFE_QUEUE = new Int16Array(BOARD_AREA);
 let INDEPENDENT_LIFE_BASIC = new Uint8Array(BOARD_AREA);
 
-export type IndependentLifeOptions = {
+type IndependentLifeOptions = {
   /** Keep points the owner holds as territory rather than as stones. */
   keepTerritories?: boolean;
   /** Keep the owner's own stones standing inside their area. */
@@ -796,7 +796,7 @@ export type IndependentLifeOptions = {
   isMultiStoneSuicideLegal?: boolean;
 };
 
-export type IndependentLifeResult = {
+type IndependentLifeResult = {
   /** Positive when White has more independently alive regions than Black. */
   whiteMinusBlackIndependentLifeRegionCount: number;
 };
@@ -1569,7 +1569,7 @@ function searchIsLadderCapturedAttackerFirst2Libs(
   return false;
 }
 
-export type KataGoLadderFeaturesV7 = {
+type KataGoLadderFeaturesV7 = {
   ladderedStones: Uint8Array; // plane 14
   ladderWorkingMoves: Uint8Array; // plane 17
 };

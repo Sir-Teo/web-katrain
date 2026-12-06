@@ -16,9 +16,9 @@ import { ENGINE_MAX_TIME_MS, ENGINE_MAX_VISITS } from './limits';
 
 /** KataGo's reportAnalysisWinratesAs: whose point of view its numbers are in. */
 export type KataGoPerspective = 'BLACK' | 'WHITE' | 'SIDETOMOVE';
-export type KataGoColor = 'B' | 'W';
-export type KataGoPlacement = [KataGoColor, string];
-export type KataGoMoveRestriction = { player: KataGoColor; moves: string[]; untilDepth: number };
+type KataGoColor = 'B' | 'W';
+type KataGoPlacement = [KataGoColor, string];
+type KataGoMoveRestriction = { player: KataGoColor; moves: string[]; untilDepth: number };
 
 export interface KataGoAnalysisQuery {
   id: string;
@@ -45,7 +45,7 @@ export interface KataGoAnalysisQuery {
   overrideSettings: Record<string, string | number | boolean>;
 }
 
-export interface KataGoMoveInfo {
+interface KataGoMoveInfo {
   move: string;
   visits?: number;
   edgeVisits?: number;
@@ -71,7 +71,7 @@ export interface KataGoMoveInfo {
   ownership?: number[];
 }
 
-export interface KataGoRootInfo {
+interface KataGoRootInfo {
   currentPlayer?: string;
   winrate?: number;
   scoreLead?: number;
@@ -200,7 +200,7 @@ const inferredSetup = (board: BoardState, moves: Move[]): BoardState => {
   return setup;
 };
 
-export interface KataGoGameSetup {
+interface KataGoGameSetup {
   initialStones: KataGoPlacement[];
   moves: KataGoPlacement[];
   initialPlayer: KataGoColor;
@@ -351,7 +351,7 @@ export function kataGoMoveRestrictions(input: Pick<KataGoAnalyzeInput, 'avoidMov
   };
 }
 
-export const KATAGO_QUERY_PRIORITY = { interactive: 10, evaluate: 5, background: 0 } as const;
+const KATAGO_QUERY_PRIORITY = { interactive: 10, evaluate: 5, background: 0 } as const;
 
 /** The fields every query shares: the position, the rules and the perspective. */
 function baseQuery(id: string, position: KataGoPositionInput, rules: GameRules | undefined, conservativePass: boolean | undefined) {
@@ -442,7 +442,7 @@ export function buildKataGoEvalQuery(
 }
 
 /** Whether KataGo's numbers are already Black's, given who it says is to move. */
-export function reportsForBlack(perspective: KataGoPerspective, sideToMove: Player): boolean {
+function reportsForBlack(perspective: KataGoPerspective, sideToMove: Player): boolean {
   if (perspective === 'BLACK') return true;
   if (perspective === 'WHITE') return false;
   return sideToMove === 'black';

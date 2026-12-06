@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
-import { decodeSgfBytes, readSgfFile } from '../src/utils/sgfEncoding';
+import { decodeSgfBytes } from '../src/utils/sgfEncoding';
 import { parseSgf } from '../src/utils/sgf';
 import { createLibraryZipBlob, importLibraryItemsFromZip } from '../src/utils/libraryZip';
 import { createLibraryItem } from '../src/utils/library';
@@ -17,8 +17,8 @@ const records = [
 ] as const;
 
 describe('SGF byte decoding', () => {
-  it.each(records)('preserves %s player names, comments, and moves through UTF-8 re-opening', async (name, black, white, comment) => {
-    const text = await readSgfFile(new Blob([fixture(name)]));
+  it.each(records)('preserves %s player names, comments, and moves through UTF-8 re-opening', (name, black, white, comment) => {
+    const text = decodeSgfBytes(new Uint8Array(fixture(name)));
     const parsed = parseSgf(text);
     expect(parsed.tree!.props).toMatchObject({ CA: ['UTF-8'], PB: [black], PW: [white], C: [comment] });
     expect(parsed.moves).toEqual([{ x: 3, y: 3, player: 'black' }]);
@@ -70,10 +70,7 @@ describe('SGF byte decoding', () => {
     expect(() => decodeSgfBytes(invalid)).toThrow(/invalid UTF-8 text/);
   });
 
-  it('checks file size before reading and validates the actual byte count', async () => {
-    const arrayBuffer = vi.fn();
-    await expect(readSgfFile({ size: MAX_SGF_IMPORT_BYTES + 1, arrayBuffer } as unknown as Blob)).rejects.toThrow(/5 MB/);
-    expect(arrayBuffer).not.toHaveBeenCalled();
+  it('refuses bytes over the import limit', () => {
     expect(() => decodeSgfBytes(new Uint8Array(MAX_SGF_IMPORT_BYTES + 1))).toThrow(/5 MB/);
   });
 });

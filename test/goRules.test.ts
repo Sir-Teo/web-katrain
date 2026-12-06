@@ -12,7 +12,6 @@ import {
   rulesLabel,
   rulesOf,
   rulesToSgf,
-  rulesUseAreaFeature,
 } from '../src/utils/goRules';
 
 describe('ruleset table', () => {
@@ -69,8 +68,6 @@ describe('rule predicates', () => {
     expect(areaFeatureModeForRules('stone-scoring')).toBe('independent-life');
     expect(areaFeatureModeForRules('japanese')).toBe('none');
     expect(areaFeatureModeForRules('korean')).toBe('none');
-    expect(rulesUseAreaFeature('stone-scoring')).toBe(true);
-    expect(rulesUseAreaFeature('japanese')).toBe(false);
   });
 
   it('taxes living groups only under stone scoring', () => {

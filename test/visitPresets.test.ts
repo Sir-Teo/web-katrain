@@ -8,7 +8,6 @@ import {
   clampAnalysisVisits,
   formatVisitCount,
   mergeVisitPresets,
-  nextVisitPreset,
   sliderValueToVisitCount,
   snapVisitCount,
   visitCountToSliderValue,
@@ -42,13 +41,6 @@ describe('visit preset utilities', () => {
     expect(visitPresetDescription(250)).toMatch(/steady feedback/i);
     expect(visitPresetDescription(1000)).toMatch(/deeper reading/i);
     expect(visitPresetDescription(5000)).toMatch(/slower/i);
-  });
-
-  it('cycles to the next merged live preset', () => {
-    expect(nextVisitPreset(16)).toBe(250);
-    expect(nextVisitPreset(750)).toBe(1000);
-    expect(nextVisitPreset(5000)).toBe(16);
-    expect(nextVisitPreset(50000, [16, 250, 1000, 5000, 50000])).toBe(16);
   });
 
   it('formats visit counts for compact controls', () => {

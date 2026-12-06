@@ -4,7 +4,6 @@ import {
   chooseIndexWithTemperature,
   humanBotPresets,
   interpolateEarly,
-  subtractAndPrunePlaySelectionValues,
   type HumanChosenCandidate,
 } from '../src/engine/katago/chosenMove';
 
@@ -65,15 +64,6 @@ describe('chooseIndexWithTemperature', () => {
 
   it('reports nothing when no weight is positive', () => {
     expect(chooseIndexWithTemperature([0, -1, 0], 1, 1, () => 0.5)).toBe(-1);
-  });
-});
-
-describe('subtractAndPrunePlaySelectionValues', () => {
-  it('caps both amounts at a 64th of the largest value', () => {
-    const values = Float64Array.from([64, 2, 1]);
-    subtractAndPrunePlaySelectionValues(values, 100, 100);
-    // Both are capped at 1, so the smallest is pruned and the rest lose 1 each.
-    expect(Array.from(values)).toEqual([63, 1, 0]);
   });
 });
 

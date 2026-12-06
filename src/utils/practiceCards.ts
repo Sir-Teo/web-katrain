@@ -31,24 +31,24 @@ import { positionalKey, situationalKey } from './superko';
  * played, where it came from, and its schedule.
  */
 
-export const PRACTICE_CARDS_FORMAT = 'web-katrain-practice-cards';
-export const PRACTICE_CARDS_VERSION = 1;
+const PRACTICE_CARDS_FORMAT = 'web-katrain-practice-cards';
+const PRACTICE_CARDS_VERSION = 1;
 
 /** Candidates kept per card: more than a guess is ever usefully compared with. */
 const MAX_CARD_CANDIDATES = 10;
 /** Moves of the engine's line kept for the reveal. */
 const MAX_CARD_LINE = 12;
 
-export type PracticeCardOrigin = 'drill' | 'remembered';
+type PracticeCardOrigin = 'drill' | 'remembered';
 
-export interface PracticeCardCandidate {
+interface PracticeCardCandidate {
   x: number;
   y: number;
   /** Relative to the position's root evaluation, as the candidate list reports it. */
   pointsLost: number;
 }
 
-export interface PracticeCardPosition {
+interface PracticeCardPosition {
   boardSize: number;
   /**
    * Stones on the board before `moves` are replayed, as SGF points ("pd"). The
@@ -102,12 +102,12 @@ const fromSgfPoint = (value: string, size: number): { x: number; y: number } | n
   return { x, y };
 };
 
-export function encodePracticeMove(move: Move): string {
+function encodePracticeMove(move: Move): string {
   const color = move.player === 'black' ? 'B' : 'W';
   return move.x < 0 || move.y < 0 ? `${color}[]` : `${color}[${toSgfPoint(move.x, move.y)}]`;
 }
 
-export function decodePracticeMove(token: string, size: number): Move | null {
+function decodePracticeMove(token: string, size: number): Move | null {
   const match = /^([BW])\[([a-s]{2})?\]$/.exec(token);
   if (!match) return null;
   const player: Player = match[1] === 'B' ? 'black' : 'white';
@@ -126,7 +126,7 @@ const stonesOf = (board: BoardState): { black: string[]; white: string[] } => {
   return { black, white };
 };
 
-export function makePracticePositionKey(args: {
+function makePracticePositionKey(args: {
   board: BoardState;
   toPlay: Player;
   rules: GameRules;
@@ -311,7 +311,7 @@ export interface PracticeVerdict {
   source: DrillVerdictSource;
 }
 
-export function practiceCardGradeMoves(card: PracticeCard): DrillGradeCandidate[] {
+function practiceCardGradeMoves(card: PracticeCard): DrillGradeCandidate[] {
   return withOrder(card.candidates.length ? card.candidates : card.answers);
 }
 
@@ -370,7 +370,7 @@ export function suggestedPracticeOutcome(verdict: PracticeVerdict | null): Pract
 // Import and export
 // ---------------------------------------------------------------------------
 
-export interface PracticeCardsFile {
+interface PracticeCardsFile {
   format: typeof PRACTICE_CARDS_FORMAT;
   version: typeof PRACTICE_CARDS_VERSION;
   exportedAt: string;

@@ -26,7 +26,7 @@ export interface LibraryImportCounts {
   firstFailure?: string;
 }
 
-export interface LibraryImportReport {
+interface LibraryImportReport {
   message: string;
   tone: 'success' | 'error' | 'info';
 }

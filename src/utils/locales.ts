@@ -1,7 +1,7 @@
 import type { AppLocaleId } from '../types';
 import { isTranslatedLocale, type TranslatedLocaleId } from '../i18n/translate';
 
-export type AppLocaleOption = {
+type AppLocaleOption = {
   value: AppLocaleId;
   label: string;
   nativeLabel: string;
@@ -64,29 +64,3 @@ export function getAppLocaleShortLabel(value: AppLocaleId): string {
   return option.shortLabel ?? option.value.toUpperCase();
 }
 
-function appLocaleFromLanguageTag(languageTag: unknown): AppLocaleId | null {
-  if (typeof languageTag !== 'string') return null;
-  const normalized = languageTag.trim().toLowerCase().replace('_', '-');
-  if (!normalized) return null;
-  // Traditional-Chinese tags (zh-TW / zh-HK / zh-Hant) resolve to the Traditional locale;
-  // any other zh-* falls through to Simplified below.
-  if (/^zh-(tw|hk|mo|hant)/.test(normalized)) return 'zh-TW';
-  const [baseLanguage] = normalized.split('-');
-  if (!baseLanguage) return null;
-  return isAppLocaleId(baseLanguage) ? baseLanguage : null;
-}
-
-export function getPreferredAppLocaleId(languageTags?: readonly unknown[]): AppLocaleId {
-  const candidates = languageTags ?? (
-    typeof navigator === 'undefined'
-      ? []
-      : [...(navigator.languages ?? []), navigator.language]
-  );
-
-  for (const languageTag of candidates) {
-    const locale = appLocaleFromLanguageTag(languageTag);
-    if (locale) return locale;
-  }
-
-  return 'en';
-}

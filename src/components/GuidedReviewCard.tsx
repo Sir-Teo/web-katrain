@@ -59,7 +59,7 @@ export interface GuidedReviewCardActions {
   openReport?: () => void;
 }
 
-export interface GuidedReviewCardProps {
+interface GuidedReviewCardProps {
   session: GuidedReviewSession;
   summary: GuidedReviewSummary | null;
   playerNames: Record<Player, string>;

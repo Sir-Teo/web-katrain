@@ -1,7 +1,7 @@
 import type { GameNode } from '../types';
 import { computeNodePointsLost } from './nodeAnalysis';
 
-export type MoveTreeNodeMarker = 'blunder' | 'mistake' | 'setup' | 'best' | 'note' | 'analysis';
+type MoveTreeNodeMarker = 'blunder' | 'mistake' | 'setup' | 'best' | 'note' | 'analysis';
 
 export const MOVE_TREE_NODE_MARKER_LABELS: Record<MoveTreeNodeMarker, string> = {
   blunder: 'Blunder',

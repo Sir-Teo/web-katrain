@@ -1,6 +1,6 @@
 import type { MoveTreeLayoutDirection } from './moveTreeLayout';
 
-export type MoveTreeKeyboardNavigationKey =
+type MoveTreeKeyboardNavigationKey =
   | 'ArrowLeft'
   | 'ArrowRight'
   | 'ArrowUp'

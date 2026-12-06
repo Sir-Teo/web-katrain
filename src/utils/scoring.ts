@@ -3,9 +3,9 @@ import { groupTaxPerRegion, handicapBonusForWhite, isAreaScoring } from './goRul
 import { applyCapturesInPlace, getLegalMoves, isEye } from './gameLogic';
 import { formatResultScoreLead } from './manualScore';
 
-export type ScoringOwner = -1 | 0 | 1;
+type ScoringOwner = -1 | 0 | 1;
 
-export interface TerritoryScore {
+interface TerritoryScore {
   territory: ScoringOwner[][];
   blackTerritory: number;
   whiteTerritory: number;
@@ -42,7 +42,7 @@ const emptyScorePoints = (): ManualScorePoints => ({
 
 type Point = { x: number; y: number };
 
-export interface PlayoutDeadStoneEstimateOptions {
+interface PlayoutDeadStoneEstimateOptions {
   currentPlayer?: Player;
   iterations?: number;
   maxMoves?: number;
@@ -339,7 +339,7 @@ export function calculateTerritoryScore(board: BoardState, deadStones: ReadonlyS
   return { territory, blackTerritory, whiteTerritory, neutralPoints };
 }
 
-export function countDeadStones(board: BoardState, deadStones: ReadonlySet<string>): { blackDeadStones: number; whiteDeadStones: number } {
+function countDeadStones(board: BoardState, deadStones: ReadonlySet<string>): { blackDeadStones: number; whiteDeadStones: number } {
   let blackDeadStones = 0;
   let whiteDeadStones = 0;
 
@@ -356,7 +356,7 @@ export function countDeadStones(board: BoardState, deadStones: ReadonlySet<strin
 }
 
 /** Living stones each colour has on the board, ignoring anything marked dead. */
-export function countLivingStones(
+function countLivingStones(
   board: BoardState,
   deadStones: ReadonlySet<string>
 ): { blackStones: number; whiteStones: number } {

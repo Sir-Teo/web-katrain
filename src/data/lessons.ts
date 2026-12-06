@@ -17,7 +17,7 @@ export const boardFromRows = (rows: string[]): BoardState => {
   });
 };
 
-export interface LessonStep {
+interface LessonStep {
   text: string;
   rows: string[];
   markers?: StaticBoardMarker[];
@@ -29,7 +29,7 @@ export interface LessonStep {
   hint?: string;
 }
 
-export interface Lesson {
+interface Lesson {
   id: string;
   title: string;
   level: 'Beginner' | 'Intermediate';

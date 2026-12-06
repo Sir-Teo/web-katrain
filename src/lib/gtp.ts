@@ -33,7 +33,7 @@ export function formatBoardMoveLabel(
   return formatGtpMove(move.x, move.y, boardSize);
 }
 
-export type ParsedGtpMove =
+type ParsedGtpMove =
   | { kind: 'pass' }
   | {
       kind: 'move';

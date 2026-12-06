@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_SEARCH_QUERY_LENGTH, matchesSearchTerms, toSearchTerms } from '../src/utils/searchTerms';
+import { MAX_SEARCH_QUERY_LENGTH, toSearchTerms } from '../src/utils/searchTerms';
 import { filterProGames } from '../src/utils/proGames';
 import { filterKeyboardReferenceItems } from '../src/utils/keyboardHelp';
 
@@ -11,12 +11,6 @@ describe('search terms', () => {
   it('is empty for a query with nothing in it', () => {
     expect(toSearchTerms('   ')).toEqual([]);
     expect(toSearchTerms(null)).toEqual([]);
-  });
-
-  it('requires every term, in any field and any order', () => {
-    const haystack = 'lee sedol vs gu li 2005 tournament';
-    expect(matchesSearchTerms(haystack, toSearchTerms('sedol 2005'))).toBe(true);
-    expect(matchesSearchTerms(haystack, toSearchTerms('sedol 2003'))).toBe(false);
   });
 
   /**

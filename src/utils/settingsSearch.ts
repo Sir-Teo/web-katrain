@@ -168,7 +168,7 @@ const STRATEGY_SPECIFIC_SETTING_GROUPS: ReadonlyArray<readonly [string, readonly
 ];
 
 /** Keep search results actionable without silently changing the selected AI strategy. */
-export function isSettingAvailable(entry: SettingsSearchEntry, aiStrategy: GameSettings['aiStrategy']): boolean {
+function isSettingAvailable(entry: SettingsSearchEntry, aiStrategy: GameSettings['aiStrategy']): boolean {
   const group = STRATEGY_SPECIFIC_SETTING_GROUPS.find(([prefix]) => entry.id.startsWith(prefix));
   return !group || group[1].includes(aiStrategy);
 }

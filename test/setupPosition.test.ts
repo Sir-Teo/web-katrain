@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   clampSetupPositionAdvantage,
   clampSetupPositionMove,
-  setupPositionProgressLabel,
   setupPositionSummary,
 } from '../src/utils/setupPosition';
 
@@ -32,9 +31,4 @@ describe('setup position helpers', () => {
     expect(setupPositionSummary({ untilMove: 40, targetAdvantage: 0 })).toBe('An even position at move 40.');
   });
 
-  it('shows progress with a way out', () => {
-    expect(setupPositionProgressLabel({ move: 42, untilMove: 100 })).toBe(
-      'Generating position… move 42/100 (Esc to stop)'
-    );
-  });
 });

@@ -2,7 +2,7 @@ import type { GameNode } from '../types';
 import { getActiveChild, type ActiveBranchMap } from './branchNavigation';
 import { computeNodePointsLost } from './nodeAnalysis';
 
-export type MistakeNavigationDirection = 'undo' | 'redo';
+type MistakeNavigationDirection = 'undo' | 'redo';
 
 /**
  * Points lost as the rest of the app measures them -- the board, graph and
@@ -11,7 +11,7 @@ export type MistakeNavigationDirection = 'undo' | 'redo';
  * not on it, stopped on moves the graph showed as fine and skipped ones it
  * marked as blunders.
  */
-export function isMistakeNode(node: GameNode, threshold: number): boolean {
+function isMistakeNode(node: GameNode, threshold: number): boolean {
   const move = node.move;
   if (!move || !node.parent?.analysis || move.x < 0 || move.y < 0) return false;
   const lost = computeNodePointsLost(node);

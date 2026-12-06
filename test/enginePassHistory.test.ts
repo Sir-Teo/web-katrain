@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { setBoardSize, PASS_MOVE } from '../src/engine/katago/fastBoard';
 import { extractInputsV7Fast } from '../src/engine/katago/featuresV7Fast';
-import { extractInputsV7 } from '../src/engine/katago/featuresV7';
+import { extractInputsV7 } from './helpers/featuresV7Reference';
 import { fillInputsV7FastForPosition } from '../src/engine/katago/positionInputsV7';
 import { MctsSearch } from '../src/engine/katago/analyzeMcts';
 import { hasModel, loadHarnessModel } from './helpers/engineHarness';

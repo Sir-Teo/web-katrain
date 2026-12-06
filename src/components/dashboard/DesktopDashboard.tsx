@@ -40,7 +40,7 @@ import { getLayoutSurfaces } from '../../utils/layoutPreset';
 
 type EngineState = 'ready' | 'running' | 'loading' | 'error';
 
-export interface DesktopDashboardProps {
+interface DesktopDashboardProps {
   // ---- slots (heavy components, read from the store themselves) ----
   board: React.ReactNode;
   boardControls?: React.ReactNode;

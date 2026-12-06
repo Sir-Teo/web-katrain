@@ -1,6 +1,6 @@
 import type { Player } from '../types';
 
-export type KaTrainTimerStepArgs = {
+type KaTrainTimerStepArgs = {
   nowMs: number;
   lastUpdateMs: number;
   lastUpdateNodeId: string | null;
@@ -27,7 +27,7 @@ export type KaTrainTimerDisplay = {
   isAiTurn: boolean;
 };
 
-export type KaTrainTimerStepResult = {
+type KaTrainTimerStepResult = {
   lastUpdateMs: number;
   lastUpdateNodeId: string;
   mainTimeUsedSeconds: number;

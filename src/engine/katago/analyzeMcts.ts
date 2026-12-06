@@ -1597,7 +1597,7 @@ const FPU_PARENT_WEIGHT_BY_VISITED_POLICY_POW = 2.0;
  * (`SearchParams::forTestsV1`), and reproducing one is the only way to check this
  * search against its. Nothing in the app changes them.
  */
-export type SearchTuning = {
+type SearchTuning = {
   cpuctExploration: number;
   cpuctExplorationLog: number;
   cpuctUtilityStdevPrior: number;
@@ -1686,7 +1686,7 @@ export function exploreScalingHuman(totalChildWeight: number): number {
 }
 
 /** How often a playout should explore from the human policy instead of the net's. */
-export type HumanExploreParams = {
+type HumanExploreParams = {
   policy: ArrayLike<number>; // len BOARD_AREA + 1, illegal = -1, pass last
   /** humanSLRootExploreProbWeightless: explore, but do not charge the node for it. */
   weightlessProb: number;
@@ -2512,7 +2512,7 @@ type CandidateRow = {
   radius: number;
 };
 
-export type AnalysisPayloadMove = {
+type AnalysisPayloadMove = {
   x: number;
   y: number;
   winRate: number;

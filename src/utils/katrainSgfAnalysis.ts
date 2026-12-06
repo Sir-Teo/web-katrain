@@ -4,13 +4,13 @@ import { formatGtpMove } from '../lib/gtp';
 
 export const KATRAIN_ANALYSIS_FORMAT_VERSION = '1.0';
 
-export type KaTrainSgfAnalysisMain = {
+type KaTrainSgfAnalysisMain = {
   moves: Record<string, Record<string, unknown>>;
   root: Record<string, unknown> | null;
   completed?: boolean;
 };
 
-export type KaTrainSgfAnalysis = KaTrainSgfAnalysisMain & {
+type KaTrainSgfAnalysis = KaTrainSgfAnalysisMain & {
   ownership: number[] | null;
   policy: number[] | null;
 };

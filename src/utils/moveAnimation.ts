@@ -5,7 +5,7 @@ import { BLUNDER_LOSS, SETUP_MOVE_LOSS } from './moveTreeNodeMarkers';
 // One-shot board animations played when landing on a notable move:
 // a floating score-loss pill on mistakes/blunders, and a short sparkle on
 // "set-up" moves (the reply actually played lost big — the trap paid off).
-export type MoveAnimationSpec =
+type MoveAnimationSpec =
   | { kind: 'score-loss'; label: string; severe: boolean }
   | { kind: 'sparkle' };
 

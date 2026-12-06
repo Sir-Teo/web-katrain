@@ -18,7 +18,7 @@ export const resolveModelUrl = (value: string): string => {
   return new URL(trimmed, window.location.href).toString();
 };
 
-export interface PositionEval {
+interface PositionEval {
   /** Score lead from Black's perspective (positive = Black ahead). */
   blackScoreLead: number;
   /** Win probability for Black (0..1). */

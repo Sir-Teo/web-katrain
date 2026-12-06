@@ -4,7 +4,6 @@ import {
   getKataGoWarmupFallbackBackend,
   normalizeKataGoBackendPreference,
   shouldCacheKataGoFallbackForRequest,
-  shouldRetryKataGoModelLoadOnFallback,
 } from '../src/engine/katago/backendFallback';
 
 describe('KataGo backend fallback policy', () => {
@@ -46,39 +45,6 @@ describe('KataGo backend fallback policy', () => {
       activeBackend: 'cpu',
       stage: 'warmup',
     })).toBeNull();
-  });
-
-  it('retries warm-up failures while the fallback chain has another backend', () => {
-    expect(shouldRetryKataGoModelLoadOnFallback({
-      requestedBackend: 'webgpu',
-      activeBackend: 'webgpu',
-      stage: 'warmup',
-    })).toBe(true);
-    expect(shouldRetryKataGoModelLoadOnFallback({
-      requestedBackend: 'webgpu',
-      activeBackend: 'WebGPU',
-      stage: 'warmup',
-    })).toBe(true);
-    expect(shouldRetryKataGoModelLoadOnFallback({
-      requestedBackend: 'webgpu',
-      activeBackend: 'webgpu',
-      stage: 'fetch',
-    })).toBe(false);
-    expect(shouldRetryKataGoModelLoadOnFallback({
-      requestedBackend: 'webgpu',
-      activeBackend: 'wasm',
-      stage: 'warmup',
-    })).toBe(true);
-    expect(shouldRetryKataGoModelLoadOnFallback({
-      requestedBackend: 'wasm',
-      activeBackend: 'wasm',
-      stage: 'warmup',
-    })).toBe(true);
-    expect(shouldRetryKataGoModelLoadOnFallback({
-      requestedBackend: 'cpu',
-      activeBackend: 'cpu',
-      stage: 'warmup',
-    })).toBe(false);
   });
 
   it('caches a successful fallback backend under the original request', () => {

@@ -59,9 +59,9 @@ describe('library sample initialization with local fallback storage', () => {
   });
 
   it('preserves an intentionally empty backup restored over the initial samples', async () => {
-    const { loadLibrary, restoreLibrary } = await import('../src/utils/library');
+    const { loadLibrary, parseLibraryBackup, saveLibrary } = await import('../src/utils/library');
     await loadLibrary();
-    await restoreLibrary(JSON.stringify({ app: 'web-katrain', version: 2, items: [] }));
+    await saveLibrary(parseLibraryBackup(JSON.stringify({ app: 'web-katrain', version: 2, items: [] })));
     expect(await reload()).toEqual([]);
   });
 

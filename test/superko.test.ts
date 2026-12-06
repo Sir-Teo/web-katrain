@@ -2,10 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   positionalKey,
   situationalKey,
-  superkoKey,
-  superkoRejectionMessage,
-  violatesSuperko,
-  type SuperkoPosition,
 } from '../src/utils/superko';
 import { useGameStore } from '../src/store/gameStore';
 import type { BoardState, Player } from '../src/types';
@@ -13,7 +9,6 @@ import type { BoardState, Player } from '../src/types';
 const board = (rows: string[]): BoardState =>
   rows.map((row) => [...row].map((c) => (c === 'b' ? 'black' : c === 'w' ? 'white' : null) as Player | null));
 
-const EMPTY3 = board(['...', '...', '...']);
 const ONE_BLACK = board(['b..', '...', '...']);
 
 describe('position keys', () => {
@@ -21,12 +16,6 @@ describe('position keys', () => {
     expect(positionalKey(ONE_BLACK)).toBe('3:JAA');
     expect(situationalKey(ONE_BLACK, 'white')).toBe('w|3:JAA');
     expect(situationalKey(ONE_BLACK, 'black')).not.toBe(situationalKey(ONE_BLACK, 'white'));
-  });
-
-  it('picks the key the ko rule calls for', () => {
-    const position: SuperkoPosition = { board: ONE_BLACK, playerToMove: 'white' };
-    expect(superkoKey('positional', position)).toBe(positionalKey(ONE_BLACK));
-    expect(superkoKey('situational', position)).toBe(situationalKey(ONE_BLACK, 'white'));
   });
 
   it('distinguishes every possible 3×3 board without hash collisions', () => {
@@ -55,54 +44,6 @@ describe('position keys', () => {
     expect(empty.startsWith(`${size}:`)).toBe(true);
     expect(empty.length).toBe(String(size).length + 1 + Math.ceil(size * size / 3));
     expect(positionalKey(position.map(row => [...row]))).toBe(white);
-  });
-});
-
-describe('violatesSuperko', () => {
-  it('never fires under simple ko', () => {
-    expect(
-      violatesSuperko({
-        ko: 'simple',
-        next: { board: EMPTY3, playerToMove: 'black' },
-        history: [{ board: EMPTY3, playerToMove: 'black' }],
-      })
-    ).toBe(false);
-  });
-
-  it('catches a repeated position under positional superko', () => {
-    expect(
-      violatesSuperko({
-        ko: 'positional',
-        next: { board: EMPTY3, playerToMove: 'black' },
-        // Same layout, other player to move: still banned positionally.
-        history: [{ board: EMPTY3, playerToMove: 'white' }],
-      })
-    ).toBe(true);
-  });
-
-  it('only catches same-player repeats under situational superko', () => {
-    const history = [{ board: EMPTY3, playerToMove: 'white' as Player }];
-    expect(violatesSuperko({ ko: 'situational', next: { board: EMPTY3, playerToMove: 'black' }, history })).toBe(
-      false
-    );
-    expect(violatesSuperko({ ko: 'situational', next: { board: EMPTY3, playerToMove: 'white' }, history })).toBe(
-      true
-    );
-  });
-
-  it('allows a position that has not occurred', () => {
-    expect(
-      violatesSuperko({
-        ko: 'positional',
-        next: { board: ONE_BLACK, playerToMove: 'white' },
-        history: [{ board: EMPTY3, playerToMove: 'black' }],
-      })
-    ).toBe(false);
-  });
-
-  it('names the rule that refused the move', () => {
-    expect(superkoRejectionMessage('positional')).toContain('Positional superko');
-    expect(superkoRejectionMessage('situational')).toContain('same player to move');
   });
 });
 

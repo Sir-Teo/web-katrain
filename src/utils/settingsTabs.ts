@@ -8,7 +8,7 @@ import { readLocalStorage, writeLocalStorage } from './storage';
  */
 export const SETTINGS_ACTIVE_TAB_STORAGE_KEY = 'web-katrain:settings_active_tab:v1';
 const LEGACY_SETTINGS_ACTIVE_TAB_STORAGE_KEY = 'settingsModalActiveTab';
-export const SETTINGS_TAB_IDS = ['general', 'analysis', 'ai', 'shortcuts'] as const;
+const SETTINGS_TAB_IDS = ['general', 'analysis', 'ai', 'shortcuts'] as const;
 
 export type SettingsTabId = (typeof SETTINGS_TAB_IDS)[number];
 

@@ -65,8 +65,6 @@ export const extractOgsGameId = (url: string): string | null => {
   }
 };
 
-export const isOgsUrl = (text: string): boolean => extractOgsGameId(text) !== null;
-
 export const downloadOgsSgf = async (
   gameId: string,
   options: OgsRequestCancellation = {}

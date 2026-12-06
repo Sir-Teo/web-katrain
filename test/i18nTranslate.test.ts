@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   createTranslator,
   formatList,
-  isLocaleCatalogLoaded,
   joinSentences,
   loadLocaleCatalog,
   resolveRenderedLocale,
@@ -19,7 +18,6 @@ import { formatStudentLevel } from '../src/utils/studentLevel';
  */
 describe('translate', () => {
   it('shows English for a locale whose catalog has not arrived, and says so', () => {
-    expect(isLocaleCatalogLoaded('zh')).toBe(false);
     expect(resolveRenderedLocale('zh')).toBe('en');
     expect(translate('zh', 'review.title')).toBe('Game review');
   });

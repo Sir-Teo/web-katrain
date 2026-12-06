@@ -5,11 +5,8 @@ import {
   getLocalStorage,
   getSessionStorage,
   readLocalStorage,
-  readSessionStorage,
   removeLocalStorage,
-  removeSessionStorage,
   writeLocalStorage,
-  writeSessionStorage,
 } from '../src/utils/storage';
 
 const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -67,15 +64,6 @@ function installMemoryStorage() {
   return storage;
 }
 
-function installMemorySessionStorage() {
-  const storage = createMemoryStorage();
-  Object.defineProperty(globalThis, 'sessionStorage', {
-    configurable: true,
-    value: storage,
-  });
-  return storage;
-}
-
 afterEach(() => {
   restoreLocalStorage();
   restoreSessionStorage();
@@ -90,12 +78,6 @@ describe('safe localStorage helpers', () => {
     expect(readLocalStorage('key')).toBe('value');
     expect(removeLocalStorage('key')).toBe(true);
     expect(readLocalStorage('key')).toBeNull();
-
-    installMemorySessionStorage();
-    expect(writeSessionStorage('session-key', 'session-value')).toBe(true);
-    expect(readSessionStorage('session-key')).toBe('session-value');
-    expect(removeSessionStorage('session-key')).toBe(true);
-    expect(readSessionStorage('session-key')).toBeNull();
   });
 
   it('swallows storage access exceptions', () => {
@@ -119,9 +101,6 @@ describe('safe localStorage helpers', () => {
     });
 
     expect(getSessionStorage()).toBeNull();
-    expect(readSessionStorage('key')).toBeNull();
-    expect(writeSessionStorage('key', 'value')).toBe(false);
-    expect(removeSessionStorage('key')).toBe(false);
   });
 
   it('swallows IndexedDB access exceptions', () => {

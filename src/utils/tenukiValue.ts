@@ -24,7 +24,7 @@ import type { AnalysisResult, CandidateMove, Player } from '../types';
  */
 export const TENUKI_NEGLIGIBLE_POINTS = 0.5;
 
-export type TenukiValue = {
+type TenukiValue = {
   /**
    * Points the move is worth to the side to move. Never negative: Go has no
    * zugzwang, so passing cannot gain, and a negative reading is search noise
@@ -100,7 +100,7 @@ export type TenukiAnalysisState = {
   error?: string;
 };
 
-export type TenukiRowState = {
+type TenukiRowState = {
   status: 'idle' | 'running' | 'ready' | 'error';
   buttonLabel: string;
   summary: string;

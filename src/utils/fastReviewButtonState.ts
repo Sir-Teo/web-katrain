@@ -5,7 +5,7 @@ type GameProgressButtonSummary = {
   title?: string;
 } | null;
 
-export interface FastReviewButtonState {
+interface FastReviewButtonState {
   state: 'ready' | 'running' | 'complete';
   label: string;
   title: string;
@@ -56,7 +56,7 @@ export function getFastReviewButtonState({
   };
 }
 
-export type FastMctsPanelButtonState = Omit<FastReviewButtonState, 'state'> & {
+type FastMctsPanelButtonState = Omit<FastReviewButtonState, 'state'> & {
   state: FastReviewButtonState['state'] | 'blocked';
 };
 

@@ -47,10 +47,6 @@ export function subscribeToCatalogs(listener: () => void): () => void {
   };
 }
 
-export function isLocaleCatalogLoaded(locale: AppLocaleId): boolean {
-  return isTranslatedLocale(locale) && loadedCatalogs.has(locale);
-}
-
 /**
  * Fetches a locale's catalog once. Resolves true when it is ready to render,
  * false for a locale without one or a fetch that failed. A failure is not
@@ -96,10 +92,10 @@ type Placeholders<S extends string> = S extends `${string}{${infer Name}}${infer
   : never;
 
 /** The values a message needs, named by the placeholders in its English text. */
-export type MessageParams<K extends MessageKey> = Record<Placeholders<(typeof en)[K]>, string | number>;
+type MessageParams<K extends MessageKey> = Record<Placeholders<(typeof en)[K]>, string | number>;
 
 /** No argument for a message without placeholders; exactly its params for one with them. */
-export type MessageArgs<K extends MessageKey> = [Placeholders<(typeof en)[K]>] extends [never]
+type MessageArgs<K extends MessageKey> = [Placeholders<(typeof en)[K]>] extends [never]
   ? []
   : [params: MessageParams<K>];
 
@@ -109,7 +105,7 @@ export type PlainMessageKey = {
 }[MessageKey];
 
 /** `review.momentCount` for the pair `review.momentCount.one` / `.other`. */
-export type PluralBase = { [K in MessageKey]: K extends `${infer Base}.other` ? Base : never }[MessageKey];
+type PluralBase = { [K in MessageKey]: K extends `${infer Base}.other` ? Base : never }[MessageKey];
 type PluralOtherKey<B extends PluralBase> = Extract<`${B}.other`, MessageKey>;
 
 const PLACEHOLDER = /\{(\w+)\}/g;

@@ -20,14 +20,14 @@
 
 export type ModelTierId = 'quick' | 'balanced' | 'strong';
 
-export interface ModelTierSource {
+interface ModelTierSource {
   readonly url: string;
   readonly sha256: string;
   readonly bytes: number;
   readonly license: 'kata1' | 'cc0';
 }
 
-export interface ModelTier {
+interface ModelTier {
   readonly id: ModelTierId;
   readonly label: string;
   readonly summary: string;

@@ -3,7 +3,7 @@ import { formatBoardMoveLabel } from '../lib/gtp';
 import { isGameNodeStep } from './branchNavigation';
 import { toSearchTerms } from './searchTerms';
 
-export type GameNoteEntry = {
+type GameNoteEntry = {
   node: GameNode;
   label: string;
   title: string;

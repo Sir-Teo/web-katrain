@@ -6,7 +6,7 @@ export type NoteInlineSegment =
 
 export type NoteTableAlignment = 'left' | 'center' | 'right';
 
-export type NoteBlock =
+type NoteBlock =
   | { type: 'blank' }
   | { type: 'heading'; level: 1 | 2 | 3; text: string }
   | { type: 'quote'; text: string }

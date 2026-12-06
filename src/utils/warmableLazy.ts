@@ -25,7 +25,7 @@ import React from 'react';
  * -- React unmounts and remounts on a changed type, so a half-filled settings
  * form would be thrown away while someone was using it.
  */
-export type WarmableLazy<P extends object> = {
+type WarmableLazy<P extends object> = {
   Component: React.ComponentType<P>;
   /** Imports the chunk and marks the component ready to render synchronously. */
   warm: () => Promise<unknown>;

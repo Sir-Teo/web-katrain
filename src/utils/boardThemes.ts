@@ -17,7 +17,7 @@ export type ThemeStoneConfig = {
   borderWidth?: string;
 };
 
-export type ThemeBoardConfig = {
+type ThemeBoardConfig = {
   backgroundColor: string;
   borderColor?: string;
   foregroundColor?: string;
@@ -25,7 +25,7 @@ export type ThemeBoardConfig = {
   texture?: string;
 };
 
-export type BoardThemeConfig = {
+type BoardThemeConfig = {
   id: BoardThemeId;
   name: string;
   description?: string;

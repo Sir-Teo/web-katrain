@@ -4,7 +4,6 @@ import {
   getAppLocaleHtmlLang,
   getAppLocaleOption,
   getAppLocaleShortLabel,
-  getPreferredAppLocaleId,
   isAppLocaleId,
 } from '../src/utils/locales';
 
@@ -31,14 +30,4 @@ describe('app locales', () => {
     expect(getAppLocaleOption('en').nativeLabel).toBe('English');
   });
 
-  it('chooses the first supported browser language before falling back to English', () => {
-    expect(getPreferredAppLocaleId(['fr-CA', 'en-US'])).toBe('fr');
-    // pt is supported now, so it wins ahead of the later zh-TW tag.
-    expect(getPreferredAppLocaleId(['pt-BR', 'zh-TW'])).toBe('pt');
-    expect(getPreferredAppLocaleId(['zh-CN'])).toBe('zh');
-    // Traditional-Chinese browser tags resolve to the Traditional locale.
-    expect(getPreferredAppLocaleId(['nl-NL', 'zh-TW'])).toBe('zh-TW'); // skips unsupported Dutch
-    expect(getPreferredAppLocaleId(['de_DE'])).toBe('de');
-    expect(getPreferredAppLocaleId(['', null, 'nl-NL'])).toBe('en'); // no supported lang → English
-  });
 });

@@ -3,14 +3,10 @@ import type { GameNode, GameState } from '../src/types';
 import {
   countMoveTreeDescendants,
   expandAllMoveTreeBranches,
-  expandCollapsedAncestors,
-  getCollapsedAncestor,
   getMoveTreeBranchHead,
-  getMoveTreeCollapseStatus,
   getMoveTreeCollapseTarget,
   hasCollapsedMoveTreeBranches,
   isCollapsedMoveTreeHead,
-  isHiddenByCollapse,
   isNodeDescendantOf,
 } from '../src/utils/moveTreeCollapse';
 import { flattenMoveTree } from '../src/utils/moveTreeLayout';
@@ -113,22 +109,6 @@ describe('collapse ancestry helpers', () => {
     expect(isNodeDescendantOf(c, d)).toBe(false);
     b.collapsed = true;
     expect(isCollapsedMoveTreeHead(b)).toBe(true);
-    expect(isHiddenByCollapse(c)).toBe(true);
-    expect(isHiddenByCollapse(b)).toBe(false);
-    expect(getCollapsedAncestor(c)).toBe(b);
-  });
-
-  it('names the nearest collapsed run, not the outermost one', () => {
-    // Walking to the root and overwriting the answer returned the outermost
-    // collapsed ancestor, which is the whole tree rather than the run that is
-    // actually hiding the node.
-    const { a, b, c } = buildTree();
-    a.collapsed = true;
-    b.collapsed = true;
-
-    expect(getCollapsedAncestor(c)).toBe(b);
-    expect(getCollapsedAncestor(b)).toBe(a);
-    expect(isHiddenByCollapse(c)).toBe(true);
   });
 
   it('does not treat a childless collapsed node as a collapsed head', () => {
@@ -137,42 +117,13 @@ describe('collapse ancestry helpers', () => {
     expect(isCollapsedMoveTreeHead(c)).toBe(false);
   });
 
-  it('expands ancestors and the whole tree', () => {
-    const { root, a, b, c } = buildTree();
-    a.collapsed = true;
-    b.collapsed = true;
-    expect(expandCollapsedAncestors(c)).toBe(true);
-    expect(a.collapsed).toBe(false);
-    expect(b.collapsed).toBe(false);
-    expect(expandCollapsedAncestors(c)).toBe(false);
-
+  it('expands the whole tree', () => {
+    const { root, b } = buildTree();
     b.collapsed = true;
     expect(hasCollapsedMoveTreeBranches(root)).toBe(true);
     expect(expandAllMoveTreeBranches(root)).toBe(true);
     expect(hasCollapsedMoveTreeBranches(root)).toBe(false);
     expect(expandAllMoveTreeBranches(root)).toBe(false);
-  });
-});
-
-describe('getMoveTreeCollapseStatus', () => {
-  it('describes collapsing and expanding with the move count', () => {
-    const { b, c } = buildTree();
-    expect(getMoveTreeCollapseStatus(c)).toMatchObject({
-      target: b,
-      willCollapse: true,
-      hiddenCount: 1,
-      label: 'Collapse branch (1 move)',
-    });
-    b.collapsed = true;
-    expect(getMoveTreeCollapseStatus(b)).toMatchObject({
-      willCollapse: false,
-      label: 'Expand branch (1 move)',
-    });
-  });
-
-  it('falls back to a plain label when nothing can collapse', () => {
-    const { root } = buildTree();
-    expect(getMoveTreeCollapseStatus(root)).toMatchObject({ target: null, label: 'Collapse branch' });
   });
 });
 

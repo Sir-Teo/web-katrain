@@ -16,9 +16,9 @@ import type { PracticeOutcome } from './practiceScheduler';
  * a result whose token is not the one pending is dropped.
  */
 
-export type PracticePoint = { x: number; y: number };
+type PracticePoint = { x: number; y: number };
 
-export interface PracticeSessionResult {
+interface PracticeSessionResult {
   id: string;
   outcome: PracticeOutcome;
   solved: boolean;
@@ -142,7 +142,7 @@ export function practiceSessionReducer(state: PracticeSessionState, action: Prac
   }
 }
 
-export interface PracticeLineMarker {
+interface PracticeLineMarker {
   x: number;
   y: number;
   /** 1 for the engine's move, then its continuation. */

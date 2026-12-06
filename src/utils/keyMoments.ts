@@ -55,7 +55,7 @@ export interface KeyMoment {
 }
 
 export const DEFAULT_KEY_MOMENT_COUNT = 3;
-export const MAX_KEY_MOMENT_COUNT = 5;
+const MAX_KEY_MOMENT_COUNT = 5;
 export const KEY_MOMENT_COUNT_OPTIONS = [3, 4, 5] as const;
 
 /**

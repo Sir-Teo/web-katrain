@@ -1,4 +1,4 @@
-export type GraphKeyboardNavigationKey = 'ArrowLeft' | 'ArrowRight' | 'Home' | 'End' | 'Escape';
+type GraphKeyboardNavigationKey = 'ArrowLeft' | 'ArrowRight' | 'Home' | 'End' | 'Escape';
 
 export function isGraphKeyboardNavigationKey(key: string): key is GraphKeyboardNavigationKey {
   return key === 'ArrowLeft' || key === 'ArrowRight' || key === 'Home' || key === 'End' || key === 'Escape';

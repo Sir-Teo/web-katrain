@@ -49,7 +49,7 @@ export function isStudentLevel(value: unknown): value is StudentLevel {
  * Ranks below the reference level: 20k is 20, 1k is 1, 1d is 0 and 5d is -4.
  * Kyu and dan meet without a gap, as they do on every server's ladder.
  */
-export function studentLevelRanksBelowReference(level: StudentLevel): number {
+function studentLevelRanksBelowReference(level: StudentLevel): number {
   const amount = Number.parseInt(level, 10);
   return level.endsWith('k') ? amount : 1 - amount;
 }

@@ -58,11 +58,11 @@ function getScratch(): Scratch {
   return scratch;
 }
 
-export function playerToColor(p: Player): StoneColor {
+function playerToColor(p: Player): StoneColor {
   return p === 'black' ? BLACK : WHITE;
 }
 
-export function boardStateToStonesInto(board: BoardState, out: Uint8Array): void {
+function boardStateToStonesInto(board: BoardState, out: Uint8Array): void {
   out.fill(0);
   for (let y = 0; y < BOARD_SIZE; y++) {
     const row = board[y];
@@ -74,7 +74,7 @@ export function boardStateToStonesInto(board: BoardState, out: Uint8Array): void
   }
 }
 
-export function movesToRecentMoves(moves: Move[]): RecentMove[] {
+function movesToRecentMoves(moves: Move[]): RecentMove[] {
   const out = new Array<RecentMove>(moves.length);
   for (let i = 0; i < moves.length; i++) {
     const m = moves[i]!;
@@ -86,7 +86,7 @@ export function movesToRecentMoves(moves: Move[]): RecentMove[] {
   return out;
 }
 
-export function computeKoPointAfterMove(previousStones: Uint8Array, move: Move | null): number {
+function computeKoPointAfterMove(previousStones: Uint8Array, move: Move | null): number {
   if (!move || move.x < 0 || move.y < 0) return -1;
 
   const s = getScratch();

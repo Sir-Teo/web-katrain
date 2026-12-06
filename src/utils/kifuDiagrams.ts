@@ -1,11 +1,11 @@
 import type { BoardState, GameNode, Player } from '../types';
 
-export type KifuDiagramMarker = { x: number; y: number; text: string; player: Player };
+type KifuDiagramMarker = { x: number; y: number; text: string; player: Player };
 
 /** A move played where an earlier move in the same diagram already sits. */
-export type KifuDiagramRepeat = { move: number; at: number };
+type KifuDiagramRepeat = { move: number; at: number };
 
-export type KifuDiagram = {
+type KifuDiagram = {
   index: number;
   startMove: number;
   endMove: number;

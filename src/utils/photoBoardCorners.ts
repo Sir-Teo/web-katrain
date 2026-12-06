@@ -1,7 +1,7 @@
 import type { PhotoBoardCorners, PhotoBoardPoint } from './photoBoardRecognition';
 
 /** A corner expressed as a fraction of the natural image, 0..1 on each axis. */
-export type CornerFraction = { x: number; y: number };
+type CornerFraction = { x: number; y: number };
 export type CornerFractions = readonly [CornerFraction, CornerFraction, CornerFraction, CornerFraction];
 
 /** Order is top-left, top-right, bottom-right, bottom-left, matching the sampler. */

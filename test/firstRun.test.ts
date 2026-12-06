@@ -12,7 +12,6 @@ import {
   getFirstRunOption,
   getFirstRunOptionText,
   hasStoredSettings,
-  isFirstRunChoice,
   readFirstRunAnswer,
   readFirstRunDecision,
   STORED_SETTINGS_KEYS,
@@ -75,11 +74,6 @@ describe('first-run presets', () => {
       expect(text.detail).toMatch(/[.!?]$/);
       expect(getFirstRunOption(option.choice)).toBe(option);
     }
-  });
-
-  it('recognises only the four choices', () => {
-    for (const choice of FIRST_RUN_CHOICES) expect(isFirstRunChoice(choice)).toBe(true);
-    for (const value of ['skipped', 'returning', '', 'pro', null, 3]) expect(isFirstRunChoice(value)).toBe(false);
   });
 
   it('confirms an answer in a sentence that says where to change it', () => {

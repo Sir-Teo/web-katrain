@@ -1,4 +1,4 @@
-export type FuzzyStoneOffset = {
+type FuzzyStoneOffset = {
   dxFactor: number;
   dyFactor: number;
 };

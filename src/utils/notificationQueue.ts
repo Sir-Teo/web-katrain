@@ -12,7 +12,7 @@
  * and unrelated notifications wait their turn instead of being dropped.
  */
 
-export type NotificationType = 'info' | 'error' | 'success';
+type NotificationType = 'info' | 'error' | 'success';
 
 export interface NotificationLike {
   message: string;
@@ -26,7 +26,7 @@ export interface NotificationLike {
  * How long a toast stays up on its own. Errors are null: they are the ones
  * worth acting on, so they wait for the reader rather than the clock.
  */
-export const NOTIFICATION_AUTO_DISMISS_MS: Record<NotificationType, number | null> = {
+const NOTIFICATION_AUTO_DISMISS_MS: Record<NotificationType, number | null> = {
   info: 2500,
   success: 2500,
   error: null,
@@ -51,7 +51,7 @@ function trimQueue<T extends NotificationLike>(queued: readonly T[], maxQueued: 
   return kept;
 }
 
-export interface NotificationQueueState<T extends NotificationLike> {
+interface NotificationQueueState<T extends NotificationLike> {
   displayed: T | null;
   queued: readonly T[];
 }

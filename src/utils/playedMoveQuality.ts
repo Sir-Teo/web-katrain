@@ -4,7 +4,7 @@ import { NO_VALUE, summarizePointsLost, type PointsLostSummary } from './analysi
 import { getActiveChild, type ActiveBranchMap } from './branchNavigation';
 import { computeNodePointsLost } from './nodeAnalysis';
 
-export interface PlayedMoveQuality {
+interface PlayedMoveQuality {
   moveLabel: string;
   playerLabel: 'B' | 'W';
   rank: number | null;

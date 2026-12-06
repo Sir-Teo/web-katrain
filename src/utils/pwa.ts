@@ -6,7 +6,7 @@ export const PWA_UPDATE_READY_EVENT = 'web-katrain:pwa-update-ready';
 export const PWA_INSTALL_DISMISSED_KEY = 'web-katrain:pwa-install-dismissed:v1';
 export const PWA_UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 export const PWA_VERSION_UPDATE_CHECK_INTERVAL_MS = 5 * 60 * 1000;
-export const PWA_UPDATE_ACTIVATION_TIMEOUT_MS = 2_000;
+const PWA_UPDATE_ACTIVATION_TIMEOUT_MS = 2_000;
 
 type PwaStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 type PwaTimerTarget = Pick<Window, 'setInterval' | 'clearInterval'>;
@@ -19,7 +19,7 @@ type PwaControllerChangeTarget = {
 type PwaUpdateRegistration = Pick<ServiceWorkerRegistration, 'update' | 'waiting'>;
 type PwaVersionResponse = Pick<Response, 'ok' | 'json'>;
 type PwaVersionFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<PwaVersionResponse>;
-export type PwaBannerType = 'install' | 'ios-install' | 'offline-ready' | 'update-ready';
+type PwaBannerType = 'install' | 'ios-install' | 'offline-ready' | 'update-ready';
 type InstallPromptChoice = { outcome: 'accepted' | 'dismissed'; platform?: string };
 type InstallPromptLike = {
   prompt: () => Promise<void> | void;
@@ -384,7 +384,7 @@ export function shouldOfferPwaInstall(state: { engaged: boolean; dismissed: bool
  * might be. Exported for the test; safe to call when nothing is controlling
  * the page, in which case there is nobody to tell and it does nothing.
  */
-export function reportUsedAssetsToServiceWorker(
+function reportUsedAssetsToServiceWorker(
   container: ServiceWorkerContainer | null = getServiceWorkerContainer(),
 ): void {
   const controller = container?.controller;

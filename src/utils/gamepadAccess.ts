@@ -18,14 +18,6 @@ export function getGamepadTimestamp(gamepad: Gamepad): number {
   return Number.isFinite(gamepad.timestamp) ? gamepad.timestamp : 0;
 }
 
-export function getActiveConnectedGamepad(target?: Navigator | null): Gamepad | null {
-  const connected = getConnectedGamepads(target);
-  if (connected.length === 0) return null;
-  return connected.reduce((active, pad) => (
-    getGamepadTimestamp(pad) > getGamepadTimestamp(active) ? pad : active
-  ));
-}
-
 export function getGamepadConnectionSnapshot(target?: Navigator | null): {
   active: Gamepad | null;
   count: number;
@@ -38,6 +30,3 @@ export function getGamepadConnectionSnapshot(target?: Navigator | null): {
   return { active, count: connected.length };
 }
 
-export function getConnectedGamepad(target?: Navigator | null): Gamepad | null {
-  return getActiveConnectedGamepad(target);
-}

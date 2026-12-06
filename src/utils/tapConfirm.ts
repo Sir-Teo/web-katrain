@@ -9,7 +9,7 @@ export type TapConfirmPoint = {
   expiresAt: number;
 };
 
-export type TapConfirmAction =
+type TapConfirmAction =
   | { type: 'commit' }
   | { type: 'preview'; pending: TapConfirmPoint };
 

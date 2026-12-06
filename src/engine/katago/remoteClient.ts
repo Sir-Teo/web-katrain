@@ -27,9 +27,9 @@ import {
 
 
 /** Close codes the bridge uses when it turns a connection away. */
-export const BRIDGE_CLOSE_BAD_TOKEN = 4401;
-export const BRIDGE_CLOSE_ORIGIN_NOT_ALLOWED = 4403;
-export const BRIDGE_CLOSE_ENGINE_EXITED = 4500;
+const BRIDGE_CLOSE_BAD_TOKEN = 4401;
+const BRIDGE_CLOSE_ORIGIN_NOT_ALLOWED = 4403;
+const BRIDGE_CLOSE_ENGINE_EXITED = 4500;
 
 const CONNECT_TIMEOUT_MS = 8000;
 const PROBE_TIMEOUT_MS = 8000;
@@ -46,9 +46,9 @@ export interface BridgeSocket {
   onclose: ((event: { code?: number; reason?: string }) => void) | null;
 }
 
-export type BridgeSocketFactory = (url: string) => BridgeSocket;
+type BridgeSocketFactory = (url: string) => BridgeSocket;
 
-export interface BridgeHello {
+interface BridgeHello {
   protocol: number;
   ready: boolean;
   model: string | null;

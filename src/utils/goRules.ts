@@ -13,13 +13,13 @@ import type { GameRules } from '../types';
  * endgame parity (see docs/continuous-audit.md).
  */
 
-export type ScoringRule = 'area' | 'territory';
+type ScoringRule = 'area' | 'territory';
 export type KoRule = 'simple' | 'positional' | 'situational';
-export type TaxRule = 'none' | 'seki' | 'all';
+type TaxRule = 'none' | 'seki' | 'all';
 /** Compensation White gets for Black's N handicap stones. */
-export type HandicapBonusRule = 'zero' | 'n' | 'n-minus-one';
+type HandicapBonusRule = 'zero' | 'n' | 'n-minus-one';
 
-export type RulesDefinition = {
+type RulesDefinition = {
   id: GameRules;
   label: string;
   /** Short line for pickers, describing what actually differs. */
@@ -183,16 +183,13 @@ export const suicideAllowingRulesLabel = (): string => {
  * tax, and from independent-life area when a group tax applies. Territory
  * scoring omits the feature outside the encore, which we never enter.
  */
-export type AreaFeatureMode = 'none' | 'pass-alive' | 'independent-life';
+type AreaFeatureMode = 'none' | 'pass-alive' | 'independent-life';
 
 export const areaFeatureModeForRules = (rules: GameRules): AreaFeatureMode => {
   const def = rulesOf(rules);
   if (def.scoring !== 'area') return 'none';
   return def.tax === 'none' ? 'pass-alive' : 'independent-life';
 };
-
-export const rulesUseAreaFeature = (rules: GameRules): boolean =>
-  areaFeatureModeForRules(rules) !== 'none';
 
 /** Points each living group costs its owner under this ruleset's group tax. */
 export const groupTaxPerRegion = (rules: GameRules): number => (rulesOf(rules).tax === 'all' ? 2 : 0);

@@ -8,7 +8,7 @@ export type GamepadNavigationCommand =
   | 'branchPrev'
   | 'branchNext';
 
-export type GamepadNavigationInput = {
+type GamepadNavigationInput = {
   command: GamepadNavigationCommand;
   key: string;
 };

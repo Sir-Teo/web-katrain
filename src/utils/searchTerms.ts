@@ -27,9 +27,6 @@ export const toSearchTerms = (query: string | null | undefined): string[] =>
     .split(/\s+/)
     .filter(Boolean);
 
-export const matchesSearchTerms = (haystack: string, terms: string[]): boolean =>
-  terms.every((term) => haystack.includes(term));
-
 /**
  * British spellings, rewritten to the American ones the app's copy uses.
  *

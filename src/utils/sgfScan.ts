@@ -21,7 +21,7 @@
  * counted, because they are part of the game that opens; the next game in the
  * file is not.
  */
-export interface SgfScan {
+interface SgfScan {
   /** Nodes carrying a one-letter `B` or `W` property, passes included. */
   moveCount: number;
   /** Index of the first move's node, or -1. Everything before it is the header. */

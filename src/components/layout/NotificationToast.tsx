@@ -3,7 +3,7 @@ import { FaCheck, FaCheckCircle, FaCopy, FaExclamationTriangle, FaInfoCircle, Fa
 import { copyTextToClipboard } from '../../utils/clipboard';
 import { useDocumentFlag } from '../../hooks/useDocumentFlag';
 
-export type NotificationToastType = 'info' | 'error' | 'success';
+type NotificationToastType = 'info' | 'error' | 'success';
 
 export interface NotificationToastMessage {
   message: string;

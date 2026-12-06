@@ -21,7 +21,7 @@ const readStoredLocale = (): AppLocaleId => useGameStore.getState().settings.app
  * component tests render with `renderToStaticMarkup` after setting a locale.
  * The app never renders on a server, so the live value is right for both.
  */
-export function useStoredLocale(): AppLocaleId {
+function useStoredLocale(): AppLocaleId {
   return React.useSyncExternalStore(useGameStore.subscribe, readStoredLocale, readStoredLocale);
 }
 
@@ -29,7 +29,7 @@ export function useStoredLocale(): AppLocaleId {
  * What the UI is actually in for `stored`, re-rendering when its catalog
  * arrives, and asking for that catalog if nothing has yet.
  */
-export function useRenderedLocale(stored: AppLocaleId): TranslatedLocaleId {
+function useRenderedLocale(stored: AppLocaleId): TranslatedLocaleId {
   React.useSyncExternalStore(subscribeToCatalogs, getCatalogVersion, getCatalogVersion);
   React.useEffect(() => {
     void loadLocaleCatalog(stored);

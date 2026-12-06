@@ -7,7 +7,7 @@ export class AnalysisQueueCanceledError extends Error {
   }
 }
 
-export class AnalysisQueueStaleError extends Error {
+class AnalysisQueueStaleError extends Error {
   readonly stale = true;
 
   constructor(message = 'Analysis queue job is stale') {
@@ -57,13 +57,13 @@ export class AnalysisQueueSignal {
   }
 }
 
-export type AnalysisQueueContext = {
+type AnalysisQueueContext = {
   jobId: string;
   signal: AnalysisQueueSignal;
   isStale: () => boolean;
 };
 
-export type AnalysisQueueJobSnapshot = {
+type AnalysisQueueJobSnapshot = {
   id: string;
   label: string;
   group: string;
@@ -91,7 +91,7 @@ type AnalysisQueueJob<T> = {
 
 type AnalysisQueueCacheSizeListener = (size: number) => void;
 
-export type AnalysisQueueEnqueueOptions<T> = {
+type AnalysisQueueEnqueueOptions<T> = {
   id?: string;
   label?: string;
   group: string;

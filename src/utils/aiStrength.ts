@@ -89,7 +89,7 @@ const FIXED_STRENGTH: Partial<Record<GameSettings['aiStrategy'], number>> = {
   settle: 2,
 };
 
-export type AiStrengthEstimate = {
+type AiStrengthEstimate = {
   /** KaTrain dan scale, or null when the strategy has no calibration. */
   rank: number | null;
   /** "4k", "1d", or null. */

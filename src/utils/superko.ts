@@ -13,12 +13,6 @@ import type { KoRule } from './goRules';
  * Both are supersets of simple ko, so this only ever adds restrictions.
  */
 
-export type SuperkoPosition = {
-  board: BoardState;
-  /** Whose turn it is in that position. */
-  playerToMove: Player;
-};
-
 /**
  * Exact board encoding, ignoring whose turn it is. Three intersections fit in
  * one printable character (three base-3 digits); the size distinguishes boards
@@ -46,30 +40,6 @@ export const positionalKey = (board: BoardState): string => {
 /** Compact key for a board layout together with the side to move. */
 export const situationalKey = (board: BoardState, playerToMove: Player): string =>
   `${playerToMove[0]}|${positionalKey(board)}`;
-
-export const superkoKey = (ko: KoRule, position: SuperkoPosition): string =>
-  ko === 'situational'
-    ? situationalKey(position.board, position.playerToMove)
-    : positionalKey(position.board);
-
-/**
- * Would playing to `next` repeat an earlier position?
- *
- * `history` is every position that has already occurred in this line, oldest or
- * newest first — order does not matter.
- */
-export const violatesSuperko = (args: {
-  ko: KoRule;
-  next: SuperkoPosition;
-  history: Iterable<SuperkoPosition>;
-}): boolean => {
-  if (args.ko === 'simple') return false;
-  const key = superkoKey(args.ko, args.next);
-  for (const position of args.history) {
-    if (superkoKey(args.ko, position) === key) return true;
-  }
-  return false;
-};
 
 /** Wording for the notification when a move is refused for repeating a position. */
 export const superkoRejectionMessage = (ko: KoRule): string =>

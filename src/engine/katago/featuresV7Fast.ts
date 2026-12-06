@@ -9,7 +9,7 @@ const INPUT_SPATIAL_CHANNELS_V7 = 22;
 const KOMI_CLIP_RADIUS = 20;
 const INPUT_GLOBAL_CHANNELS_V7 = 19;
 
-export type KataGoInputsV7 = {
+type KataGoInputsV7 = {
   spatial: Float32Array; // [19,19,22] NHWC
   global: Float32Array; // [19]
 };

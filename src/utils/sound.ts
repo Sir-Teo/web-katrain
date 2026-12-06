@@ -4,7 +4,7 @@ type SoundEffectKey = 'stone' | 'capture' | 'pass' | 'new-game';
 const MIN_SOUND_INTERVAL_MS = 50;
 const lastSoundTimeByKey = new Map<SoundEffectKey, number>();
 
-export interface SoundInitError {
+interface SoundInitError {
     message: string;
     backend: 'web-audio';
     platform: string;

@@ -1,6 +1,6 @@
-export type NoteEditorKeyAction = 'none' | 'save' | 'cancel';
+type NoteEditorKeyAction = 'none' | 'save' | 'cancel';
 
-export type NoteEditorKeyInput = {
+type NoteEditorKeyInput = {
   key: string;
   ctrlKey?: boolean;
   metaKey?: boolean;

@@ -13,7 +13,7 @@ import { createSerialTaskQueue } from '../utils/serialTaskQueue';
  * this position"); everything else happens here.
  */
 
-export type AddPracticeCardResult = 'added' | 'lapsed' | 'exists';
+type AddPracticeCardResult = 'added' | 'lapsed' | 'exists';
 
 interface PracticeStore {
   cards: PracticeCard[];
@@ -130,8 +130,3 @@ usePracticeStore.subscribe((state, previous) => {
   if (state.cards !== previous.cards) state.refreshDue();
 });
 
-/** Test seam: forget the loaded cards so the next `load` reads storage again. */
-export function resetPracticeStoreForTests(): void {
-  loading = null;
-  usePracticeStore.setState({ cards: [], status: 'idle', location: null, dueCount: 0 });
-}

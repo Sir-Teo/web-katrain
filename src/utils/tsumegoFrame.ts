@@ -30,7 +30,7 @@ type Cell = {
 
 type Grid = Array<Array<Cell | null>>;
 
-export type TsumegoFrameOptions = {
+type TsumegoFrameOptions = {
   komi: number;
   blackToPlay: boolean;
   koAllowed: boolean;
@@ -38,9 +38,9 @@ export type TsumegoFrameOptions = {
   margin: number;
 };
 
-export type TsumegoFramePoint = { x: number; y: number };
+type TsumegoFramePoint = { x: number; y: number };
 
-export type TsumegoFrameResult = {
+type TsumegoFrameResult = {
   black: TsumegoFramePoint[];
   white: TsumegoFramePoint[];
   region: RegionOfInterest | null;

@@ -1,4 +1,4 @@
-export type HapticPattern = number | number[];
+type HapticPattern = number | number[];
 
 function getNavigator(target?: Navigator | null): Navigator | null {
   if (target !== undefined) return target;

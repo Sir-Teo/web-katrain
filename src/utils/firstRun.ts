@@ -49,7 +49,7 @@ export const FIRST_RUN_PENDING = 'pending';
  * What gets stored: a choice, an explicit skip, a returning player, or a
  * first visit still waiting to be asked or to answer.
  */
-export type FirstRunAnswer = FirstRunChoice | 'skipped' | 'returning' | typeof FIRST_RUN_PENDING;
+type FirstRunAnswer = FirstRunChoice | 'skipped' | 'returning' | typeof FIRST_RUN_PENDING;
 
 /**
  * Where an answer takes the player afterwards.
@@ -60,11 +60,11 @@ export type FirstRunAnswer = FirstRunChoice | 'skipped' | 'returning' | typeof F
  * - `board`: wherever they already were -- the board, the library, or the
  *   phone's home screen.
  */
-export type FirstRunLanding = 'lessons' | 'first-game' | 'board';
+type FirstRunLanding = 'lessons' | 'first-game' | 'board';
 
-export type FirstRunSettings = Pick<GameSettings, 'studentLevel' | 'analysisExperience' | 'layoutPreset'>;
+type FirstRunSettings = Pick<GameSettings, 'studentLevel' | 'analysisExperience' | 'layoutPreset'>;
 
-export interface FirstRunOption {
+interface FirstRunOption {
   choice: FirstRunChoice;
   settings: FirstRunSettings;
   landing: FirstRunLanding;
@@ -127,10 +127,6 @@ export function getFirstRunOptionText(choice: FirstRunChoice, locale: AppLocaleI
   };
 }
 
-export function isFirstRunChoice(value: unknown): value is FirstRunChoice {
-  return typeof value === 'string' && (FIRST_RUN_CHOICES as readonly string[]).includes(value);
-}
-
 export function getFirstRunOption(choice: FirstRunChoice): FirstRunOption {
   return FIRST_RUN_OPTIONS.find((option) => option.choice === choice) ?? FIRST_RUN_OPTIONS[0]!;
 }
@@ -152,7 +148,7 @@ export const FIRST_GAME_SETUP: {
   personaId: 'sprout',
 };
 
-export type FirstRunDecision = 'show' | 'answered' | 'returning' | 'deferred';
+type FirstRunDecision = 'show' | 'answered' | 'returning' | 'deferred';
 
 /**
  * Whether to ask, from what this browser remembers.

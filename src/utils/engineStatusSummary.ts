@@ -2,9 +2,9 @@ import type { KataGoBackendPreference } from '../types';
 import { isSmallKataGoModel } from '../engine/katago/modelDefaults';
 import { isNativeKataGoBackend } from '../engine/katago/engineSource';
 
-export type EngineStatus = 'idle' | 'loading' | 'ready' | 'error';
+type EngineStatus = 'idle' | 'loading' | 'ready' | 'error';
 
-export interface EngineActivityPresentationArgs {
+interface EngineActivityPresentationArgs {
   status: EngineStatus;
   error?: string | null;
   isAiThinking: boolean;
@@ -17,7 +17,7 @@ export interface EngineActivityPresentationArgs {
   activeBackend?: string | null;
 }
 
-export interface EngineActivityPresentation {
+interface EngineActivityPresentation {
   state: 'loading' | 'running' | 'ready' | 'error';
   label: string;
 }
@@ -49,7 +49,7 @@ export function getEngineActivityPresentation(
  */
 export const ENGINE_LOADING_LABEL = 'Loading model';
 
-export interface EngineStatusSummaryArgs {
+interface EngineStatusSummaryArgs {
   status: EngineStatus;
   error?: string | null;
   requestedBackend: KataGoBackendPreference | string;
@@ -60,7 +60,7 @@ export interface EngineStatusSummaryArgs {
   backendNote?: string | null;
 }
 
-export interface EngineStatusSummary {
+interface EngineStatusSummary {
   stateLabel: string;
   activeBackendLabel: string;
   requestedBackendLabel: string;

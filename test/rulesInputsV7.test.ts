@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fillInputsV7Fast } from '../src/engine/katago/featuresV7Fast';
-import { extractInputsV7 } from '../src/engine/katago/featuresV7';
+import { extractInputsV7 } from './helpers/featuresV7Reference';
 import { setBoardSize } from '../src/engine/katago/fastBoard';
 import { emptyBoard, hasModel, rawEval } from './helpers/engineHarness';
 import type { GameRules } from '../src/types';

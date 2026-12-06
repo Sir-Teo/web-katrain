@@ -39,7 +39,7 @@ export interface BackStackWindow {
   removeEventListener: (type: 'popstate', listener: () => void) => void;
 }
 
-export interface OverlayBackStack {
+interface OverlayBackStack {
   /** Registers an open overlay; returns the id to release it with. */
   open: (close: () => void) => number;
   /** Releases an overlay that closed some other way. */

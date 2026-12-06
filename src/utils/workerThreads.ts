@@ -25,10 +25,10 @@
  */
 export const MAX_SEARCH_THREADS = 8;
 export const CORES_RESERVED_FOR_UI = 2;
-export const LOW_MEMORY_GB = 4;
-export const LOW_MEMORY_MAX_THREADS = 2;
+const LOW_MEMORY_GB = 4;
+const LOW_MEMORY_MAX_THREADS = 2;
 
-export type ThreadBudgetInput = {
+type ThreadBudgetInput = {
   hardwareConcurrency?: number;
   deviceMemoryGB?: number;
 };

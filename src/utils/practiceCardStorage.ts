@@ -25,7 +25,7 @@ import { getIndexedDB, getLocalStorage, readLocalStorage, removeLocalStorage, wr
 const DB_NAME = 'web-katrain-practice';
 const DB_VERSION = 1;
 const CARD_STORE = 'cards';
-export const PRACTICE_FALLBACK_KEY = 'web-katrain:practice_cards:v1';
+const PRACTICE_FALLBACK_KEY = 'web-katrain:practice_cards:v1';
 const FALLBACK_UNFLUSHED_KEY = 'web-katrain:practice_cards_unflushed:v1';
 
 /** Where the last write landed: the database, the fallback key, or nowhere but memory. */
@@ -126,7 +126,7 @@ const writeFallback = (cards: readonly PracticeCard[], databaseExists: boolean):
 };
 
 /** Newest `updatedAt` wins for a card both copies hold; see the module comment. */
-export const mergePracticeCardsByNewest = (stored: readonly PracticeCard[], fallback: readonly PracticeCard[]): PracticeCard[] => {
+const mergePracticeCardsByNewest = (stored: readonly PracticeCard[], fallback: readonly PracticeCard[]): PracticeCard[] => {
   const byId = new Map<string, PracticeCard>();
   for (const card of [...stored, ...fallback]) {
     const existing = byId.get(card.id);

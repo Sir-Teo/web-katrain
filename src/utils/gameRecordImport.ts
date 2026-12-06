@@ -4,7 +4,7 @@ import { escapeSgfValue } from './sgf';
 import { decodeSgfBytes } from './sgfEncoding';
 import { assertSgfImportSize } from './sgfImportLimits';
 
-export type GameRecordFormat = 'sgf' | 'gib' | 'ngf';
+type GameRecordFormat = 'sgf' | 'gib' | 'ngf';
 export type LegacyGameEncoding = 'auto' | 'utf-8' | 'euc-kr' | 'gb18030' | 'big5' | 'shift_jis' | 'windows-1252';
 export const GAME_RECORD_ACCEPT = '.sgf,.gib,.ngf';
 export const GAME_RECORD_EXTENSION = /\.(sgf|gib|ngf)$/i;

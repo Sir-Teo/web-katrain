@@ -21,7 +21,7 @@ export type MoveQualityBand = 'best' | 'good' | 'inaccuracy' | 'mistake' | 'blun
 /** Mildest first, which is the order the summary counts read in. */
 export const MOVE_QUALITY_BANDS: readonly MoveQualityBand[] = ['best', 'good', 'inaccuracy', 'mistake', 'blunder'];
 
-export interface MoveQualityBandInfo {
+interface MoveQualityBandInfo {
   label: string;
   /** Plural, for counts: "3 mistakes". */
   plural: string;
@@ -46,7 +46,7 @@ export const MOVE_QUALITY_BAND_INFO: Record<MoveQualityBand, MoveQualityBandInfo
 };
 
 /** How far a band sits from Best: 0 for Best, 4 for Blunder. */
-export function moveQualitySeverity(band: MoveQualityBand): number {
+function moveQualitySeverity(band: MoveQualityBand): number {
   return MOVE_QUALITY_BANDS.indexOf(band);
 }
 
@@ -103,7 +103,7 @@ export function classifyNodeMoveQuality(node: GameNode | null | undefined, thres
 
 export type MoveQualityCounts = Record<MoveQualityBand, number> & { total: number };
 
-export function emptyMoveQualityCounts(): MoveQualityCounts {
+function emptyMoveQualityCounts(): MoveQualityCounts {
   return { best: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0, total: 0 };
 }
 

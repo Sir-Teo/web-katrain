@@ -1,7 +1,7 @@
 import { extractOgsGameId } from './ogs';
 import { decodeSgfFromShareUrl } from './shareLink';
 
-export interface SharedTargetData {
+interface SharedTargetData {
   title?: string;
   text?: string;
   url?: string;

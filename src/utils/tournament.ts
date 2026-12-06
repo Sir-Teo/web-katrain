@@ -40,8 +40,8 @@ export const formatKyuRank = (kyu: number): string => {
  * ladder describes. Past it the bot plays no rank anyone measured: beating
  * the 6d rung promoted to a "7d", and a 20k gauntlet on Easier opened at 22k.
  */
-export const RANK_BOT_WEAKEST_KYU = 20;
-export const RANK_BOT_STRONGEST_KYU = -5;
+const RANK_BOT_WEAKEST_KYU = 20;
+const RANK_BOT_STRONGEST_KYU = -5;
 
 export const clampRankBotKyu = (kyu: number): number =>
   Math.min(RANK_BOT_WEAKEST_KYU, Math.max(RANK_BOT_STRONGEST_KYU, kyu));
@@ -58,7 +58,7 @@ export const parseResultWinner = (re: string | null | undefined): Player | null 
   return null;
 };
 
-export interface RunResultReading {
+interface RunResultReading {
   /** The root to go on watching, or null when nothing is being watched. */
   watchedRootId: string | null;
   /** The winner to record against the run, or null for "not this game". */

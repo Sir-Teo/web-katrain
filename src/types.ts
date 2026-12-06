@@ -7,7 +7,7 @@ export const DEFAULT_BOARD_SIZE: BoardSize = 19;
 export const KOMI = 6.5;
 
 export type Player = 'black' | 'white';
-export type Intersection = Player | null;
+type Intersection = Player | null;
 export type BoardState = Intersection[][];
 export type GameRules =
   | 'japanese'
@@ -110,7 +110,7 @@ export type EditTool =
 // Freehand strokes drawn over the board. Points are internal board units
 // (fractional intersections) so strokes survive resize and rotation.
 // Session-only: never serialized to SGF.
-export type BoardDrawingKind = 'pen' | 'highlight';
+type BoardDrawingKind = 'pen' | 'highlight';
 export interface BoardDrawing {
   kind: BoardDrawingKind;
   points: Array<{ x: number; y: number }>;
@@ -148,7 +148,7 @@ export type BoardThemeId =
 
 export type ResolvedUiThemeId = 'noir' | 'kaya' | 'studio' | 'light';
 export type UiThemeId = ResolvedUiThemeId | 'system';
-export type UiDensityId = 'compact' | 'comfortable' | 'large';
+type UiDensityId = 'compact' | 'comfortable' | 'large';
 export type AnalysisExperience = 'coach' | 'pro';
 export type AppLocaleId = 'en' | 'zh' | 'zh-TW' | 'ko' | 'ja' | 'fr' | 'de' | 'es' | 'it' | 'uk' | 'ru' | 'pt' | 'vi';
 

@@ -47,14 +47,14 @@ export function moveTreeStructureKey(root: GameNode): string {
   return `${count}:${(hash >>> 0).toString(36)}`;
 }
 
-export type MoveTreeLayoutNode = MoveTreeLayoutItem & {
+type MoveTreeLayoutNode = MoveTreeLayoutItem & {
   gridX: number;
   gridY: number;
   x: number;
   y: number;
 };
 
-export type MoveTreeLayoutEdge = {
+type MoveTreeLayoutEdge = {
   id: string;
   fromId: string;
   toId: string;
@@ -85,14 +85,14 @@ export type MoveTreeViewport = {
   height: number;
 };
 
-export type MoveTreeMinimapRect = {
+type MoveTreeMinimapRect = {
   x: number;
   y: number;
   width: number;
   height: number;
 };
 
-export type MoveTreeMinimapTransform = {
+type MoveTreeMinimapTransform = {
   scale: number;
   renderedWidth: number;
   renderedHeight: number;

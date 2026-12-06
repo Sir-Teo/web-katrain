@@ -4,7 +4,7 @@ import { unsupportedSgfBoardSize } from '../src/utils/boardSize';
 import { getPasteSgfInputInfo, getDirectGameImportText } from '../src/utils/pasteSgfInput';
 import { assertValidLibrarySgfImport } from '../src/utils/libraryImportValidation';
 import { decodeSgfFromFragment } from '../src/utils/shareLink';
-import { extractOgsGameId, isOgsUrl } from '../src/utils/ogs';
+import { extractOgsGameId } from '../src/utils/ogs';
 import { decodeKayaOwnership } from '../src/utils/kayaSgfAnalysis';
 
 /**
@@ -78,7 +78,6 @@ for (const [name, input] of NASTY) {
     getDirectGameImportText(input);
     decodeSgfFromFragment(input);
     extractOgsGameId(input);
-    isOgsUrl(input);
     decodeKayaOwnership(input);
 
     const elapsed = performance.now() - started;

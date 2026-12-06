@@ -1,10 +1,10 @@
-export type DownloadProgressUpdate = {
+type DownloadProgressUpdate = {
   receivedBytes: number;
   totalBytes: number | null;
   percent: number | null;
 };
 
-export type DownloadProgressHandler = (update: DownloadProgressUpdate) => void;
+type DownloadProgressHandler = (update: DownloadProgressUpdate) => void;
 
 const getContentLength = (headers: Headers): number | null => {
   const raw = headers.get('content-length');

@@ -42,7 +42,7 @@ export const mobileTabId = (tab: MobileTab): string => `mobile-tab-${tab}`;
  * lives here as data: if another panel becomes lazy, or this one stops being
  * lazy, the set is the only thing that changes.
  */
-export const LAZILY_MOUNTED_TABS: ReadonlySet<MobileTab> = new Set<MobileTab>(['library']);
+const LAZILY_MOUNTED_TABS: ReadonlySet<MobileTab> = new Set<MobileTab>(['library']);
 
 /** The panel a tab may claim to control, given whether it is the active one. */
 export function tabPanelId(tab: MobileTab, isActive: boolean): string | undefined {

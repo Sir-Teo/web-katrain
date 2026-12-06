@@ -30,7 +30,7 @@ import { publicUrl } from '../utils/publicUrl';
  * anyone runs is on Quick, the default.
  */
 
-export type TierDownloadState = { id: ModelTierId; loaded: number; total: number } | null;
+type TierDownloadState = { id: ModelTierId; loaded: number; total: number } | null;
 
 export interface ModelTierPickerViewProps {
   activeTier: ModelTierId | null;

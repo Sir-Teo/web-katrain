@@ -5,9 +5,9 @@ export type AutoSaveStatus = {
   savedAt?: number;
 };
 
-export type SaveStatusDisplayState = AutoSaveStatus['state'] | 'dirty';
+type SaveStatusDisplayState = AutoSaveStatus['state'] | 'dirty';
 
-export interface SaveStatusDisplay {
+interface SaveStatusDisplay {
   state: SaveStatusDisplayState;
   label: string;
   compactLabel: string;
@@ -18,7 +18,7 @@ export interface SaveStatusDisplay {
   ariaLive: 'polite' | 'assertive';
 }
 
-export function formatSaveStatusTime(savedAt: number): string {
+function formatSaveStatusTime(savedAt: number): string {
   return new Date(savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 

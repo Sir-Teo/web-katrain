@@ -2,7 +2,7 @@ import type { BoardState, GameNode, Move, Player } from '../types';
 
 export type GuessPlayerFilter = 'both' | 'black' | 'white';
 
-export interface GuessPosition {
+interface GuessPosition {
   /** 1-based move number of the move to guess. */
   moveNumber: number;
   /** Board position *before* the move to guess. */

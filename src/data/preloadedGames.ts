@@ -1,4 +1,4 @@
-export type PreloadedGame = {
+type PreloadedGame = {
   name: string;
   sgf: string;
   source: string;

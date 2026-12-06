@@ -8,8 +8,8 @@
 
 import type { BoardState, Move } from '../types';
 
-export type PatternPoint = [number, number];
-export type PatternVertex = [PatternPoint, number];
+type PatternPoint = [number, number];
+type PatternVertex = [PatternPoint, number];
 
 export interface BoardPattern {
   name: string;
@@ -22,7 +22,7 @@ export interface BoardPattern {
   vertices: PatternVertex[];
 }
 
-export interface PatternMatch {
+interface PatternMatch {
   pattern: BoardPattern;
   /** Board vertices covered by the matched pattern, in board coordinates. */
   vertices: PatternPoint[];

@@ -13,7 +13,7 @@ import { readLocalStorage, writeLocalStorage } from './storage';
 export const RANK_HISTORY_KEY = 'web-katrain:rank-history:v1';
 export const RANK_HISTORY_MAX = 40;
 /** The combined reading uses the most recent games, so it follows improvement. */
-export const RANK_HISTORY_RECENT = 10;
+const RANK_HISTORY_RECENT = 10;
 
 export interface RankHistoryEntry {
   /** One per game and side: saving the same game again replaces it. */

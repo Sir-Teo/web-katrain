@@ -44,7 +44,7 @@ export function gtpLabel(point: { x: number; y: number }, size: number): string 
   return `${COLUMNS[point.x]}${size - point.y}`;
 }
 
-export interface LineEvent {
+interface LineEvent {
   /** 1 for the line's first move. */
   ply: number;
   /** Who played the move that caused it. */
@@ -165,7 +165,7 @@ function mostTelling(events: LineEvent[], by: Player): LineEvent | null {
   return own.find((e) => e.kind === 'capture') ?? own[0] ?? null;
 }
 
-export interface MomentExplanationInput {
+interface MomentExplanationInput {
   moment: Pick<KeyMoment, 'player' | 'moveLabel' | 'bestLabel' | 'pv'>;
   /** The position before the move: where the engine's line starts. */
   boardBefore: BoardState;

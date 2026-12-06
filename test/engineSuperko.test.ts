@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { MctsSearch } from '../src/engine/katago/analyzeMcts';
 import { setBoardSize } from '../src/engine/katago/fastBoard';
 import { applyCapturesInPlace, isValidMove } from '../src/utils/gameLogic';
-import { situationalKey, violatesSuperko } from '../src/utils/superko';
+import { situationalKey } from '../src/utils/superko';
 import { hasModel, loadHarnessModel } from './helpers/engineHarness';
 import { tripleKoFixture } from './helpers/superkoFixture';
 
@@ -18,7 +18,7 @@ describe.skipIf(!hasModel())('full-history superko in search', () => {
         applyCapturesInPlace(next, repeatMove.x, repeatMove.y, current.playerToMove);
         expect(next).toEqual(history[0]!.board);
         expect(isValidMove(current.board, repeatMove.x, repeatMove.y, current.playerToMove, history[4]!.board)).toBe(true);
-        expect(violatesSuperko({ ko: 'situational', next: { board: next, playerToMove: history[0]!.playerToMove }, history })).toBe(true);
+        expect(situationalKey(next, history[0]!.playerToMove)).toBe(situationalKey(history[0]!.board, history[0]!.playerToMove));
         const search = await MctsSearch.create({
           model: await loadHarnessModel(), board: current.board, currentPlayer: current.playerToMove,
           previousBoard: history[4]!.board, previousPreviousBoard: history[3]!.board,

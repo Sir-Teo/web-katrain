@@ -14,7 +14,7 @@ const CANCEL_POLL_MS = 200;
 
 export const OGS_RATE_LIMIT_COOLDOWN_MS = 30_000;
 export const OGS_MAX_COOLDOWN_MS = 120_000;
-export const OGS_DEFAULT_RETRIES = 2;
+const OGS_DEFAULT_RETRIES = 2;
 
 let ogsFetchQueue: Promise<void> = Promise.resolve();
 let backoffUntilMs = 0;
@@ -30,7 +30,7 @@ export const getOgsBackoffRemainingMs = (): number => Math.max(0, backoffUntilMs
 const abortError = (signal: AbortSignal): Error =>
   signal.reason instanceof Error ? signal.reason : new Error('OGS request aborted.');
 
-export class OgsCancelledError extends Error {
+class OgsCancelledError extends Error {
   constructor() {
     super('OGS request canceled.');
     this.name = 'OgsCancelledError';

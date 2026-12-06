@@ -3,7 +3,7 @@ import { formatAnalysisScoreLead, formatAnalysisWinRate } from './analysisSummar
 import { formatBoardMoveLabel } from '../lib/gtp';
 import { formatVisitCount } from './visitPresets';
 
-export interface BestMoveSummary {
+interface BestMoveSummary {
   moveLabel: string;
   detailLabel: string;
   title: string;

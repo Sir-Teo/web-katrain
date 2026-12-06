@@ -26,7 +26,7 @@ export const LEITNER_INTERVAL_DAYS = [1, 3, 7, 14, 30] as const;
 export const LEITNER_TOP_BOX = LEITNER_INTERVAL_DAYS.length;
 
 /** How many cards a daily session asks. */
-export const DAILY_PRACTICE_SIZE = 5;
+const DAILY_PRACTICE_SIZE = 5;
 
 export type PracticeOutcome = 'again' | 'good';
 
@@ -64,7 +64,7 @@ export function addLocalDays(ms: number, days: number): number {
   return date.getTime();
 }
 
-export function intervalDaysForBox(box: number): number {
+function intervalDaysForBox(box: number): number {
   const index = Math.max(1, Math.min(LEITNER_TOP_BOX, Math.round(box))) - 1;
   return LEITNER_INTERVAL_DAYS[index]!;
 }
@@ -102,7 +102,7 @@ export function isPracticeDue(schedule: PracticeSchedule, now: number): boolean 
   return schedule.dueAt <= now;
 }
 
-export function isPracticeUnseen(schedule: PracticeSchedule): boolean {
+function isPracticeUnseen(schedule: PracticeSchedule): boolean {
   return schedule.reviews === 0;
 }
 

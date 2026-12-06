@@ -24,7 +24,7 @@ export function isLayoutPreset(value: unknown): value is LayoutPreset {
   return value === 'simple' || value === 'pro';
 }
 
-export interface DashboardSectionState {
+interface DashboardSectionState {
   gameinfo: boolean;
   tree: boolean;
   analysis: boolean;
@@ -32,7 +32,7 @@ export interface DashboardSectionState {
   notes: boolean;
 }
 
-export interface LayoutSurfaces {
+interface LayoutSurfaces {
   /** Which desktop sidebar sections start open. */
   dashboardSections: Readonly<DashboardSectionState>;
   /** Desktop navigation bar: the Back 10 and Forward 10 jumps. */

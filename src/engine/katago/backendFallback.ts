@@ -1,6 +1,6 @@
 import type { KataGoBackendPreference } from '../../types';
 
-export type KataGoModelLoadStage = 'fetch' | 'parse' | 'warmup';
+type KataGoModelLoadStage = 'fetch' | 'parse' | 'warmup';
 
 export const normalizeKataGoBackendPreference = (
   backend?: KataGoBackendPreference | null
@@ -17,14 +17,6 @@ export function getKataGoWarmupFallbackBackend(args: {
   if (args.requestedBackend === 'webgpu' && activeBackend === 'webgpu') return 'wasm';
   if (args.requestedBackend !== 'cpu' && activeBackend === 'wasm') return 'cpu';
   return null;
-}
-
-export function shouldRetryKataGoModelLoadOnFallback(args: {
-  requestedBackend: KataGoBackendPreference;
-  activeBackend: string | null | undefined;
-  stage: KataGoModelLoadStage;
-}): boolean {
-  return getKataGoWarmupFallbackBackend(args) !== null;
 }
 
 export function shouldCacheKataGoFallbackForRequest(args: {

@@ -1,6 +1,6 @@
 import type { GameNode, Player } from '../types';
 
-export type ProblemVerdict = 'correct' | 'wrong' | 'unknown';
+type ProblemVerdict = 'correct' | 'wrong' | 'unknown';
 
 // `right\.` sits outside the group because the group's trailing `\b` killed
 // it: a word boundary after `.` needs a word character *next*, so "Right." at
@@ -99,7 +99,7 @@ const subtreeHasVerdict = (start: GameNode): boolean => {
  * verdicts — is a game record, not a problem, and offering its opening as one
  * just shows the solver a blank board.
  */
-export const isProblemStart = (node: GameNode): boolean =>
+const isProblemStart = (node: GameNode): boolean =>
   node.children.length > 0 && (boardHasStones(node) || subtreeHasVerdict(node));
 
 /**

@@ -19,7 +19,7 @@ import {
 
 const PLAYERS: Player[] = ['black', 'white'];
 
-export type PlayingLevelRunState =
+type PlayingLevelRunState =
   | { kind: 'idle' }
   | { kind: 'running'; done: number; total: number }
   | { kind: 'done'; curves: Record<Player, RankCurve> }

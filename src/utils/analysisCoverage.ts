@@ -1,6 +1,6 @@
 import type { GameNode } from '../types';
 
-export type AnalysisCoverageTone = 'empty' | 'partial' | 'complete';
+type AnalysisCoverageTone = 'empty' | 'partial' | 'complete';
 
 export interface AnalysisCoverageSummary {
   analyzed: number;

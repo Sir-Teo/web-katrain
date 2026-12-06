@@ -3,7 +3,7 @@ import { isBoardSize } from './boardSize';
 import { downloadOgsSgf } from './ogs';
 import { fetchOgsResource, isOgsCancelledError, readBoundedResponseText, type OgsRequestCancellation } from './ogsQueue';
 
-export type OgsPlayer = {
+type OgsPlayer = {
   id: number;
   username: string;
 };
@@ -35,7 +35,7 @@ export type OgsSyncedGame = {
 
 const OGS_API_BASE = 'https://online-go.com/api/v1';
 export const OGS_SYNC_USERNAME_STORAGE_KEY = 'web-katrain:ogs_sync_username:v1';
-export const OGS_SYNC_GAME_ID_MARKER = /\(ogs-(\d+)\)/;
+const OGS_SYNC_GAME_ID_MARKER = /\(ogs-(\d+)\)/;
 
 export const ogsSyncFolderName = (username: string): string => `OGS - ${username}`;
 

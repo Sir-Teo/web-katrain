@@ -18,7 +18,7 @@ import { formatGtpMove } from '../lib/gtp';
  * omit passes.
  */
 
-export type HumanBotPick = {
+type HumanBotPick = {
   x: number;
   y: number;
   /** Probability the human net gave this move. */
@@ -27,7 +27,7 @@ export type HumanBotPick = {
   isPass: boolean;
 };
 
-export type HumanBotOptions = {
+type HumanBotOptions = {
   humanPolicy: FloatArray;
   boardSize: number;
   /** The engine's own first choice, used only to decide whether to pass. */

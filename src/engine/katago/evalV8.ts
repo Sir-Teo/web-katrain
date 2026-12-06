@@ -1,6 +1,6 @@
 import type { Player } from '../../types';
 
-export type KataGoEval = {
+type KataGoEval = {
   blackWinProb: number; // 0..1
   blackScoreLead: number; // >0 means black ahead
   blackScoreMean: number; // >0 means black ahead (score mean)
@@ -21,7 +21,7 @@ export type KataGoEval = {
   shorttermScoreError: number;
 };
 
-export type KataGoPostProcessParams = {
+type KataGoPostProcessParams = {
   scoreMeanMultiplier: number;
   scoreStdevMultiplier: number;
   leadMultiplier: number;

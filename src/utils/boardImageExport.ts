@@ -32,7 +32,7 @@ export const getBoardImageFilename = (rootNode: GameNode, moveNumber: number, ti
 };
 
 /** Captures the on-screen board as a PNG blob, or null if capture is unavailable. */
-export const captureBoardImageBlob = async (): Promise<Blob | null> => {
+const captureBoardImageBlob = async (): Promise<Blob | null> => {
   const dataUrl = await captureBoardSnapshot();
   if (!dataUrl) return null;
   return dataUrlToBlob(dataUrl);

@@ -118,7 +118,7 @@ function poolRowsValueHead(x: tf.Tensor4D): tf.Tensor2D {
   return tf.concat([mean, tf.mul(mean, factor1), tf.mul(mean, factor2)], 1) as tf.Tensor2D;
 }
 
-export type ParsedTrunkBlock =
+type ParsedTrunkBlock =
   | {
       kind: 'ordinary';
       preBN: ParsedBatchNorm;

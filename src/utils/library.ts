@@ -9,7 +9,7 @@ import { toSearchTerms } from './searchTerms';
 import { translatePlural } from '../i18n/translate';
 import type { AppLocaleId } from '../types';
 
-export type LibraryBase = {
+type LibraryBase = {
   id: string;
   name: string;
   createdAt: number;
@@ -18,7 +18,7 @@ export type LibraryBase = {
   type: 'file' | 'folder';
 };
 
-export type LibraryFileMetadata = {
+type LibraryFileMetadata = {
   gameName?: string;
   black?: string;
   white?: string;
@@ -48,26 +48,26 @@ export type LibraryFolder = LibraryBase & {
 
 export type LibraryItem = LibraryFile | LibraryFolder;
 
-export type LibraryBackup = {
+type LibraryBackup = {
   version: 2;
   exportedAt: string;
   app: 'web-katrain';
   items: LibraryItem[];
 };
 
-export type DuplicateLibraryItemResult = {
+type DuplicateLibraryItemResult = {
   items: LibraryItem[];
   duplicated: LibraryItem | null;
   duplicatedIds: string[];
 };
 
-export type MoveLibraryItemsResult = {
+type MoveLibraryItemsResult = {
   items: LibraryItem[];
   movedIds: string[];
   skippedIds: string[];
 };
 
-export type LibraryStats = {
+type LibraryStats = {
   files: number;
   folders: number;
   size: number;
@@ -448,7 +448,7 @@ const normalizeParentId = (value: unknown): string | null => (typeof value === '
  * that exists, or that following it ever arrived anywhere. The mutating
  * operations all guard against making such a tree -- `moveLibraryItems` and the
  * panel's drag-and-drop both refuse to put a folder inside its own descendant
- * -- but `restoreLibrary` hands a file the reader chose straight to the store,
+ * -- but restoring a backup hands a file the reader chose straight to the store,
  * and a backup is plain JSON that anything may have produced.
  *
  * Measured by restoring one: eight items in, "Restored 8 library items." on
@@ -1225,7 +1225,7 @@ export const updateLibraryItem = (
   return items.map((item) => (item.id === id ? { ...item, ...updates, updatedAt: timestamp } : item));
 };
 
-export const normalizeTagList = (tags: Iterable<string>): string[] =>
+const normalizeTagList = (tags: Iterable<string>): string[] =>
   Array.from(
     new Set(
       Array.from(tags)
@@ -1383,8 +1383,3 @@ export const parseLibraryBackup = (raw: string): LibraryItem[] => {
   throw new Error('Invalid library backup');
 };
 
-export const restoreLibrary = async (raw: string): Promise<LibraryItem[]> => {
-  const items = parseLibraryBackup(raw);
-  await saveLibrary(items);
-  return items;
-};

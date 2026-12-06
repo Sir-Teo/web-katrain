@@ -1,4 +1,4 @@
-export type VisualViewportLike = Pick<VisualViewport, 'addEventListener' | 'removeEventListener'> &
+type VisualViewportLike = Pick<VisualViewport, 'addEventListener' | 'removeEventListener'> &
   Partial<Pick<VisualViewport, 'height' | 'offsetTop'>>;
 
 type VisualViewportSource = {

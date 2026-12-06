@@ -364,7 +364,7 @@ export function isAnswerHidden(
   return isDrillHidingAnswer(state.mistakeDrill, nodeId) || state.punishQuizArmedNodeId === nodeId;
 }
 
-export function isDrillHidingAnswer(drill: MistakeDrillSession | null, nodeId: string): boolean {
+function isDrillHidingAnswer(drill: MistakeDrillSession | null, nodeId: string): boolean {
   if (!drill || drill.phase !== 'asking') return false;
   return drill.mistakes[drill.index]?.parentNodeId === nodeId;
 }

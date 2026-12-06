@@ -1,15 +1,15 @@
 import type { GameRules } from '../types';
 import { rulesLabel } from './goRules';
 
-export type SgfRootProperties = Record<string, string[] | undefined>;
+type SgfRootProperties = Record<string, string[] | undefined>;
 
-export type GameInfoDetail = {
+type GameInfoDetail = {
   key: 'EV' | 'RO' | 'DT' | 'PC' | 'RE' | 'TM' | 'OT';
   label: string;
   value: string;
 };
 
-export type GameInfoLink = {
+type GameInfoLink = {
   href: string;
   sourceKey: GameInfoDetail['key'];
   sourceLabel: string;

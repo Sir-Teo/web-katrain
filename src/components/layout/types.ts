@@ -11,9 +11,9 @@ export type AnalysisControlsState = {
   analysisShowSwing: boolean;
 };
 
-export type GraphOptions = { score: boolean; winrate: boolean };
-export type StatsOptions = { score: boolean; winrate: boolean; points: boolean };
-export type NotesOptions = { info: boolean; infoDetails: boolean; notes: boolean };
+type GraphOptions = { score: boolean; winrate: boolean };
+type StatsOptions = { score: boolean; winrate: boolean; points: boolean };
+type NotesOptions = { info: boolean; infoDetails: boolean; notes: boolean };
 
 export type UiState = {
   mode: UiMode;

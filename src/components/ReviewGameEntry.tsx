@@ -15,7 +15,7 @@ import { useGameStore } from '../store/gameStore';
  * layout's analysis panel, which is also the phone's Review tab.
  */
 
-export type ReviewGameEntryStatus = 'idle' | 'analyzing' | 'active';
+type ReviewGameEntryStatus = 'idle' | 'analyzing' | 'active';
 
 export interface ReviewGameEntryViewProps {
   variant: 'panel' | 'dashboard';

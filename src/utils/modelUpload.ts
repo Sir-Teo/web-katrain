@@ -32,7 +32,7 @@ export type UploadedModelInfo = {
   updatedAt: number;
 };
 
-export type PersistedUploadedModel = {
+type PersistedUploadedModel = {
   blob: Blob;
   name: string;
   size: number;
@@ -72,7 +72,7 @@ export const getModelFileNameFromUrl = (url: string, fallback = 'downloaded-mode
   }
 };
 
-export type RestoredUploadedModel = {
+type RestoredUploadedModel = {
   url: string;
   name: string;
   size: number;
@@ -87,7 +87,7 @@ export const isKataGoModelWeightsFile = (file: ModelFileLike): boolean => {
   return name.endsWith('.bin') || name.endsWith('.bin.gz') || name.endsWith('.gz');
 };
 
-export const modelUploadTooLargeMessage = (size: number): string =>
+const modelUploadTooLargeMessage = (size: number): string =>
   `This model is too large for the browser engine (${(size / (1024 * 1024)).toFixed(0)} MB). ` +
   `Use the Strong b18 browser weights or another compressed model under ${MAX_BROWSER_MODEL_UPLOAD_LABEL}.`;
 
@@ -218,7 +218,7 @@ export const savePersistedUploadedModel = async (file: Blob & ModelFileLike): Pr
   }
 };
 
-export const loadPersistedUploadedModel = async (): Promise<PersistedUploadedModel | null> => {
+const loadPersistedUploadedModel = async (): Promise<PersistedUploadedModel | null> => {
   if (!isPersistedUploadedModelSelected()) return null;
   if (!getIndexedDB()) return null;
 
@@ -270,7 +270,7 @@ export const restorePersistedUploadedModelUrl = async (currentModelUrl: string):
   };
 };
 
-export const deletePersistedUploadedModel = async (): Promise<void> => {
+const deletePersistedUploadedModel = async (): Promise<void> => {
   setUploadedModelSelected(false);
   uploadedModelInfo = null;
   if (!getIndexedDB()) return;

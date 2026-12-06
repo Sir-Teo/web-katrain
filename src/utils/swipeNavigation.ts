@@ -1,8 +1,8 @@
-export type SwipeNavigationAction = 'previous' | 'next';
+type SwipeNavigationAction = 'previous' | 'next';
 
-export const SWIPE_NAVIGATION_MAX_DURATION_MS = 450;
+const SWIPE_NAVIGATION_MAX_DURATION_MS = 450;
 
-export type HorizontalSwipeNavigationInput = {
+type HorizontalSwipeNavigationInput = {
   startX: number;
   startY: number;
   endX: number;

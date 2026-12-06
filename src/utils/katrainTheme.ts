@@ -17,11 +17,11 @@ export const KATRAIN_EVAL_COLORS_BY_THEME = {
   ],
 } as const;
 
-export type KaTrainEvalTheme = keyof typeof KATRAIN_EVAL_COLORS_BY_THEME;
+type KaTrainEvalTheme = keyof typeof KATRAIN_EVAL_COLORS_BY_THEME;
 
-export const DEFAULT_KATRAIN_EVAL_THEME: KaTrainEvalTheme = 'theme:normal';
+const DEFAULT_KATRAIN_EVAL_THEME: KaTrainEvalTheme = 'theme:normal';
 
-export function resolveKaTrainEvalTheme(theme: unknown): KaTrainEvalTheme {
+function resolveKaTrainEvalTheme(theme: unknown): KaTrainEvalTheme {
   if (typeof theme === 'string' && theme in KATRAIN_EVAL_COLORS_BY_THEME) return theme as KaTrainEvalTheme;
   return DEFAULT_KATRAIN_EVAL_THEME;
 }
@@ -39,7 +39,7 @@ export function getKaTrainEvalColors(theme: unknown) {
  * nothing. Every reader of the table goes through here so there is one place
  * that knows the scale.
  */
-export type KaTrainEvalColor = readonly [number, number, number, number];
+type KaTrainEvalColor = readonly [number, number, number, number];
 
 export function evalColorToCss(color: KaTrainEvalColor, alphaOverride?: number): string {
   const alpha = typeof alphaOverride === 'number' ? alphaOverride : color[3];

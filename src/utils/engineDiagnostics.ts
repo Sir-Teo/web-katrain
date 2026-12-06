@@ -1,4 +1,4 @@
-export type EngineDiagnosticInput = {
+type EngineDiagnosticInput = {
   status: string;
   requestedBackend: string;
   activeBackend: string;

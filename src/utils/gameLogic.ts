@@ -86,12 +86,6 @@ export const applyCapturesInPlace = (board: BoardState, x: number, y: number, pl
   return captured;
 };
 
-export const checkCaptures = (board: BoardState, x: number, y: number, player: Player): { captured: {x: number, y: number}[], newBoard: BoardState } => {
-  const newBoard = board.map(row => [...row]);
-  const captured = applyCapturesInPlace(newBoard, x, y, player);
-  return { captured, newBoard };
-};
-
 /**
  * Lift the just-played group when it has no liberties, for the rulesets that
  * allow suicide. Returns the stones removed, which become the opponent's
@@ -110,7 +104,7 @@ export const applySelfCaptureInPlace = (
     return group;
 };
 
-export type MoveLegalityOptions = {
+type MoveLegalityOptions = {
     /** New Zealand and Tromp-Taylor allow a group to be played to death. */
     multiStoneSuicideLegal?: boolean;
 };

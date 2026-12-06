@@ -7,7 +7,7 @@ export type PhotoBoardStone = Player | null;
 export type PhotoBoardTraceTool = Player | 'erase';
 export type PhotoBoardTraceTransform = 'rotate-left' | 'rotate-right' | 'flip-horizontal' | 'flip-vertical';
 
-export const PHOTO_BOARD_IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.bmp'] as const;
+const PHOTO_BOARD_IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.bmp'] as const;
 export const PHOTO_BOARD_SUPPORTED_IMAGE_LABEL = 'JPG, PNG, WebP, or BMP';
 
 const PHOTO_BOARD_CLIPBOARD_EXTENSION_BY_MIME: Record<string, string> = {
@@ -27,13 +27,13 @@ export const PHOTO_BOARD_IMAGE_ACCEPT = [
 export const PHOTO_BOARD_UNSUPPORTED_IMAGE_MESSAGE =
   `Board photos must be ${PHOTO_BOARD_SUPPORTED_IMAGE_LABEL}.`;
 
-export interface PhotoBoardClipboardItemLike {
+interface PhotoBoardClipboardItemLike {
   kind?: string;
   type?: string;
   getAsFile?: () => File | null;
 }
 
-export interface PhotoBoardClipboardDataLike {
+interface PhotoBoardClipboardDataLike {
   items?: ArrayLike<PhotoBoardClipboardItemLike> | null;
   files?: ArrayLike<File> | null;
 }
@@ -146,7 +146,7 @@ export function swapPhotoBoardStoneColors(stones: PhotoBoardStone[]): PhotoBoard
   });
 }
 
-export interface PhotoBoardSetup {
+interface PhotoBoardSetup {
   boardSize: BoardSize;
   stones: PhotoBoardStone[];
   komi?: number;
@@ -167,7 +167,7 @@ export interface PhotoBoardDeltaStone {
   type: 'added' | 'removed';
 }
 
-export interface PhotoBoardDeltaSummaryItem extends PhotoBoardDeltaStone {
+interface PhotoBoardDeltaSummaryItem extends PhotoBoardDeltaStone {
   pointLabel: string;
   label: string;
 }

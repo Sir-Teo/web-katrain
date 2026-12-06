@@ -37,7 +37,7 @@ export function shouldWarmChunks(target?: WarmingNavigator | null): boolean {
   return effectiveType !== 'slow-2g' && effectiveType !== '2g';
 }
 
-export type IdleScheduler = (run: () => void) => () => void;
+type IdleScheduler = (run: () => void) => () => void;
 
 /**
  * requestIdleCallback where it exists, a timer where it does not. The timeout

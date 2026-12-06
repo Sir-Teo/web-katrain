@@ -23,7 +23,7 @@ import type { CommandPaletteCommand } from '../CommandPaletteModal';
 import { REMEMBER_POSITION_LABEL, REMEMBER_POSITION_NEEDS_ANALYSIS } from '../RememberPositionButton';
 import type { AnalysisControlsState, UiMode } from './types';
 
-export interface CommandPaletteContext {
+interface CommandPaletteContext {
   setViewMenuOpen: Dispatch<SetStateAction<boolean>>;
   setMenuOpen: Dispatch<SetStateAction<boolean>>;
   setIsSettingsOpen: Dispatch<SetStateAction<boolean>>;

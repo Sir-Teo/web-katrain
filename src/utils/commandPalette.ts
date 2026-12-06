@@ -76,7 +76,7 @@ export function orderCommandsByRecency<T extends { id: string }>(
 const compactCommandQuery = (value: string): string =>
   normalizeCommandQuery(value).replace(/[^a-z0-9]/g, '');
 
-export type CommandPaletteSearchParts = {
+type CommandPaletteSearchParts = {
   label: string;
   category?: string;
   id?: string;
@@ -91,21 +91,6 @@ const weightedSearchParts = (parts: CommandPaletteSearchParts): Array<{ value: s
   { value: parts.category ?? '', weight: 28 },
   ...(parts.keywords ?? []).map((keyword) => ({ value: keyword, weight: 40 })),
 ];
-
-export const commandMatchesQuery = (parts: Array<string | undefined>, query: string): boolean => {
-  const normalizedQuery = normalizeCommandQuery(query);
-  if (!normalizedQuery) return true;
-
-  const haystack = parts
-    .filter((part): part is string => typeof part === 'string' && part.length > 0)
-    .join(' ')
-    .toLowerCase();
-
-  return normalizedQuery
-    .split(/\s+/)
-    .filter(Boolean)
-    .every((token) => haystack.includes(token));
-};
 
 export function scoreCommandMatch(parts: CommandPaletteSearchParts, query: string): number | null {
   const normalizedQuery = normalizeCommandQuery(query);

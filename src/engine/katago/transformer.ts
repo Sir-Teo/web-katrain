@@ -13,7 +13,7 @@ import type { ParsedRmsNorm, ParsedTransformerAttention, ParsedTransformerFfn, P
  * the math against a plain-loop version).
  */
 
-export type TfTransformerNorm = { weight: tf.Tensor1D; epsilon: number };
+type TfTransformerNorm = { weight: tf.Tensor1D; epsilon: number };
 export type TfRmsNorm = { gamma: tf.Tensor4D; beta: tf.Tensor4D; epsilon: number; spatial: boolean };
 
 type RopeTables = { cos: tf.Tensor4D; sin: tf.Tensor4D };
@@ -102,7 +102,7 @@ export function transformerTensors(block: TfAttention | TfFfn): tf.Tensor[] {
 }
 
 /** x / rms(x) * weight, per point over the channels: the norm in front of each transformer block. */
-export function transformerNorm(x: tf.Tensor4D, n: TfTransformerNorm): tf.Tensor4D {
+function transformerNorm(x: tf.Tensor4D, n: TfTransformerNorm): tf.Tensor4D {
   const meanSquare = tf.mean(tf.square(x), -1, true);
   return tf.mul(tf.mul(x, tf.rsqrt(tf.add(meanSquare, n.epsilon))), n.weight) as tf.Tensor4D;
 }

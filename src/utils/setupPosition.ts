@@ -4,14 +4,14 @@
  * middlegame. These helpers keep the wording and the bounds in one place.
  */
 
-export type SetupPositionRequest = {
+type SetupPositionRequest = {
   untilMove: number;
   targetAdvantage: number;
 };
 
-export const SETUP_POSITION_MIN_MOVE = 2;
-export const SETUP_POSITION_MAX_MOVE = 400;
-export const SETUP_POSITION_MAX_ADVANTAGE = 100;
+const SETUP_POSITION_MIN_MOVE = 2;
+const SETUP_POSITION_MAX_MOVE = 400;
+const SETUP_POSITION_MAX_ADVANTAGE = 100;
 
 export const clampSetupPositionMove = (value: number): number => {
   if (!Number.isFinite(value)) return SETUP_POSITION_MIN_MOVE;
@@ -32,6 +32,3 @@ export const setupPositionSummary = (values: SetupPositionRequest): string => {
   return `${leader} ahead by about ${rounded} points at move ${values.untilMove}.`;
 };
 
-/** Progress line for the status bar while a position is being generated. */
-export const setupPositionProgressLabel = (progress: { move: number; untilMove: number }): string =>
-  `Generating position… move ${progress.move}/${progress.untilMove} (Esc to stop)`;

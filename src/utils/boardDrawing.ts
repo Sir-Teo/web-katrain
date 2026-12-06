@@ -8,7 +8,7 @@ export type RegionRect = { xMin: number; xMax: number; yMin: number; yMax: numbe
 
 // Minimum distance (in board cells) between recorded stroke points; keeps
 // strokes light without visible corner-cutting.
-export const MIN_STROKE_POINT_DISTANCE = 0.12;
+const MIN_STROKE_POINT_DISTANCE = 0.12;
 
 /** Append `pt` to `points` if it moved far enough from the last point. Returns true when appended. */
 export function appendStrokePoint(
@@ -31,7 +31,7 @@ export function normalizeRegionRect(a: { x: number; y: number }, b: { x: number;
   };
 }
 
-export interface RegionStoneCount {
+interface RegionStoneCount {
   black: number;
   white: number;
   empty: number;
@@ -54,7 +54,7 @@ export function countRegionStones(board: BoardState, rect: RegionRect): RegionSt
   return { black, white, empty: points - black - white, points };
 }
 
-export interface RegionOwnershipSummary {
+interface RegionOwnershipSummary {
   /** Net ownership points in the region; positive favors Black. */
   net: number;
   points: number;

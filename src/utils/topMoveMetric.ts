@@ -1,7 +1,7 @@
 import type { GameSettings } from '../types';
 
-export type TopMoveMetric = GameSettings['trainerTopMovesShow'];
-export type PolicyHeatmapMetric = GameSettings['analysisPolicyMetric'];
+type TopMoveMetric = GameSettings['trainerTopMovesShow'];
+type PolicyHeatmapMetric = GameSettings['analysisPolicyMetric'];
 
 export const TOP_MOVE_METRIC_OPTIONS: Array<{ value: TopMoveMetric; label: string; shortLabel: string }> = [
   { value: 'top_move_delta_score', label: 'Delta score', shortLabel: 'Delta' },

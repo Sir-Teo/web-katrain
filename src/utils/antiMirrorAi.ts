@@ -20,9 +20,9 @@ import type { BoardState, CandidateMove, Move, Player } from '../types';
  *   near the centre — and never at the cost of more than a few points.
  */
 
-export const MIRROR_MAX_POINTS_LOST = 3.5;
+const MIRROR_MAX_POINTS_LOST = 3.5;
 
-export type AntiMirrorPoint = { x: number; y: number };
+type AntiMirrorPoint = { x: number; y: number };
 
 /** KataGo `Location::getMirrorLoc`: the point diagonally opposite the centre. */
 export const mirrorPoint = (point: AntiMirrorPoint, boardSize: number): AntiMirrorPoint => ({
@@ -101,7 +101,7 @@ const isAdjacent = (a: AntiMirrorPoint, b: AntiMirrorPoint): boolean =>
 const distanceSquared = (a: AntiMirrorPoint, b: AntiMirrorPoint): number =>
   (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 
-export type AntiMirrorChoice = {
+type AntiMirrorChoice = {
   move: CandidateMove;
   /** Why this move was picked, for the AI thoughts line. */
   reason: string;

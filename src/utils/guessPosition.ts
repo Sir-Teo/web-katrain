@@ -44,9 +44,9 @@ export function enginePositionForNode(node: GameNode, rootBoard: BoardState, rul
   };
 }
 
-export type IllegalGuessReason = 'off-board' | 'occupied' | 'suicide' | 'ko' | 'superko';
+type IllegalGuessReason = 'off-board' | 'occupied' | 'suicide' | 'ko' | 'superko';
 
-export type PlayGuessResult =
+type PlayGuessResult =
   | { ok: true; position: EnginePosition }
   | { ok: false; reason: IllegalGuessReason };
 

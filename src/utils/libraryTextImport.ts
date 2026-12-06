@@ -6,7 +6,7 @@ import {
 import { assertValidLibrarySgfImport } from './libraryImportValidation';
 import { loadSgfOrOgs } from './ogs';
 
-export type LibraryTextImportResult = {
+type LibraryTextImportResult = {
   item: LibraryFile;
   source: 'diagram' | 'direct' | 'ogs';
   gameId?: string;

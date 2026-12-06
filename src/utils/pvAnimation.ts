@@ -1,4 +1,4 @@
-export type PvAnimationProgress = {
+type PvAnimationProgress = {
   /** Zero-based last PV move to reveal; the first move is visible immediately. */
   upToMove: number;
   /** Time until the picture can change again, or null once every move is shown. */

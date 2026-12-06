@@ -13,7 +13,7 @@ const CHOICE_ICONS: Record<FirstRunChoice, React.ReactNode> = {
   dan: <FaStar size={16} />,
 };
 
-export interface FirstRunChooserProps {
+interface FirstRunChooserProps {
   onChoose: (choice: FirstRunChoice) => void;
   onSkip: () => void;
   /**

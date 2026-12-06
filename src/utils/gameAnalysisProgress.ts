@@ -1,4 +1,4 @@
-export interface GameAnalysisProgressSummary {
+interface GameAnalysisProgressSummary {
   countLabel: string;
   percentLabel: string;
   buttonLabel: string;

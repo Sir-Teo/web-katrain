@@ -7,7 +7,7 @@
  * client.ts because many tests replace that module wholesale, and a store that
  * imported this from there would find it missing.
  */
-export type KataGoEngineSourceKind = 'browser' | 'local';
+type KataGoEngineSourceKind = 'browser' | 'local';
 
 /** What getEngineInfo reports as the backend while the native engine is in use. */
 export const NATIVE_KATAGO_BACKEND = 'katago (native)';
@@ -15,7 +15,7 @@ export const NATIVE_KATAGO_BACKEND = 'katago (native)';
 export const isNativeKataGoBackend = (backend: string | null | undefined): boolean =>
   backend?.trim().toLowerCase() === NATIVE_KATAGO_BACKEND;
 
-export type KataGoEngineSource = { kind: 'browser' } | { kind: 'local'; url: string };
+type KataGoEngineSource = { kind: 'browser' } | { kind: 'local'; url: string };
 
 let current: KataGoEngineSource = { kind: 'browser' };
 

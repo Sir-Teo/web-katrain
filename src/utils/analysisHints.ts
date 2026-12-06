@@ -2,16 +2,16 @@ import type { CandidateMove } from '../types';
 
 export const ANALYSIS_HINT_LIMIT = 10;
 export const COMPACT_ANALYSIS_HINT_LIMIT = 5;
-export const COMPACT_ANALYSIS_CELL_SIZE = 24;
+const COMPACT_ANALYSIS_CELL_SIZE = 24;
 
 export function usesCompactAnalysisHints(cellSize: number): boolean {
   return cellSize < COMPACT_ANALYSIS_CELL_SIZE;
 }
 
 /** Below this the heatmap number is a smudge rather than a readable figure. */
-export const POLICY_HEATMAP_MIN_FONT = 7;
+const POLICY_HEATMAP_MIN_FONT = 7;
 /** Comfortable reading size; the heatmap grows to it wherever the cell allows. */
-export const POLICY_HEATMAP_TARGET_FONT = 9;
+const POLICY_HEATMAP_TARGET_FONT = 9;
 /** Clear space kept between one cell's number and the next one's. */
 export const POLICY_HEATMAP_LABEL_GAP = 3;
 

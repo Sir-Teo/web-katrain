@@ -41,7 +41,7 @@ export const SWING_POINT_THRESHOLD = 0.25;
  */
 export const SWING_MIN_ALPHA = 0.35;
 
-export type TerritorySwing = {
+type TerritorySwing = {
   /**
    * `[y][x]` in internal (unrotated) board coordinates, matching
    * `AnalysisResult.territory`. Positive = the point moved toward Black.
@@ -116,7 +116,7 @@ export function computeTerritorySwing(
  * what buys the map, which is why this returns a reason rather than inventing
  * one.
  */
-export type SwingBaseline =
+type SwingBaseline =
   | { kind: 'previous'; territory: number[][] }
   | { kind: 'best'; territory: number[][]; label: string }
   | { kind: 'unavailable'; reason: string };

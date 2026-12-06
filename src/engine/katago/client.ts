@@ -573,12 +573,12 @@ class KataGoEngineClient {
   }
 }
 
-export type KataGoAnalyzeArgs = Parameters<KataGoEngineClient['analyze']>[0];
-export type KataGoEvaluateArgs = Parameters<KataGoEngineClient['evaluate']>[0];
-export type KataGoEvaluateBatchArgs = Parameters<KataGoEngineClient['evaluateBatch']>[0];
+type KataGoAnalyzeArgs = Parameters<KataGoEngineClient['analyze']>[0];
+type KataGoEvaluateArgs = Parameters<KataGoEngineClient['evaluate']>[0];
+type KataGoEvaluateBatchArgs = Parameters<KataGoEngineClient['evaluateBatch']>[0];
 
 /** What the app asks of an engine, whether it runs in the browser or natively. */
-export interface KataGoEngine {
+interface KataGoEngine {
   analyze(args: KataGoAnalyzeArgs): Promise<Analysis>;
   evaluate(args: KataGoEvaluateArgs): Promise<EvalResult>;
   evaluateBatch(args: KataGoEvaluateBatchArgs): Promise<EvalBatchResult>;

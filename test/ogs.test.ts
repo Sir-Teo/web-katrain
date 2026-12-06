@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractOgsGameId, isOgsUrl, loadSgfOrOgs } from '../src/utils/ogs';
+import { extractOgsGameId, loadSgfOrOgs } from '../src/utils/ogs';
 
 describe('OGS URL utilities', () => {
   it('extracts game IDs from supported Online-Go game URLs', () => {
@@ -10,12 +10,12 @@ describe('OGS URL utilities', () => {
   });
 
   it('rejects non-OGS and spoofed hosts', () => {
-    expect(isOgsUrl('https://example.com/game/81344851')).toBe(false);
-    expect(isOgsUrl('https://notonline-go.com/game/81344851')).toBe(false);
-    expect(isOgsUrl('https://online-go.com.evil.test/game/81344851')).toBe(false);
-    expect(isOgsUrl('https://online-go.com/profile/81344851')).toBe(false);
-    expect(isOgsUrl('https://online-go.com/game/not-a-number')).toBe(false);
-    expect(isOgsUrl('see https://online-go.com/game/81344851')).toBe(true);
+    expect(extractOgsGameId('https://example.com/game/81344851')).toBeNull();
+    expect(extractOgsGameId('https://notonline-go.com/game/81344851')).toBeNull();
+    expect(extractOgsGameId('https://online-go.com.evil.test/game/81344851')).toBeNull();
+    expect(extractOgsGameId('https://online-go.com/profile/81344851')).toBeNull();
+    expect(extractOgsGameId('https://online-go.com/game/not-a-number')).toBeNull();
+    expect(extractOgsGameId('see https://online-go.com/game/81344851')).toBe('81344851');
   });
 
   it('keeps SGF content direct even when comments mention OGS', async () => {

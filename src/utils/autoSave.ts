@@ -6,7 +6,7 @@ export type AutoSavedGame = {
   sgf: string;
 };
 
-export type AutoSaveWriteResult = 'saved' | 'too-large' | 'failed';
+type AutoSaveWriteResult = 'saved' | 'too-large' | 'failed';
 
 type AutoSaveStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 

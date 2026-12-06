@@ -11,7 +11,7 @@ import type { GameNode, Player } from '../types';
  * eight minutes, and only the first is a habit worth fixing.
  */
 
-export type ByoYomiSpec = { periods: number; periodSeconds: number };
+type ByoYomiSpec = { periods: number; periodSeconds: number };
 
 export type MoveTime = {
   /** The node this move was played at, so callers can line it up with anything

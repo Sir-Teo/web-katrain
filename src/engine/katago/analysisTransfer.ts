@@ -1,7 +1,7 @@
 import type { FloatArray } from '../../types';
 
 /** Just the buffer-bearing part of an analysis payload. */
-export interface AnalysisTransferSource {
+interface AnalysisTransferSource {
   ownership?: FloatArray;
   ownershipStdev?: FloatArray;
   policy?: FloatArray;

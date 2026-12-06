@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { extractInputsV7Fast } from '../src/engine/katago/featuresV7Fast';
 import { PASS_MOVE } from '../src/engine/katago/fastBoard';
-import { extractInputsV7 } from '../src/engine/katago/featuresV7';
+import { extractInputsV7 } from './helpers/featuresV7Reference';
 
 // Native v7 distinguishes passWouldEndGame from passWouldEndPhase. Territory
 // phase zero can end a phase, but conservative passing must not hide its history.

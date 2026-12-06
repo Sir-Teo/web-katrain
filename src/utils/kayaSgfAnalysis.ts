@@ -1,7 +1,7 @@
 import { DEFAULT_BOARD_SIZE, type AnalysisResult, type BoardSize, type CandidateMove, type Player } from '../types';
 import { formatGtpMove } from '../lib/gtp';
 
-export interface KayaSgfAnalysisMove {
+interface KayaSgfAnalysisMove {
   m: string;
   p: number;
   w?: number;
@@ -9,7 +9,7 @@ export interface KayaSgfAnalysisMove {
   v?: number;
 }
 
-export interface KayaSgfAnalysisData {
+interface KayaSgfAnalysisData {
   w: number;
   s: number;
   v?: number;

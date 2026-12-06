@@ -183,9 +183,9 @@ type ApplyEditToolOptions = {
 };
 
 /** Who asked for a guess to be searched; each can cancel only its own. */
-export type GuessEvaluationOwner = 'drill' | 'practice';
+type GuessEvaluationOwner = 'drill' | 'practice';
 
-export type GuessEvaluationRequest = {
+type GuessEvaluationRequest = {
   owner: GuessEvaluationOwner;
   /** Stable name for the position (a node or card id), for the worker's position id. */
   positionId: string;

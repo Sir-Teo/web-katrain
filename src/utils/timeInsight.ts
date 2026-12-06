@@ -17,7 +17,7 @@ import type { MoveTime } from './moveTimes';
  */
 export const RUSHED_FRACTION = 0.5;
 
-export type TimedMistake = {
+type TimedMistake = {
   moveNumber: number;
   seconds: number;
   pointsLost: number;

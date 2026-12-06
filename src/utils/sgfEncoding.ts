@@ -125,7 +125,3 @@ export function decodeSgfBytes(bytes: Uint8Array): string {
   return normalizeSgfUtf8(raw);
 }
 
-export async function readSgfFile(file: Blob): Promise<string> {
-  assertSgfImportSize(file.size);
-  return decodeSgfBytes(new Uint8Array(await file.arrayBuffer()));
-}

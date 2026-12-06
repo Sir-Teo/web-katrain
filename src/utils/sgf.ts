@@ -12,7 +12,7 @@ import { formatGtpMove } from '../lib/gtp';
 
 // KaTrain convention: auto-generated SGF comments are marked so user notes remain editable.
 export const KATRAIN_SGF_INTERNAL_COMMENTS_MARKER = "\u3164\u200b";
-export const KATRAIN_SGF_SEPARATOR_MARKER = "\u3164\u3164";
+const KATRAIN_SGF_SEPARATOR_MARKER = "\u3164\u3164";
 
 const stripNewlines = (value: string): string => value.replace(/^\n+/, '').replace(/\n+$/, '');
 
@@ -49,7 +49,7 @@ export function buildKaTrainSgfComment(opts: { note?: string; internalSegments?:
     return stripNewlines(segments.join(KATRAIN_SGF_SEPARATOR_MARKER));
 }
 
-export type KaTrainSgfExportTrainerConfig = {
+type KaTrainSgfExportTrainerConfig = {
     evalThresholds: number[];
     saveFeedback: boolean[];
     saveCommentsPlayer: Record<Player, boolean>;

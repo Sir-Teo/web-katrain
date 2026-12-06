@@ -1,6 +1,6 @@
 export const APP_REPOSITORY_URL = 'https://github.com/Sir-Teo/web-katrain';
 
-export interface VersionMetadata {
+interface VersionMetadata {
   name: string;
   version: string;
   gitHash: string;

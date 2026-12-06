@@ -7,7 +7,7 @@ import { PWA_INSTALL_ENGAGEMENT_MOVES } from './pwa';
  * game store, so they are read from consecutive snapshots of it.
  */
 
-export type PwaEngagementReason = 'moves-played' | 'analysis-finished';
+type PwaEngagementReason = 'moves-played' | 'analysis-finished';
 
 export interface PwaEngagementSnapshot {
   rootNode: object;

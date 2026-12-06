@@ -9,7 +9,7 @@ import { repetitionHistoryForNode } from './treeSuperko';
  * Moves scored per player. Each costs one batch of ten through the human net
  * (b18): a few seconds in all on a GPU, a few minutes on WASM.
  */
-export const RANK_ESTIMATE_MOVES_PER_PLAYER = 30;
+const RANK_ESTIMATE_MOVES_PER_PLAYER = 30;
 
 /**
  * Positions per worker request. Each position is one batch of ten profiles,

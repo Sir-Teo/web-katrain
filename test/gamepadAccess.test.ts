@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  getActiveConnectedGamepad,
-  getConnectedGamepad,
   getConnectedGamepads,
   getGamepadConnectionSnapshot,
   getGamepadsSafe,
@@ -31,7 +29,7 @@ describe('gamepad access helpers', () => {
 
     expect(getGamepadsSafe(target)).toEqual([disconnected, connected]);
     expect(getConnectedGamepads(target)).toEqual([connected]);
-    expect(getConnectedGamepad(target)).toBe(connected);
+    expect(getGamepadConnectionSnapshot(target).active).toBe(connected);
   });
 
   it('uses the most recently active connected gamepad when several are present', () => {
@@ -42,8 +40,7 @@ describe('gamepad access helpers', () => {
       getGamepads: () => [first, active, disconnected],
     } as unknown as Navigator;
 
-    expect(getActiveConnectedGamepad(target)).toBe(active);
-    expect(getConnectedGamepad(target)).toBe(active);
+    expect(getGamepadConnectionSnapshot(target).active).toBe(active);
     expect(getGamepadConnectionSnapshot(target)).toEqual({ active, count: 2 });
   });
 
@@ -58,7 +55,7 @@ describe('gamepad access helpers', () => {
     expect(getGamepadsSafe(null)).toEqual([]);
     expect(getGamepadsSafe(missing)).toEqual([]);
     expect(getGamepadsSafe(blocked)).toEqual([]);
-    expect(getConnectedGamepad(blocked)).toBeNull();
+    expect(getGamepadConnectionSnapshot(blocked).active).toBeNull();
     expect(getGamepadConnectionSnapshot(blocked)).toEqual({ active: null, count: 0 });
   });
 });

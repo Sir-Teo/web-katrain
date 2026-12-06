@@ -8,7 +8,7 @@ import type { Player } from '../../types';
  * (SGFMetadata::getProfile and SGFMetadata::fillMetadataRow).
  */
 
-export type SgfMetadata = {
+type SgfMetadata = {
   inverseBRank: number; // 9d = 1, 8d = 2, ... 1d = 9, 1k = 10, ... 20k = 29
   inverseWRank: number;
   bIsHuman: boolean;

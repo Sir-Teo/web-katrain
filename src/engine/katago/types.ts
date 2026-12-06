@@ -1,13 +1,13 @@
 import type { BoardState, FloatArray, GameRules, KataGoBackendPreference, Move, Player, RegionOfInterest } from '../../types';
 import type { SelfCheckReport } from './backendSelfCheck';
 
-export interface KataGoInitRequest {
+interface KataGoInitRequest {
   type: 'katago:init';
   modelUrl: string;
   backend?: KataGoBackendPreference;
 }
 
-export interface KataGoInitResponse {
+interface KataGoInitResponse {
   type: 'katago:init_result';
   ok: boolean;
   backend?: string;
@@ -125,7 +125,7 @@ export interface KataGoAnalysisPayload {
   }>;
 }
 
-export interface KataGoAnalyzeUpdate {
+interface KataGoAnalyzeUpdate {
   type: 'katago:analyze_update';
   id: number;
   ok: boolean;
@@ -138,7 +138,7 @@ export interface KataGoAnalyzeUpdate {
   humanPolicyError?: string;
 }
 
-export interface KataGoAnalyzeResponse {
+interface KataGoAnalyzeResponse {
   type: 'katago:analyze_result';
   id: number;
   ok: boolean;
@@ -153,7 +153,7 @@ export interface KataGoAnalyzeResponse {
   humanPolicyError?: string;
 }
 
-export interface KataGoEvalRequest {
+interface KataGoEvalRequest {
   type: 'katago:eval';
   id: number;
   modelUrl: string;
@@ -170,7 +170,7 @@ export interface KataGoEvalRequest {
   conservativePass?: boolean;
 }
 
-export interface KataGoEvalResponse {
+interface KataGoEvalResponse {
   type: 'katago:eval_result';
   id: number;
   ok: boolean;
@@ -185,7 +185,7 @@ export interface KataGoEvalResponse {
   error?: string;
 }
 
-export interface KataGoEvalBatchRequest {
+interface KataGoEvalBatchRequest {
   type: 'katago:eval_batch';
   id: number;
   modelUrl: string;
@@ -204,7 +204,7 @@ export interface KataGoEvalBatchRequest {
   conservativePass?: boolean;
 }
 
-export interface KataGoEvalBatchResponse {
+interface KataGoEvalBatchResponse {
   type: 'katago:eval_batch_result';
   id: number;
   ok: boolean;
@@ -225,7 +225,7 @@ export interface KataGoEvalBatchResponse {
  * (utils/rankEstimate.ts). Each position runs as one batch with a row per
  * profile, so the board inputs are built once.
  */
-export interface KataGoHumanLikelihoodRequest {
+interface KataGoHumanLikelihoodRequest {
   type: 'katago:human_likelihood';
   id: number;
   /** The main model: loading it settles the backend the human net runs on. */
@@ -249,7 +249,7 @@ export interface KataGoHumanLikelihoodRequest {
   conservativePass?: boolean;
 }
 
-export interface KataGoHumanLikelihoodResponse {
+interface KataGoHumanLikelihoodResponse {
   type: 'katago:human_likelihood_result';
   id: number;
   ok: boolean;
@@ -258,7 +258,7 @@ export interface KataGoHumanLikelihoodResponse {
   error?: string;
 }
 
-export interface KataGoCancelRequest {
+interface KataGoCancelRequest {
   type: 'katago:cancel';
   id: number;
   analysisGroup: 'interactive' | 'background';
@@ -277,7 +277,7 @@ export type KataGoWorkerRequest =
  * backendSelfCheck.ts). Diagnostic: the client only logs it, and a failure
  * also arrives as a notice when the engine falls back to WASM.
  */
-export interface KataGoBackendCheck {
+interface KataGoBackendCheck {
   type: 'katago:backend_check';
   backend: string;
   modelName: string;
@@ -287,7 +287,7 @@ export interface KataGoBackendCheck {
   report?: SelfCheckReport;
 }
 
-export interface KataGoNotice {
+interface KataGoNotice {
   type: 'katago:notice';
   level: 'warn' | 'info';
   message: string;
@@ -299,7 +299,7 @@ export interface KataGoNotice {
  * the dead backend is removed. The client terminates the worker and starts a
  * fresh one, which initialises a new device (or falls back) on its next request.
  */
-export interface KataGoFatal {
+interface KataGoFatal {
   type: 'katago:fatal';
   message: string;
 }

@@ -1,6 +1,6 @@
 import type { LibraryItem } from './library';
 
-export type LibraryChanges = {
+type LibraryChanges = {
   added: LibraryItem[];
   removed: string[];
   updated: Array<{ id: string; patch: Partial<LibraryItem> }>;

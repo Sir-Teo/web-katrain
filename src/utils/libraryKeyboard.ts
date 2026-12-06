@@ -1,8 +1,8 @@
-export type LibraryRowKind = 'file' | 'folder';
+type LibraryRowKind = 'file' | 'folder';
 
-export type LibraryRowKeyAction = 'activate' | 'expand' | 'collapse' | 'context-menu' | 'none';
+type LibraryRowKeyAction = 'activate' | 'expand' | 'collapse' | 'context-menu' | 'none';
 
-export interface LibraryRowKeyArgs {
+interface LibraryRowKeyArgs {
   key: string;
   shiftKey?: boolean;
   kind: LibraryRowKind;
@@ -29,7 +29,7 @@ export function getLibraryRowKeyAction(args: LibraryRowKeyArgs): LibraryRowKeyAc
   return 'none';
 }
 
-export interface LibraryMenuNavigationArgs {
+interface LibraryMenuNavigationArgs {
   key: string;
   currentIndex: number;
   itemCount: number;

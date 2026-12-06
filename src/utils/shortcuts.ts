@@ -1,7 +1,7 @@
 import { readLocalStorage, writeLocalStorage } from './storage';
 import type { EditTool } from '../types';
 
-export type ShortcutCategory =
+type ShortcutCategory =
   | 'Navigation'
   | 'Edit'
   | 'Game Control'
@@ -18,22 +18,22 @@ export type ShortcutBinding = {
   alt?: boolean;
 };
 
-export type ShortcutDefinition = {
+type ShortcutDefinition = {
   id: string;
   category: ShortcutCategory;
   label: string;
   defaultBindings: ShortcutBinding[];
 };
 
-export type ShortcutOverrides = Record<string, ShortcutBinding[] | null>;
-export type ShortcutWithBindings = ShortcutDefinition & { bindings: ShortcutBinding[] | null };
-export type ShortcutGroup = { title: ShortcutCategory; shortcuts: ShortcutWithBindings[] };
+type ShortcutOverrides = Record<string, ShortcutBinding[] | null>;
+type ShortcutWithBindings = ShortcutDefinition & { bindings: ShortcutBinding[] | null };
+type ShortcutGroup = { title: ShortcutCategory; shortcuts: ShortcutWithBindings[] };
 export type ShortcutStatusFilter = 'all' | 'custom' | 'disabled';
 
 const STORAGE_KEY = 'web-katrain:shortcuts:v1';
 export const SHORTCUTS_UPDATED_EVENT = 'web-katrain:shortcuts-updated';
 
-export type EditToolShortcutDefinition = ShortcutDefinition & { tool: EditTool };
+type EditToolShortcutDefinition = ShortcutDefinition & { tool: EditTool };
 
 export const EDIT_TOOL_SHORTCUT_DEFINITIONS: EditToolShortcutDefinition[] = [
   { id: 'edit-tool-setup-black', category: 'Edit', label: 'Select black setup stone', tool: 'setup-black', defaultBindings: [{ key: '1' }] },

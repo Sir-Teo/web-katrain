@@ -10,7 +10,7 @@
  * gtp_human9d_search_example.cfg).
  */
 
-export type ChosenMoveTemperature = {
+type ChosenMoveTemperature = {
   /** chosenMoveTemperature: the temperature once the game is well underway. */
   temperature: number;
   /** chosenMoveTemperatureEarly: the temperature on move 0, decaying toward `temperature`. */
@@ -37,7 +37,7 @@ export type HumanChosenMoveParams = ChosenMoveTemperature & {
   chosenMoveIgnorePass: boolean;
 };
 
-export type HumanBotPreset = HumanChosenMoveParams & {
+type HumanBotPreset = HumanChosenMoveParams & {
   /**
    * humanSLRootExploreProbWeightless: how often a playout leaves the root by the
    * human policy rather than the net's, without the root being charged for it.
@@ -70,8 +70,6 @@ export const humanBotPresets: Record<'imitate' | 'search', HumanBotPreset> = {
     rootExploreProbWeightless: 0.8,
   },
 };
-
-export type HumanBotStyle = keyof typeof humanBotPresets;
 
 /**
  * KataGo Search::interpolateEarly: `earlyValue` on move 0 decaying to `value`, with
@@ -166,23 +164,6 @@ export function chooseIndexWithTemperature(
   // Only reachable through floating point drift at the very end of the range.
   for (let i = n - 1; i >= 0; i--) if (processed[i]! > 0) return i;
   return -1;
-}
-
-/** KataGo chosenMoveSubtract / chosenMovePrune, both capped at a 64th of the max. */
-export function subtractAndPrunePlaySelectionValues(
-  values: Float64Array,
-  chosenMoveSubtract: number,
-  chosenMovePrune: number
-): void {
-  let maxValue = 0;
-  for (let i = 0; i < values.length; i++) if (values[i]! > maxValue) maxValue = values[i]!;
-  if (!(maxValue > 0)) return;
-  const amountToSubtract = Math.min(chosenMoveSubtract, maxValue / 64);
-  const amountToPrune = Math.min(chosenMovePrune, maxValue / 64);
-  for (let i = 0; i < values.length; i++) {
-    if (values[i]! < amountToPrune) values[i] = 0;
-    else values[i] = Math.max(0, values[i]! - amountToSubtract);
-  }
 }
 
 export type HumanChosenCandidate = {
