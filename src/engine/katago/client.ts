@@ -1,8 +1,9 @@
 import type { KataGoWorkerRequest, KataGoWorkerResponse } from './types';
-import type { BoardState, GameRules, KataGoBackendPreference, Move, Player, RegionOfInterest } from '../../types';
+import type { BoardState, GameRules, KataGoBackendPreference, Player, RegionOfInterest } from '../../types';
 import { getWorkerConstructor } from '../../utils/browserWorker';
 import { recordEngineSpeed } from '../../utils/engineSpeed';
 import type { AnalysisQueueSignal } from '../../utils/analysisQueue';
+import { lastMoves, moveHistoryToArray, type MoveHistory } from '../../utils/moveHistory';
 import { KataGoCanceledError } from './canceled';
 import { getKataGoEngineSource } from './engineSource';
 import { disposeRemoteKataGoClient, getRemoteKataGoClient } from './remoteClient';
@@ -13,7 +14,8 @@ type Analysis = NonNullable<Extract<KataGoWorkerResponse, { type: 'katago:analyz
 type EvalResult = NonNullable<Extract<KataGoWorkerResponse, { type: 'katago:eval_result' }>['eval']>;
 type EvalBatchResult = NonNullable<Extract<KataGoWorkerResponse, { type: 'katago:eval_batch_result' }>['evals']>;
 
-const takeFeatureHistory = (moves: Move[]): Move[] => (moves.length <= 5 ? moves : moves.slice(moves.length - 5));
+/** The moves the network's input planes read; value-only evaluation needs nothing older. */
+const takeFeatureHistory = (moves: MoveHistory) => lastMoves(moves, 5);
 
 type WorkerErrorEventLike = { error?: unknown; message?: string };
 
@@ -331,7 +333,7 @@ class KataGoEngineClient {
     previousBoard?: BoardState;
     previousPreviousBoard?: BoardState;
     currentPlayer: Player;
-    moveHistory: Move[];
+    moveHistory: MoveHistory;
     /** Full exact situational keys for superko, separate from the five NN history moves. */
     repetitionHistory?: readonly string[];
     komi: number;
@@ -382,7 +384,7 @@ class KataGoEngineClient {
       currentPlayer: args.currentPlayer,
       // Search uses the true turn number and repeated opponent passes, beyond
       // the five recent moves that the neural input planes consume.
-      moveHistory: args.moveHistory,
+      moveHistory: moveHistoryToArray(args.moveHistory),
       repetitionHistory: args.repetitionHistory,
       komi: args.komi,
       rules: args.rules,
@@ -445,7 +447,7 @@ class KataGoEngineClient {
     previousBoard?: BoardState;
     previousPreviousBoard?: BoardState;
     currentPlayer: Player;
-    moveHistory: Move[];
+    moveHistory: MoveHistory;
     /** Full exact situational keys for superko, separate from the five NN history moves. */
     repetitionHistory?: readonly string[];
     komi: number;
@@ -489,7 +491,7 @@ class KataGoEngineClient {
       previousBoard?: BoardState;
       previousPreviousBoard?: BoardState;
       currentPlayer: Player;
-      moveHistory: Move[];
+      moveHistory: MoveHistory;
       /** Full exact situational keys for superko, separate from the five NN history moves. */
       repetitionHistory?: readonly string[];
       komi: number;
@@ -542,7 +544,7 @@ class KataGoEngineClient {
       previousBoard?: BoardState;
       previousPreviousBoard?: BoardState;
       currentPlayer: Player;
-      moveHistory: Move[];
+      moveHistory: MoveHistory;
       repetitionHistory?: readonly string[];
       komi: number;
       move: { x: number; y: number };

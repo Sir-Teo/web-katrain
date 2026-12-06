@@ -193,6 +193,7 @@ import {
   rebuildDescendants,
 } from './gameTree';
 import { loadStoredSettings, saveStoredSettings, defaultSettings } from './settingsPersistence';
+import { appendMove, EMPTY_MOVE_HISTORY } from '../utils/moveHistory';
 
 type ApplyEditToolOptions = {
   paintOnly?: boolean;
@@ -613,7 +614,7 @@ if (initialHandicap > 0) applyHandicapStones(initialBoard, initialBoardSize, ini
 const initialGameState: GameState = {
   board: initialBoard,
   currentPlayer: initialHandicap > 0 ? 'white' : 'black',
-  moveHistory: [],
+  moveHistory: EMPTY_MOVE_HISTORY,
   capturedBlack: 0,
   capturedWhite: 0,
   komi: 6.5,
@@ -702,7 +703,7 @@ const createChildForMove = (parent: GameNode, move: Move, suicideLegal = false, 
     const nextState: GameState = {
       board: st.board,
       currentPlayer: nextPlayer,
-      moveHistory: [...st.moveHistory, move],
+      moveHistory: appendMove(st.moveHistory, move),
       capturedBlack: st.capturedBlack,
       capturedWhite: st.capturedWhite,
       komi: st.komi,
@@ -741,7 +742,7 @@ const createChildForMove = (parent: GameNode, move: Move, suicideLegal = false, 
   const nextState: GameState = {
     board: newBoard,
     currentPlayer: nextPlayer,
-    moveHistory: [...st.moveHistory, move],
+    moveHistory: appendMove(st.moveHistory, move),
     capturedBlack: newCapturedBlack,
     capturedWhite: newCapturedWhite,
     komi: st.komi,
@@ -1772,7 +1773,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     // A pass leaves the stones alone, so the post-pass position sees the same
     // board with the turn handed over and one more entry in the history.
-    const moveHistory = [...state.moveHistory, passMove];
+    const moveHistory = appendMove(state.moveHistory, passMove);
     const beforePassHistory = repetitionHistoryForNode(node, rules);
     const repetitionHistory = beforePassHistory
       ? [...new Set([...beforePassHistory, situationalKey(state.board, opponent)])].sort()
@@ -2650,9 +2651,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
         if (token !== selfplayToken) return;
         if (!s.isSelfplayToEnd) return;
 
-        const mh = s.moveHistory;
-        const last = mh[mh.length - 1];
-        const prev = mh[mh.length - 2];
+        const last = s.moveHistory.at(-1);
+        const prev = s.moveHistory.at(-2);
         if (isPassMove(last) && isPassMove(prev)) {
           set((cur) => ({ isSelfplayToEnd: false, ...collapseFinishedSelfplay(cur) }));
           return;
@@ -3897,7 +3897,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         ...root.gameState,
         board: nextBoard,
         currentPlayer: nextPlayer,
-        moveHistory: [],
+        moveHistory: EMPTY_MOVE_HISTORY,
         capturedBlack: 0,
         capturedWhite: 0,
       };
@@ -4115,7 +4115,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const newGameState: GameState = {
         board: newBoard,
         currentPlayer: nextPlayer,
-        moveHistory: [...state.moveHistory, move],
+        moveHistory: appendMove(state.moveHistory, move),
         capturedBlack: newCapturedBlack,
         capturedWhite: newCapturedWhite,
         komi: state.komi,
@@ -6067,7 +6067,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const rootState: GameState = {
       board,
       currentPlayer: safeHandicap > 0 ? 'white' : 'black',
-      moveHistory: [],
+      moveHistory: EMPTY_MOVE_HISTORY,
       capturedBlack: 0,
       capturedWhite: 0,
       komi,
@@ -6134,7 +6134,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const rootState: GameState = {
       board: createEmptyBoard(boardSize),
       currentPlayer: 'black',
-      moveHistory: [],
+      moveHistory: EMPTY_MOVE_HISTORY,
       capturedBlack: 0,
       capturedWhite: 0,
       komi: 6.5,
@@ -6219,7 +6219,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const rootState: GameState = {
       board: currentBoard,
       currentPlayer: rootPlayer,
-      moveHistory: [],
+      moveHistory: EMPTY_MOVE_HISTORY,
       capturedBlack: 0,
       capturedWhite: 0,
       komi: sgf.komi ?? 6.5,
@@ -6346,7 +6346,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         const newGameState: GameState = {
           board: parentState.board,
           currentPlayer: nextPlayer,
-          moveHistory: [...parentState.moveHistory, passMove],
+          moveHistory: appendMove(parentState.moveHistory, passMove),
           capturedBlack: parentState.capturedBlack,
           capturedWhite: parentState.capturedWhite,
           komi: parentState.komi,
@@ -6391,7 +6391,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       const newGameState: GameState = {
         board: newBoard,
         currentPlayer: nextPlayer,
-        moveHistory: [...parentState.moveHistory, newMove],
+        moveHistory: appendMove(parentState.moveHistory, newMove),
         capturedBlack: newCapturedBlack,
         capturedWhite: newCapturedWhite,
         komi: parentState.komi,
@@ -6632,7 +6632,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       const newGameState: GameState = {
         board: state.board, // No change
         currentPlayer: nextPlayer,
-        moveHistory: [...state.moveHistory, move],
+        moveHistory: appendMove(state.moveHistory, move),
         capturedBlack: state.capturedBlack,
         capturedWhite: state.capturedWhite,
         komi: state.komi
@@ -6965,7 +6965,7 @@ const makeHeuristicMove = (store: GameStore) => {
         }
 
         // F. Proximity to last move (Local response)
-        const lastMove = store.moveHistory.length > 0 ? store.moveHistory[store.moveHistory.length - 1] : null;
+        const lastMove = store.moveHistory.at(-1) ?? null;
         if (lastMove && lastMove.x !== -1) {
             const dist = Math.abs(lastMove.x - x) + Math.abs(lastMove.y - y);
             if (dist <= 3) score += 5;

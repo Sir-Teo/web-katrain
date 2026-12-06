@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { useGameStore } from '../src/store/gameStore';
 import { parseSgf } from '../src/utils/sgf';
 import type { GameNode } from '../src/types';
+import { moveHistoryToArray } from '../src/utils/moveHistory';
 
 const state = () => useGameStore.getState();
 
@@ -33,7 +34,7 @@ describe('edit snapshots', () => {
       const node = stack.pop()!;
       node.gameState.board.forEach(Object.freeze);
       Object.freeze(node.gameState.board);
-      node.gameState.moveHistory.forEach(Object.freeze);
+      moveHistoryToArray(node.gameState.moveHistory).forEach(Object.freeze);
       Object.freeze(node.gameState.moveHistory);
       Object.freeze(node.gameState);
       stack.push(...node.children);

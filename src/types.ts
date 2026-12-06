@@ -1,6 +1,7 @@
 import type { LegacyGameEncoding } from './utils/gameRecordImport';
 import type { StudentLevel } from './utils/studentLevel';
 import type { LayoutPreset } from './utils/layoutPreset';
+import type { MoveHistory } from './utils/moveHistory';
 
 export type BoardSize = 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19;
 export const DEFAULT_BOARD_SIZE: BoardSize = 19;
@@ -29,7 +30,7 @@ export interface Move {
 export interface GameState {
   board: BoardState;
   currentPlayer: Player;
-  moveHistory: Move[]; // Path from root to this state
+  moveHistory: MoveHistory; // Path from root to this state, shared with the parent's
   capturedBlack: number;
   capturedWhite: number;
   komi: number;

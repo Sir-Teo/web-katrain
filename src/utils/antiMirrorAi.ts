@@ -1,4 +1,5 @@
 import type { BoardState, CandidateMove, Move, Player } from '../types';
+import { moveHistoryToArray, type MoveHistory } from './moveHistory';
 
 /**
  * KataAntiMirror — playing against mirror go.
@@ -58,12 +59,13 @@ const isPass = (move: Move): boolean => move.x < 0 || move.y < 0;
  * mirror too. The thresholds are KataGo's.
  */
 export const isOpponentMirroring = (args: {
-  moveHistory: Move[];
+  moveHistory: MoveHistory;
   boardSize: number;
   /** The side we are choosing a move for. */
   rootPlayer: Player;
 }): boolean => {
-  const { moveHistory, boardSize, rootPlayer } = args;
+  const { boardSize, rootPlayer } = args;
+  const moveHistory = moveHistoryToArray(args.moveHistory);
   let mirrorCount = 0;
   let totalCount = 0;
   let mirrorEwms = 0;

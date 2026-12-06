@@ -109,7 +109,7 @@ describe('SGF export trainer options', () => {
       gameState: {
         ...firstMove.gameState,
         board: firstMove.gameState.board.map((row) => [...row]),
-        moveHistory: [...firstMove.gameState.moveHistory],
+        moveHistory: firstMove.gameState.moveHistory,
       },
       analysis: null,
       note: '',

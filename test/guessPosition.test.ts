@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { BoardState, GameNode, Player } from '../src/types';
 import { enginePositionForNode, playGuess, type EnginePosition } from '../src/utils/guessPosition';
 import { situationalKey } from '../src/utils/superko';
+import { moveHistoryToArray } from '../src/utils/moveHistory';
 
 const empty = (size = 9): BoardState => Array.from({ length: size }, () => Array<BoardState[number][number]>(size).fill(null));
 
@@ -30,7 +31,7 @@ describe('playGuess', () => {
     expect(result.position.board[2]![2]).toBe('black');
     expect(result.position.currentPlayer).toBe('white');
     expect(result.position.previousBoard).toBe(before);
-    expect(result.position.moveHistory).toEqual([
+    expect(moveHistoryToArray(result.position.moveHistory)).toEqual([
       { x: 4, y: 4, player: 'white' },
       { x: 2, y: 2, player: 'black' },
     ]);

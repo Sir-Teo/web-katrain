@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { moveHistoryToArray } from '../src/utils/moveHistory';
 
 const analyzeMock = vi.fn();
 vi.mock('../src/engine/katago/client', () => ({
@@ -49,6 +50,6 @@ describe('generating a set-up position with an AI opponent', () => {
     await waitFor(() => useGameStore.getState().setupPositionProgress === null);
     const st = useGameStore.getState();
 
-    expect(st.moveHistory.every((m) => m.y === 0)).toBe(true);
+    expect(moveHistoryToArray(st.moveHistory).every((m) => m.y === 0)).toBe(true);
   }, 30000);
 });
