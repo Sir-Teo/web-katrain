@@ -6198,7 +6198,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
       buildFromSgfNodes(sgf.tree.children.map((child) => ({ parent: newRoot, node: child })));
     }
 
-
     const rootPropsForNavigation = newRoot.properties ?? {};
     const hasMarkersAtRoot = !!(
       rootPropsForNavigation.MA?.length ||
