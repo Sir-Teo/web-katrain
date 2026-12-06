@@ -1,5 +1,6 @@
-import type { AnalysisResult, CandidateMove } from '../types';
+import type { AnalysisResult, CandidateMove, GameSettings } from '../types';
 import { getIndexedDB } from './storage';
+import { resolveModelUrlForFetch } from './modelUrl';
 
 /**
  * Root evaluations kept across sessions, one record per position, in their
@@ -58,6 +59,15 @@ function cyrb53(text: string, seed: number): string {
   h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+/**
+ * The network a stored evaluation was made with: the engine and its model
+ * setting. "Review game" and Batch review both key by it, so either finds
+ * what the other stored.
+ */
+export function persistedEvaluationModelId(settings: Pick<GameSettings, 'engineSource' | 'katagoModelUrl'>): string {
+  return `${settings.engineSource}|${resolveModelUrlForFetch(settings.katagoModelUrl)}`;
 }
 
 /** The record key for a position analysed with a network. */

@@ -87,6 +87,27 @@ export const holdCrossTabLock = (name: string): Promise<HoldLockResult> => {
   });
 };
 
+/**
+ * Takes the named lock if nobody holds it, until `release` is called (or the
+ * page goes away). 'busy' when another tab has it; without Web Locks,
+ * 'unsupported', and the caller decides whether to go ahead alone.
+ */
+export const tryCrossTabLock = (name: string): Promise<{ release: () => void } | 'busy' | 'unsupported'> => {
+  const locks = getLockManager();
+  if (!locks) return Promise.resolve('unsupported');
+  return new Promise((resolve) => {
+    locks
+      .request<unknown>(name, { ifAvailable: true }, (lock) => {
+        if (!lock) {
+          resolve('busy');
+          return undefined;
+        }
+        return new Promise<void>((release) => resolve({ release: () => release() }));
+      })
+      .catch(() => resolve('unsupported'));
+  });
+};
+
 /** Names of the locks some open tab holds, or null when that cannot be known. */
 export const heldCrossTabLocks = async (): Promise<Set<string> | null> => {
   const locks = getLockManager();

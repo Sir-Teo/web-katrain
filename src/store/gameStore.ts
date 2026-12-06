@@ -32,9 +32,11 @@ import {
   loadPersistedEvaluations,
   persistEvaluations,
   persistedEvaluationKey,
+  persistedEvaluationModelId,
   toPersistedEvaluation,
   type PersistedEvaluation,
 } from '../utils/analysisPersistence';
+import { gameNodeAnalyzeArgs } from '../utils/gameNodeSearch';
 import {
   REVIEW_KEY_SATISFIED_VISITS,
   reviewKeyMoveBudget,
@@ -843,15 +845,7 @@ const searchGameNode = (
   node: GameNode,
   opts: { id: string; label: string; kind: string; priority: number; visits: number; maxTimeMs: number }
 ): Promise<KataGoAnalysisPayload> => {
-  const boardSize = getBoardSizeFromBoard(node.gameState.board);
-  const { previousBoard, previousPreviousBoard } = engineHistoryBoards(node);
-  const modelUrl = resolveModelUrlForFetch(s.settings.katagoModelUrl);
-  const rules = s.settings.gameRules;
-  const positionKey = nodeAnalysisPositionKey(node, rules);
-  const batchSize = Math.max(1, Math.min(s.settings.katagoBatchSize, 64));
-  const maxChildren = Math.max(4, Math.min(s.settings.katagoMaxChildren, boardSize * boardSize));
-  const topK = Math.max(1, Math.min(s.settings.katagoTopK, 10));
-  const analysisPvLen = Math.max(0, Math.min(s.settings.katagoAnalysisPvLen, 15));
+  const args = gameNodeAnalyzeArgs(s.settings, s.rootNode.gameState.board, node, opts);
   return analysisQueue.enqueue<KataGoAnalysisPayload>({
     id: opts.id,
     label: opts.label,
@@ -860,61 +854,27 @@ const searchGameNode = (
     cacheKey: analysisCacheKey(
       opts.kind,
       node.id,
-      positionKey,
-      modelUrl,
-      s.settings.katagoBackend,
-      rules,
+      args.positionKey,
+      args.modelUrl,
+      args.backend,
+      args.rules,
       opts.visits,
       opts.maxTimeMs,
-      batchSize,
-      maxChildren,
-      topK,
-      analysisPvLen,
-      s.settings.katagoWideRootNoise,
-      s.settings.katagoRootPolicyTemperature,
-      s.settings.katagoNnRandomize,
-      s.settings.katagoConservativePass
+      args.batchSize,
+      args.maxChildren,
+      args.topK,
+      args.analysisPvLen,
+      args.wideRootNoise,
+      args.rootPolicyTemperature,
+      args.nnRandomize,
+      args.conservativePass
     ),
-    run: (ctx) => getKataGoEngineClient().analyze({
-      signal: ctx.signal,
-      positionId: node.id,
-      parentPositionId: node.parent?.id,
-      positionKey,
-      parentPositionKey: parentAnalysisPositionKey(node, rules),
-      modelUrl,
-      backend: s.settings.katagoBackend,
-      board: node.gameState.board,
-      previousBoard,
-      previousPreviousBoard,
-      currentPlayer: node.gameState.currentPlayer,
-      moveHistory: node.gameState.moveHistory,
-      repetitionHistory: repetitionHistoryForNode(node, rules),
-      komi: komiWithHandicapBonus(s.rootNode.gameState.board, rules, node.gameState.komi),
-      rules,
-      topK,
-      analysisPvLen,
-      includeMovesOwnership: false,
-      wideRootNoise: s.settings.katagoWideRootNoise,
-      rootPolicyTemperature: s.settings.katagoRootPolicyTemperature,
-      fillDameBeforePass: s.settings.katagoFillDameBeforePass,
-      nnRandomize: s.settings.katagoNnRandomize,
-      conservativePass: s.settings.katagoConservativePass,
-      visits: opts.visits,
-      maxTimeMs: opts.maxTimeMs,
-      batchSize,
-      maxChildren,
-      reuseTree: true,
-      // Root ownership is the network's own output for the position, so it
-      // costs nothing extra -- and a review's explanations read where the
-      // territory went from it (utils/momentExplanation).
-      ownershipMode: 'root',
-      analysisGroup: 'background',
-    }),
+    run: (ctx) => getKataGoEngineClient().analyze({ ...args, signal: ctx.signal }),
   });
 };
 
 /** Stores a game-analysis search on its node, unless something deeper landed meanwhile. */
-const storeGameNodeAnalysis = (node: GameNode, analysis: KataGoAnalysisPayload, visitsRequested: number): void => {
+export const storeGameNodeAnalysis = (node: GameNode, analysis: KataGoAnalysisPayload, visitsRequested: number): void => {
   if (node.analysis && isReportReadyAnalysis(node.analysis) && gameNodeSearchedVisits(node) >= Math.max(visitsRequested, analysis.rootVisits)) {
     return;
   }
@@ -945,8 +905,7 @@ const storeGameNodeAnalysis = (node: GameNode, analysis: KataGoAnalysisPayload, 
 };
 
 /** The network a stored evaluation was made with: the engine and its model setting. */
-const persistedModelId = (s: Pick<GameStore, 'settings'>): string =>
-  `${s.settings.engineSource}|${resolveModelUrlForFetch(s.settings.katagoModelUrl)}`;
+const persistedModelId = (s: Pick<GameStore, 'settings'>): string => persistedEvaluationModelId(s.settings);
 
 const persistedKeyForNode = (s: Pick<GameStore, 'settings'>, node: GameNode): string =>
   persistedEvaluationKey(persistedModelId(s), nodeAnalysisPositionKey(node, s.settings.gameRules));
