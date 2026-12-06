@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildReportGraphGeometry } from '../src/components/ReportPrintGraph';
+import { buildReportGraphGeometry } from '../src/utils/reportGraphGeometry';
 import type { BoardState, GameNode } from '../src/types';
 import { collectReportGraphPoints, getEntryContinuation } from '../src/utils/gameReport';
 import { buildContinuationDiagram, CONTINUATION_DIAGRAM_MOVES } from '../src/utils/kifuDiagrams';
