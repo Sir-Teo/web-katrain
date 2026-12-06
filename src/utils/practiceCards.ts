@@ -6,6 +6,7 @@ import { formatGameInfoTitle, readRootInfoValue } from './gameInfoDisplay';
 import { isGameRules, isSuicideLegal, rulesOf } from './goRules';
 import type { EnginePosition } from './guessPosition';
 import { komiWithHandicapBonus } from './handicap';
+import { moveHistoryToArray } from './moveHistory';
 import {
   classifyDrillGuess,
   drillGuessNeedsEvaluation,
@@ -214,7 +215,7 @@ function encodeNodePosition(node: GameNode, rootNode: GameNode, rules: GameRules
   const fromRoot: PracticeCardPosition = {
     ...base,
     setup: stonesOf(rootBoard),
-    moves: state.moveHistory.map(encodePracticeMove),
+    moves: moveHistoryToArray(state.moveHistory).map(encodePracticeMove),
   };
   // The move list is the better record -- it keeps the ko state and the recent
   // moves the engine reads -- but only when it really leads here. A setup edit

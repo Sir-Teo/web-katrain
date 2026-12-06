@@ -1,4 +1,5 @@
 import type { AnalysisResult, CandidateMove, GameNode, GameState, Move } from '../../src/types';
+import { appendMove } from '../../src/utils/moveHistory';
 
 /**
  * A short, fully analysed game for review tests.
@@ -76,7 +77,7 @@ export function buildReviewedGame(
       gameState: {
         board,
         currentPlayer: player === 'black' ? 'white' : 'black',
-        moveHistory: [...parent.gameState.moveHistory, move],
+        moveHistory: appendMove(parent.gameState.moveHistory, move),
         capturedBlack: 0,
         capturedWhite: 0,
         komi: 6.5,

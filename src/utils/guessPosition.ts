@@ -1,10 +1,11 @@
-import type { BoardState, GameNode, GameRules, Move, Player } from '../types';
+import type { BoardState, GameNode, GameRules, Player } from '../types';
 import { applyCapturesInPlace, applySelfCaptureInPlace, boardsEqual, getLiberties, getOpponent } from './gameLogic';
 import { isSuicideLegal, rulesOf } from './goRules';
 import { komiWithHandicapBonus } from './handicap';
 import { engineHistoryBoards } from './positionHistory';
 import { positionalKey, situationalKey } from './superko';
 import { repetitionHistoryForNode } from './treeSuperko';
+import { appendMove, type MoveHistory } from './moveHistory';
 
 /**
  * A position as the engine is handed it, independent of any game tree.
@@ -21,7 +22,7 @@ export interface EnginePosition {
   previousPreviousBoard?: BoardState;
   currentPlayer: Player;
   /** Every move from the start, for the turn number and the network's recent-move planes. */
-  moveHistory: Move[];
+  moveHistory: MoveHistory;
   /** Situational keys of every position on the line, for the superko rulesets. */
   repetitionHistory?: string[];
   /** As handed to the engine: the game's komi plus any handicap bonus. */
@@ -99,7 +100,7 @@ export function playGuess(position: EnginePosition, point: { x: number; y: numbe
       previousBoard: board,
       previousPreviousBoard: position.previousBoard,
       currentPlayer: opponent,
-      moveHistory: [...position.moveHistory, { x: point.x, y: point.y, player }],
+      moveHistory: appendMove(position.moveHistory, { x: point.x, y: point.y, player }),
       repetitionHistory,
       komi: position.komi,
       rules,

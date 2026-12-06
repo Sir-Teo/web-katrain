@@ -26,6 +26,7 @@ import { analysisQueue } from '../utils/analysisQueue';
 import { rulesFromSgf, rulesToSgf } from '../utils/goRules';
 import { koReferenceBoard } from '../utils/positionHistory';
 import { repetitionHistoryForNode } from '../utils/treeSuperko';
+import { appendMove } from '../utils/moveHistory';
 
 export type BranchClipboardNode = {
   move: Move | null;
@@ -454,7 +455,9 @@ const cloneMove = (move: Move | null): Move | null => (move ? { ...move } : null
 export const cloneGameState = (gameState: GameState): GameState => ({
   board: cloneBoard(gameState.board),
   currentPlayer: gameState.currentPlayer,
-  moveHistory: gameState.moveHistory.map((move) => ({ ...move })),
+  // Shared: a history never changes once built, and copying it made each
+  // clone O(moves played).
+  moveHistory: gameState.moveHistory,
   capturedBlack: gameState.capturedBlack,
   capturedWhite: gameState.capturedWhite,
   komi: gameState.komi,
@@ -602,7 +605,7 @@ export const replayChildMove = (parent: GameNode, child: GameNode, suicideLegal 
       // placed it, and a rebuild that skipped it lost the stones.
       board: applySetupPropsToBoard(cloneBoard(parentState.board), child.properties),
       currentPlayer: playerFromSgfPlayerToMove(child.properties) ?? nextPlayer,
-      moveHistory: [...parentState.moveHistory, passMove],
+      moveHistory: appendMove(parentState.moveHistory, passMove),
       capturedBlack: parentState.capturedBlack,
       capturedWhite: parentState.capturedWhite,
       komi: parentState.komi,
@@ -636,7 +639,7 @@ export const replayChildMove = (parent: GameNode, child: GameNode, suicideLegal 
   return {
     board: applySetupPropsToBoard(tentativeBoard, child.properties),
     currentPlayer: playerFromSgfPlayerToMove(child.properties) ?? nextPlayer,
-    moveHistory: [...parentState.moveHistory, { x: move.x, y: move.y, player: move.player }],
+    moveHistory: appendMove(parentState.moveHistory, { x: move.x, y: move.y, player: move.player }),
     capturedBlack: newCapturedBlack,
     capturedWhite: newCapturedWhite,
     komi: parentState.komi,

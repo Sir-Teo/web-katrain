@@ -24,6 +24,7 @@ async function main() {
     chrome = spawn(chromePath, [
       '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
       ...(process.env.CI ? ['--no-sandbox', '--disable-dev-shm-usage'] : []),
+      '--js-flags=--expose-gc', '--enable-precise-memory-info',
       `--user-data-dir=${profile}`, `--remote-debugging-port=${devtoolsPort}`, 'about:blank',
     ], { stdio: 'ignore' });
     cdp = connectDevtools(await chromeTarget(devtoolsPort));
@@ -54,6 +55,19 @@ async function main() {
         times.push(performance.now() - start);
       }
       const markerMedianMs = [...times].sort((a, b) => a - b)[2];
+      state().resetGame();
+      // One long line of real moves: a node used to copy the whole history
+      // above it, so loading 10,000 moves took seconds and hundreds of MB.
+      const longLine = parseSgf('(;GM[1]SZ[19]' + Array.from({ length: 10000 }, (_, i) =>
+        ';' + (i % 2 ? 'W' : 'B') + '[' + (i < 40 ? String.fromCharCode(97 + (i % 19)) + String.fromCharCode(97 + Math.floor(i / 19) * 6) : '') + ']').join('') + ')');
+      const heapNow = () => { globalThis.gc?.(); return performance.memory?.usedJSHeapSize ?? NaN; };
+      const heapBefore = heapNow();
+      let operationStart = performance.now();
+      state().loadGame(longLine);
+      const longLineLoadMs = performance.now() - operationStart;
+      state().navigateEnd();
+      if (state().moveHistory.length !== 10000) throw Error('Long line lost moves on load');
+      const longLineHeapMb = (heapNow() - heapBefore) / 1048576;
       state().resetGame();
       // Keep the large fixture out of the UI so its rendering does not enter
       // the export measurement. It contains comments, not fake game moves.
@@ -96,7 +110,7 @@ async function main() {
       state().loadGame(parseSgf(study));
       state().navigateStart();
       state().navigateForward();
-      let operationStart = performance.now();
+      operationStart = performance.now();
       state().copyCurrentBranch();
       const branchCopyMs = performance.now() - operationStart;
       state().navigateStart();
@@ -205,12 +219,13 @@ async function main() {
         }
         superkoChecks.push({distinct, positions:400, candidates:361, coldMs, candidatesMs:performance.now() - operationStart});
       }
-      return { markerMedianMs, markerSamplesMs: times, exportMs, comments, exportedBytes: new TextEncoder().encode(exported).length, nestedImportMs, solutionSearchMs, branchCopyMs, branchPasteMs, setupReplayMs, libraryImportNamingMs, libraryFolderOptionsMs, libraryFolderLabelCharacters, libraryHierarchy, superkoChecks };
+      return { markerMedianMs, markerSamplesMs: times, longLineLoadMs, longLineHeapMb, exportMs, comments, exportedBytes: new TextEncoder().encode(exported).length, nestedImportMs, solutionSearchMs, branchCopyMs, branchPasteMs, setupReplayMs, libraryImportNamingMs, libraryFolderOptionsMs, libraryFolderLabelCharacters, libraryHierarchy, superkoChecks };
     })()`);
     console.log(JSON.stringify(result, null, 2));
     // The old snapshot path measured 38ms median. Generous headroom over the
     // new sub-millisecond path accommodates slower machines without hiding it.
     assert.ok(result.markerMedianMs < 25, `Marker edit took ${result.markerMedianMs}ms; budget is 25ms`);
+    assert.ok(result.longLineLoadMs < 2000, `Loading a 10,000-move line took ${result.longLineLoadMs}ms; budget is 2000ms`);
     assert.equal(result.comments, 12000);
     assert.ok(result.exportMs < 500, `Study export took ${result.exportMs}ms; budget is 500ms`);
     for (const operation of ['nestedImportMs', 'solutionSearchMs', 'branchCopyMs', 'branchPasteMs', 'setupReplayMs', 'libraryImportNamingMs', 'libraryFolderOptionsMs']) {
@@ -231,7 +246,7 @@ async function main() {
       await closed;
     }
     server.kill('SIGTERM');
-    fs.rmSync(profile, { recursive: true, force: true });
+    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 }
 

@@ -4,6 +4,7 @@ import { formatGtpMove, parseGtpMove } from '../../lib/gtp';
 import { applyCapturesInPlace, applySelfCaptureInPlace, boardsEqual, getLiberties } from '../../utils/gameLogic';
 import { isGameRules } from '../../utils/goRules';
 import { ENGINE_MAX_TIME_MS, ENGINE_MAX_VISITS } from './limits';
+import { moveHistoryToArray, type MoveHistory } from '../../utils/moveHistory';
 
 /**
  * Translation between the app's analysis requests and KataGo's JSON analysis
@@ -109,7 +110,7 @@ export interface KataGoPositionInput {
   previousPreviousBoard?: BoardState;
   currentPlayer: Player;
   /** Every move from the root of the game to this position. */
-  moveHistory: Move[];
+  moveHistory: MoveHistory;
   komi: number;
 }
 
@@ -227,7 +228,8 @@ interface KataGoGameSetup {
  * the shorter histories only cost superko cycles longer than two moves.
  */
 export function reconstructKataGoGame(position: KataGoPositionInput): KataGoGameSetup {
-  const { board, previousBoard, previousPreviousBoard, currentPlayer, moveHistory } = position;
+  const { board, previousBoard, previousPreviousBoard, currentPlayer } = position;
+  const moveHistory = moveHistoryToArray(position.moveHistory);
   const size = board.length;
   const bare: KataGoGameSetup = { initialStones: stonesOf(board), moves: [], initialPlayer: colorOf(currentPlayer) };
   const last = moveHistory[moveHistory.length - 1];

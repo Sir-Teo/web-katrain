@@ -88,6 +88,7 @@ import {
 } from '../utils/boardKeyboardNavigation';
 import { boardToQaString, countBoardStones } from '../utils/boardQaSnapshot';
 import { computeTerritorySwing, hasVisibleSwing, resolveSwingBaseline, swingAlpha } from '../utils/territorySwing';
+import { moveHistoryToArray } from '../utils/moveHistory';
 
 const OWNERSHIP_COLORS = {
   black: [0.0, 0.0, 0.1, 0.75],
@@ -857,26 +858,27 @@ export const GoBoard: React.FC<GoBoardProps> = ({
   const boardTexture = boardTheme.board.texture;
 
   // Derived from moveHistory or currentNode from store
-  const lastMove = moveHistory.length > 0 ? moveHistory[moveHistory.length - 1] : null;
+  const lastMove = moveHistory.at(-1) ?? null;
+  const moves = useMemo(() => moveHistoryToArray(moveHistory), [moveHistory]);
 
   const moveNumbers = useMemo(() => {
     if (!settings.showMoveNumbers) return null;
     const grid: Array<Array<number | null>> = Array.from({ length: boardSize }, () =>
       Array<number | null>(boardSize).fill(null)
     );
-    for (let i = 0; i < moveHistory.length; i++) {
-      const m = moveHistory[i]!;
+    for (let i = 0; i < moves.length; i++) {
+      const m = moves[i]!;
       if (m.x < 0 || m.y < 0) continue;
       grid[m.y]![m.x] = i + 1;
     }
     return grid;
-  }, [boardSize, moveHistory, settings.showMoveNumbers]);
+  }, [boardSize, moves, settings.showMoveNumbers]);
 
   // Always-on grid of the move number that placed the stone at each point,
   // independent of the move-number display toggle (drives modifier-click jump).
   const placementGrid = useMemo(
-    () => buildStonePlacementGrid(moveHistory, boardSize),
-    [moveHistory, boardSize]
+    () => buildStonePlacementGrid(moves, boardSize),
+    [moves, boardSize]
   );
 
   // Add PV hangs children on this same node in place, so the tree's version,
