@@ -21,6 +21,12 @@ const zh: Catalog = {
   'moveQuality.heading.inaccuracy': '缓手',
   'moveQuality.heading.mistake': '失误',
   'moveQuality.heading.blunder': '恶手',
+  'moveLabel.label.onlyMove': '唯一手',
+  'moveLabel.label.miss': '错失',
+  'moveLabel.heading.onlyMove': '唯一手',
+  'moveLabel.heading.miss': '错失',
+  'moveLabel.help.onlyMove': '找到了唯一成立的一手：其他着法都至少损失 {points} 目。',
+  'moveLabel.help.miss': '没有惩罚对手的失误：退还了对方失误所让出的一半或更多。',
 
   'firstRun.title.welcome': '欢迎使用 Web KaTrain',
   'firstRun.title.reopened': '选择你的水平',

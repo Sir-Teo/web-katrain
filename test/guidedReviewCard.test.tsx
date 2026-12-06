@@ -121,6 +121,29 @@ describe('the guided review card, from summary to finish', () => {
     expect(visible).not.toContain('Q16');
   });
 
+  it('counts Only moves and Misses beside the bands, with their own icons', () => {
+    const { summary, session } = setUp();
+    const html = render(session, { summary });
+    for (const label of ['onlyMove', 'miss']) {
+      expect(html).toContain(`data-guided-review-label="${label}"`);
+      expect(html).toContain(`data-move-label-icon="${label}"`);
+    }
+    expect(text(html)).toContain('Only moves');
+    expect(text(html)).toContain('Misses');
+  });
+
+  it('names a moment that let the opponent’s mistake go, once it is answered', () => {
+    const { nodes, session: summary } = setUp();
+    const labelled = { ...summary, moments: summary.moments.map((moment, index) => (index === 0 ? { ...moment, label: 'miss' as const } : moment)) };
+    const asking = goToGuidedReviewMoment(labelled, 0);
+    expect(render(asking)).not.toContain('data-guided-review-move-label');
+    const moment = currentGuidedReviewMoment(asking)!;
+    const verdict = gradeDrillGuess(nodes[3]!, { x: 15, y: 3 }, moment.pointsLost, moment.played);
+    const html = render(recordGuidedReviewAnswer(asking, { verdict, guess: { x: 15, y: 3 } }));
+    expect(html).toContain('data-guided-review-move-label="miss"');
+    expect(normalise(text(html))).toContain('Miss Let the opponent’s mistake go: gave back half or more of what it offered.');
+  });
+
   it('explains the moment from engine facts only once it is answered', () => {
     const { nodes, session: summary } = setUp();
     const asking = goToGuidedReviewMoment(summary, 0);

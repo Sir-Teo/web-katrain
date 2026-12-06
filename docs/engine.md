@@ -297,6 +297,35 @@ A full analysis run redraws the app once a second rather than with every
 result. At 120 ms intervals the main thread was the bottleneck: one run took
 266 s, against 148 s once a second.
 
+## Game report accuracy
+
+The report's accuracy is KaTrain's (`accuracyFromWeightedPointLoss` in
+`src/utils/gameReport.ts`):
+
+    accuracy = 100 × 0.75^L
+    L        = Σ(loss × adj) / Σ adj, over the player's moves
+    adj      = clamp(max(complexity, loss / 4), 0.05, 1)
+
+`loss` is the points a move lost to the engine's choice. `complexity` is the
+prior-weighted mean loss of the engine's candidates, capped at 1. A move in a
+position with nothing to get wrong barely counts, and a loss of 4 points or
+more always counts in full. Each point of weighted loss costs a quarter of what
+is left: 1 point is 75, 2 points 56, 4 points 32.
+
+Two labels sit beside the bands (`src/utils/moveLabels.ts`). Both are judged
+at the student level, from the same ladder the bands use, whose Mistake floor
+is 3 points at 1 dan and about 9.6 at 20 kyu:
+
+- **Only move**: the move is in the Best band, and every other move the search
+  tried (at least two) lost the Mistake floor or more.
+- **Miss**: the opponent's previous move lost at least the Mistake floor, and
+  this reply gave back half of that or more, and at least the Inaccuracy floor.
+  The chance to punish went by. A Miss takes precedence over Only move.
+
+The report counts both per player and marks them in its mistake list. The
+guided review counts them in its summary and names a moment's label once it is
+answered.
+
 ## Accuracy checks
 
 - `test/engineGolden.test.ts` runs the shipped network on the 5x5 position whose

@@ -1,5 +1,6 @@
 import React from 'react';
 import { MOVE_QUALITY_BAND_INFO, type MoveQualityBand } from '../utils/moveQuality';
+import { MOVE_LABEL_INFO, type MoveLabel } from '../utils/moveLabels';
 
 /**
  * The icon for a move-quality band.
@@ -83,6 +84,53 @@ export const MoveQualityIcon: React.FC<{
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
     >
       {label ? <title>{label}</title> : null}
+      {body}
+    </svg>
+  );
+};
+
+/**
+ * The icon for a move label (utils/moveLabels), in the band icons' language:
+ * Only move is a square with an exclamation mark, the annotators' "only
+ * move"; Miss is a shield with an empty ring, the punishment that was there
+ * and not taken. Neither silhouette is a band's, so a label beside a band
+ * icon never reads as a second band.
+ */
+export const MoveLabelIcon: React.FC<{
+  label: MoveLabel;
+  size?: number;
+  title?: string;
+  className?: string;
+  style?: React.CSSProperties;
+}> = ({ label, size = 14, title, className, style }) => {
+  const info = MOVE_LABEL_INFO[label];
+  const rim = { stroke: '#fff', strokeWidth: 1, strokeLinejoin: 'round' as const };
+  const mark = { stroke: '#fff', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
+  const body = info.shape === 'square'
+    ? (
+      <>
+        <rect x="1.2" y="1.2" width="13.6" height="13.6" rx="2.4" fill={info.color} {...rim} />
+        <path d="M8 4.2V9" {...mark} />
+        <circle cx="8" cy="11.8" r="1.05" fill="#fff" />
+      </>
+    )
+    : (
+      <>
+        <path d="M8 15.1 1.6 10.6V1.4h12.8v9.2Z" fill={info.color} {...rim} />
+        <circle cx="8" cy="7" r="2.6" {...mark} />
+      </>
+    );
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      className={className}
+      style={{ flex: 'none', ...style }}
+      data-move-label-icon={label}
+      {...(title ? { role: 'img', 'aria-label': title } : { 'aria-hidden': true })}
+    >
+      {title ? <title>{title}</title> : null}
       {body}
     </svg>
   );

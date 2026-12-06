@@ -21,6 +21,12 @@ const zhTW: Catalog = {
   'moveQuality.heading.inaccuracy': '緩手',
   'moveQuality.heading.mistake': '失誤',
   'moveQuality.heading.blunder': '惡手',
+  'moveLabel.label.onlyMove': '唯一手',
+  'moveLabel.label.miss': '錯失',
+  'moveLabel.heading.onlyMove': '唯一手',
+  'moveLabel.heading.miss': '錯失',
+  'moveLabel.help.onlyMove': '找到了唯一成立的一手：其他著法都至少損失 {points} 目。',
+  'moveLabel.help.miss': '沒有懲罰對手的失誤：退還了對方失誤所讓出的一半或更多。',
 
   'firstRun.title.welcome': '歡迎使用 Web KaTrain',
   'firstRun.title.reopened': '選擇你的程度',

@@ -30,6 +30,12 @@ export const en = {
   'moveQuality.heading.inaccuracy': 'Inaccuracies',
   'moveQuality.heading.mistake': 'Mistakes',
   'moveQuality.heading.blunder': 'Blunders',
+  'moveLabel.label.onlyMove': 'Only move',
+  'moveLabel.label.miss': 'Miss',
+  'moveLabel.heading.onlyMove': 'Only moves',
+  'moveLabel.heading.miss': 'Misses',
+  'moveLabel.help.onlyMove': 'Found the one move that held: every other move lost {points} points or more.',
+  'moveLabel.help.miss': 'Let the opponent’s mistake go: gave back half or more of what it offered.',
 
   'firstRun.title.welcome': 'Welcome to Web KaTrain',
   'firstRun.title.reopened': 'Choose your level',

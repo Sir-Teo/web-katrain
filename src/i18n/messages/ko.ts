@@ -26,6 +26,12 @@ const ko: Catalog = {
   'moveQuality.heading.inaccuracy': '완착',
   'moveQuality.heading.mistake': '실착',
   'moveQuality.heading.blunder': '악수',
+  'moveLabel.label.onlyMove': '유일한 수',
+  'moveLabel.label.miss': '놓침',
+  'moveLabel.heading.onlyMove': '유일한 수',
+  'moveLabel.heading.miss': '놓침',
+  'moveLabel.help.onlyMove': '버티는 유일한 수를 찾았습니다. 다른 수는 모두 {points}집 이상 손해입니다.',
+  'moveLabel.help.miss': '상대의 실수를 응징하지 못했습니다. 상대가 내준 것의 절반 이상을 돌려주었습니다.',
 
   'firstRun.title.welcome': 'Web KaTrain에 오신 것을 환영합니다',
   'firstRun.title.reopened': '기력 선택',

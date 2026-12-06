@@ -3,6 +3,7 @@ import { isReportReadyAnalysis } from './analysisCoverage';
 import { getCurrentLineNodes, type ActiveBranchMap } from './branchNavigation';
 import { DEFAULT_EVAL_THRESHOLDS, getEvaluationClass } from './nodeAnalysis';
 import { formatGtpMove } from '../lib/gtp';
+import { labelMoves, type MoveLabel } from './moveLabels';
 
 const ADDITIONAL_MOVE_ORDER = 999; // KaTrain core/constants.py
 const KAYA_PHASE_THRESHOLDS: Record<number, { openingEnd: number; middleEnd: number }> = {
@@ -266,7 +267,25 @@ export type PlayerReportStats = {
   aiApprovedMove?: number;
   policyAccuracy?: number;
   policyDistribution?: MovePolicyDistribution;
+  /** Moves labelled Only move and Miss (utils/moveLabels). */
+  onlyMoves?: number;
+  misses?: number;
 };
+
+/**
+ * The report's accuracy from a player's weighted mean point loss, KaTrain's
+ * formula: `100 * 0.75 ^ loss`. Each point of weighted loss costs a quarter of
+ * what is left: 0 points is 100, 1 point 75, 2 points 56, 4 points 32.
+ *
+ * The weighted loss is `sum(loss * adj) / sum(adj)` over the player's moves,
+ * with `adj = clamp(max(complexity, loss / 4), 0.05, 1)` and `complexity` the
+ * policy-weighted mean loss of the engine's candidates, capped at 1. A move in
+ * a position with nothing to get wrong barely counts, and a big loss always
+ * counts in full (docs/engine.md, "Game report accuracy").
+ */
+export function accuracyFromWeightedPointLoss(weightedPtLoss: number): number {
+  return 100 * Math.pow(0.75, Math.max(0, weightedPtLoss));
+}
 
 /**
  * Where the played move sits in the human network's policy: how often a player of
@@ -327,6 +346,8 @@ export type MoveReportEntry = {
     relativePrior: number;
     category: MovePolicyCategory;
   };
+  /** Only move or Miss, when the move earns one (utils/moveLabels). */
+  label?: MoveLabel;
 };
 
 export type GameReport = {
@@ -608,6 +629,12 @@ export function computeGameReport(args: {
   activeBranchChildIds?: ActiveBranchMap;
   depthFilter?: [number, number] | null;
   phaseFilter?: GameReportPhaseFilter;
+  /**
+   * The ladder Only move and Miss are judged on, when it differs from the one
+   * the bands use: the report grades on the trainer ladder but labels at the
+   * student's level.
+   */
+  labelThresholds?: readonly number[];
 }): GameReport {
   const thresholds = args.thresholds?.length ? args.thresholds : DEFAULT_EVAL_THRESHOLDS;
   const depthFilter = args.depthFilter ?? null;
@@ -736,6 +763,18 @@ export function computeGameReport(args: {
     });
   }
 
+  const moveLabels = labelMoves(moveEntries, args.labelThresholds?.length ? args.labelThresholds : thresholds);
+  const labelCounts: Record<Player, Record<MoveLabel, number>> = {
+    black: { onlyMove: 0, miss: 0 },
+    white: { onlyMove: 0, miss: 0 },
+  };
+  for (const entry of moveEntries) {
+    const label = moveLabels.get(entry.node.id);
+    if (!label) continue;
+    entry.label = label;
+    labelCounts[entry.player][label] += 1;
+  }
+
   const stats = (['black', 'white'] as const).reduce<Record<Player, PlayerReportStats>>((acc, player) => {
     const pts = playerPtLoss[player];
     if (pts.length === 0) {
@@ -752,7 +791,7 @@ export function computeGameReport(args: {
     const swings = playerPtSwing[player];
     const totalPtSwing = swings.reduce((a, pt) => a + pt, 0);
     const meanPtSwing = totalPtSwing / pts.length;
-    const accuracy = 100 * Math.pow(0.75, weightedPtLoss);
+    const accuracy = accuracyFromWeightedPointLoss(weightedPtLoss);
     const policy = policyScores[player];
     acc[player] = {
       numMoves: pts.length,
@@ -769,6 +808,8 @@ export function computeGameReport(args: {
       aiApprovedMove: aiApprovedMoveCount[player] / pts.length,
       policyAccuracy: policy.length > 0 ? policy.reduce((a, score) => a + score, 0) / policy.length : undefined,
       policyDistribution: { ...policyDistributions[player] },
+      onlyMoves: labelCounts[player].onlyMove,
+      misses: labelCounts[player].miss,
     };
     return acc;
   }, { black: { numMoves: 0 }, white: { numMoves: 0 } });

@@ -3,7 +3,9 @@ import { FaTimes } from 'react-icons/fa';
 import { shallow } from 'zustand/shallow';
 import type { Player } from '../types';
 import { gameReviewHasWork, useGameStore } from '../store/gameStore';
-import { MoveQualityIcon } from './MoveQualityIcon';
+import { MoveLabelIcon, MoveQualityIcon } from './MoveQualityIcon';
+import { MOVE_LABELS, describeMoveLabel } from '../utils/moveLabels';
+import { DEFAULT_EVAL_THRESHOLDS } from '../utils/nodeAnalysis';
 import {
   computeGuidedReviewSummary,
   currentGuidedReviewMoment,
@@ -27,6 +29,7 @@ import {
   formatStudentLevel,
   getEffectiveEvalThresholds,
   isStudentLevel,
+  scaleEvalThresholds,
   STUDENT_LEVELS,
   type StudentLevel,
 } from '../utils/studentLevel';
@@ -65,6 +68,11 @@ interface GuidedReviewCardProps {
   summary: GuidedReviewSummary | null;
   playerNames: Record<Player, string>;
   studentLevel: StudentLevel;
+  /**
+   * The student-scaled ladder the review grades on, for the move labels'
+   * help text; the level's scaling of the default ladder when absent.
+   */
+  thresholds?: readonly number[];
   /** The analysis run's progress; `phase` is "Review game"'s, when that is the run. */
   progress: { done: number; total: number; phase?: GameReviewPhase | null } | null;
   /**
@@ -130,6 +138,7 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
   studentLevel,
   actions,
   preliminary = false,
+  thresholds = scaleEvalThresholds(DEFAULT_EVAL_THRESHOLDS, studentLevel),
 }) => {
   const t = useT();
   const players: Player[] = session.player === 'all' ? ['black', 'white'] : [session.player];
@@ -175,6 +184,19 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
                   </th>
                   {players.map((player) => (
                     <td key={player} className="text-right font-mono text-[var(--ui-text)]">{summary.bands[player][band]}</td>
+                  ))}
+                </tr>
+              ))}
+              {MOVE_LABELS.map((label) => (
+                <tr key={label} data-guided-review-label={label}>
+                  <th scope="row" className="text-left font-normal text-[var(--ui-text-muted)]">
+                    <span className="inline-flex items-center gap-1.5" title={describeMoveLabel(label, thresholds, t.locale)}>
+                      <MoveLabelIcon label={label} size={13} />
+                      {t(`moveLabel.heading.${label}`)}
+                    </span>
+                  </th>
+                  {players.map((player) => (
+                    <td key={player} className="text-right font-mono text-[var(--ui-text)]">{summary.labels[player][label]}</td>
                   ))}
                 </tr>
               ))}
@@ -292,6 +314,7 @@ const MomentView: React.FC<Omit<GuidedReviewCardProps, 'summary' | 'playerNames'
   onPosition,
   actions,
   explanation,
+  thresholds = DEFAULT_EVAL_THRESHOLDS,
 }) => {
   const t = useT();
   const moment = currentGuidedReviewMoment(session);
@@ -380,6 +403,16 @@ const MomentView: React.FC<Omit<GuidedReviewCardProps, 'summary' | 'playerNames'
             <MoveQualityIcon band={moment.band} size={14} style={{ marginTop: 1 }} />
             <span>{guidedReviewCostText(moment, t.locale)}</span>
           </p>
+          {moment.label && (
+            <p className="flex items-start gap-1.5" data-guided-review-move-label={moment.label}>
+              <MoveLabelIcon label={moment.label} size={14} style={{ marginTop: 1 }} />
+              <span>
+                <span className="font-semibold">{t(`moveLabel.label.${moment.label}`)}</span>
+                {t.sentenceGap}
+                <span className="text-[var(--ui-text-muted)]">{describeMoveLabel(moment.label, thresholds, t.locale)}</span>
+              </span>
+            </p>
+          )}
           {merged && <p className="text-[var(--ui-text-muted)]">{merged}</p>}
           {/* Still English in every language: the sentences are assembled
               from phrase fragments (utils/momentExplanation), and translating
@@ -521,7 +554,15 @@ export const GuidedReviewCard: React.FC<GuidedReviewCardProps> = (props) => {
     >
       {session.phase === 'analyzing' && <AnalyzingView progress={props.progress} actions={props.actions} />}
       {session.phase === 'summary' && <SummaryView {...props} />}
-      {session.phase === 'moment' && <MomentView session={session} onPosition={props.onPosition} actions={props.actions} explanation={props.explanation} />}
+      {session.phase === 'moment' && (
+        <MomentView
+          session={session}
+          onPosition={props.onPosition}
+          actions={props.actions}
+          explanation={props.explanation}
+          thresholds={props.thresholds ?? scaleEvalThresholds(DEFAULT_EVAL_THRESHOLDS, props.studentLevel)}
+        />
+      )}
       {session.phase === 'done' && <FinishView session={session} actions={props.actions} />}
     </section>
   );
@@ -632,6 +673,7 @@ export const GuidedReviewOverlay: React.FC<{
       summary={summary}
       playerNames={playerNames}
       studentLevel={isStudentLevel(settings.studentLevel) ? settings.studentLevel : '1d'}
+      thresholds={getEffectiveEvalThresholds(settings)}
       progress={{ done: state.gameAnalysisDone, total: state.gameAnalysisTotal, phase: state.gameAnalysisPhase }}
       preliminary={preliminary}
       onPosition={!!moment && moment.parentNodeId === state.currentNodeId}

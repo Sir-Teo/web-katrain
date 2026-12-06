@@ -15,8 +15,10 @@ analysis server. It installs as an offline PWA.
 - "Review game": a shallow pass over every move fills the graph and the report,
   then the key moves are searched deeper and the guided review opens on them
   ([Review game](docs/engine.md#review-game)).
-- Quick, fast and full-game analysis; KaTrain-style move quality, game reports
-  with printable diagrams, and a swing map of what each move changed.
+- Quick, fast and full-game analysis; KaTrain-style move quality, with "Only
+  move" and "Miss" labels judged at your level; game reports with printable
+  diagrams ([how accuracy is computed](docs/engine.md#game-report-accuracy));
+  and a swing map of what each move changed.
 - "Play elsewhere?" values a move by re-evaluating after a pass; "Play on from
   here" branches the game against the engine.
 - Drill your mistakes, and keep missed positions as spaced-repetition practice

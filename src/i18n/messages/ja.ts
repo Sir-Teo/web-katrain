@@ -21,6 +21,12 @@ const ja: Catalog = {
   'moveQuality.heading.inaccuracy': '疑問手',
   'moveQuality.heading.mistake': '悪手',
   'moveQuality.heading.blunder': '大悪手',
+  'moveLabel.label.onlyMove': '唯一の手',
+  'moveLabel.label.miss': '見逃し',
+  'moveLabel.heading.onlyMove': '唯一の手',
+  'moveLabel.heading.miss': '見逃し',
+  'moveLabel.help.onlyMove': '唯一成立する手を見つけました。他の手はすべて {points} 目以上の損です。',
+  'moveLabel.help.miss': '相手の悪手を咎めませんでした。相手が失った分の半分以上を返しています。',
 
   'firstRun.title.welcome': 'Web KaTrain へようこそ',
   'firstRun.title.reopened': '棋力を選んでください',

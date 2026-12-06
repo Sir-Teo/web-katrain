@@ -45,6 +45,9 @@ import { describeTimePressure, summarizePlayerTime, type PlayerTimeInsight } fro
 import { getCurrentLineNodes } from '../utils/branchNavigation';
 import { NO_VALUE } from '../utils/analysisSummary';
 import { DEFAULT_EVAL_THRESHOLDS } from '../utils/nodeAnalysis';
+import { getEffectiveEvalThresholds } from '../utils/studentLevel';
+import { MOVE_LABELS, MOVE_LABEL_INFO, describeMoveLabel } from '../utils/moveLabels';
+import { MoveLabelIcon } from './MoveQualityIcon';
 
 interface GameReportModalProps {
   onClose: () => void;
@@ -173,6 +176,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
     currentNode,
     activeBranchChildIds,
     trainerEvalThresholds,
+    labelThresholds,
     treeVersion,
     jumpToNode,
     gameAnalysisDone,
@@ -193,6 +197,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
       rootNode: state.rootNode,
       activeBranchChildIds: state.activeBranchChildIds,
       trainerEvalThresholds: state.settings.trainerEvalThresholds,
+      labelThresholds: getEffectiveEvalThresholds(state.settings),
       treeVersion: state.treeVersion,
       jumpToNode: state.jumpToNode,
       gameAnalysisDone: state.gameAnalysisDone,
@@ -473,6 +478,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
         thresholds: reportThresholds,
         activeBranchChildIds,
         phaseFilter: phase.key,
+        labelThresholds,
       });
     }
     return next;
@@ -480,6 +486,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
     activeBranchChildIds,
     currentNode,
     reportThresholds,
+    labelThresholds,
     treeVersion,
     gameAnalysisDone,
     gameAnalysisTotal,
@@ -680,7 +687,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
     },
     {
       label: 'Accuracy',
-      description: 'KaTrain-style score-loss accuracy; higher values mean less weighted point loss.',
+      description: '100 × 0.75^(weighted point loss): 1 point of weighted loss is 75, 2 points 56, 4 points 32.',
       value: (p) => fmtNum(report.stats[p].accuracy, 1),
     },
     {
@@ -737,6 +744,16 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
       label: 'AI approved',
       description: 'Share of moves accepted by KaTrain’s looser top-move or low-loss approval rule.',
       value: (p) => fmtPct(report.stats[p].aiApprovedMove),
+    },
+    {
+      label: MOVE_LABEL_INFO.onlyMove.plural,
+      description: describeMoveLabel('onlyMove', labelThresholds),
+      value: (p) => String(report.stats[p].onlyMoves ?? 0),
+    },
+    {
+      label: MOVE_LABEL_INFO.miss.plural,
+      description: describeMoveLabel('miss', labelThresholds),
+      value: (p) => String(report.stats[p].misses ?? 0),
     },
   ];
   const lossBucketGuide = useMemo(
@@ -852,7 +869,16 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
           <div className={`col-span-1 text-center font-semibold ${valueClass}`}>
             {entry.player === 'black' ? 'B' : 'W'}
           </div>
-          <div className={`col-span-2 font-mono ${valueClass}`}>{entry.move}</div>
+          <div className={`col-span-2 inline-flex items-center gap-1 font-mono ${valueClass}`}>
+            {entry.move}
+            {entry.label && (
+              <MoveLabelIcon
+                label={entry.label}
+                size={12}
+                title={`${MOVE_LABEL_INFO[entry.label].label}: ${describeMoveLabel(entry.label, labelThresholds)}`}
+              />
+            )}
+          </div>
           <div className={`col-span-2 font-mono ${mutedClass}`}>
             {entry.topMove ?? NO_VALUE}
           </div>
@@ -2345,10 +2371,23 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
                 <dl className="mt-3 grid gap-3 sm:grid-cols-3">
                   <div>
                     <dt className="font-semibold text-[var(--ui-text)]">Accuracy</dt>
-                    <dd className="mt-1 text-xs text-[var(--ui-text-muted)]">
-                      Score-loss accuracy weighted by position difficulty.
+                    <dd className="mt-1 text-xs text-[var(--ui-text-muted)]" data-report-accuracy-formula="true">
+                      100 × 0.75<sup>L</sup>, where L is the weighted mean point loss: each move counts
+                      by max(complexity, loss ÷ 4), kept between 0.05 and 1. So 0 points is 100, 1 point 75,
+                      2 points 56 and 4 points 32.
                     </dd>
                   </div>
+                  {MOVE_LABELS.map((label) => (
+                    <div key={label}>
+                      <dt className="inline-flex items-center gap-1.5 font-semibold text-[var(--ui-text)]">
+                        <MoveLabelIcon label={label} size={13} />
+                        {MOVE_LABEL_INFO[label].label}
+                      </dt>
+                      <dd className="mt-1 text-xs text-[var(--ui-text-muted)]">
+                        {describeMoveLabel(label, labelThresholds)} Judged at your level.
+                      </dd>
+                    </div>
+                  ))}
                   <div>
                     <dt className="font-semibold text-[var(--ui-text)]">Policy accuracy</dt>
                     <dd className="mt-1 text-xs text-[var(--ui-text-muted)]">
