@@ -12,7 +12,7 @@ export async function assertLibraryImportFailures(cdp, appUrl, runDir, screensho
   zip.file('Encoding.sgf', '(;SZ[9]CA[Unsupported])');
   const zipPath = path.join(runDir, 'partial.zip');
   const preload = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `
-    localStorage.removeItem('web-katrain:auto_saved_game:v1');
+    Object.keys(localStorage).filter((k)=>k==='web-katrain:auto_saved_game:v1'||k.startsWith('web-katrain:tab_auto_saved_game.')).forEach((k)=>localStorage.removeItem(k));
     localStorage.setItem('web-katrain:mobile_home_dismissed:v1', 'true');
     localStorage.setItem('web-katrain:library_open:v1', 'true');
     localStorage.setItem('web-katrain:settings:v3', JSON.stringify({soundEnabled:false, loadSgfFastAnalysis:false}));

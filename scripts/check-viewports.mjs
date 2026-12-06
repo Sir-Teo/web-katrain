@@ -737,7 +737,7 @@ async function assertAutoSaveRecoveryFits(cdp, appUrl) {
       const button = d && [...d.querySelectorAll('button')].find((b) =>
         /discard/i.test((b.textContent || '') + (b.getAttribute('aria-label') || '')));
       if (button) button.click();
-      localStorage.removeItem('web-katrain:auto_saved_game:v1');
+      Object.keys(localStorage).filter((k)=>k==='web-katrain:auto_saved_game:v1'||k.startsWith('web-katrain:tab_auto_saved_game.')).forEach((k)=>localStorage.removeItem(k));
       return 1;
     })()`);
     await sleep(300);
@@ -794,7 +794,7 @@ async function assertPwaCardsClearTheBoard(cdp, appUrl) {
       // measure the first one three times. Navigating rather than calling
       // `location.reload()` from inside the page, which drops the execution
       // context `evaluate` is speaking to.
-      await evaluate(cdp, `(() => { localStorage.removeItem('web-katrain:auto_saved_game:v1'); return 1; })()`)
+      await evaluate(cdp, `(() => { Object.keys(localStorage).filter((k)=>k==='web-katrain:auto_saved_game:v1'||k.startsWith('web-katrain:tab_auto_saved_game.')).forEach((k)=>localStorage.removeItem(k)); return 1; })()`)
         .catch(() => {});
       await navigate(cdp, appUrl);
       await waitForBoard(cdp);
@@ -1146,10 +1146,11 @@ async function main() {
       // every smoke flow dead). The suite used to pass only because it beat
       // that timer; adding 700ms anywhere upstream broke it.
       const hadAutoSave = await evaluate(cdp, `(() => {
-        const key = 'web-katrain:auto_saved_game:v1';
-        const had = localStorage.getItem(key) !== null;
-        localStorage.removeItem(key);
-        return had;
+        // Recovery copies are kept per tab now, beside the legacy shared key.
+        const keys = Object.keys(localStorage).filter((k) =>
+          k === 'web-katrain:auto_saved_game:v1' || k.startsWith('web-katrain:tab_auto_saved_game.'));
+        for (const k of keys) localStorage.removeItem(k);
+        return keys.length > 0;
       })()`);
       if (hadAutoSave) {
         await navigate(cdp, appUrl);
