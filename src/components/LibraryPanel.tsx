@@ -25,6 +25,7 @@ import {
   FaRegStar,
   FaTag,
   FaEllipsisH,
+  FaTasks,
 } from 'react-icons/fa';
 import {
   LIBRARY_CURRENT_FOLDER_STORAGE_KEY,
@@ -114,6 +115,8 @@ import { getSgfImportSizeError } from '../utils/sgfImportLimits';
 import { normalizeSgfUtf8 } from '../utils/sgfEncoding';
 import { GAME_RECORD_ACCEPT, GAME_RECORD_EXTENSION, isGameRecordFile, readGameRecordFile, type LegacyGameEncoding } from '../utils/gameRecordImport';
 import { usePracticeStore } from '../store/practiceStore';
+import { useStudyDialogs } from '../store/studyDialogsStore';
+import { describeBatchQueued } from '../utils/batchReviewQueue';
 import type { ZipPracticeCardsResult } from '../utils/libraryZip';
 import type { PracticeCard } from '../utils/practiceCards';
 
@@ -461,6 +464,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   const [textDialog, setTextDialog] = useState<LibraryTextDialogState | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<LibraryConfirmDialogState | null>(null);
   const [showOgsSync, setShowOgsSync] = useState(false);
+  /** The games the last OGS sync added, for its "Review these games". */
+  const lastOgsImportRef = useRef<LibraryFile[]>([]);
   const [pendingOgsFileId, setPendingOgsFileId] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<LibraryContextMenuState | null>(null);
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
@@ -1160,11 +1165,46 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     });
   };
 
+  /**
+   * Hands games to Batch review, linked to their library items so a reviewed
+   * game opens with its review, and shows the queue. The queue's code loads
+   * on first use.
+   */
+  const queueForBatchReview = async (files: readonly LibraryFile[]) => {
+    if (files.length === 0) {
+      onToast('There are no games here to review.', 'info');
+      return;
+    }
+    try {
+      const { useBatchReviewStore } = await import('../store/batchReviewStore');
+      const result = await useBatchReviewStore.getState().addSgfs(
+        files.map((file) => ({ sgf: file.sgf, title: file.name, libraryItemId: file.id }))
+      );
+      const { message, type } = describeBatchQueued(result);
+      onToast(message, type);
+      if (result.added > 0) useStudyDialogs.getState().openDialog('batch-review');
+    } catch {
+      onToast('Could not queue these games for Batch review.', 'error');
+    }
+  };
+
+  /** The games among these items, folders' contents included, in library order. */
+  const filesWithin = (ids: Iterable<string>): LibraryFile[] => {
+    const included = getLibrarySelectionIds(items, ids);
+    return items.filter((item): item is LibraryFile => isFile(item) && included.has(item.id));
+  };
+
+  const handleBulkReview = () => {
+    if (visibleSelectedIds.size === 0) return;
+    void queueForBatchReview(filesWithin(visibleSelectedIds));
+  };
+
   const handleOgsSyncImport = (username: string, games: OgsSyncedGame[]) => {
     if (games.length === 0) return;
     const folderName = ogsSyncFolderName(username);
     const folder = createLibraryFolder(folderName, null);
     const files = games.map((game) => createLibraryItem(ogsSyncFileName(game.summary), game.sgf, folder.id));
+    lastOgsImportRef.current = files;
     setItems((prev) => mergeOgsLibraryImports(prev, folder, files));
     setPendingOgsFileId(files[0]!.id);
     onToast(`Synced ${games.length} OGS game${games.length === 1 ? '' : 's'} into "${folderName}".`, 'success');
@@ -2191,6 +2231,14 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
             >
               <FaDownload size={12} /> Export selected as ZIP
             </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={menuButtonClass}
+              onClick={() => runContextAction(handleBulkReview)}
+            >
+              <FaTasks size={12} /> Review selected
+            </button>
             <div className="library-context-menu-separator" />
             <button
               type="button"
@@ -2223,6 +2271,14 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 <FaPlus size={12} /> New folder inside
               </button>
             )}
+            <button
+              type="button"
+              role="menuitem"
+              className={menuButtonClass}
+              onClick={() => runContextAction(() => void queueForBatchReview(filesWithin([contextMenuItem.id])))}
+            >
+              <FaTasks size={12} /> {isFolder(contextMenuItem) ? 'Review folder' : 'Add to Batch review'}
+            </button>
             {/* Starring and tagging a game were on the row's hover strip and
                 nowhere else. That strip is display:none under `hover: none`,
                 and this menu -- the only other way to a file's actions on a
@@ -2345,7 +2401,15 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       {textDialog && <LibraryTextDialog dialog={textDialog} onClose={() => setTextDialog(null)} />}
       {confirmDialog && <LibraryConfirmDialog dialog={confirmDialog} onClose={() => setConfirmDialog(null)} />}
       {showOgsSync && (
-        <OgsSyncModal items={items} onClose={() => setShowOgsSync(false)} onImport={handleOgsSyncImport} />
+        <OgsSyncModal
+          items={items}
+          onClose={() => setShowOgsSync(false)}
+          onImport={handleOgsSyncImport}
+          onReview={() => {
+            setShowOgsSync(false);
+            void queueForBatchReview(lastOgsImportRef.current);
+          }}
+        />
       )}
       <div className="fixed inset-0 bg-black/60 z-30 lg:hidden" onClick={onClose} />
       <MobilePanelRegion isMobile={isMobile} label="Game library">
@@ -2755,6 +2819,15 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                     aria-label="Export selected as ZIP"
                   >
                     <FaDownload size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    className={bulkActionClass}
+                    onClick={handleBulkReview}
+                    title="Review selected"
+                    aria-label="Review selected"
+                  >
+                    <FaTasks size={12} />
                   </button>
                   <button
                     type="button"
