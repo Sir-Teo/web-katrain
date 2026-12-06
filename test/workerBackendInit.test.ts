@@ -3,6 +3,7 @@ import * as tf from '@tensorflow/tfjs-core';
 
 import { hasModel } from './helpers/engineHarness';
 import { analyzeRequest, startWorker, type WorkerHarness } from './helpers/workerHarness';
+import { getWebGpuUnavailableReason } from '../src/engine/katago/webgpuAvailability';
 
 type BackendModules = typeof import('../src/engine/katago/backendModules');
 
@@ -91,4 +92,23 @@ describe.skipIf(!hasModel())('worker backend initialisation', () => {
       if (wasmFactory) tf.registerBackend('wasm', wasmFactory, 2);
     }
   }, 120_000);
+
+  it('asks for a WebGPU adapter before TF.js does, so no adapter is a note, not a TypeError', async () => {
+    // TF.js reads `adapter.features` off a null adapter and logged the
+    // TypeError as a warning on every engine start.
+    const loaded: string[] = [];
+    worker = await startWorker({ backendModules: recordingLoader(loaded), gpu: { requestAdapter: async () => null } });
+    worker.send(analyzeRequest({ id: 1, size: 9 }));
+    expect(await worker.waitFor('katago:analyze_result')).toMatchObject({ ok: true, backend: 'wasm' });
+    expect(loaded).not.toContain('webgpu');
+    expect((await worker.waitFor('katago:notice')).message).toBe('WebGPU unavailable (no WebGPU adapter is available); trying WASM');
+  }, 60_000);
+
+  it('names why WebGPU is unavailable', async () => {
+    expect(await getWebGpuUnavailableReason(undefined)).toBe('this browser has no WebGPU');
+    expect(await getWebGpuUnavailableReason({})).toBe('this browser has no WebGPU');
+    expect(await getWebGpuUnavailableReason({ requestAdapter: async () => null })).toBe('no WebGPU adapter is available');
+    expect(await getWebGpuUnavailableReason({ requestAdapter: async () => { throw new Error('GPU process crashed'); } })).toBe('GPU process crashed');
+    expect(await getWebGpuUnavailableReason({ requestAdapter: async () => ({ features: new Set() }) })).toBeNull();
+  });
 });

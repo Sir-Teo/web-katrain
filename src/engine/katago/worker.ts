@@ -12,6 +12,7 @@ import { looksLikeMarkup, modelResponseError } from './modelResponse';
 import { collectAnalysisTransferables } from './analysisTransfer';
 import type { GameRules, KataGoBackendPreference, Player, RegionOfInterest } from '../../types';
 import { publicUrl } from '../../utils/publicUrl';
+import { getWebGpuUnavailableReason } from './webgpuAvailability';
 import { getAnimationNow } from '../../utils/animationFrame';
 import { parseKataGoModelV8 } from './loadModelV8';
 import { KataGoModelV8Tf } from './modelV8';
@@ -242,6 +243,12 @@ async function initBackend(preferredBackend: KataGoBackendPreference): Promise<v
   }
 
   if (preferredBackend === 'webgpu') {
+    const unavailable = await getWebGpuUnavailableReason((globalThis.navigator as { gpu?: object } | undefined)?.gpu);
+    if (unavailable) {
+      backendNote = `WebGPU unavailable (${unavailable}); trying WASM`;
+      await initWasmBackend();
+      return;
+    }
     try {
       if (!(await activateBackend('webgpu'))) throw new Error('tf.setBackend(\'webgpu\') returned false');
       await tf.ready();

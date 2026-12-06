@@ -1075,7 +1075,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
       >
         <div className="game-report-modal-header flex items-center justify-between px-5 py-4 border-b border-[var(--ui-border)] ui-bar">
           <div>
-            <div className="text-xs uppercase tracking-[0.2em] ui-text-faint">KaTrain Report</div>
+            <div className="text-xs uppercase tracking-[0.2em] ui-text-faint">Game report</div>
             <h2 id="game-report-title" className="text-lg font-semibold text-[var(--ui-text)]">
               Game Analysis Summary
             </h2>

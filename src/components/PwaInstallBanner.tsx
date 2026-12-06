@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FaDownload, FaRedo, FaShareSquare, FaWifi } from 'react-icons/fa';
 import {
+  getPwaBannerAutoDismissMs,
   getPwaInstallDismissed,
   getPwaInstallEngaged,
   isIosPwaInstallCandidate,
   isStandalonePwa,
   PWA_INSTALL_ENGAGED_EVENT,
+  PWA_INSTALL_REQUEST_EVENT,
   PWA_OFFLINE_READY_EVENT,
   PWA_UPDATE_READY_EVENT,
   requestPwaUpdateActivation,
@@ -15,18 +17,19 @@ import {
   shouldReplacePwaBanner,
   shouldUseBrowserPwaInstallPrompt,
 } from '../utils/pwa';
-import { getResizeObserverConstructor } from '../utils/resizeObserver';
 
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 };
 
+/** `requested`: opened from the menu's Install app item, so it stays until closed. */
 type BannerState =
-  | { type: 'install'; prompt: BeforeInstallPromptEvent }
-  | { type: 'ios-install' }
-  | { type: 'offline-ready' }
-  | { type: 'update-ready' }
+  | { type: 'install'; prompt: BeforeInstallPromptEvent; requested?: boolean }
+  | { type: 'ios-install'; requested?: boolean }
+  | { type: 'install-help'; requested?: boolean }
+  | { type: 'offline-ready'; requested?: boolean }
+  | { type: 'update-ready'; requested?: boolean }
   | null;
 
 /** Read fresh each time: engagement and dismissal both change during a visit. */
@@ -43,7 +46,11 @@ export const PwaInstallBanner: React.FC = () => {
   );
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [isWorking, setIsWorking] = useState(false);
-  const bannerRef = useRef<HTMLDivElement>(null);
+  // Hovering or focusing the card holds its timer, so nobody loses a card
+  // they are reading or about to press (WCAG 2.2.1).
+  // Kept per card, so a hold ends with the card it was on.
+  const [heldBanner, setHeldBanner] = useState<BannerState>(null);
+  const held = banner !== null && heldBanner === banner;
   // The browser offers installation when it decides to, usually on the first
   // load, and the event is the only way to show its prompt later. Kept until
   // the app has been used for something, then offered.
@@ -87,84 +94,95 @@ export const PwaInstallBanner: React.FC = () => {
       setActionMessage(null);
       setBanner({ type: 'update-ready' });
     };
+    // The menu's Install app item. Dispatched synchronously from its click, so
+    // the browser's prompt still has the user activation it needs.
+    const onInstallRequest = () => {
+      setActionMessage(null);
+      if (isStandalonePwa()) return;
+      const prompt = deferredPromptRef.current;
+      if (prompt && shouldUseBrowserPwaInstallPrompt()) {
+        setBanner(null);
+        void runPwaInstallPrompt(prompt).then((outcome) => {
+          if (deferredPromptRef.current === prompt) deferredPromptRef.current = null;
+          if (outcome === 'failed') {
+            setActionMessage('Install prompt was blocked. Use your browser install menu when available.');
+            setBanner({ type: 'install-help', requested: true });
+            return;
+          }
+          setPwaInstallDismissed(outcome !== 'accepted');
+        });
+        return;
+      }
+      setBanner(isIosPwaInstallCandidate() ? { type: 'ios-install', requested: true } : { type: 'install-help', requested: true });
+    };
 
     window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
     window.addEventListener('appinstalled', onAppInstalled);
     window.addEventListener(PWA_INSTALL_ENGAGED_EVENT, offerInstall);
     window.addEventListener(PWA_OFFLINE_READY_EVENT, onOfflineReady);
     window.addEventListener(PWA_UPDATE_READY_EVENT, onUpdateReady);
+    window.addEventListener(PWA_INSTALL_REQUEST_EVENT, onInstallRequest);
     return () => {
       window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
       window.removeEventListener('appinstalled', onAppInstalled);
       window.removeEventListener(PWA_INSTALL_ENGAGED_EVENT, offerInstall);
       window.removeEventListener(PWA_OFFLINE_READY_EVENT, onOfflineReady);
       window.removeEventListener(PWA_UPDATE_READY_EVENT, onUpdateReady);
+      window.removeEventListener(PWA_INSTALL_REQUEST_EVENT, onInstallRequest);
     };
   }, []);
 
+  // The card floats over the board and never takes room from it: it used to
+  // publish its height as --pwa-banner-height, which the board column reserved,
+  // and the board shrank for as long as the card was up -- 385px to 243px on a
+  // Pixel 7, and an 85px board area on an iPhone 13 with analysis on. The root
+  // attribute stays: CSS hides the invitations while the first-run rail is up.
   useEffect(() => {
     const root = document.documentElement;
     if (!banner) {
       root.removeAttribute('data-pwa-banner');
-      root.style.removeProperty('--pwa-banner-height');
       return;
     }
-
     root.dataset.pwaBanner = banner.type;
-    const updateHeight = () => {
-      const height = bannerRef.current?.getBoundingClientRect().height ?? 0;
-      // Several rules take the card out with `display: none` -- a toast is up,
-      // the More Controls sheet is open, the first-run rail is showing -- and a
-      // card with no box needs no room below it. The +12 is the gap between the
-      // card and what it floats above, not a floor, so reserving it for a card
-      // that is not there just moved the board up 12px for nothing.
-      if (height <= 0) {
-        root.style.removeProperty('--pwa-banner-height');
-        return;
-      }
-      root.style.setProperty('--pwa-banner-height', `${Math.ceil(height + 12)}px`);
-    };
-    updateHeight();
-    const ResizeObserverConstructor = getResizeObserverConstructor();
-    if (!ResizeObserverConstructor || !bannerRef.current) {
-      window.addEventListener('resize', updateHeight);
-      return () => {
-        window.removeEventListener('resize', updateHeight);
-        root.removeAttribute('data-pwa-banner');
-        root.style.removeProperty('--pwa-banner-height');
-      };
-    }
-    const observer = new ResizeObserverConstructor(updateHeight);
-    observer.observe(bannerRef.current);
-    window.addEventListener('resize', updateHeight);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', updateHeight);
-      root.removeAttribute('data-pwa-banner');
-      root.style.removeProperty('--pwa-banner-height');
-    };
+    return () => root.removeAttribute('data-pwa-banner');
   }, [banner]);
+
+  // Floating means leaving on its own. An invitation that times out counts as
+  // seen: it does not come back on the next visit, and the menu keeps it.
+  const autoDismissMs = banner ? getPwaBannerAutoDismissMs(banner.type, banner.requested) : null;
+  useEffect(() => {
+    if (!banner || autoDismissMs === null || held || isWorking) return;
+    const timer = window.setTimeout(() => {
+      if (banner.type === 'install' || banner.type === 'ios-install') setPwaInstallDismissed(true);
+      setActionMessage(null);
+      setBanner((current) => (current === banner ? null : current));
+    }, autoDismissMs);
+    return () => window.clearTimeout(timer);
+  }, [autoDismissMs, banner, held, isWorking]);
 
   if (!banner) return null;
 
   const isInstall = banner.type === 'install';
   const isIosInstall = banner.type === 'ios-install';
+  const isInstallHelp = banner.type === 'install-help';
   const isUpdate = banner.type === 'update-ready';
-  const icon = isInstall
+  const icon = isInstall || isInstallHelp
     ? <FaDownload size={13} />
     : isIosInstall
       ? <FaShareSquare size={13} />
       : isUpdate
         ? <FaRedo size={13} />
         : <FaWifi size={13} />;
-  const title = isInstall
+  const title = isInstall || isInstallHelp
     ? 'Install Web KaTrain'
     : isIosInstall
       ? 'Install on iPhone or iPad'
       : isUpdate
         ? 'Update ready'
         : 'Offline ready';
-  const detail = isInstall || isIosInstall
+  const detail = isInstallHelp
+    ? 'Use your browser menu: Install app, or Add to Home Screen.'
+    : isInstall || isIosInstall
     ? isIosInstall
       ? 'Tap Share, then Add to Home Screen for a dock icon and offline study.'
       : 'Keep the board, library, model, and study tools available from your dock.'
@@ -174,6 +192,11 @@ export const PwaInstallBanner: React.FC = () => {
   const displayedDetail = actionMessage ?? detail;
 
   const primaryAction = async () => {
+    if (banner.type === 'install-help') {
+      setActionMessage(null);
+      setBanner(null);
+      return;
+    }
     if (banner.type === 'ios-install') {
       setPwaInstallDismissed(true);
       setActionMessage(null);
@@ -208,7 +231,24 @@ export const PwaInstallBanner: React.FC = () => {
   };
 
   return (
-    <div ref={bannerRef} className="pwa-install-banner" role="status" aria-live="polite">
+    <div
+      className="pwa-install-banner"
+      role="status"
+      aria-live="polite"
+      data-pwa-banner-auto-dismiss={autoDismissMs ?? 'off'}
+      // A mouse moving over the card holds it. Not pointerenter: the card
+      // mounts where the last card's Dismiss was pressed, and a cursor that
+      // never moved would hold it forever. Not touch: a finger lifting off a
+      // phone screen is not "still reading".
+      onPointerMove={(event) => {
+        if (event.pointerType === 'mouse' && !held) setHeldBanner(banner);
+      }}
+      onPointerLeave={() => setHeldBanner(null)}
+      onFocus={() => setHeldBanner(banner)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setHeldBanner(null);
+      }}
+    >
       <div className="pwa-install-icon">{icon}</div>
       <div className="min-w-0">
         <div className="pwa-install-title">{title}</div>
@@ -219,7 +259,7 @@ export const PwaInstallBanner: React.FC = () => {
           Dismiss
         </button>
         <button type="button" className="pwa-install-primary" onClick={() => void primaryAction()} disabled={isWorking}>
-          {isWorking ? 'Working...' : isInstall ? 'Install' : isIosInstall ? 'Got it' : isUpdate ? 'Reload' : 'OK'}
+          {isWorking ? 'Working...' : isInstall ? 'Install' : isIosInstall || isInstallHelp ? 'Got it' : isUpdate ? 'Reload' : 'OK'}
         </button>
       </div>
     </div>

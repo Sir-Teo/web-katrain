@@ -40,19 +40,44 @@ describe('action labels read the same on every surface', () => {
 
   it('leaves the acronyms and the names used verbatim elsewhere alone', () => {
     // "Copy SGF" and "Paste SGF / OGS" are spelled identically on every
-    // surface; "Photo Board" is the dialog's own title and is what the tools
-    // menu and drawer print too, so lowercasing it here alone would create the
-    // split this test exists to prevent.
-    for (const label of ['Copy SGF', 'Paste SGF / OGS', 'Photo Board', 'Settings']) {
+    // surface.
+    for (const label of ['Copy SGF', 'Paste SGF / OGS', 'Settings']) {
       expect(homeLabels()).toContain(label);
     }
-    expect(menuDrawer).toContain('Photo Board');
-    expect(mobileTools).toContain('Photo Board');
+  });
+
+  // One action, one name. The photo import was "From photo" on the desktop
+  // start strip, "Board from photo" in its File menu, "Photo Board" on the
+  // phone and "Open photo board" in the palette; the file picker was "Open
+  // game", "Open game / model", "Open SGF / Model" and "Load game / photo /
+  // model"; New game was also "New Game".
+  it.each([
+    ['Board from photo', ['Photo Board', 'From photo<', 'Open photo board']],
+    ['Open game', ['Open SGF / Model', 'Open game / model', 'Load game / photo / model', 'Load game, board photo']],
+    ['New game', ['>New Game<', 'New Game\n', 'Quick New Game']],
+  ])('calls %s the same everywhere', (label, retired) => {
+    const surfaces = {
+      desktop,
+      mobileTools,
+      menuDrawer,
+      palette: read('src/components/layout/commandPaletteCommands.ts'),
+      newGame: read('src/components/NewGameModal.tsx'),
+      photo: read('src/components/PhotoBoardModal.tsx'),
+      paste: read('src/components/PasteSgfModal.tsx'),
+      shortcuts: read('src/utils/shortcuts.ts'),
+      home: homeLabels().join('\n'),
+    };
+    for (const [surface, source] of Object.entries(surfaces)) {
+      for (const old of retired) expect(source, `${surface} still says ${old}`).not.toContain(old);
+    }
+    expect(homeLabels()).toContain(label);
+    expect(menuDrawer).toContain(label);
+    expect(surfaces.palette).toContain(`label: '${label}`);
   });
 
   it('leaves no Title Case action label on the mobile home', () => {
     // A second capitalised word that is not an acronym or a kept name.
-    const kept = new Set(['Copy SGF', 'Paste SGF / OGS', 'Photo Board', 'Open SGF', 'Learn Go', 'Settings', 'Library', 'Report', 'Board', 'Continue']);
+    const kept = new Set(['Copy SGF', 'Paste SGF / OGS', 'Open SGF', 'Learn Go', 'Settings', 'Library', 'Report', 'Board', 'Continue']);
     const offenders = homeLabels()
       .filter((label) => !kept.has(label))
       .filter((label) => label.split(' ').slice(1).some((word) => /^[A-Z][a-z]/.test(word)));

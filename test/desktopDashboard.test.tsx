@@ -163,9 +163,9 @@ describe('DesktopDashboard', () => {
     expect(source).toContain('(firstControl ?? popover)?.focus({ preventScroll: true })');
     expect(source).toContain('popTriggerRef.current?.focus({ preventScroll: true })');
     expect(source).toContain('closePopWithFocus();');
-    expect(source.match(/^\s+data-dashboard-popover="true"/gm) ?? []).toHaveLength(4);
-    expect(source.match(/aria-modal="false"/g) ?? []).toHaveLength(4);
-    for (const label of ['File actions', 'Help', 'Engine details', 'View options']) {
+    expect(source.match(/^\s+data-dashboard-popover="true"/gm) ?? []).toHaveLength(5);
+    expect(source.match(/aria-modal="false"/g) ?? []).toHaveLength(5);
+    for (const label of ['File actions', 'Help', 'Engine details', 'View options', 'Study']) {
       expect(source).toContain(`aria-label="${label}"`);
     }
   });

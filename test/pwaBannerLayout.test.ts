@@ -5,22 +5,25 @@ const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
 
 const banner = readFileSync(new URL('../src/components/PwaInstallBanner.tsx', import.meta.url), 'utf8');
 
-describe('the reserve follows the card, not the rule that hid it', () => {
-  it('reserves nothing for a card with no box', () => {
-    // Three rules in this file take the card out with display: none -- a toast
-    // is up, the More Controls sheet is open, the first-run rail is showing --
-    // and each left --pwa-banner-height at 12px, because the gap below the card
-    // was being added to a measured height of zero.
-    expect(banner).toContain('if (height <= 0) {');
-    expect(banner).toContain("root.style.removeProperty('--pwa-banner-height');");
+describe('the card floats over the board instead of taking room from it', () => {
+  it('publishes no height for the board to reserve', () => {
+    // It used to publish --pwa-banner-height, which the phone board column and
+    // the desktop board stage both reserved: a Pixel 7's 19x19 board went from
+    // 385px to 243px while the offline card was up, and an iPhone 13 with
+    // analysis on was left with an 85px board area.
+    expect(banner).not.toContain("setProperty('--pwa-banner-height'");
+    expect(css).not.toContain('--pwa-banner-height');
+    const dashboardCss = readFileSync(
+      new URL('../src/components/dashboard/dashboard.css', import.meta.url),
+      'utf8'
+    );
+    expect(dashboardCss).not.toContain('--pwa-banner-height');
+    expect(dashboardCss).not.toContain('--pwa-stage-reserve');
   });
 
-  it('still reserves the card plus its gap when it is showing', () => {
-    expect(banner).toContain("root.style.setProperty('--pwa-banner-height', `${Math.ceil(height + 12)}px`);");
-  });
-
-  it('has consumers that fall back to nothing when it is unset', () => {
-    expect(css).toContain('var(--pwa-banner-height, 0px)');
+  it('still tells the stylesheet which card is up', () => {
+    // The invitations step aside for the first-run rail by this attribute.
+    expect(banner).toContain('root.dataset.pwaBanner = banner.type;');
   });
 });
 
@@ -98,20 +101,12 @@ describe('desktop PWA banner layout', () => {
     expect(css).not.toContain('--desktop-start-rail-height');
   });
 
-  it('reserves its own height at the foot of the board stage', () => {
-    // Hiding it for the rail is only half: once the rail is dismissed the board
-    // grows into the space and lands under the card again. The stage reserves
-    // the height, the way it already reserves the command bar's.
+  it('keeps the metrics bar reserve without adding one for the card', () => {
     const dashboardCss = readFileSync(
       new URL('../src/components/dashboard/dashboard.css', import.meta.url),
       'utf8'
     );
-    expect(dashboardCss).toContain(':root[data-pwa-banner] .wk-dashboard .board-stage');
-    expect(dashboardCss).toContain('--pwa-stage-reserve: var(--pwa-banner-height, 0px)');
-    // Both reserves have to add up, not replace each other.
-    expect(dashboardCss).toContain(
-      'padding-bottom: calc(var(--stage-pad) + var(--commandbar-reserve) + var(--pwa-stage-reserve));'
-    );
+    expect(dashboardCss).toContain('padding-bottom: calc(var(--stage-pad) + var(--commandbar-reserve));');
   });
 
   it('yields to a notification on a phone, where the two share the bottom edge', () => {
@@ -161,25 +156,19 @@ describe('the card lets its own explanation be read', () => {
     expect(css).not.toMatch(/\.pwa-install-detail \{\s*white-space: normal;\s*\}/);
   });
 
-  it('keeps the measured reserve the wrapped card depends on', () => {
-    // The second line costs no height at all -- the card is 66px either way,
-    // sized by its buttons -- but nothing in the CSS guarantees that, so the
-    // card must keep reporting its real height rather than a rule assuming one.
-    expect(banner).toContain('observer.observe(bannerRef.current)');
-    expect(banner).toContain('getBoundingClientRect().height');
+  it('lets a wrapped card grow rather than clipping it', () => {
     expect(css).not.toMatch(/\.pwa-install-banner \{[^}]*max-height:/);
   });
 });
 
-describe('the card sits in the stage reserve on the desktop dashboard', () => {
-  it('is placed by the navbar the dashboard measures, not the shell bar sum', () => {
-    // Two 56px bars were added under a board that has one 50px navbar, so the
-    // card rose 62px above its reserve and covered Paste SGF and From photo on
-    // the first-run rail.
-    expect(css).toContain('var(--dashboard-navbar-height, calc(var(--ui-bar-height) + var(--desktop-bottom-controls-height, 0px)))');
+describe('the card sits inside the board stage on the desktop dashboard', () => {
+  it('is placed above everything docked below the stage, not just the navbar', () => {
+    // Placed by the navbar's height alone, the card covered the metrics bar
+    // (win rate, score) that sits between the stage and the navbar: measured
+    // at 1024x768 it hid "Black win 67.9%" and "Score".
+    expect(css).toContain('var(--dashboard-stage-bottom-inset, calc(var(--ui-bar-height) + var(--desktop-bottom-controls-height, 0px)))');
     const dashboard = readFileSync(new URL('../src/components/dashboard/DesktopDashboard.tsx', import.meta.url), 'utf8');
-    expect(dashboard).toContain("root.style.setProperty('--dashboard-navbar-height'");
-    expect(dashboard).toContain('<div className="navbar" ref={navbarRef}>');
+    expect(dashboard).toContain("root.style.setProperty('--dashboard-stage-bottom-inset'");
+    expect(dashboard).toContain('<div className="board-stage" ref={boardStageRef}');
   });
 });
-

@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import { getTapConfirmAction, TAP_CONFIRM_TIMEOUT_MS } from '../src/utils/tapConfirm';
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  claimTapConfirmHint,
+  getTapConfirmAction,
+  resetTapConfirmHintForTests,
+  TAP_CONFIRM_HINT_KEY,
+  TAP_CONFIRM_TIMEOUT_MS,
+} from '../src/utils/tapConfirm';
 
 describe('tap confirm helper', () => {
   it('previews the first tap with an expiry', () => {
@@ -23,5 +29,32 @@ describe('tap confirm helper', () => {
     expect(getTapConfirmAction(pending, { x: 3, y: 15 }, 'black', 4500).type).toBe('preview');
     expect(getTapConfirmAction(pending, { x: 4, y: 15 }, 'black', 2500).type).toBe('preview');
     expect(getTapConfirmAction(pending, { x: 3, y: 15 }, 'white', 2500).type).toBe('preview');
+  });
+});
+
+describe('tap again to place hint', () => {
+  const memoryStorage = () => {
+    const values = new Map<string, string>();
+    return {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, value); },
+    };
+  };
+
+  beforeEach(() => resetTapConfirmHintForTests());
+
+  it('is shown on the first ghost stone ever, then never again', () => {
+    const storage = memoryStorage();
+    expect(claimTapConfirmHint(storage)).toBe(true);
+    expect(storage.getItem(TAP_CONFIRM_HINT_KEY)).toBe('seen');
+    expect(claimTapConfirmHint(storage)).toBe(false);
+    resetTapConfirmHintForTests();
+    // A later visit reads the stored flag.
+    expect(claimTapConfirmHint(storage)).toBe(false);
+  });
+
+  it('is shown once per page when nothing can be stored', () => {
+    expect(claimTapConfirmHint(null)).toBe(true);
+    expect(claimTapConfirmHint(null)).toBe(false);
   });
 });

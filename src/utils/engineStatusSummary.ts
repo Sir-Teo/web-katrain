@@ -33,7 +33,7 @@ export function getEngineActivityPresentation(
   }
   if (args.isAnalysisMode) return { state: 'ready', label: 'Analysis mode' };
   const modelUrl = isNativeKataGoBackend(args.activeBackend) ? null : args.modelUrl;
-  return { state: 'ready', label: isSmallKataGoModel(modelUrl, args.modelName) ? 'Test model ready' : 'KataGo ready' };
+  return { state: 'ready', label: isSmallKataGoModel(modelUrl, args.modelName) ? 'Ready · light model' : 'KataGo ready' };
 }
 
 /**
@@ -66,6 +66,8 @@ interface EngineStatusSummary {
   requestedBackendLabel: string;
   modelSource: string;
   isFallback: boolean;
+  /** Whether the engine has said which backend it runs on (see getEngineStatusSummary). */
+  backendKnown: boolean;
   reasonLabel: string;
   compactLabel: string;
   title: string;
@@ -137,6 +139,7 @@ function getEngineBackendReason(args: {
   activeBackend?: string | null;
   isFallback: boolean;
   backendNote?: string | null;
+  backendKnown?: boolean;
 }): string {
   if (args.error) {
     return args.isFallback
@@ -145,7 +148,9 @@ function getEngineBackendReason(args: {
   }
 
   if (args.status === 'loading') {
-    return `Loading ${args.activeBackendLabel} analysis.`;
+    return args.backendKnown === false
+      ? `Starting the analysis engine (${args.requestedBackendLabel} requested).`
+      : `Loading ${args.activeBackendLabel} analysis.`;
   }
 
   if (args.isFallback) {
@@ -194,7 +199,13 @@ export function getEngineStatusSummary(args: EngineStatusSummaryArgs): EngineSta
   const stateDisplay = isFallback ? `${stateLabel} fallback` : stateLabel;
   // Model names are long developer detail (often a training-run hash); the
   // compact label stays at state · backend and the title carries the model.
-  const parts = [stateDisplay, activeBackendLabel];
+  //
+  // The requested backend is a wish until the engine reports what it
+  // started: the phone Review panel said "Ready · WebGPU" before anything had
+  // run, and the engine then started on WASM. Until it reports, the label is
+  // the state alone. An error names the backend that failed.
+  const backendKnown = hasLoadedBackend || !!args.error;
+  const parts = backendKnown ? [stateDisplay, activeBackendLabel] : [stateDisplay];
   const modelSource = isNative ? 'Native KataGo' : getEngineModelSource(args.modelUrl);
   const isReady = stateLabel === 'Ready';
   const reasonLabel = getEngineBackendReason({
@@ -205,14 +216,15 @@ export function getEngineStatusSummary(args: EngineStatusSummaryArgs): EngineSta
     activeBackend: args.activeBackend,
     isFallback,
     backendNote: args.backendNote,
+    backendKnown,
   });
   const titleLines = [
     `State: ${stateLabel}`,
     reportsReadyWhileIdle ? 'Activity: Idle' : '',
-    `Backend: ${activeBackendLabel}`,
+    backendKnown ? `Backend: ${activeBackendLabel}` : `Backend: not started yet (${requestedBackendLabel} requested)`,
     isFallback ? `Requested: ${requestedBackendLabel}` : '',
     args.modelLabel ? `Model: ${args.modelLabel}` : '',
-    isSmallKataGoModel(isNative ? null : args.modelUrl, args.modelLabel) ? 'Lightweight test model. Choose stronger weights in Settings → AI for serious review.' : '',
+    isSmallKataGoModel(isNative ? null : args.modelUrl, args.modelLabel) ? 'Light model: quick to load, weaker. Choose a stronger model in Settings → AI for serious review.' : '',
     `Source: ${modelSource}`,
     reasonLabel ? `Reason: ${reasonLabel}` : '',
     args.error ? `Error: ${args.error}` : '',
@@ -224,6 +236,7 @@ export function getEngineStatusSummary(args: EngineStatusSummaryArgs): EngineSta
     requestedBackendLabel,
     modelSource,
     isFallback,
+    backendKnown,
     reasonLabel,
     compactLabel: parts.join(' · '),
     title: titleLines.join('\n'),

@@ -265,3 +265,42 @@ describe('AnalysisCommandBar', () => {
     });
   });
 });
+
+describe('AnalysisCommandBar compact row', () => {
+  it('folds the readouts and the candidate chips into one row that opens the full bar', () => {
+    const html = renderToStaticMarkup(
+      <AnalysisCommandBar
+        {...baseProps}
+        winRate={0.616}
+        scoreLead={1.7}
+        compact
+        onToggleCompact={noop}
+        compactSlot={<div className="candidate-pv-strip">chips</div>}
+      />
+    );
+    expect(html).toContain('data-mobile-analysis-row="true"');
+    expect(html).toContain('data-analysis-expand="true"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('61.6%');
+    expect(html).toContain('B+1.7');
+    expect(html).toContain('candidate-pv-strip');
+    // The engine line, the four readouts and the chip toolbar wait behind it.
+    expect(html).not.toContain('data-analysis-live-depth="true"');
+    expect(html).not.toContain('analysis-command-bar__metrics');
+  });
+
+  it('offers the way back from the full bar', () => {
+    const html = renderToStaticMarkup(<AnalysisCommandBar {...baseProps} onToggleCompact={noop} />);
+    expect(html).toContain('aria-label="Hide analysis details"');
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain('data-analysis-live-depth="true"');
+  });
+
+  it('opens the full bar for an engine error, which needs its words and Copy', () => {
+    const html = renderToStaticMarkup(
+      <AnalysisCommandBar {...baseProps} engineStatus="error" engineError="WebGPU device lost" compact onToggleCompact={noop} />
+    );
+    expect(html).not.toContain('data-mobile-analysis-row="true"');
+    expect(html).toContain('Copy engine error details');
+  });
+});

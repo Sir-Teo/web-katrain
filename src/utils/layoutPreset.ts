@@ -62,6 +62,19 @@ interface LayoutSurfaces {
    * command palette.
    */
   analysisShortcuts: boolean;
+  /**
+   * The top bar's expert tools: the desktop command palette button and
+   * engine pill (the palette keeps its shortcut; the pill comes back while
+   * the engine loads or fails), and the phone's board-theme quick switch
+   * (Settings keeps the theme). Simple and Pro had the same top bar.
+   */
+  headerPowerTools: boolean;
+  /**
+   * Analysis overlay chips beyond Dots, Top moves and Territory: Children,
+   * Heatmap and Swing. One that is switched on stays shown so it can be
+   * switched off.
+   */
+  advancedOverlayToggles: boolean;
 }
 
 const PRO_SURFACES: LayoutSurfaces = Object.freeze({
@@ -78,6 +91,8 @@ const PRO_SURFACES: LayoutSurfaces = Object.freeze({
   inlineModeActions: true,
   reviewDetailSections: true,
   analysisShortcuts: true,
+  headerPowerTools: true,
+  advancedOverlayToggles: true,
 });
 
 /**
@@ -100,6 +115,8 @@ const SIMPLE_SURFACES: LayoutSurfaces = Object.freeze({
   inlineModeActions: false,
   reviewDetailSections: false,
   analysisShortcuts: false,
+  headerPowerTools: false,
+  advancedOverlayToggles: false,
 });
 
 /**

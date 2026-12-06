@@ -24,6 +24,7 @@ import {
   FaRedo,
   FaPuzzlePiece,
   FaLayerGroup,
+  FaDownload,
 } from 'react-icons/fa';
 import { practiceActionLabel, practiceDueBadgeText } from '../../hooks/usePracticeDue';
 import { APP_BUILD_LABEL, APP_COMMIT_URL } from '../../utils/appInfo';
@@ -34,6 +35,7 @@ import type { RecentGame } from '../../utils/recentGames';
 import { getQuickNewGameWarning } from '../../utils/quickNewGame';
 import { getUntranslatedStoredLocale, SWITCHER_LOCALE_OPTIONS } from '../../utils/locales';
 import { useT } from '../../i18n/useT';
+import { isStandalonePwa, requestPwaInstall } from '../../utils/pwa';
 import { loadLocaleCatalog, resolveRenderedLocale } from '../../i18n/translate';
 import type { AppLocaleId, BoardSize } from '../../types';
 
@@ -305,7 +307,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 title={quickNewGameWarning}
               >
                 <span className="flex min-w-0 items-center gap-2">
-                  <FaBolt className="shrink-0" aria-hidden="true" /> Quick New Game
+                  <FaBolt className="shrink-0" aria-hidden="true" /> Quick new game
                 </span>
                 <span className="mobile-shortcut-hint text-xs ui-text-faint">Defaults</span>
               </button>
@@ -319,7 +321,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 aria-label={`New game, keyboard shortcut ${shortcutLabels['new-game']}`}
               >
                 <span className="flex min-w-0 items-center gap-2">
-                  <FaPlay className="shrink-0" aria-hidden="true" /> New Game
+                  <FaPlay className="shrink-0" aria-hidden="true" /> New game
                 </span>
                 <kbd className="mobile-shortcut-hint text-xs ui-text-faint">{shortcutLabels['new-game']}</kbd>
               </button>
@@ -347,7 +349,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 aria-label={`Save a copy to Library, keyboard shortcut ${shortcutLabels['save-library']}`}
               >
                 <span className="flex min-w-0 items-center gap-2">
-                  <FaBook className="shrink-0" aria-hidden="true" /> Save Copy to Library
+                  <FaBook className="shrink-0" aria-hidden="true" /> Save copy to library
                 </span>
                 <kbd className="mobile-shortcut-hint text-xs ui-text-faint">{shortcutLabels['save-library']}</kbd>
               </button>
@@ -358,10 +360,10 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                   onLoad();
                   onClose();
                 }}
-                aria-label={`Open SGF file or model weights, keyboard shortcut ${shortcutLabels['open-sgf']}`}
+                aria-label={`Open game (SGF, board photo or model weights), keyboard shortcut ${shortcutLabels['open-sgf']}`}
               >
                 <span className="flex min-w-0 items-center gap-2">
-                  <FaFolderOpen className="shrink-0" aria-hidden="true" /> Open SGF / Model
+                  <FaFolderOpen className="shrink-0" aria-hidden="true" /> Open game
                 </span>
                 <kbd className="mobile-shortcut-hint text-xs ui-text-faint">{shortcutLabels['open-sgf']}</kbd>
               </button>
@@ -372,10 +374,9 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                   onScanBoard();
                   onClose();
                 }}
-                aria-label="Open photo board"
               >
                 <span className="flex min-w-0 items-center gap-2">
-                  <FaCamera className="shrink-0" aria-hidden="true" /> Photo Board
+                  <FaCamera className="shrink-0" aria-hidden="true" /> Board from photo
                 </span>
               </button>
             </div>
@@ -458,7 +459,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
           </div>
           {(onLessons || onScoreQuiz || onRankLadder || onProGames || onGuessMove || onProblem || onDrillMistakes || onPractice) && (
             <div>
-              <div className="px-3 text-xs uppercase tracking-wide ui-text-faint mb-2">Study &amp; Practice</div>
+              <div className="px-3 text-xs uppercase tracking-wide ui-text-faint mb-2">Study &amp; practice</div>
               <div className={menuActionGrid} data-menu-action-grid="study">
                 {onLessons && (
                   <button
@@ -469,7 +470,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                       onClose();
                     }}
                   >
-                    <FaGraduationCap aria-hidden="true" /> Lessons
+                    <FaGraduationCap aria-hidden="true" /> Learn Go
                   </button>
                 )}
                 {onScoreQuiz && (
@@ -481,7 +482,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                       onClose();
                     }}
                   >
-                    <FaBalanceScale aria-hidden="true" /> Score Quiz
+                    <FaBalanceScale aria-hidden="true" /> Score quiz
                   </button>
                 )}
                 {onDrillMistakes && (
@@ -494,7 +495,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                       onClose();
                     }}
                   >
-                    <FaRedo aria-hidden="true" /> Drill Mistakes
+                    <FaRedo aria-hidden="true" /> Drill mistakes
                   </button>
                 )}
                 {onPractice && (
@@ -524,7 +525,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                       onClose();
                     }}
                   >
-                    <FaBullseye aria-hidden="true" /> Guess the Move
+                    <FaBullseye aria-hidden="true" /> Guess the move
                   </button>
                 )}
                 {onProblem && (
@@ -536,7 +537,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                       onClose();
                     }}
                   >
-                    <FaPuzzlePiece aria-hidden="true" /> Problem Practice
+                    <FaPuzzlePiece aria-hidden="true" /> Problem practice
                   </button>
                 )}
                 {onRankLadder && (
@@ -548,7 +549,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                       onClose();
                     }}
                   >
-                    <FaTrophy aria-hidden="true" /> Rank Ladder
+                    <FaTrophy aria-hidden="true" /> Rank ladder
                   </button>
                 )}
                 {onProGames && (
@@ -560,7 +561,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                       onClose();
                     }}
                   >
-                    <FaBook aria-hidden="true" /> Pro Game Library
+                    <FaBook aria-hidden="true" /> Pro game library
                   </button>
                 )}
               </div>
@@ -604,7 +605,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 aria-label={`Open command palette, keyboard shortcut ${shortcutLabels['command-palette']}`}
               >
                 <span className="flex items-center gap-2">
-                  <FaSearch aria-hidden="true" /> Command Palette
+                  <FaSearch aria-hidden="true" /> Command palette
                 </span>
                 <kbd className="mobile-shortcut-hint text-xs ui-text-faint">{shortcutLabels['command-palette']}</kbd>
               </button>
@@ -632,7 +633,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 aria-label={`Open keyboard shortcuts, keyboard shortcut ${shortcutLabels['keyboard-help']}`}
               >
                 <span className="flex items-center gap-2">
-                  <FaKeyboard aria-hidden="true" /> Keyboard Shortcuts
+                  <FaKeyboard aria-hidden="true" /> Keyboard shortcuts
                 </span>
                 <kbd className="mobile-shortcut-hint text-xs ui-text-faint">{shortcutLabels['keyboard-help']}</kbd>
               </button>
@@ -650,6 +651,24 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 </span>
                 <span className="text-xs ui-text-faint">Build</span>
               </button>
+              {/* The install card leaves on its own after a few seconds; this
+                  keeps it reachable. Dispatched inside the click, so the
+                  browser's own prompt still counts it as the user's. */}
+              {!isStandalonePwa() && (
+                <button
+                  type="button"
+                  className={`${menuAction} col-span-2`}
+                  onClick={() => {
+                    requestPwaInstall();
+                    onClose();
+                  }}
+                  data-menu-install-app="true"
+                >
+                  <span className="flex items-center gap-2">
+                    <FaDownload aria-hidden="true" /> Install app
+                  </span>
+                </button>
+              )}
             </div>
           </div>
         </nav>

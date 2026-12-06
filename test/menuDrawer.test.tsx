@@ -82,7 +82,7 @@ describe('MenuDrawer', () => {
       />,
     );
 
-    expect(html).toContain('Save Copy to Library');
+    expect(html).toContain('Save copy to library');
     expect(html).toContain('Ctrl+Shift+S');
   });
 

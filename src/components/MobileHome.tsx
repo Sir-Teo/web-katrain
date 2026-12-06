@@ -313,8 +313,8 @@ export const MobileHome: React.FC<MobileHomeProps> = ({
         <div
           className="mobile-home-main flex-1 overflow-y-auto px-3 py-3"
           style={{
-            paddingBottom: 'calc(0.75rem + var(--pwa-banner-height, 0px))',
-            scrollPaddingBottom: 'calc(0.75rem + var(--pwa-banner-height, 0px))',
+            paddingBottom: '0.75rem',
+            scrollPaddingBottom: '0.75rem',
           }}
         >
           <section className="mobile-home-summary border-y border-[var(--ui-border)] py-3">

@@ -100,7 +100,11 @@ describe('engine status summary', () => {
       modelUrl: '/models/kata1-b18.bin.gz',
     });
 
-    expect(summary.compactLabel).toBe('Ready · WebGPU');
+    // The requested backend is not named as if it ran: the engine may yet
+    // start on WASM.
+    expect(summary.compactLabel).toBe('Ready');
+    expect(summary.backendKnown).toBe(false);
+    expect(summary.title).toContain('Backend: not started yet (WebGPU requested)');
     expect(summary.title).toContain('State: Ready');
     expect(summary.title).toContain('Activity: Idle');
     expect(summary.dotClass).toBe('bg-green-400');
@@ -112,7 +116,7 @@ describe('engine status summary', () => {
       requestedBackend: 'webgpu',
     });
 
-    expect(summary.compactLabel).toBe('Idle · WebGPU');
+    expect(summary.compactLabel).toBe('Idle');
     expect(summary.title).toContain('State: Idle');
     expect(summary.title).not.toContain('Activity: Idle');
     expect(summary.reasonLabel).toBe('Analysis engine will start when analysis runs.');
@@ -164,5 +168,15 @@ describe('engine status summary', () => {
     });
 
     expect(summary.reasonLabel).toBe('WebGPU was requested; CPU (WASM) is running.');
+  });
+
+  it('names the backend once the engine reports it, even when it fell back', () => {
+    const loading = getEngineStatusSummary({ status: 'loading', requestedBackend: 'webgpu', modelLabel: 'kata1-b18' });
+    expect(loading.compactLabel).toBe('Loading');
+    expect(loading.reasonLabel).toBe('Starting the analysis engine (WebGPU requested).');
+
+    const running = getEngineStatusSummary({ status: 'ready', requestedBackend: 'webgpu', activeBackend: 'wasm', modelLabel: 'kata1-b18' });
+    expect(running.backendKnown).toBe(true);
+    expect(running.compactLabel).toBe('Ready fallback · CPU (WASM)');
   });
 });

@@ -46,6 +46,13 @@ export interface WorkerHarness {
 export async function startWorker(options: {
   caches?: CacheStorage;
   backendModules?: () => object | Promise<object>;
+  /**
+   * `navigator.gpu` as the worker sees it. The worker asks for an adapter
+   * before it lets TF.js try WebGPU, so by default it gets one that answers
+   * with a bare adapter: the WebGPU branch then runs (and fails or is stood in
+   * for) as in a browser that has a GPU. `null` means no WebGPU at all.
+   */
+  gpu?: object | null;
 } = {}): Promise<WorkerHarness> {
   const messages: Message[] = [];
   const waiters = new Set<() => void>();
@@ -61,6 +68,8 @@ export async function startWorker(options: {
     return new Response('', { status: 404, statusText: 'Not Found' });
   });
   vi.stubGlobal('caches', options.caches);
+  const gpu = options.gpu === undefined ? { requestAdapter: async () => ({ features: new Set(), limits: {} }) } : options.gpu;
+  if (gpu) Object.defineProperty(globalThis.navigator, 'gpu', { value: gpu, configurable: true });
   vi.doMock('../../src/utils/publicUrl', () => ({ publicUrl: (p: string) => (p === 'tfjs/' ? WASM_DIR : `/${p}`) }));
   if (options.backendModules) vi.doMock('../../src/engine/katago/backendModules', options.backendModules);
   await import('../../src/engine/katago/worker');
@@ -89,6 +98,7 @@ export async function startWorker(options: {
       vi.doUnmock('../../src/utils/publicUrl');
       vi.doUnmock('../../src/engine/katago/backendModules');
       vi.unstubAllGlobals();
+      delete (globalThis.navigator as { gpu?: object }).gpu;
     },
   };
 }

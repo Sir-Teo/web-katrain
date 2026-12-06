@@ -11,6 +11,7 @@ import { ScoreWinrateGraph } from '../ScoreWinrateGraph';
 import { TenukiRow } from '../TenukiRow';
 import { RememberPositionButton } from '../RememberPositionButton';
 import { practiceActionLabel, practiceDueBadgeText } from '../../hooks/usePracticeDue';
+import { buildStudyMenuItems } from './studyMenu';
 import { CandidateMoveList } from '../CandidateMoveList';
 import { AnalysisExperienceToggle } from '../AnalysisExperienceToggle';
 import { NotesPanel } from '../NotesPanel';
@@ -61,6 +62,8 @@ interface DesktopDashboardProps {
   moveCount: number;
   totalMoves: number;
   loadedFileName: string | null;
+  /** The players, or the file when nobody is named (see gameSubject). */
+  gameTitle?: string;
   dirty: boolean;
   currentNode: GameNode;
   /** Bumps when the tree changes in place, analysis landing on a node included. */
@@ -167,6 +170,13 @@ interface DesktopDashboardProps {
   onPractice?: () => void;
   /** Cards due now, for the badges. */
   practiceDueCount?: number;
+  // The Study menu: the trainers that were reachable only from the command palette.
+  onDrillMistakes?: () => void;
+  onGuessMove?: () => void;
+  onProblem?: () => void;
+  onScoreQuiz?: () => void;
+  onRankLadder?: () => void;
+  onProGames?: () => void;
   /** All cards; the start surface offers Practice only once there are some. */
   practiceCardCount?: number;
   onSaveSgf: () => void;
@@ -225,7 +235,7 @@ function formatVisitCount(n: number): string {
   return `${Math.round(n / 1_000_000)}M`;
 }
 
-type PopoverId = 'engine' | 'view' | 'file' | 'help' | null;
+type PopoverId = 'engine' | 'view' | 'file' | 'help' | 'study' | null;
 type PopoverInputMode = 'pointer' | 'keyboard';
 
 /**
@@ -263,7 +273,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     boardControls,
     blackName, whiteName, blackRank, whiteRank,
     capturedBlack, capturedWhite, komi, boardSize, handicap, rules, result,
-    currentPlayer, moveCount, totalMoves, loadedFileName, dirty, currentNode, treeVersion, drillHidesAnswer,
+    currentPlayer, moveCount, totalMoves, loadedFileName, gameTitle, dirty, currentNode, treeVersion, drillHidesAnswer,
     hoveredCandidateKey, onHoverCandidate, branchInfo,
     showAnalysis, winRate, scoreLead, pointsLost, pointsLostLabel,
     engineState, enginePillLabel, engineMetaTitle, engineBackend, engineModelLabel, analysisCacheSize,
@@ -278,7 +288,8 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     jumpBack, jumpForward, findMistake, canFindPreviousMistake, canFindNextMistake, rotateBoard, switchBranch, undoToBranchPoint, makeCurrentNodeMainBranch,
     passTurn, onUndo, onAiMove, onResign, onPlayBest, engineOpponent, onPlayFromHere,
     isTeachMode, onToggleTeachMode,
-    onNewGame, onLessons, onPractice, practiceDueCount = 0, practiceCardCount = 0, onSaveSgf, onCopySgf, onCopyBoardText, onCopyShareLink, onCopyBoardImage,
+    onNewGame, onLessons, onPractice, practiceDueCount = 0, practiceCardCount = 0,
+    onDrillMistakes, onGuessMove, onProblem, onScoreQuiz, onRankLadder, onProGames, onSaveSgf, onCopySgf, onCopyBoardText, onCopyShareLink, onCopyBoardImage,
     onExportBoardImage, onPrintKifu, onSaveToLibrary, onLoadSgf, onPasteSgf, onScanBoard,
     onSettings, onCommandPalette, onKeyboardHelp, onFindNotes, onAbout,
     toast, headerNotification,
@@ -559,31 +570,37 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
   useDocumentFlag('dashboard-sidebar', sidebarOpen ? 'open' : null);
   useDocumentFlag('dashboard-gamestrip', gamestripOpen ? 'open' : null);
   useDocumentFlag('dashboard-hero', showHero && !showCompactStartStrip ? 'shown' : null);
-  // The install card is fixed above the bottom edge by the shell's bar heights,
-  // and here that sum (two 56px bars) is not what sits below the board: the
-  // navbar is one row, 50px. The card floated 62px above the reserve the board
-  // stage keeps for it, onto the start rail, where it covered Paste SGF and
-  // From photo on every first visit. Publish the navbar's real height instead.
+  // The install / offline card floats in the board stage's bottom corner. It
+  // was placed by the navbar's height alone, which put it over the metrics bar
+  // between the stage and the navbar -- the status line the card covered at
+  // 1024x768. Publish everything below the stage instead: metrics bar, navbar,
+  // whatever else is docked there. The stage resizes whenever any of them do.
   const navbarRef = useRef<HTMLDivElement>(null);
+  const boardStageRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const root = document.documentElement;
-    const navbar = navbarRef.current;
+    const stage = boardStageRef.current;
     const update = () => {
-      const height = navbar?.getBoundingClientRect().height ?? 0;
-      root.style.setProperty('--dashboard-navbar-height', `${Math.ceil(height)}px`);
+      const bottom = stage?.getBoundingClientRect().bottom;
+      const inset = bottom == null ? 0 : Math.max(0, window.innerHeight - bottom);
+      root.style.setProperty('--dashboard-stage-bottom-inset', `${Math.ceil(inset)}px`);
     };
     update();
     const ResizeObserverConstructor = getResizeObserverConstructor();
-    const observer = ResizeObserverConstructor && navbar ? new ResizeObserverConstructor(update) : null;
-    if (observer && navbar) observer.observe(navbar);
+    const observer = ResizeObserverConstructor && stage ? new ResizeObserverConstructor(update) : null;
+    if (observer && stage) observer.observe(stage);
+    if (observer && navbarRef.current) observer.observe(navbarRef.current);
     window.addEventListener('resize', update);
     return () => {
       observer?.disconnect();
       window.removeEventListener('resize', update);
-      root.style.removeProperty('--dashboard-navbar-height');
+      root.style.removeProperty('--dashboard-stage-bottom-inset');
     };
   }, []);
   const practiceDueBadge = practiceDueBadgeText(practiceDueCount);
+  const studyItems = buildStudyMenuItems({
+    onLessons, onPractice, practiceDueCount, onDrillMistakes, onGuessMove, onProblem, onScoreQuiz, onRankLadder, onProGames,
+  });
   const renderStartActions = () => (
     <>
       {onLessons && (
@@ -614,7 +631,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
         <Icon name="clipboard" size={14} /> Paste SGF / OGS
       </button>
       <button type="button" className="tbtn" onClick={() => { dismissHero(); onScanBoard(); }}>
-        <Icon name="camera" size={14} /> From photo
+        <Icon name="camera" size={14} /> Board from photo
       </button>
     </>
   );
@@ -643,7 +660,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
         <div className="header-divider" />
         <div className="iconcluster" id="wk-file-actions">
           <button type="button" className="iconbtn" title="New game" aria-label="New game" onClick={onNewGame}><Icon name="plus" /></button>
-          <button type="button" className="iconbtn" title="Open game, board photo, or model weights" aria-label="Open game, board photo, or model weights" onClick={onLoadSgf}><Icon name="folder" /></button>
+          <button type="button" className="iconbtn" title="Open game (SGF, board photo or model weights)" aria-label="Open game (SGF, board photo or model weights)" onClick={onLoadSgf}><Icon name="folder" /></button>
           <button type="button" className="iconbtn" title="Save SGF" aria-label="Save SGF" onClick={onSaveSgf}><Icon name="save" /></button>
           <button
             type="button"
@@ -658,7 +675,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           </button>
         </div>
         <div className="iconcluster" id="wk-util-actions">
-          <button type="button" className="iconbtn" title="Command palette" aria-label="Command palette" onClick={onCommandPalette}><Icon name="search" /></button>
+          {surfaces.headerPowerTools && <button type="button" className="iconbtn" title="Command palette" aria-label="Command palette" onClick={onCommandPalette}><Icon name="search" /></button>}
           {/* Always here, unlike the start surface's button: this is where a
               player who has dismissed "Get started" sees cards fall due. */}
           {onPractice && (
@@ -703,7 +720,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           className="dashboard-language-switcher"
         />
 
-        <button
+        {(surfaces.headerPowerTools || engineState === 'loading' || engineState === 'error') && <button
           type="button"
           className="engine-pill"
           id="wk-engine-pill"
@@ -722,7 +739,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
               {formatEngineBackendLabel(engineBackend)}
             </span>
           ) : null}
-        </button>
+        </button>}
         {surfaces.analysisShortcuts && (
           <button
             type="button"
@@ -735,6 +752,23 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           >
             <span className="dot" />
             Analyze
+          </button>
+        )}
+        {/* Score quiz, rank ladder, guess the move, problems and the pro
+            games were only in the command palette on desktop; the phone
+            menu has carried them all along. */}
+        {studyItems.length > 0 && (
+          <button
+            type="button"
+            className="tbtn"
+            id="wk-study-menu-btn"
+            aria-haspopup="dialog"
+            aria-expanded={pop?.id === 'study'}
+            title="Study"
+            aria-label="Study"
+            onClick={(e) => openPop('study', e)}
+          >
+            <Icon name="target" size={14} /> <span className="vlabel">Study</span>
           </button>
         )}
         <button
@@ -820,7 +854,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                 <span className="gs-sep gs-sep-file" />
                 <div className="gs-file">
                   <Icon name="book" size={13} />
-                  <span className="fn" title={loadedFileName || 'Untitled'}>{loadedFileName || 'Untitled'}</span>
+                  <span className="fn" title={loadedFileName || gameTitle || 'Untitled'}>{gameTitle || loadedFileName || 'Untitled'}</span>
                 </div>
                 <span className={`gs-save ${dirty ? 'dirty' : 'saved'}`}>
                   <Icon name={dirty ? 'alert' : 'check'} size={11} />{dirty ? 'Unsaved' : 'Saved'}
@@ -833,7 +867,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           </div>
           )}
 
-          <div className="board-stage" data-board-tooltip-boundary="true">
+          <div className="board-stage" ref={boardStageRef} data-board-tooltip-boundary="true">
             {/* Panel toggles: named for the panel, as their label reads, with
                 aria-expanded for open or closed. A "Hide …"/"Show …" name that
                 was also aria-pressed said the state twice, and contradicted
@@ -1211,9 +1245,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
               ))}
               <div className="section-body flush">
                 {showAnalysis && (
-                  <div className="mx-3 my-2">
-                    <AnalysisModelNotice modelUrl={settings.katagoModelUrl} modelName={engineModelLabel} onChooseModel={chooseModel} />
-                  </div>
+                  <AnalysisModelNotice modelUrl={settings.katagoModelUrl} modelName={engineModelLabel} onChooseModel={chooseModel} once className="mx-3 my-2" />
                 )}
                 {/* Review game is this section's one prominent action; the
                     analyst's passes and the report wait under More, in the
@@ -1331,12 +1363,12 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                     Play tab stays focused on the game itself. */}
                 {mode === 'analyze' && (
                 <div className="overlay-row overlay-row--toggles">
-                  {overlayBtn('analysisShowChildren', 'Children', 'sitemap')}
+                  {(surfaces.advancedOverlayToggles || settings.analysisShowChildren) && overlayBtn('analysisShowChildren', 'Children', 'sitemap')}
                   {overlayBtn('analysisShowEval', 'Dots', 'circle')}
                   {overlayBtn('analysisShowHints', 'Top moves', 'layers', settings.analysisShowPolicy)}
-                  {overlayBtn('analysisShowPolicy', 'Heatmap', 'grid')}
+                  {(surfaces.advancedOverlayToggles || settings.analysisShowPolicy) && overlayBtn('analysisShowPolicy', 'Heatmap', 'grid')}
                   {overlayBtn('analysisShowOwnership', 'Territory', 'map')}
-                  {overlayBtn('analysisShowSwing', 'Swing', 'chart', false, swingSummary)}
+                  {(surfaces.advancedOverlayToggles || settings.analysisShowSwing) && overlayBtn('analysisShowSwing', 'Swing', 'chart', false, swingSummary)}
                 </div>
                 )}
                 {legendOpen && (
@@ -1477,12 +1509,40 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
             <Icon name="clipboard" size={14} /><span className="mi-label">Paste SGF / OGS</span>
           </button>
           {/* No aria-label: the visible "Board from photo" is the name, the way
-              the Paste item above it works. The label it used to carry said
-              "Photo Board", so the item answered to a name that is nowhere on
-              screen. */}
+              the Paste item above it works, and the name every other surface
+              uses for this action. The label it used to carry was another
+              name, nowhere on screen. */}
           <button type="button" className="menu-item" onClick={() => { const trigger = popTriggerRef.current; closePop(); onScanBoard(trigger); }}>
             <Icon name="camera" size={14} /><span className="mi-label">Board from photo</span>
           </button>
+        </div>
+      )}
+      {pop?.id === 'study' && (
+        <div
+          className="popover menu"
+          style={popoverStyle(pop.rect, 250)}
+          onClick={(e) => e.stopPropagation()}
+          role="dialog"
+          aria-modal="false"
+          aria-label="Study"
+          tabIndex={-1}
+          data-dashboard-popover="true"
+          data-dashboard-study-menu="true"
+        >
+          {studyItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="menu-item"
+              title={item.title}
+              aria-label={item.ariaLabel}
+              data-study-item={item.id}
+              onClick={() => { closePop(); item.run(); }}
+            >
+              <Icon name={item.icon} size={14} /><span className="mi-label">{item.label}</span>
+              {item.badge ? <span className="practice-due-badge" aria-hidden="true">{item.badge}</span> : null}
+            </button>
+          ))}
         </div>
       )}
       {pop?.id === 'help' && (

@@ -32,7 +32,7 @@ describe('PasteSgfModal', () => {
     expect(html).toContain('aria-label="Open pasted SGF or OGS URL"');
     expect(html).toContain('https://online-go.com/game/12345');
     expect(html).toContain('data-paste-sgf-photo-board="true"');
-    expect(html).toContain('Photo Board');
+    expect(html).toContain('Board from photo');
     expect(html).toContain('Use a board screenshot or camera photo');
   });
 

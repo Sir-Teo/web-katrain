@@ -92,6 +92,7 @@ import {
   writeFirstRunAnswer,
   type FirstRunChoice,
 } from '../utils/firstRun';
+import { defaultNewGameOpponent, defaultNewGameTimer } from '../utils/newGameDefaults';
 import { markPwaInstallEngaged } from '../utils/pwa';
 import { getLayoutSurfaces } from '../utils/layoutPreset';
 import { BOT_PERSONAS, botPersonaAiPatch } from '../data/botPersonas';
@@ -141,12 +142,12 @@ import { getMistakeNavigationAvailability } from '../utils/mistakeNavigation';
 import { ResignConfirmModal } from './ResignConfirmModal';
 import { AnalysisCacheClearConfirmModal } from './AnalysisCacheClearConfirmModal';
 import { getResignResult } from '../utils/resign';
-import { DESKTOP_LAYOUT_MEDIA, isDesktopLayoutSize, isDesktopLayoutViewport, isMobileLayoutViewport, shouldShowMobileMatchStrip } from '../utils/responsiveLayout';
+import { DESKTOP_LAYOUT_MEDIA, isDesktopLayoutSize, isDesktopLayoutViewport, isMobileLayoutViewport, shouldCompactMobileAnalysis, shouldShowMobileMatchStrip } from '../utils/responsiveLayout';
 import { readLocalStorage, writeLocalStorage } from '../utils/storage';
 import { getMediaQueryList, subscribeMediaQueryList } from '../utils/mediaQuery';
 import { PREFERS_DARK_MEDIA_QUERY, getResolvedUiTheme } from '../utils/uiThemes';
 import { syncThemeColorMeta } from '../utils/themeColor';
-import { buildDocumentTitle } from '../utils/documentTitle';
+import { buildDocumentTitle, gameSubject } from '../utils/documentTitle';
 import { copyTextToClipboard, readClipboardText } from '../utils/clipboard';
 import { formatBoardTextDiagram } from '../utils/boardTextDiagram';
 import { FIRST_RUN_LIBRARY_MIN_WIDTH, getInitialLibraryOpen, LIBRARY_OPEN_STORAGE_KEY } from '../utils/layoutPreferences';
@@ -938,7 +939,7 @@ export const Layout: React.FC = () => {
   };
 
   const defaultAiConfig: AiConfigValues = {
-    opponent: isAiPlaying && aiColor ? aiColor : 'none',
+    opponent: defaultNewGameOpponent({ isAiPlaying, aiColor }),
     aiStrategy: settings.aiStrategy,
     humanSlProfile: settings.humanSlProfile,
     aiRankKyu: settings.aiRankKyu,
@@ -990,12 +991,7 @@ export const Layout: React.FC = () => {
       opponent: preset.aiColor,
     };
   };
-  const defaultTimerConfig: TimerConfigValues = {
-    mode: settings.timerMainTimeMinutes > 0 || settings.timerByoPeriods > 0 ? 'byo-yomi' : 'none',
-    mainTimeMinutes: settings.timerMainTimeMinutes,
-    byoLengthSeconds: settings.timerByoLengthSeconds,
-    byoPeriods: settings.timerByoPeriods,
-  };
+  const defaultTimerConfig: TimerConfigValues = defaultNewGameTimer(settings);
 
   // Toast helper. Dismissal is the store's job — it holds errors until they are
   // read and promotes anything queued behind them; the flat 2500ms timer that
@@ -2008,6 +2004,15 @@ export const Layout: React.FC = () => {
     && !mobileContextToolActive
     && shouldShowMobileMatchStrip(viewportWidth, viewportHeight);
   const showBoardAnalysisCommandBar = showAnalysisCommandBar && !mobileContextToolActive;
+  // Phone portrait folds live analysis into one row when the screen has no
+  // room for the full bar (iPhone 13: a 203px board became 364px). The choice
+  // the person makes with the row's toggle is kept.
+  const mobileAnalysisFoldable = isMobile && viewportHeight > viewportWidth;
+  const mobileAnalysisCompact = mobileAnalysisFoldable
+    && !(uiState.mobileAnalysisExpanded ?? !shouldCompactMobileAnalysis(viewportWidth, viewportHeight));
+  const toggleMobileAnalysisCompact = useCallback(() => {
+    setUiState((prev) => ({ ...prev, mobileAnalysisExpanded: mobileAnalysisCompact }));
+  }, [mobileAnalysisCompact]);
   const [boardToolOffsetY, setBoardToolOffsetY] = useState(12);
   const analysisCommandBarSlotClass = mobileContextToolActive
     ? 'analysis-command-bar-slot'
@@ -2018,6 +2023,7 @@ export const Layout: React.FC = () => {
         settings.showAnalysisBar && (!isMobile || showAnalysisCommandBar)
           ? 'analysis-command-bar-slot--reserve'
           : '',
+        mobileAnalysisCompact && showBoardAnalysisCommandBar ? 'analysis-command-bar-slot--compact' : '',
       ].filter(Boolean).join(' ');
 
   useLayoutEffect(() => {
@@ -3689,7 +3695,7 @@ export const Layout: React.FC = () => {
             defaultInfo={defaultGameInfo}
             defaultAiConfig={newGamePreset ? firstGameAiConfig(newGamePreset) : defaultAiConfig}
             defaultPersonaId={newGamePreset?.personaId ?? null}
-            defaultTimerConfig={defaultTimerConfig}
+            defaultTimerConfig={newGamePreset ? defaultNewGameTimer(settings, { firstGame: true }) : defaultTimerConfig}
           />
         )}
       </Suspense>
@@ -3884,6 +3890,7 @@ export const Layout: React.FC = () => {
             moveCount={currentMoveNumber}
             totalMoves={totalMovesInCurrentLine}
             loadedFileName={loadedLibraryFileName ?? loadedExternalFile?.name ?? null}
+            gameTitle={gameSubject({ fileName: titleFileName, blackName: titleBlackName, whiteName: titleWhiteName })}
             dirty={currentGameDirty}
             currentNode={currentNode}
             treeVersion={treeVersion}
@@ -3984,6 +3991,12 @@ export const Layout: React.FC = () => {
             onPractice={() => setIsPracticeOpen(true)}
             practiceDueCount={practiceDue.dueCount}
             practiceCardCount={practiceDue.cardCount}
+            onDrillMistakes={() => startMistakeDrill('both')}
+            onGuessMove={() => setIsGuessMoveOpen(true)}
+            onProblem={() => setIsProblemOpen(true)}
+            onScoreQuiz={() => setIsScoreQuizOpen(true)}
+            onRankLadder={() => setIsTournamentOpen(true)}
+            onProGames={() => setIsProGamesOpen(true)}
             onSaveSgf={handleSaveCurrentSgf}
             onCopySgf={handleCopySgf}
             onCopyBoardText={() => { void handleCopyBoardText(); }}
@@ -4079,7 +4092,7 @@ export const Layout: React.FC = () => {
              <main> only renders in the mobile shell, and combining both flags is
              what made so much of this layout unreachable in the first place. */
           inert={rightPanelOpen || (libraryOpen && !focusMode)}
-          style={isMobile ? { paddingBottom: 'calc(var(--mobile-tabbar-height) + var(--mobile-bottom-controls-height, 0px) + var(--pwa-banner-height, 0px) + env(safe-area-inset-bottom))' } : undefined}
+          style={isMobile ? { paddingBottom: 'calc(var(--mobile-tabbar-height) + var(--mobile-bottom-controls-height, 0px) + env(safe-area-inset-bottom))' } : undefined}
         >
           {/* The mobile shell has no visible app title to promote, so the page's
               top-level heading is screen-reader only. */}
@@ -4225,9 +4238,17 @@ export const Layout: React.FC = () => {
                 startFastGameAnalysis={startFastGameAnalysis}
                 stopGameAnalysis={stopGameAnalysis}
                 onOpenGameReport={() => setIsGameReportOpen(true)}
+                compact={mobileAnalysisCompact}
+                onToggleCompact={mobileAnalysisFoldable ? toggleMobileAnalysisCompact : undefined}
+                compactSlot={isAnalysisMode && !isEditMode && !scoringMode ? (
+                  <CandidatePvTiles
+                    pinnedKey={activeReportHoverMove ? `${activeReportHoverMove.x},${activeReportHoverMove.y}` : null}
+                    onPin={setCandidateHoverMove}
+                  />
+                ) : null}
               />}
             </div>
-            {isMobile && showBoardAnalysisCommandBar && isAnalysisMode && !isEditMode && !scoringMode && (
+            {isMobile && !mobileAnalysisCompact && showBoardAnalysisCommandBar && isAnalysisMode && !isEditMode && !scoringMode && (
               <CandidatePvTiles
                 pinnedKey={activeReportHoverMove ? `${activeReportHoverMove.x},${activeReportHoverMove.y}` : null}
                 onPin={setCandidateHoverMove}
@@ -4274,7 +4295,12 @@ export const Layout: React.FC = () => {
                     ? 'mobile-board-canvas--edit items-center portrait:pt-2 portrait:pb-44'
                     : scoringMode
                       ? 'mobile-board-canvas--scoring items-center portrait:pt-2 portrait:pb-52'
-                      : 'items-center portrait:py-6',
+                      // The folded analysis row exists because this screen is
+                      // short; the 24px bands are for launchers a phone no
+                      // longer shows, so hand them to the board.
+                      : mobileAnalysisCompact && showBoardAnalysisCommandBar
+                        ? 'items-center portrait:py-1'
+                        : 'items-center portrait:py-6',
               ].join(' ')}
             >
               <GoBoard

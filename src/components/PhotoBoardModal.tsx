@@ -641,7 +641,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
         aria-labelledby="photo-board-title"
       >
         <div className="ui-bar flex items-center justify-between border-b border-[var(--ui-border)] px-3 py-2 sm:px-4 sm:py-3">
-          <h2 id="photo-board-title" className="text-lg font-semibold text-[var(--ui-text)]">Photo Board</h2>
+          <h2 id="photo-board-title" className="text-lg font-semibold text-[var(--ui-text)]">Board from photo</h2>
           <button
             type="button"
             onClick={onClose}

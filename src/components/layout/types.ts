@@ -18,6 +18,11 @@ type NotesOptions = { info: boolean; infoDetails: boolean; notes: boolean };
 export type UiState = {
   mode: UiMode;
   shapeCoachEnabled: boolean;
+  /**
+   * The phone's live analysis bar: true = full bar, false = one compact row,
+   * null = whichever the screen has room for (shouldCompactMobileAnalysis).
+   */
+  mobileAnalysisExpanded: boolean | null;
   analysisControls: Record<UiMode, AnalysisControlsState>;
   panels: Record<
     UiMode,
@@ -44,6 +49,7 @@ export function defaultUiState(): UiState {
   return {
     mode: 'play',
     shapeCoachEnabled: true,
+    mobileAnalysisExpanded: null,
     analysisControls: {
       play: {
         analysisShowChildren: true,
@@ -128,7 +134,9 @@ export function loadUiState(): UiState {
       play: mergePanel('play'),
       analyze: mergePanel('analyze'),
     };
-    return { mode, shapeCoachEnabled, analysisControls, panels };
+    const mobileAnalysisExpanded =
+      typeof parsed.mobileAnalysisExpanded === 'boolean' ? parsed.mobileAnalysisExpanded : d.mobileAnalysisExpanded;
+    return { mode, shapeCoachEnabled, mobileAnalysisExpanded, analysisControls, panels };
   } catch {
     return defaultUiState();
   }

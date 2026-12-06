@@ -230,6 +230,8 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
   const quickNewGameTitle = getQuickNewGameWarning(settings.defaultBoardSize, settings.defaultHandicap);
   // Simple leaves "Review game" (on the Review tab) the one way into analysis.
   const analysisShortcuts = getLayoutSurfaces(settings.layoutPreset).analysisShortcuts;
+  // Simple keeps the board theme in Settings rather than the top bar.
+  const headerPowerTools = getLayoutSurfaces(settings.layoutPreset).headerPowerTools;
   const boardThemeIndex = BOARD_THEME_OPTIONS.findIndex((theme) => theme.value === settings.boardTheme);
   const activeBoardThemeIndex = boardThemeIndex >= 0 ? boardThemeIndex : 0;
   const activeBoardThemeOption = BOARD_THEME_OPTIONS[activeBoardThemeIndex] ?? BOARD_THEME_OPTIONS[0]!;
@@ -470,7 +472,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
           className="mobile-tools-redundant w-full px-3 py-2 text-left hover:bg-[var(--ui-surface-2)] flex items-center justify-between"
           onClick={() => { onScanBoard(); closeViewMenu(); }}
         >
-          <span className="flex items-center gap-2"><FaCamera /> Photo Board</span>
+          <span className="flex items-center gap-2"><FaCamera /> Board from photo</span>
         </button>
         <div className="mobile-tools-redundant h-px bg-[var(--ui-border)] w-full" />
         {viewToggleRow({
@@ -707,7 +709,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
             <span className="text-sm font-medium">Rotate board</span>
             <span className="text-[0.6875rem] ui-text-faint">{shortcutLabels['rotate-board']}</span>
           </button>
-          {/* No Photo Board tile: the mobile sheet appends desktopViewMenu below,
+          {/* No Board from photo tile: the mobile sheet appends desktopViewMenu below,
               which already lists it beside Copy/Paste SGF where importing a game
               belongs — two tiles for one action in a single open menu. */}
           <button type="button" className={mobileToolsGridBtn} onClick={() => { toggleTeachMode(); closeMobileToolsAfterAction(); }} aria-pressed={isTeachMode}>
@@ -800,13 +802,13 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
         <IconButton title={withShortcut('Save copy to Library', 'save-library')} onClick={onSaveToLibrary} className={topIconClass}>
           <FaBook />
         </IconButton>
-        <IconButton title={withShortcut('Load game, board photo, or model weights', 'open-sgf')} onClick={onLoadSgf} className={topIconClass}>
+        <IconButton title={withShortcut('Open game (SGF, board photo or model weights)', 'open-sgf')} onClick={onLoadSgf} className={topIconClass}>
           <FaFolderOpen />
         </IconButton>
         <IconButton title={withShortcut('Paste SGF / OGS', 'paste-sgf')} onClick={onPasteSgf} className={topIconClass}>
           <FaPaste />
         </IconButton>
-        <IconButton title="Photo Board" onClick={onScanBoard} className={topIconClass}>
+        <IconButton title="Board from photo" onClick={onScanBoard} className={topIconClass}>
           <FaCamera />
         </IconButton>
       </div>
@@ -929,7 +931,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
             >
               {settings.soundEnabled ? <FaVolumeUp aria-hidden="true" /> : <FaVolumeMute aria-hidden="true" />}
             </button>
-            <button
+            {headerPowerTools && <button
               type="button"
               className={mobileHeaderToggleClass}
               onClick={cycleBoardTheme}
@@ -957,7 +959,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
                   style={{ backgroundColor: activeBoardTheme.board.foregroundColor ?? 'var(--ui-border-strong)' }}
                 />
               </span>
-            </button>
+            </button>}
           </>
         )}
         <div className="hidden 2xl:flex items-center gap-1.5">

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { APP_NAME, buildDocumentTitle } from '../src/utils/documentTitle';
+import { APP_NAME, buildDocumentTitle, gameSubject } from '../src/utils/documentTitle';
 
 describe('the tab says which game it holds', () => {
   it('falls back to the app name on an untouched board', () => {
@@ -10,9 +10,22 @@ describe('the tab says which game it holds', () => {
     expect(buildDocumentTitle({ blackName: '', whiteName: '  ' })).toBe(APP_NAME);
   });
 
-  it('prefers the open file to the players', () => {
-    expect(buildDocumentTitle({ fileName: 'Teaching Game', blackName: 'Shusaku' }))
+  it('names a loaded game by its players, not its file name', () => {
+    // Database files are named for the database: this is how Gu Li against
+    // Lee Sedol arrives from Go4Go.
+    expect(buildDocumentTitle({
+      fileName: '__go4go_20051019_Gu-Li_Lee-Sedol.sgf',
+      blackName: 'Gu Li',
+      whiteName: 'Lee Sedol',
+    })).toBe('Gu Li vs Lee Sedol — Web KaTrain');
+    expect(gameSubject({ fileName: 'Teaching Game', blackName: 'Shusaku' })).toBe('Shusaku vs White');
+  });
+
+  it('falls back to the file when nobody is named', () => {
+    expect(buildDocumentTitle({ fileName: 'Teaching Game', blackName: ' ', whiteName: '' }))
       .toBe('Teaching Game — Web KaTrain');
+    expect(gameSubject({ fileName: 'Teaching Game' })).toBe('Teaching Game');
+    expect(gameSubject({})).toBe('');
   });
 
   it('names a game by its players when no file is open', () => {
@@ -47,7 +60,7 @@ describe('the app keeps the tab in step', () => {
   const layout = readFileSync('src/components/Layout.tsx', 'utf8');
 
   it('retitles on the file, the players and the dirty flag', () => {
-    expect(layout).toContain("import { buildDocumentTitle } from '../utils/documentTitle';");
+    expect(layout).toContain("import { buildDocumentTitle, gameSubject } from '../utils/documentTitle';");
     expect(layout).toContain('document.title = buildDocumentTitle({');
     expect(layout).toContain(
       '  }, [currentGameDirty, titleBlackName, titleFileName, titleWhiteName]);'
