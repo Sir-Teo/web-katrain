@@ -62,10 +62,16 @@ swallow private-mode, blocked-storage and quota failures. Every key is
 | --- | --- |
 | Settings, UI state | localStorage |
 | Current game (auto-save) | localStorage, `src/utils/autoSave.ts` |
-| Library | IndexedDB `web-katrain-library`; localStorage fallback when IndexedDB fails |
+| Library | IndexedDB `web-katrain-library`, written record by record; localStorage fallback when IndexedDB fails |
 | Uploaded model | IndexedDB `web-katrain-models` |
 | Practice cards | IndexedDB `web-katrain-practice`; localStorage fallback, merged back when the database answers |
 | App shell, model, WASM, assets | Cache Storage, via `public/sw.js` |
+
+Several tabs (the installed app beside a browser tab) share all of this.
+`src/utils/crossTab.ts` holds the two tools that keep them from writing over
+each other: a Web Lock serializes every library read-modify-write across tabs,
+and a BroadcastChannel tells the other tabs to read the library again after a
+save. Both are optional; without them a tab still orders its own writes.
 
 ## Data formats
 

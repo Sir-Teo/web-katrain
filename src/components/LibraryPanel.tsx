@@ -53,6 +53,8 @@ import {
   prependLibraryImports,
   parseLibraryBackup,
   saveLibrary,
+  loadLibrary,
+  subscribeToLibraryChanges,
   suggestLibraryItemNameFromSgf,
   updateLibraryFileSgf,
   updateLibraryItem,
@@ -119,9 +121,14 @@ type LibraryItemsState = { items: LibraryItem[]; revision: number; edits: Librar
 type LibraryItemsAction =
   | { type: 'edit' | 'sync'; update: React.SetStateAction<LibraryItem[]> }
   | { type: 'saved'; items: LibraryItem[]; revision: number }
+  | { type: 'external'; items: LibraryItem[] }
   | { type: 'restore'; items: LibraryItem[] };
 const reduceLibraryItems = (state: LibraryItemsState, action: LibraryItemsAction): LibraryItemsState => {
   if (action.type === 'restore') return { ...state, items: action.items, edits: [] };
+  // Another tab's save: show it, with this panel's unsaved edits still on top.
+  if (action.type === 'external') {
+    return { ...state, items: state.edits.reduce((current, batch) => applyLibraryChanges(current, batch.changes), action.items) };
+  }
   if (action.type === 'saved') {
     const edits = state.edits.filter(batch => batch.revision > action.revision);
     const items = edits.reduce((current, batch) => applyLibraryChanges(current, batch.changes), action.items);
@@ -535,6 +542,19 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       cancelled = true;
     };
   }, [hadStoredFolderExpansion, syncItems]);
+
+  // Another tab -- the installed app beside a browser tab -- saved to the
+  // library. Read it again, or this panel goes on showing, and then saving
+  // edits against, a library that no longer exists.
+  useEffect(() => subscribeToLibraryChanges(() => {
+    if (!didLoadLibraryRef.current) return;
+    void loadLibrary()
+      .then((loaded) => {
+        dispatchItems({ type: 'external', items: loaded });
+        saveCallbacksRef.current.onLibraryUpdated?.();
+      })
+      .catch(() => undefined);
+  }), []);
 
   useEffect(() => {
     if (!didLoadLibraryRef.current || (itemsRevision === 0 && saveRetry === 0)) return;

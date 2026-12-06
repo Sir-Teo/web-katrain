@@ -1,5 +1,6 @@
 import { PRELOADED_GAMES } from '../data/preloadedGames';
 import { createSerialTaskQueue } from './serialTaskQueue';
+import { broadcastCrossTab, subscribeCrossTab, withCrossTabLock } from './crossTab';
 import { applyLibraryChanges, type LibraryEditBatch } from './libraryEdits';
 import { stripUnsafeFilenameControls } from './filename';
 import { countSgfGames, countSgfMoves, sgfTrailingGames } from './sgfScan';
@@ -91,8 +92,18 @@ const DB_NAME = 'web-katrain-library';
 const DB_VERSION = 1;
 const ITEM_STORE = 'items';
 const META_STORE = 'meta';
+/** Held across every tab while one of them reads, changes and writes the library. */
+const LIBRARY_LOCK_NAME = 'web-katrain:library-lock:v1';
+/** Where a tab says it changed the library, so the others read it again. */
+const LIBRARY_CHANNEL_NAME = 'web-katrain:library-changes:v1';
 
 let memoryItems: LibraryItem[] | null = null;
+/**
+ * The localStorage text `memoryItems` was read from or written as. Another tab
+ * writing the fallback changes that text, and a cache that did not notice
+ * wrote its own older copy back over the other tab's save.
+ */
+let memoryItemsRaw: string | null = null;
 
 const createId = (): string => {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
@@ -674,29 +685,101 @@ const loadFromIndexedDb = async (): Promise<LibraryItem[]> => {
   }
 };
 
-const saveToIndexedDb = async (items: LibraryItem[], alreadyNormalized = false): Promise<void> => {
+const sameTags = (a: readonly string[] | undefined, b: readonly string[] | undefined): boolean => {
+  const left = a ?? [];
+  const right = b ?? [];
+  return left.length === right.length && left.every((tag, index) => tag === right[index]);
+};
+
+/**
+ * Whether two records would store the same thing. Metadata and the move count
+ * are left out: both are read afresh from the SGF whenever a record is loaded,
+ * so a stored copy of them is never what anyone sees.
+ */
+const sameLibraryRecord = (a: LibraryItem, b: LibraryItem): boolean => {
+  if (
+    a.id !== b.id
+    || a.type !== b.type
+    || a.name !== b.name
+    || a.parentId !== b.parentId
+    || a.createdAt !== b.createdAt
+    || a.updatedAt !== b.updatedAt
+  ) return false;
+  if (a.type === 'folder' || b.type === 'folder') return true;
+  return a.sgf === b.sgf && a.size === b.size && !!a.favorite === !!b.favorite && sameTags(a.tags, b.tags);
+};
+
+type LibraryWrite = { put: LibraryItem[]; remove: string[] };
+
+/** The records to put and the ids to delete that turn `before` into `after`. */
+export const diffLibraryItems = (before: readonly LibraryItem[], after: readonly LibraryItem[]): LibraryWrite => {
+  const previous = new Map(before.map((item) => [item.id, item]));
+  const kept = new Set(after.map((item) => item.id));
+  return {
+    put: after.filter((item) => {
+      const prior = previous.get(item.id);
+      return !prior || !sameLibraryRecord(prior, item);
+    }),
+    remove: before.filter((item) => !kept.has(item.id)).map((item) => item.id),
+  };
+};
+
+/**
+ * Writes `items` as the library, one record at a time, and says whether
+ * anything was written.
+ *
+ * Every save used to clear the store and put back every record. Besides the
+ * cost -- a star toggled on one of 3,000 games rewrote all 3,000 -- that made
+ * each save a whole-library snapshot, and with the installed app and a
+ * browser tab open, whichever saved last erased what the other had added. Now
+ * a save puts only the records that changed and deletes only the ones that
+ * went, measured against `base`: what this task read before changing it. A
+ * caller replacing the library outright passes no base, and the records in
+ * the database are read for the comparison.
+ */
+const saveToIndexedDb = async (
+  items: LibraryItem[],
+  alreadyNormalized = false,
+  base?: readonly LibraryItem[]
+): Promise<boolean> => {
+  const next = alreadyNormalized ? items : normalizeLibraryItems(items);
+  const stored = base ?? await loadFromIndexedDb();
+  const { put, remove } = diffLibraryItems(stored, next);
+  if (put.length === 0 && remove.length === 0) {
+    setPreloadedVersion(PRELOADED_VERSION);
+    return false;
+  }
   const db = await openLibraryDb();
   try {
     const tx = db.transaction([ITEM_STORE, META_STORE], 'readwrite');
     const store = tx.objectStore(ITEM_STORE);
-    store.clear();
-    for (const item of alreadyNormalized ? items : normalizeLibraryItems(items)) store.put(item);
+    for (const id of remove) store.delete(id);
+    for (const item of put) store.put(item);
     tx.objectStore(META_STORE).put({ key: 'updatedAt', value: Date.now() });
     tx.objectStore(META_STORE).put({ key: 'schemaVersion', value: DB_VERSION });
     await transactionDone(tx);
     setPreloadedVersion(PRELOADED_VERSION);
+    return true;
   } finally {
     db.close();
   }
 };
 
 const loadFallbackLibrary = (): LibraryItem[] => {
-  if (memoryItems) return memoryItems;
+  const raw = readLocalStorage(LEGACY_STORAGE_KEY);
+  if (memoryItems && raw === memoryItemsRaw) return memoryItems;
   // Use the same version check as IndexedDB, including on the first load.
   // Saving records initialization only after the library is persisted.
-  const ensured = ensurePreloadedLibrary(safeParse(readLocalStorage(LEGACY_STORAGE_KEY)));
+  const ensured = ensurePreloadedLibrary(safeParse(raw));
   memoryItems = ensured.items;
+  memoryItemsRaw = raw;
   return memoryItems;
+};
+
+/** Keep the in-memory copy, noting which stored text it matches. */
+const rememberLibrary = (items: LibraryItem[]): void => {
+  memoryItems = items;
+  memoryItemsRaw = readLocalStorage(LEGACY_STORAGE_KEY);
 };
 
 /**
@@ -713,7 +796,9 @@ const loadFallbackLibrary = (): LibraryItem[] => {
 const saveFallbackLibrary = (items: LibraryItem[]): 'saved' | 'rejected' | 'no-storage' => {
   memoryItems = normalizeLibraryItems(items);
   if (!getLocalStorage()) return 'no-storage';
-  if (!writeLocalStorage(LEGACY_STORAGE_KEY, JSON.stringify(memoryItems))) return 'rejected';
+  const serialized = JSON.stringify(memoryItems);
+  if (!writeLocalStorage(LEGACY_STORAGE_KEY, serialized)) return 'rejected';
+  memoryItemsRaw = serialized;
   setPreloadedVersion(PRELOADED_VERSION);
   return 'saved';
 };
@@ -800,10 +885,10 @@ const loadLibrarySnapshot = async (): Promise<LibraryItem[]> => {
     // failure worth having when the alternative is losing one for good.
     if (hasUnflushedFallback()) {
       const merged = mergeLibrariesByNewest(items, loadFallbackLibrary());
-      await saveToIndexedDb(merged);
-      memoryItems = merged;
+      if (await saveToIndexedDb(merged, true, items)) announceSavedLibrary();
       setFallbackUnflushed(false);
       markMigrated();
+      rememberLibrary(merged);
       return merged;
     }
     const legacyRaw = readLocalStorage(LEGACY_STORAGE_KEY);
@@ -813,7 +898,7 @@ const loadLibrarySnapshot = async (): Promise<LibraryItem[]> => {
       items = safeParse(legacyRaw);
       const ensured = ensurePreloadedLibrary(items);
       items = ensured.items;
-      await saveToIndexedDb(items);
+      if (await saveToIndexedDb(items, false, [])) announceSavedLibrary();
       writeLocalStorage(MIGRATION_FLAG_KEY, 'true');
       return items;
     }
@@ -822,8 +907,8 @@ const loadLibrarySnapshot = async (): Promise<LibraryItem[]> => {
     // first-run samples from an existing collection the user has cleared.
     const ensured = ensurePreloadedLibrary(items);
     if (ensured.changed) {
+      if (await saveToIndexedDb(ensured.items, false, items)) announceSavedLibrary();
       items = ensured.items;
-      await saveToIndexedDb(items);
     }
     return items;
   } catch (error) {
@@ -883,8 +968,13 @@ const persistFallback = (items: LibraryItem[]): void => {
   }
 };
 
-/** @see the note above `persistFallback` for why a fallback can reject. */
-const saveLibrarySnapshot = async (items: LibraryItem[]): Promise<void> => {
+/**
+ * @see the note above `persistFallback` for why a fallback can reject.
+ *
+ * `base` is the library this task read before changing it; only the
+ * difference is written. Without one the stored library is replaced.
+ */
+const saveLibrarySnapshot = async (items: LibraryItem[], base?: readonly LibraryItem[]): Promise<void> => {
   const normalized = normalizeLibraryItems(items);
   const hasIndexedDb = !!getIndexedDB();
   if (!hasIndexedDb || idbLoadFailed) {
@@ -892,21 +982,57 @@ const saveLibrarySnapshot = async (items: LibraryItem[]): Promise<void> => {
     // Only a database that exists can come back and read over this. Where
     // there is none, the fallback is simply the store.
     if (hasIndexedDb) setFallbackUnflushed(true);
+    announceSavedLibrary();
     return;
   }
   try {
     // Normalised just above; a second pass re-read every game's metadata.
-    await saveToIndexedDb(normalized, true);
-    memoryItems = normalized;
+    const wrote = await saveToIndexedDb(normalized, true, base);
     if (hasUnflushedFallback()) setFallbackUnflushed(false);
     markMigrated();
+    rememberLibrary(normalized);
+    if (wrote) announceSavedLibrary();
   } catch {
     persistFallback(normalized);
     setFallbackUnflushed(true);
+    announceSavedLibrary();
   }
 };
 
-const runLibraryTask = createSerialTaskQueue();
+const localLibraryListeners = new Set<() => void>();
+
+/** Tell the other tabs; this tab's own views already hold what they saved. */
+function announceSavedLibrary(): void {
+  broadcastCrossTab(LIBRARY_CHANNEL_NAME, { type: 'library-changed' });
+}
+
+/**
+ * Calls `listener` when the library changes underneath this view: saved by
+ * another tab, or announced in this one with `announceLibraryChange`.
+ */
+export const subscribeToLibraryChanges = (listener: () => void): (() => void) => {
+  localLibraryListeners.add(listener);
+  const stopCrossTab = subscribeCrossTab(LIBRARY_CHANNEL_NAME, () => listener());
+  return () => {
+    localLibraryListeners.delete(listener);
+    stopCrossTab();
+  };
+};
+
+/** For a write made outside the Library panel that the panel should show. */
+export const announceLibraryChange = (): void => {
+  for (const listener of [...localLibraryListeners]) listener();
+};
+
+const runQueuedLibraryTask = createSerialTaskQueue();
+
+/**
+ * Each tab orders its own library tasks with a queue, and a lock orders them
+ * across tabs. Without the lock two tabs could each read the library, change
+ * it and write it back, the second write undoing the first.
+ */
+const runLibraryTask = <T>(task: () => Promise<T>): Promise<T> =>
+  runQueuedLibraryTask(() => withCrossTabLock(LIBRARY_LOCK_NAME, task));
 
 let gameSaveRequestId = 0;
 /** Order game-save UI notifications by request, independent of storage latency. */
@@ -928,7 +1054,7 @@ export const updateStoredLibrary = <T>(
   // to rows at 3,000 games. A fallback-only library still writes, since that
   // write is what keeps the fallback current.
   const unchanged = mutation.items === loaded && !!getIndexedDB() && !idbLoadFailed;
-  if (!unchanged) await saveLibrarySnapshot(mutation.items);
+  if (!unchanged) await saveLibrarySnapshot(mutation.items, loaded);
   return mutation.result;
 });
 
@@ -936,11 +1062,12 @@ export const updateStoredLibrary = <T>(
 export const createLibraryEditSaver = () => {
   let savedRevision = 0;
   return (batches: LibraryEditBatch[]): Promise<{ items: LibraryItem[]; revision: number }> => runLibraryTask(async () => {
-    let items = await loadLibrarySnapshot();
+    const loaded = await loadLibrarySnapshot();
+    let items = loaded;
     const pending = batches.filter(batch => batch.revision > savedRevision);
     for (const batch of pending) items = applyLibraryChanges(items, batch.changes);
     if (pending.length) {
-      await saveLibrarySnapshot(items);
+      await saveLibrarySnapshot(items, loaded);
       // A later batch can contain earlier in-flight edits. Do not replay those
       // over another caller's intervening save once they have succeeded.
       savedRevision = pending[pending.length - 1].revision;
