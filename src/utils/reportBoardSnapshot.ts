@@ -49,10 +49,50 @@ function drawSquare(ctx: CanvasRenderingContext2D, x: number, y: number, r: numb
   ctx.restore();
 }
 
+function drawCross(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - r, y - r);
+  ctx.lineTo(x + r, y + r);
+  ctx.moveTo(x + r, y - r);
+  ctx.lineTo(x - r, y + r);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** A move number on its stone, in the stone's opposite colour. */
+function drawStoneNumber(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, text: string, stone: 'black' | 'white') {
+  ctx.save();
+  ctx.fillStyle = stone === 'black' ? '#ffffff' : '#020617';
+  const size = text.length >= 3 ? r * 0.82 : text.length === 2 ? r * 1.0 : r * 1.2;
+  ctx.font = `700 ${size.toFixed(1)}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y + r * 0.06);
+  ctx.restore();
+}
+
+export type ReportDiagramNumber = { x: number; y: number; text: string; player: 'black' | 'white' };
+
+/**
+ * A report diagram as a PNG data URL. Two forms:
+ *
+ * - `playedMove` and `bestMove`: the position after the move, the played stone
+ *   ringed and the engine's choice squared;
+ * - `numbered` and `playedPoint`: the position before the move with the
+ *   engine's line on it as numbered stones (`buildContinuationDiagram`), and
+ *   the point that was played crossed out -- or ringed, when the line itself
+ *   puts a stone there.
+ */
 export function captureReportBoardSnapshot(args: {
   board: BoardState;
   playedMove?: Move | null;
   bestMove?: string | null;
+  numbered?: readonly ReportDiagramNumber[];
+  playedPoint?: { x: number; y: number } | null;
 }): string | null {
   if (typeof document === 'undefined') return null;
   const boardSize = normalizeBoardSize(args.board.length, DEFAULT_BOARD_SIZE);
@@ -132,6 +172,18 @@ export function captureReportBoardSnapshot(args: {
         const { px, py } = boardPoint(best.x, best.y, cell);
         drawSquare(ctx, px, py, stoneRadius * 0.72, '#16a34a');
       }
+    }
+
+    for (const marker of args.numbered ?? []) {
+      const { px, py } = boardPoint(marker.x, marker.y, cell);
+      drawStoneNumber(ctx, px, py, stoneRadius, marker.text, marker.player);
+    }
+
+    const played = args.playedPoint;
+    if (played && played.x >= 0 && played.y >= 0 && played.x < boardSize && played.y < boardSize) {
+      const { px, py } = boardPoint(played.x, played.y, cell);
+      if (args.board[played.y]?.[played.x]) drawRing(ctx, px, py, stoneRadius + 3, '#dc2626');
+      else drawCross(ctx, px, py, stoneRadius * 0.6, '#dc2626');
     }
 
     return canvas.toDataURL('image/png');

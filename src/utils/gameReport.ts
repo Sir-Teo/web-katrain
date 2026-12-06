@@ -382,6 +382,47 @@ function playerLabel(player: Player): string {
   return player === 'black' ? 'Black' : 'White';
 }
 
+/**
+ * The engine's suggested line for a report entry: its first choice, then that
+ * candidate's principal variation. KataGo's PV usually starts with the
+ * candidate itself; when it does not, the candidate is put in front.
+ */
+export function getEntryContinuation(entry: Pick<MoveReportEntry, 'topMove' | 'pv'>): string[] {
+  const pv = entry.pv ?? [];
+  return entry.topMove && (pv.length === 0 || pv[0] !== entry.topMove) ? [entry.topMove, ...pv] : [...pv];
+}
+
+/** One position of the printed graph: Black's win rate (0-1) and score lead, or null where unanalysed. */
+export type ReportGraphPoint = { moveNumber: number; winRate: number | null; scoreLead: number | null };
+
+/**
+ * The win rate and score lead of every position on the line, from whatever
+ * analysis it has -- the quick graph's value-only sweep included, since a
+ * graph is what that sweep is for. `range` keeps moves by move number, as the
+ * on-screen graph's phase view does.
+ */
+export function collectReportGraphPoints(
+  lineNodes: readonly GameNode[],
+  range?: { start: number; end: number } | null
+): ReportGraphPoint[] {
+  const points: ReportGraphPoint[] = [];
+  for (const node of lineNodes) {
+    const moveNumber = node.gameState.moveHistory.length;
+    if (range && (moveNumber < range.start || moveNumber > range.end)) continue;
+    // Setup and comment nodes share a move number with the move before them;
+    // the graph keeps one point per number, the latest.
+    if (points.length > 0 && points[points.length - 1]!.moveNumber === moveNumber) points.pop();
+    const winRate = node.analysis?.rootWinRate;
+    const scoreLead = node.analysis?.rootScoreLead;
+    points.push({
+      moveNumber,
+      winRate: typeof winRate === 'number' && Number.isFinite(winRate) ? winRate : null,
+      scoreLead: typeof scoreLead === 'number' && Number.isFinite(scoreLead) ? scoreLead : null,
+    });
+  }
+  return points;
+}
+
 export function describeReportSwing(entry: MoveReportEntry): string {
   const player = playerLabel(entry.player);
   const wasLeadingBefore =
