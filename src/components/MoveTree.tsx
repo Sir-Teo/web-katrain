@@ -74,7 +74,7 @@ const RAPID_NAVIGATION_MS = 250;
 const nowMs = (): number =>
   typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
 
-export const MoveTree: React.FC<{ onSelectNode?: (node: GameNode) => void }> = ({ onSelectNode }) => {
+const MoveTreeView: React.FC<{ onSelectNode?: (node: GameNode) => void }> = ({ onSelectNode }) => {
   const {
     rootNode,
     currentNode,
@@ -839,3 +839,10 @@ export const MoveTree: React.FC<{ onSelectNode?: (node: GameNode) => void }> = (
     </div>
   );
 };
+
+/**
+ * Memoized: the app shell re-renders for its own state (menus, hover, the
+ * save indicator), and this has nothing to redraw for those. It reads the
+ * store itself for what it shows.
+ */
+export const MoveTree = React.memo(MoveTreeView);

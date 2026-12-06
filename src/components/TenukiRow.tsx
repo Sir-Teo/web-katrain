@@ -16,7 +16,7 @@ import { formatMoveLabel } from './layout/ui-utils';
  * desktop dashboard and the mobile panel keep separate markup by design and
  * this control should not be written twice to sit in both.
  */
-export const TenukiRow: React.FC<{
+const TenukiRowView: React.FC<{
   className?: string;
   /**
    * Controls that share the row: on the phone panel every band of height is
@@ -66,3 +66,10 @@ export const TenukiRow: React.FC<{
     </div>
   );
 };
+
+/**
+ * Memoized: the app shell re-renders for its own state (menus, hover, the
+ * save indicator), and this has nothing to redraw for those. It reads the
+ * store itself for what it shows.
+ */
+export const TenukiRow = React.memo(TenukiRowView);

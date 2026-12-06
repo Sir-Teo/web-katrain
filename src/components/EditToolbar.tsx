@@ -132,7 +132,7 @@ const toolButtonClass = (active: boolean) =>
       : 'bg-[var(--ui-surface)] border-[var(--ui-border)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]',
   ].join(' ');
 
-export const EditToolbar: React.FC<{ isMobile?: boolean; analysisCommandBarVisible?: boolean; docked?: boolean; hideIdleLauncher?: boolean }> = ({
+const EditToolbarView: React.FC<{ isMobile?: boolean; analysisCommandBarVisible?: boolean; docked?: boolean; hideIdleLauncher?: boolean }> = ({
   isMobile = false,
   analysisCommandBarVisible = false,
   docked = false,
@@ -620,3 +620,10 @@ export const EditToolbar: React.FC<{ isMobile?: boolean; analysisCommandBarVisib
     </div>
   );
 };
+
+/**
+ * Memoized: the app shell re-renders for its own state (menus, hover, the
+ * save indicator), and this has nothing to redraw for those. It reads the
+ * store itself for what it shows.
+ */
+export const EditToolbar = React.memo(EditToolbarView);

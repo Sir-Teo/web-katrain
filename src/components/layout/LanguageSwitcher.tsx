@@ -19,7 +19,7 @@ interface LanguageSwitcherProps {
   className?: string;
 }
 
-export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ appLocale, onLocaleChange, className }) => {
+const LanguageSwitcherView: React.FC<LanguageSwitcherProps> = ({ appLocale, onLocaleChange, className }) => {
   const t = useT();
   // The switcher shows the language on screen, not the one stored. A stored
   // French (from when every Kaya locale was offered) renders English, so
@@ -202,3 +202,10 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ appLocale, o
     </div>
   );
 };
+
+/**
+ * Memoized: the app shell re-renders for its own state (menus, hover, the
+ * save indicator), and this has nothing to redraw for those. It reads the
+ * store itself for what it shows.
+ */
+export const LanguageSwitcher = React.memo(LanguageSwitcherView);

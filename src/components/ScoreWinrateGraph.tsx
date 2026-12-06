@@ -72,7 +72,7 @@ function formatPointLoss(pointsLost: number): string {
   return pointsLost < 0 ? `Gain ${Math.abs(pointsLost).toFixed(1)}` : `Loss ${pointsLost.toFixed(1)}`;
 }
 
-export const ScoreWinrateGraph: React.FC<{
+const ScoreWinrateGraphView: React.FC<{
   showScore: boolean;
   showWinrate: boolean;
   /** Per-move thinking time from the SGF clock, drawn as bars along the foot. */
@@ -637,3 +637,10 @@ export const ScoreWinrateGraph: React.FC<{
     </div>
   );
 };
+
+/**
+ * Memoized: the app shell re-renders for its own state (menus, hover, the
+ * save indicator), and this has nothing to redraw for those. It reads the
+ * store itself for what it shows.
+ */
+export const ScoreWinrateGraph = React.memo(ScoreWinrateGraphView);

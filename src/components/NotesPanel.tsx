@@ -257,7 +257,7 @@ function NotePreview({ note }: { note: string }) {
   );
 }
 
-export const NotesPanel: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNotes, showShapeCoach = true, focusRequest = 0 }) => {
+const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNotes, showShapeCoach = true, focusRequest = 0 }) => {
   const {
     rootNode,
     currentNode,
@@ -870,3 +870,10 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({ showInfo, detailed, show
     </div>
   );
 };
+
+/**
+ * Memoized: the app shell re-renders for its own state (menus, hover, the
+ * save indicator), and this has nothing to redraw for those. It reads the
+ * store itself for what it shows.
+ */
+export const NotesPanel = React.memo(NotesPanelView);

@@ -518,6 +518,9 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     };
   }, [pop, closePopWithFocus]);
 
+  // Stable, so the memoized switcher skips the dashboard's re-renders.
+  const changeLocale = useCallback((appLocale: GameSettings['appLocale']) => updateSettings({ appLocale }), [updateSettings]);
+
   // ---- command bar metrics ----
   // The point Play best would play, named; the strip under the board reads the
   // rest. Withheld during a drill for the same reason the strip withholds it.
@@ -749,7 +752,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
 
         <LanguageSwitcher
           appLocale={settings.appLocale}
-          onLocaleChange={(appLocale) => updateSettings({ appLocale })}
+          onLocaleChange={changeLocale}
           className="dashboard-language-switcher"
         />
 

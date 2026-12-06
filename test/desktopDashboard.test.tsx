@@ -150,7 +150,10 @@ describe('DesktopDashboard', () => {
 
     expect(source).toContain("import { LanguageSwitcher } from '../layout/LanguageSwitcher';");
     expect(source).toContain('className="dashboard-language-switcher"');
-    expect(source).toContain('onLocaleChange={(appLocale) => updateSettings({ appLocale })}');
+    // Through a stable handler, so the memoized switcher skips the dashboard's
+    // own re-renders; it still writes the setting.
+    expect(source).toContain('onLocaleChange={changeLocale}');
+    expect(source).toContain('const changeLocale = useCallback((appLocale: GameSettings[\'appLocale\']) => updateSettings({ appLocale }), [updateSettings]);');
     expect(readFileSync('src/index.css', 'utf8')).toContain('@media (min-width: 1280px)');
     expect(css).toContain('.wk-dashboard .dashboard-language-switcher');
     expect(css).toContain('.wk-dashboard[data-layout="compact"] .dashboard-language-switcher');

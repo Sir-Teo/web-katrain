@@ -434,9 +434,16 @@ const GameInfoPanelContent: React.FC = () => {
   );
 };
 
-export const GameInfoPanel: React.FC = () => {
+const GameInfoPanelView: React.FC = () => {
   const gameRootId = useGameStore(state => state.rootNode.id);
   // Drafts and editor state belong to one game. A file opened while an input
   // is focused must not carry those drafts into the replacement game's fields.
   return <GameInfoPanelContent key={gameRootId} />;
 };
+
+/**
+ * Memoized: the app shell re-renders for its own state (menus, hover, the
+ * save indicator), and this has nothing to redraw for those. It reads the
+ * store itself for what it shows.
+ */
+export const GameInfoPanel = React.memo(GameInfoPanelView);

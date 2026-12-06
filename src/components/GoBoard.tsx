@@ -257,7 +257,7 @@ const ACTIVE_COORDINATE_STYLE: React.CSSProperties = {
   fontWeight: 900,
 };
 
-export const GoBoard: React.FC<GoBoardProps> = ({
+const GoBoardView: React.FC<GoBoardProps> = ({
   hoveredMove,
   onHoverMove,
   pvUpToMove,
@@ -3886,3 +3886,10 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     </div>
   );
 };
+
+/**
+ * Memoized: the app shell re-renders for its own state (menus, hover, the
+ * save indicator), and this has nothing to redraw for those. It reads the
+ * store itself for what it shows.
+ */
+export const GoBoard = React.memo(GoBoardView);
