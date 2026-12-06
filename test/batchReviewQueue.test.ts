@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BATCH_KEY_SEARCHES_PER_GAME,
   BATCH_PUZZLE_SEARCHES_PER_GAME,
+  batchJobFraction,
+  describeBatchJob,
+  describeBatchQueue,
+  describeBatchQueued,
   estimateBatchRemainingMs,
   formatBatchEta,
   nextBatchJob,
@@ -93,6 +97,53 @@ describe('batch review queue', () => {
     expect(normalizeBatchJob({ ...good, order: 'first' })).toBeNull();
     expect(normalizeBatchJob({ ...good, phase: 'deep', done: -3, title: '' })).toMatchObject({ phase: null, done: 0, title: 'Untitled game' });
     expect(normalizeBatchJob(null)).toBeNull();
+  });
+});
+
+describe('batch review wording', () => {
+  const rates = { passMs: 100, keyMs: 1000 };
+  const view = (jobs: BatchReviewJob[], extra: Partial<Parameters<typeof describeBatchQueue>[0]> = {}) =>
+    describeBatchQueue({ jobs, paused: false, hold: null, waitingForEngine: false, otherTab: false, error: null, rates, ...extra });
+
+  it('says what was queued and why the rest was not', () => {
+    expect(describeBatchQueued({ added: 2, skipped: 0 })).toEqual({ message: 'Queued 2 games for Batch review.', type: 'success' });
+    expect(describeBatchQueued({ added: 1, skipped: 1, invalid: 2 })).toEqual({
+      message: 'Queued 1 game for Batch review. 1 game already queued or reviewed. 2 games could not be read.',
+      type: 'success',
+    });
+    expect(describeBatchQueued({ added: 0, skipped: 3 })).toEqual({ message: 'Nothing new to review: 3 games already queued or reviewed.', type: 'info' });
+    expect(describeBatchQueued({ added: 0, skipped: 0 }).type).toBe('info');
+  });
+
+  it("names the queue's state, holds before the engine wait", () => {
+    expect(view([])).toBe('Nothing queued yet.');
+    expect(view([job('a', { status: 'done' })])).toBe('Every game in the queue is done.');
+    const queued = [job('a', { positions: 10 })];
+    expect(view(queued)).toMatch(/^Reviewing in the background\. 1 game left, about \d+ minutes?\.$/);
+    expect(view(queued, { paused: true })).toMatch(/^Paused\. 1 game left/);
+    expect(view(queued, { hold: 'hidden', waitingForEngine: true })).toMatch(/^Paused while this tab is in the background\. 1 game left/);
+    expect(view(queued, { waitingForEngine: true })).toMatch(/^Waiting while the engine works on your own analysis\./);
+    expect(view(queued, { otherTab: true })).toMatch(/^Running in another tab or window\./);
+    expect(view(queued, { error: 'The engine stopped.', paused: true })).toBe('The engine stopped.');
+  });
+
+  it("describes a job's row and how far it has got", () => {
+    expect(describeBatchJob(job('a'))).toBe('Waiting');
+    const pass = job('a', { status: 'running', phase: 'pass', done: 25, total: 50 });
+    expect(describeBatchJob(pass)).toBe('First pass: 25 of 50 positions');
+    expect(batchJobFraction(pass)).toBeCloseTo(0.3);
+    const keys = job('a', { status: 'running', phase: 'keyMoves', done: 12, total: 24 });
+    expect(describeBatchJob(keys)).toBe('Key moves: 12 of 24 positions');
+    expect(batchJobFraction(keys)).toBeCloseTo(0.75);
+    const puzzles = job('a', { status: 'running', phase: 'puzzles', done: 0, total: 0 });
+    expect(describeBatchJob(puzzles)).toBe('Puzzle positions: 0 of 0');
+    expect(batchJobFraction(puzzles)).toBe(1);
+    expect(describeBatchJob(job('a', { status: 'done', puzzles: 1 }))).toBe('Reviewed, 1 new puzzle');
+    expect(describeBatchJob(job('a', { status: 'done', puzzles: 0 }))).toBe('Reviewed');
+    expect(batchJobFraction(job('a', { status: 'done' }))).toBe(1);
+    expect(describeBatchJob(job('a', { status: 'failed', error: 'Engine error' }))).toBe('Failed: Engine error');
+    expect(batchJobFraction(job('a', { status: 'failed' }))).toBe(0);
+    expect(describeBatchJob(job('a', { status: 'canceled' }))).toBe('Canceled');
   });
 });
 

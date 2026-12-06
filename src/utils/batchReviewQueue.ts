@@ -1,4 +1,5 @@
 import { getIndexedDB } from './storage';
+import { DEVICE_HOLD_TEXT, type DeviceHold } from './deviceLoad';
 
 /**
  * Batch review's queue: the games waiting to be reviewed in the background,
@@ -164,6 +165,69 @@ export function formatBatchEta(ms: number): string {
   if (minutes < 60) return `about ${minutes} minute${minutes === 1 ? '' : 's'}`;
   const hours = Math.round(minutes / 6) / 10;
   return `about ${hours} hour${hours === 1 ? '' : 's'}`;
+}
+
+const games = (count: number): string => `${count} game${count === 1 ? '' : 's'}`;
+
+/** The toast for games handed to the queue. */
+export function describeBatchQueued(result: { added: number; skipped: number; invalid?: number }): { message: string; type: 'success' | 'info' } {
+  const notes: string[] = [];
+  if (result.skipped > 0) notes.push(`${games(result.skipped)} already queued or reviewed.`);
+  if (result.invalid) notes.push(`${games(result.invalid)} could not be read.`);
+  if (result.added > 0) {
+    return { message: [`Queued ${games(result.added)} for Batch review.`, ...notes].join(' '), type: 'success' };
+  }
+  return { message: notes.length > 0 ? `Nothing new to review: ${notes.join(' ')}` : 'No games to review.', type: 'info' };
+}
+
+/** What the queue as a whole is doing, in a sentence, for the panel's status line. */
+export function describeBatchQueue(view: {
+  jobs: readonly BatchReviewJob[];
+  paused: boolean;
+  hold: DeviceHold | null;
+  waitingForEngine: boolean;
+  otherTab: boolean;
+  error: string | null;
+  rates: { passMs: number; keyMs: number };
+}): string {
+  const active = view.jobs.filter(isActive);
+  if (view.error) return view.error;
+  if (active.length === 0) return view.jobs.length > 0 ? 'Every game in the queue is done.' : 'Nothing queued yet.';
+  const left = `${games(active.length)} left, ${formatBatchEta(estimateBatchRemainingMs(view.jobs, view.rates))}.`;
+  if (view.paused) return `Paused. ${left}`;
+  if (view.hold) return `${DEVICE_HOLD_TEXT[view.hold]} ${left}`;
+  if (view.otherTab) return `Running in another tab or window. ${left}`;
+  if (view.waitingForEngine) return `Waiting while the engine works on your own analysis. ${left}`;
+  return `Reviewing in the background. ${left}`;
+}
+
+/** One job's state, for its row in the panel. */
+export function describeBatchJob(job: Pick<BatchReviewJob, 'status' | 'phase' | 'done' | 'total' | 'error' | 'puzzles'>): string {
+  switch (job.status) {
+    case 'queued':
+      return 'Waiting';
+    case 'running':
+      if (job.phase === 'pass') return `First pass: ${job.done} of ${job.total} positions`;
+      if (job.phase === 'keyMoves') return `Key moves: ${job.done} of ${job.total} positions`;
+      if (job.phase === 'puzzles') return `Puzzle positions: ${job.done} of ${job.total}`;
+      return 'Starting';
+    case 'done':
+      return job.puzzles > 0 ? `Reviewed, ${job.puzzles} new puzzle${job.puzzles === 1 ? '' : 's'}` : 'Reviewed';
+    case 'failed':
+      return job.error ? `Failed: ${job.error}` : 'Failed';
+    case 'canceled':
+      return 'Canceled';
+  }
+}
+
+/** How far a job has got, 0 to 1: the pass is most of a review, the deeper steps the rest. */
+export function batchJobFraction(job: Pick<BatchReviewJob, 'status' | 'phase' | 'done' | 'total'>): number {
+  if (job.status === 'done') return 1;
+  if (job.status !== 'running' || !job.phase) return 0;
+  const within = job.total > 0 ? Math.min(1, job.done / job.total) : 1;
+  if (job.phase === 'pass') return 0.6 * within;
+  if (job.phase === 'keyMoves') return 0.6 + 0.3 * within;
+  return 0.9 + 0.1 * within;
 }
 
 // ---------------------------------------------------------------------------

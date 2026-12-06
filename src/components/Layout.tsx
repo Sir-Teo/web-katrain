@@ -167,6 +167,8 @@ import { getPvAnimationProgress } from '../utils/pvAnimation';
 import { resolveCandidatePreview } from '../utils/candidatePreview';
 import { commitPendingGameDrafts, GAME_DRAFT_COMMITTED_EVENT } from '../utils/gameDrafts';
 import { usePracticeDue } from '../hooks/usePracticeDue';
+import { StudyDialogsHost } from './StudyDialogsHost';
+import { useStudyDialogs } from '../store/studyDialogsStore';
 
 const settingsModalChunk = createWarmableLazy(() => import('./SettingsModal'), (module) => module.SettingsModal);
 const SettingsModal = settingsModalChunk.Component;
@@ -598,6 +600,11 @@ export const Layout: React.FC = () => {
   const [practiceReturnHome, setPracticeReturnHome] = useState(false);
   // Loads the cards and keeps the "due" badges current.
   const practiceDue = usePracticeDue();
+  // Batch review and Progress (store/studyDialogsStore, drawn by StudyDialogsHost).
+  const isStudyDialogOpen = useStudyDialogs((state) => state.open !== null);
+  const openBatchReview = useCallback(() => useStudyDialogs.getState().openDialog('batch-review'), []);
+  const openProgress = useCallback(() => useStudyDialogs.getState().openDialog('progress'), []);
+  const openPracticeFromStudy = useCallback(() => setIsPracticeOpen(true), []);
   const [isProblemOpen, setIsProblemOpen] = useState(false);
   const [isKifuPrintOpen, setIsKifuPrintOpen] = useState(false);
   const [noteFocusRequest, setNoteFocusRequest] = useState(0);
@@ -3191,6 +3198,7 @@ export const Layout: React.FC = () => {
     isLessonsOpen ||
     isGuessMoveOpen ||
     isPracticeOpen ||
+    isStudyDialogOpen ||
     isProblemOpen ||
     isPhotoBoardOpen ||
     isPasteSgfOpen ||
@@ -3518,6 +3526,15 @@ export const Layout: React.FC = () => {
             }}
           />
         )}
+        <StudyDialogsHost
+          onOpenPractice={openPracticeFromStudy}
+          onOpenGame={(sgf) => {
+            void handleLoadFromLibrary(sgf).then((loaded) => {
+              // A queued copy, not the library item: saving must not overwrite the item.
+              if (loaded) setLoadedLibraryFile(null);
+            });
+          }}
+        />
         {isPracticeOpen && (
           <PracticeModal onClose={() => {
             setIsPracticeOpen(false);
@@ -3727,6 +3744,8 @@ export const Layout: React.FC = () => {
         onScoreQuiz={() => setIsScoreQuizOpen(true)}
         onRankLadder={() => setIsTournamentOpen(true)}
         onProGames={() => setIsProGamesOpen(true)}
+        onBatchReview={openBatchReview}
+        onProgress={openProgress}
         onLessons={() => setIsLessonsOpen(true)}
         onGuessMove={() => setIsGuessMoveOpen(true)}
         onDrillMistakes={() => startMistakeDrill('both')}
@@ -3997,6 +4016,8 @@ export const Layout: React.FC = () => {
             onScoreQuiz={() => setIsScoreQuizOpen(true)}
             onRankLadder={() => setIsTournamentOpen(true)}
             onProGames={() => setIsProGamesOpen(true)}
+            onBatchReview={openBatchReview}
+            onProgress={openProgress}
             onSaveSgf={handleSaveCurrentSgf}
             onCopySgf={handleCopySgf}
             onCopyBoardText={() => { void handleCopyBoardText(); }}

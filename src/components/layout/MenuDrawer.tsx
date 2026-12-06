@@ -25,6 +25,8 @@ import {
   FaPuzzlePiece,
   FaLayerGroup,
   FaDownload,
+  FaTasks,
+  FaChartLine,
 } from 'react-icons/fa';
 import { practiceActionLabel, practiceDueBadgeText } from '../../hooks/usePracticeDue';
 import { APP_BUILD_LABEL, APP_COMMIT_URL } from '../../utils/appInfo';
@@ -66,6 +68,10 @@ interface MenuDrawerProps {
   onPractice?: () => void;
   /** Cards due now, shown as a badge on the Practice action. */
   practiceDueCount?: number;
+  /** Opens Batch review, the queue of games reviewed in the background. */
+  onBatchReview?: () => void;
+  /** Opens Progress, the figures across reviewed games. */
+  onProgress?: () => void;
   onProblem?: () => void;
   onCopy: () => void;
   onCopyText: () => void;
@@ -106,6 +112,8 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
   onDrillMistakes,
   onPractice,
   practiceDueCount = 0,
+  onBatchReview,
+  onProgress,
   onProblem,
   onCopy,
   onCopyText,
@@ -457,7 +465,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
               </button>
             </div>
           </div>
-          {(onLessons || onScoreQuiz || onRankLadder || onProGames || onGuessMove || onProblem || onDrillMistakes || onPractice) && (
+          {(onLessons || onScoreQuiz || onRankLadder || onProGames || onGuessMove || onProblem || onDrillMistakes || onPractice || onBatchReview || onProgress) && (
             <div>
               <div className="px-3 text-xs uppercase tracking-wide ui-text-faint mb-2">Study &amp; practice</div>
               <div className={menuActionGrid} data-menu-action-grid="study">
@@ -514,6 +522,32 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                     {practiceDueBadgeText(practiceDueCount) && (
                       <span className="practice-due-badge ml-auto" aria-hidden="true">{practiceDueBadgeText(practiceDueCount)}</span>
                     )}
+                  </button>
+                )}
+                {onBatchReview && (
+                  <button
+                    type="button"
+                    className={menuAction}
+                    title="Review several games in the background and keep their puzzles"
+                    onClick={() => {
+                      onBatchReview();
+                      onClose();
+                    }}
+                  >
+                    <FaTasks aria-hidden="true" /> Batch review
+                  </button>
+                )}
+                {onProgress && (
+                  <button
+                    type="button"
+                    className={menuAction}
+                    title="Accuracy, mistakes and level across your reviewed games"
+                    onClick={() => {
+                      onProgress();
+                      onClose();
+                    }}
+                  >
+                    <FaChartLine aria-hidden="true" /> Progress
                   </button>
                 )}
                 {onGuessMove && (
