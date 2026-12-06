@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { layoutSource } from './helpers/sourceFiles';
 
 const modal = readFileSync('src/components/ProGamesModal.tsx', 'utf8');
 const sweep = readFileSync('scripts/check-viewports.mjs', 'utf8');
@@ -67,7 +68,7 @@ describe('the sweep opens dialogs that have no shortcut', () => {
     // a real failure, but one that points at the sweep rather than at the app.
     // print-kifu is the reason this test exists: the dialog is kifu-print and
     // the command is print-kifu, and the first attempt used the wrong one.
-    const layout = readFileSync('src/components/Layout.tsx', 'utf8');
+    const layout = layoutSource();
     for (const id of ['about', 'lessons', 'pro-games', 'print-kifu', 'save-library']) {
       expect(layout, id).toContain(`id: '${id}',`);
     }

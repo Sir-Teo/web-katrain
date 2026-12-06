@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { normalizeStoredSettings, useGameStore } from '../src/store/gameStore';
+import { layoutSource } from './helpers/sourceFiles';
 import {
   DEFAULT_LAYOUT_PRESET,
   getLayoutSurfaces,
@@ -88,7 +89,7 @@ describe('layout preset wiring', () => {
   it('has every shell read the one table instead of its own copy', () => {
     const dashboard = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
     const rightPanel = readFileSync('src/components/layout/RightPanel.tsx', 'utf8');
-    const layout = readFileSync('src/components/Layout.tsx', 'utf8');
+    const layout = layoutSource();
 
     expect(dashboard).toContain('getLayoutSurfaces(settings.layoutPreset)');
     expect(dashboard).toContain('surfaces.navSkipButtons');
@@ -102,7 +103,7 @@ describe('layout preset wiring', () => {
 
   it('puts the switch in Settings and in the command palette', () => {
     const settingsModal = readFileSync('src/components/SettingsModal.tsx', 'utf8');
-    const layout = readFileSync('src/components/Layout.tsx', 'utf8');
+    const layout = layoutSource();
 
     expect(settingsModal).toContain('htmlFor="settings-layout-preset"');
     expect(settingsModal).toContain('id="settings-layout-preset"');

@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { layoutSource, storeSource } from './helpers/sourceFiles';
 
 describe('command palette availability', () => {
   it('uses the same navigation capabilities as the visible board controls', () => {
-    const source = readFileSync('src/components/Layout.tsx', 'utf8');
+    const source = layoutSource();
 
     expect(source).toContain("disabledReason: historyNavigation.back ? undefined : 'No previous move'");
     expect(source).toContain("disabledReason: historyNavigation.forward ? undefined : 'No next move'");
@@ -13,8 +14,8 @@ describe('command palette availability', () => {
   });
 
   it('offers a way to drop one pinned line without dropping the rest', () => {
-    const source = readFileSync('src/components/Layout.tsx', 'utf8');
-    const store = readFileSync('src/store/gameStore.ts', 'utf8');
+    const source = layoutSource();
+    const store = storeSource();
 
     // The palette pinned a line, recalled it, and cleared them all -- nothing
     // in between. A fifth pin you regretted cost you the four you wanted. The
@@ -36,7 +37,7 @@ describe('command palette availability', () => {
   });
 
   it('does not offer a no-op finish scoring command outside scoring mode', () => {
-    const source = readFileSync('src/components/Layout.tsx', 'utf8');
+    const source = layoutSource();
 
     expect(source).toContain("disabledReason: scoringMode ? undefined : 'Scoring mode is not active'");
   });

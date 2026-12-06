@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ReviewGameEntryView, type ReviewGameEntryViewProps } from '../src/components/ReviewGameEntry';
+import { layoutSource } from './helpers/sourceFiles';
 
 const noop = () => undefined;
 const render = (props: Partial<ReviewGameEntryViewProps> = {}) =>
@@ -93,7 +94,7 @@ describe('Review game is the single prominent way in', () => {
   });
 
   it('is in the command palette, with read-first beside it', () => {
-    const source = readFileSync('src/components/Layout.tsx', 'utf8');
+    const source = layoutSource();
 
     expect(source).toContain("id: 'review-game'");
     expect(source).toContain("id: 'read-first'");

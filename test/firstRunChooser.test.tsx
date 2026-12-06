@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { FirstRunChooserView } from '../src/components/FirstRunChooser';
 import { FIRST_RUN_OPTIONS, getFirstRunOptionText } from '../src/utils/firstRun';
+import { layoutSource } from './helpers/sourceFiles';
 
 const noop = () => undefined;
 
@@ -53,7 +54,7 @@ describe('FirstRunChooser', () => {
   });
 
   it('is offered again from Settings and the command palette', () => {
-    const layout = readFileSync('src/components/Layout.tsx', 'utf8');
+    const layout = layoutSource();
     const settingsModal = readFileSync('src/components/SettingsModal.tsx', 'utf8');
 
     expect(layout).toContain("id: 'choose-level'");

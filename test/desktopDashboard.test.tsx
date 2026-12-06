@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { APP_ISSUE_REPORT_URL } from '../src/utils/appInfo';
+import { layoutSource } from './helpers/sourceFiles';
 
 describe('DesktopDashboard', () => {
   it('keeps the primary desktop shell wired to issue reporting', () => {
@@ -110,7 +111,7 @@ describe('DesktopDashboard', () => {
   });
 
   it('makes Play best mean the engine\u2019s pick, not the configured bot\u2019s move', () => {
-    const layout = readFileSync('src/components/Layout.tsx', 'utf8');
+    const layout = layoutSource();
     const dashboard = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
 
     // Both buttons used to call requestAiMove, so review mode carried two
@@ -127,7 +128,7 @@ describe('DesktopDashboard', () => {
 
   it('offers teach mode on the shell where it could only be configured', () => {
     const dashboard = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
-    const layout = readFileSync('src/components/Layout.tsx', 'utf8');
+    const layout = layoutSource();
     const topBar = readFileSync('src/components/layout/TopControlBar.tsx', 'utf8');
 
     // The only control in the app was in TopControlBar's mobile tools sheet, so

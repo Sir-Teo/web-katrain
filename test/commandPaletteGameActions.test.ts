@@ -1,14 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { commandPaletteSource, LAYOUT_PATH } from './helpers/sourceFiles';
 
 const registry = () => {
-  const source = readFileSync('src/components/Layout.tsx', 'utf8');
-  const start = source.indexOf('const commandPaletteCommands: CommandPaletteCommand[] =');
-  expect(start).toBeGreaterThan(-1);
-  const end = source.indexOf('\n  const ', source.indexOf('\n  })();', start));
-  const text = source.slice(start, end);
-  // Guard the slice: an empty region would satisfy the presence checks vacuously
-  // only if they were negative, but it would fail loudly here instead.
+  const text = commandPaletteSource();
+  // Guard the read: an empty file would fail every presence check below for
+  // the wrong reason.
+  expect(text).toContain('export function buildCommandPaletteCommands(');
   expect(text.length).toBeGreaterThan(1000);
   return text;
 };
@@ -40,7 +38,7 @@ describe('command palette game actions', () => {
    * lives outside the registry; these read it where it actually is.
    */
   const playFromHereHandler = () => {
-    const source = readFileSync('src/components/Layout.tsx', 'utf8');
+    const source = readFileSync(LAYOUT_PATH, 'utf8');
     const start = source.indexOf('const handlePlayFromHere = useCallback(');
     expect(start).toBeGreaterThan(-1);
     const end = source.indexOf('\n  }, [', start);
@@ -68,14 +66,23 @@ describe('command palette game actions', () => {
   });
 
   it('shares one handler with the board control bar so the two cannot drift', () => {
-    const source = readFileSync('src/components/Layout.tsx', 'utf8');
+    const source = readFileSync(LAYOUT_PATH, 'utf8');
     expect(source).toContain('onPlayFromHere={handlePlayFromHere}');
     expect(source).toContain('engineOpponent={isAiPlaying ? aiColor : null}');
   });
 
-  it('calls resign lazily because it is declared after the registry', () => {
-    // handleResign is a const below this list, so naming it directly threw a
-    // temporal-dead-zone error while the list was built.
-    expect(registry()).toContain('run: () => handleResign()');
+  it('builds the list below every handler it is handed', () => {
+    // The list now receives its handlers as values when it is built, so a
+    // handler declared below the call would be read in its temporal dead zone
+    // and throw while the layout renders. handleResign and handlePlayFromHere
+    // are declared late in the layout, which is why the call sits low.
+    const layout = readFileSync(LAYOUT_PATH, 'utf8');
+    const call = layout.indexOf('buildCommandPaletteCommands({');
+    expect(call).toBeGreaterThan(-1);
+    const passed = layout.slice(call, layout.indexOf('});', call)).match(/\b\w+(?=,)/g) ?? [];
+    expect(passed).toContain('handleResign');
+    for (const match of layout.matchAll(/\n  const (handle\w+) = /g)) {
+      if (passed.includes(match[1]!)) expect(match.index, match[1]).toBeLessThan(call);
+    }
   });
 });

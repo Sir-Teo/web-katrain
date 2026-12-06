@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { layoutSource } from './helpers/sourceFiles';
 import {
   MAX_RECENT_COMMANDS,
   RECENT_COMMANDS_STORAGE_KEY,
@@ -80,7 +81,7 @@ describe('command palette search', () => {
   });
 
   it('exposes Shape Coach as a searchable learning command', () => {
-    const source = readFileSync('src/components/Layout.tsx', 'utf8');
+    const source = layoutSource();
 
     expect(source).toContain("id: 'toggle-shape-coach'");
     expect(source).toContain("label: shapeCoachEnabled ? 'Hide Shape Coach' : 'Show Shape Coach'");

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { useGameStore } from '../src/store/gameStore';
 import { parseSgf } from '../src/utils/sgf';
 import { getBranchInfo, isOnMainLine } from '../src/utils/branchNavigation';
+import { layoutSource } from './helpers/sourceFiles';
 
 const read = (path: string) => readFileSync(path, 'utf8');
 
@@ -22,7 +23,7 @@ describe('isOnMainLine', () => {
   it('decides where Make main branch is offered', () => {
     expect(read('src/components/layout/RightPanel.tsx')).toContain("const promoteBranchActionClass = isMainLine ? 'hidden' : 'panel-icon-button';");
     expect(read('src/components/dashboard/DesktopDashboard.tsx')).toContain('{!isOnMainLine(currentNode) ? (');
-    const layout = read('src/components/Layout.tsx');
+    const layout = layoutSource();
     expect(layout).toContain("disabledReason: isOnMainLine(currentNode) ? 'Current line is already main' : undefined,");
     expect(layout).toContain("disabledReason: isOnMainLine(currentNode) ? 'Already on the main branch' : undefined,");
   });
@@ -30,7 +31,7 @@ describe('isOnMainLine', () => {
 
 describe('desktop dashboard', () => {
   it('refuses navigation while inserting, as the keyboard does', () => {
-    const layout = read('src/components/Layout.tsx');
+    const layout = layoutSource();
     const dashboard = layout.slice(layout.indexOf('<DesktopDashboard'), layout.indexOf('onLessons=', layout.indexOf('<DesktopDashboard')));
 
     for (const prop of ['navigateForward', 'navigateStart', 'navigateEnd', 'navigateToMove', 'switchBranch', 'undoToBranchPoint', 'makeCurrentNodeMainBranch']) {
