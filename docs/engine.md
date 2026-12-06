@@ -214,6 +214,13 @@ at the configured rank. Profiles are KataGo's: `rank_20k` to `rank_9d`,
 The `human` AI samples that policy at full temperature, as KataGo recommends for
 imitating a rank; passing is left to the engine.
 
+With a human policy the search also adds the five moves it rates highest to the
+root's candidates and, with `humanSlRootExploreProb`, leaves the root by it on
+that share of playouts. Both belong to one position: re-rooting the tree on the
+move played drops them, unless the caller passes the new position's human policy
+(`reRootToChild({ ..., humanPolicy })`), which applies the same move count and
+probabilities to it.
+
 ### Playing level
 
 The Game Report's Playing Level card scores up to 30 of each player's moves

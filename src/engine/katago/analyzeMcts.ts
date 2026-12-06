@@ -1798,6 +1798,18 @@ export function exploreScalingHuman(totalChildWeight: number): number {
   );
 }
 
+/** KataGo humanSLRootExploreProbWeightless / Weightful, as `create` was given them. */
+type HumanExploreProbs = { weightless: number; weightful: number };
+
+/** The root's human exploration for `policy`, or null when there is none to do. */
+function humanExploreFor(
+  policy: ArrayLike<number> | null | undefined,
+  probs: HumanExploreProbs
+): HumanExploreParams | null {
+  if (!policy || probs.weightless + probs.weightful <= 0) return null;
+  return { policy: Float32Array.from(policy), weightlessProb: probs.weightless, weightfulProb: probs.weightful };
+}
+
 /** How often a playout should explore from the human policy instead of the net's. */
 type HumanExploreParams = {
   policy: ArrayLike<number>; // len BOARD_AREA + 1, illegal = -1, pass last
@@ -3079,6 +3091,9 @@ export class MctsSearch {
    * human policy instead of the net's. Null when the caller asked for neither.
    */
   private humanExplore: HumanExploreParams | null;
+  /** What `create` was given for the human moves, for a re-root to apply again. */
+  private readonly humanMoveCount: number;
+  private readonly humanExploreProbs: HumanExploreProbs;
   /**
    * KataGo ignorePreRootHistory, which its analysis engine turns on by default: the
    * network sees no moves from before the root, only the ones the search itself
@@ -3161,6 +3176,8 @@ export class MctsSearch {
     rootEndingBonus: Float64Array | null;
     forcedRootMoves: Uint8Array | null;
     humanExplore: HumanExploreParams | null;
+    humanMoveCount: number;
+    humanExploreProbs: HumanExploreProbs;
     ignorePreRootHistory: boolean;
     enablePassingHacks: boolean;
     useGraphSearch: boolean;
@@ -3216,6 +3233,8 @@ export class MctsSearch {
     this.rootEndingBonus = args.rootEndingBonus;
     this.forcedRootMoves = args.forcedRootMoves;
     this.humanExplore = args.humanExplore;
+    this.humanMoveCount = args.humanMoveCount;
+    this.humanExploreProbs = args.humanExploreProbs;
     this.ignorePreRootHistory = args.ignorePreRootHistory;
     this.enablePassingHacks = args.enablePassingHacks;
     this.useGraphSearch = args.useGraphSearch;
@@ -3460,7 +3479,8 @@ export class MctsSearch {
       player: m.player,
     }));
 
-    const forcedRootMoves = topHumanMovesMask(args.humanPolicy, args.humanMoveCount ?? DEFAULT_HUMAN_MOVE_COUNT);
+    const humanMoveCount = args.humanMoveCount ?? DEFAULT_HUMAN_MOVE_COUNT;
+    const forcedRootMoves = topHumanMovesMask(args.humanPolicy, humanMoveCount);
     const ignorePreRootHistory = args.ignorePreRootHistory !== false;
     const enablePassingHacks = args.enablePassingHacks ?? ENABLE_PASSING_HACKS;
     const useGraphSearch = args.useGraphSearch ?? USE_GRAPH_SEARCH;
@@ -3481,12 +3501,11 @@ export class MctsSearch {
             boardWidth: BOARD_SIZE,
             boardHeight: BOARD_SIZE,
           });
-    const weightlessProb = Math.max(0, Math.min(1, args.humanSlRootExploreProbWeightless ?? 0));
-    const weightfulProb = Math.max(0, Math.min(1, args.humanSlRootExploreProbWeightful ?? 0));
-    const humanExplore: HumanExploreParams | null =
-      args.humanPolicy && weightlessProb + weightfulProb > 0
-        ? { policy: Float32Array.from(args.humanPolicy), weightlessProb, weightfulProb }
-        : null;
+    const humanExploreProbs: HumanExploreProbs = {
+      weightless: Math.max(0, Math.min(1, args.humanSlRootExploreProbWeightless ?? 0)),
+      weightful: Math.max(0, Math.min(1, args.humanSlRootExploreProbWeightful ?? 0)),
+    };
+    const humanExplore = humanExploreFor(args.humanPolicy, humanExploreProbs);
     const rootNode = new Node(playerToColor(args.currentPlayer));
     const {
       rootSymmetries,
@@ -3600,6 +3619,8 @@ export class MctsSearch {
       rootEndingBonus,
       forcedRootMoves,
       humanExplore,
+      humanMoveCount,
+      humanExploreProbs,
       ignorePreRootHistory,
       enablePassingHacks,
       useGraphSearch,
@@ -3632,6 +3653,14 @@ export class MctsSearch {
     komi: number;
     rules: GameRules;
     regionOfInterest?: RegionOfInterest | null;
+    /**
+     * The human SL policy for the new root, as `create` takes it. With it the new
+     * root gets the human moves and human exploration the search was created
+     * with (same move count and probabilities), worked out for this position;
+     * without it the search goes on without them, since the old ones belonged
+     * to the old root.
+     */
+    humanPolicy?: ArrayLike<number> | null;
   }): Promise<boolean> {
     if (args.rules !== this.rules || args.komi !== this.komi) return false;
     const rootMovesList = this.rootNode.moves;
@@ -3663,6 +3692,7 @@ export class MctsSearch {
     }));
 
     const shouldExpandRoot = candidateCount(child) === 0;
+    const forcedRootMoves = topHumanMovesMask(args.humanPolicy, this.humanMoveCount);
     const {
       rootSymmetries,
       roiMask,
@@ -3711,6 +3741,7 @@ export class MctsSearch {
       ignorePreRootHistory: this.ignorePreRootHistory,
       enablePassingHacks: this.enablePassingHacks,
       rootPolicyTemperature: this.effectiveRootPolicyTemperature(rootMoves.length),
+      forcedRootMoves,
       node: child,
       preserveExistingChildren: !shouldExpandRoot,
     });
@@ -3746,10 +3777,8 @@ export class MctsSearch {
     this.currentPlayer = args.currentPlayer;
     this.rootSymmetries = rootSymmetries;
     this.roiMask = roiMask;
-    // The human moves belonged to the old root; the caller starts a new search when
-    // it wants them for the new position.
-    this.forcedRootMoves = null;
-    this.humanExplore = null;
+    this.forcedRootMoves = forcedRootMoves;
+    this.humanExplore = humanExploreFor(args.humanPolicy, this.humanExploreProbs);
     this.rootRaw = {
       winRate: rawWinRate,
       scoreLead: rawScoreLead,
