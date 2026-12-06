@@ -220,6 +220,27 @@ and self-play to the end. AI strategies follow KaTrain: `default`, `rank`,
 `influence`, `jigo`, `simple`, `settle`, `handicap`, `antimirror` and `human`.
 `simple` and `settle` request per-move ownership.
 
+AI moves have their own budget, separate from analysis
+(`src/utils/aiMoveBudget.ts`):
+
+- The policy strategies (`rank`, `policy`, `weighted`, `pick`, `local`,
+  `tenuki`, `influence`, `territory`) read only the root policy, so they ask for
+  one evaluation, the root's, and both engines answer that without searching.
+  Their KaTrain calibrations were measured from the policy, so the shorter
+  budget leaves the stated strengths as they were.
+- Every other strategy searches for **Settings → AI → Think time**, up to the
+  Visits limit. Automatic is 1.5 s on WASM and the CPU, and 3 s on WebGPU and
+  Local KataGo. The fixed strengths shown for `default`, `handicap`,
+  `antimirror`, `simple` and `settle` are KaTrain's for a full search with a
+  strong network; on the bundled test network and a short think time they play
+  far weaker, and Settings says so.
+
+Measured on the production build in headless Chromium (threaded WASM, bundled
+network, 9x9, a 4-core machine shared with other work): the 18 kyu `rank` bot
+replied in 8.1-8.3 s per move with the analysis budget, and in 0.16-0.28 s
+with one evaluation (1.3 s for the first move, which loads the network). A
+`default` bot on Automatic replied in 1.7-1.9 s, from 8.3-8.5 s.
+
 ## Accuracy checks
 
 - `test/engineGolden.test.ts` runs the shipped network on the 5x5 position whose

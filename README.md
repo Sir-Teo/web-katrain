@@ -26,9 +26,11 @@ analysis server. It installs as an offline PWA.
 
 - KaTrain AI strategies: `default`, `rank`, `scoreloss`, `policy`, `weighted`,
   `pick`, `local`, `tenuki`, `territory`, `influence`, `jigo`, `simple`,
-  `settle`, `handicap` and `antimirror`, each with its calibrated strength; and
-  `human`, which samples KataGo's human network at a chosen rank
-  ([Human-like moves](docs/engine.md#human-like-moves)).
+  `settle`, `handicap` and `antimirror`, each with KaTrain's strength estimate;
+  and `human`, which samples KataGo's human network at a chosen rank
+  ([Human-like moves](docs/engine.md#human-like-moves)). Policy bots reply at
+  once; searching bots think for their own time, set in Settings → AI
+  ([AI move budget](docs/engine.md#analysis-modes-and-ai)).
 - Teach mode, clocks, manual scoring, and every board size from 5x5 to 19x19.
 - Japanese, Korean, Chinese, AGA, New Zealand, Tromp-Taylor and Ancient Chinese
   rules in the engine inputs, legality (superko, suicide) and scoring.

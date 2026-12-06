@@ -793,7 +793,9 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
     ensureBoardSizeForWorker(msg.board.length);
     const boardSize = BOARD_SIZE;
 
-    const maxVisits = Math.max(16, Math.min(msg.visits ?? 256, ENGINE_MAX_VISITS));
+    // One visit is the root's own evaluation: what a policy bot asks for
+    // (utils/aiMoveBudget). Analysis callers clamp to their own minimum.
+    const maxVisits = Math.max(1, Math.min(msg.visits ?? 256, ENGINE_MAX_VISITS));
     const maxTimeMs = Math.max(25, Math.min(msg.maxTimeMs ?? 800, ENGINE_MAX_TIME_MS));
     // `??` catches a missing batch size but not a broken one; NaN is a number.
     const requestedBatchSize = Number.isFinite(msg.batchSize) ? msg.batchSize! : (tf.getBackend() === 'webgpu' ? 16 : 4);

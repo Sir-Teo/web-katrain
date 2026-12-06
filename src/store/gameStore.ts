@@ -24,6 +24,7 @@ import { setKataGoEngineSource } from '../engine/katago/engineSource';
 import type { KataGoAnalysisPayload } from '../engine/katago/types';
 import { ENGINE_MAX_TIME_MS, ENGINE_MAX_VISITS } from '../engine/katago/limits';
 import { clampAnalysisVisits } from '../utils/visitPresets';
+import { aiMoveBudget } from '../utils/aiMoveBudget';
 import { computeNodePointsLost } from '../utils/nodeAnalysis';
 import { getEffectiveEvalThresholds, getEffectiveMistakeThreshold } from '../utils/studentLevel';
 import { decodeKaTrainKt, kaTrainAnalysisToAnalysisResult } from '../utils/katrainSgfAnalysis';
@@ -3906,8 +3907,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
           state.settings.aiStrategy === 'default'
             ? state.settings.katagoTopK
             : Math.max(state.settings.katagoTopK, 30);
-        const visits = clampAnalysisVisits(state.settings.katagoVisits);
-        const maxTimeMs = Math.max(25, Math.min(state.settings.katagoMaxTimeMs, ENGINE_MAX_TIME_MS));
+        // Its own budget, not the analysis one: a policy bot needs one
+        // evaluation, a searching bot the AI think time (utils/aiMoveBudget).
+        const budget = aiMoveBudget(state.settings, { engineSource: state.settings.engineSource, backend: state.engineBackend });
+        const visits = budget.visits;
+        const maxTimeMs = budget.maxTimeMs;
         const batchSize = state.settings.katagoBatchSize;
         const maxChildren = state.settings.katagoMaxChildren;
         const positionKey = nodeAnalysisPositionKey(node, rules);
