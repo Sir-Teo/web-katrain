@@ -287,7 +287,7 @@ describe('translated surfaces', () => {
     const verdict = gradeDrillGuess(nodes[3]!, { x: 15, y: 3 }, moment.pointsLost, moment.played);
     const answered = recordGuidedReviewAnswer(asking, { verdict, guess: { x: 15, y: 3 } });
     const explanation = [
-      translatePlural('ko', 'moment.reply.capture.white', 1, { move: 'K10', reply: 'R5', at: 'R4', count: '1', nth: '1' }),
+      translatePlural('ko', 'moment.reply.capture.white', 1, { move: 'K10', reply: 'R5', at: 'R4', count: '1' }),
     ];
     const html = renderReview(answered, null, explanation);
     expect(text(html)).toContain('찾았습니다. Q16 — 엔진의 최선수입니다. 정답!');
