@@ -197,10 +197,11 @@ least recently used out first, emptied when the network changes). The key is a
 hash of the input planes themselves plus the symmetry, so it covers everything
 the inputs encode: stones, history, ko, komi, rules, side to move. Leaves with a
 random symmetry take whichever one the cache holds, as in KataGo. With the
-bundled net on 9x9, fresh searches of eight consecutive positions found 9% of
-their evaluations cached (26% with pre-root history in the inputs, since the
-default `ignorePreRootHistory` makes the same position at another depth a
-different input); searching the same positions again found 87%.
+bundled net on 9x9, fresh 200-visit searches of eight consecutive positions
+found 9-19% of their evaluations cached over two runs (26-40% with pre-root
+history in the inputs, since the default `ignorePreRootHistory` makes the same
+position at another depth a different input); searching the same positions
+again found 87-90%.
 
 ## Human-like Moves
 
