@@ -18,6 +18,34 @@
  * and the first run of a shape is slow for that reason alone.
  */
 
+/**
+ * Leaves in flight per visit the tree already has, at most.
+ *
+ * Every leaf in a batch is chosen before any of the batch is evaluated, with
+ * virtual losses steering later picks away from earlier ones. On a small tree
+ * that pushes the batch onto moves the search would never have chosen, and the
+ * search plays worse for it. Measured on 9x9 with the bundled network (40
+ * positions, two runs each, against a 3000-visit search): with a batch of 16
+ * the chosen move lost 3.6 points of win rate at 32 visits and 2.6 at 100,
+ * against 2.0 and 1.3-1.6 for batches of 1-4. At 300 visits the batch made no
+ * difference. WebGPU asks for 16, and a time budget on a slow GPU stops a
+ * search in exactly that low range -- the "WebGPU plays weaker" report in
+ * issue #22 is what that looks like.
+ *
+ * So a batch may hold one leaf per this many visits already searched: the
+ * first visits go one at a time, and the full batch is reached at 128 visits,
+ * where it no longer costs strength. Rerun with this cap and a batch of 16,
+ * the same test lost 0.9 points at 32 visits and 0.8 at 100 (1.3 at 300,
+ * within the runs' noise).
+ */
+export const VISITS_PER_BATCH_LEAF = 8;
+
+/** The largest power of two the tree's size allows, never below 1. */
+export function treeBatchCap(rootVisits: number): number {
+  const allowed = Math.max(1, Math.floor(rootVisits / VISITS_PER_BATCH_LEAF));
+  return 2 ** Math.floor(Math.log2(allowed));
+}
+
 /** A batch should finish within this, so cancellation and budgets stay prompt. */
 export const TARGET_BATCH_MS = 250;
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BatchLatencyTracker, TARGET_BATCH_MS, batchLatencyTrackerFor } from '../src/engine/katago/adaptiveBatch';
+import { BatchLatencyTracker, TARGET_BATCH_MS, VISITS_PER_BATCH_LEAF, batchLatencyTrackerFor, treeBatchCap } from '../src/engine/katago/adaptiveBatch';
 
 describe('adaptive batch sizing', () => {
   it('starts from one leaf when nothing has been measured', () => {
@@ -72,5 +72,11 @@ describe('adaptive batch sizing', () => {
 
   it('targets a batch short enough to cancel promptly', () => {
     expect(TARGET_BATCH_MS).toBeLessThanOrEqual(300);
+  });
+
+  it('grows the batch with the tree, one leaf per eight visits, in powers of two', () => {
+    expect(VISITS_PER_BATCH_LEAF).toBe(8);
+    const caps = [0, 1, 8, 15, 16, 24, 32, 63, 64, 128, 1000].map(treeBatchCap);
+    expect(caps).toEqual([1, 1, 1, 1, 2, 2, 4, 4, 8, 16, 64]);
   });
 });

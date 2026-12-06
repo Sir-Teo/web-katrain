@@ -1,6 +1,6 @@
 import { historyFeaturesV7 } from './historyV7';
 import * as tf from '@tensorflow/tfjs-core';
-import { batchLatencyTrackerFor } from './adaptiveBatch';
+import { batchLatencyTrackerFor, treeBatchCap } from './adaptiveBatch';
 import type { BoardState, FloatArray, GameRules, Move, Player, RegionOfInterest } from '../../types';
 import { getAnimationNow } from '../../utils/animationFrame';
 import { formatGtpMove } from '../../lib/gtp';
@@ -4153,7 +4153,11 @@ export class MctsSearch {
         enablePassingHacks: boolean;
       }> = [];
 
-      const batchLimit = latencyTracker ? latencyTracker.next(batchSize) : batchSize;
+      // With adaptive batching the batch also grows with the tree, so a small
+      // search is not spread thin by virtual losses (adaptiveBatch.ts).
+      const batchLimit = latencyTracker
+        ? Math.min(latencyTracker.next(batchSize), treeBatchCap(this.rootNode.visits))
+        : batchSize;
       let attempts = 0;
       while (
         jobs.length < batchLimit &&
