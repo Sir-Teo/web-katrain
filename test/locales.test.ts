@@ -3,6 +3,7 @@ import {
   APP_LOCALE_OPTIONS,
   getAppLocaleHtmlLang,
   getAppLocaleOption,
+  detectBrowserLocale,
   getAppLocaleShortLabel,
   isAppLocaleId,
 } from '../src/utils/locales';
@@ -30,4 +31,25 @@ describe('app locales', () => {
     expect(getAppLocaleOption('en').nativeLabel).toBe('English');
   });
 
+  it('opens a first visit in the browser language when it has a catalog', () => {
+    expect(detectBrowserLocale(['zh-CN', 'en'])).toBe('zh');
+    expect(detectBrowserLocale(['zh-SG'])).toBe('zh');
+    expect(detectBrowserLocale(['zh-Hans-CN'])).toBe('zh');
+    expect(detectBrowserLocale(['zh'])).toBe('zh');
+    expect(detectBrowserLocale(['zh-TW'])).toBe('zh-TW');
+    expect(detectBrowserLocale(['zh-HK'])).toBe('zh-TW');
+    expect(detectBrowserLocale(['zh-Hant'])).toBe('zh-TW');
+    expect(detectBrowserLocale(['ja-JP', 'en-US'])).toBe('ja');
+    expect(detectBrowserLocale(['ko-KR'])).toBe('ko');
+    expect(detectBrowserLocale(['ko_KR'])).toBe('ko');
+  });
+
+  it('stays in English for English first, for languages without a catalog, and for nothing at all', () => {
+    expect(detectBrowserLocale(['en-US', 'ja'])).toBe('en');
+    expect(detectBrowserLocale(['fr-FR', 'de-DE'])).toBe('en');
+    // A language without a catalog is skipped, not a reason to stop looking.
+    expect(detectBrowserLocale(['fr-FR', 'ko'])).toBe('ko');
+    expect(detectBrowserLocale([])).toBe('en');
+    expect(detectBrowserLocale(undefined)).toBe('en');
+  });
 });

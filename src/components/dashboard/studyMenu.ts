@@ -1,4 +1,6 @@
 import { practiceActionLabel, practiceDueBadgeText } from '../../hooks/usePracticeDue';
+import { translate } from '../../i18n/translate';
+import type { AppLocaleId } from '../../types';
 import type { IconName } from './icons';
 
 export type StudyMenuItem = {
@@ -10,6 +12,33 @@ export type StudyMenuItem = {
   ariaLabel?: string;
   badge?: string | null;
 };
+
+// The catalog keys of each item's label and tooltip; an item not listed here
+// keeps the English it is declared with.
+const STUDY_ITEM_KEYS = {
+  lessons: ['home.action.learnGo', 'study.lessons.title'],
+  'score-quiz': ['study.scoreQuiz', 'study.scoreQuiz.title'],
+  'drill-mistakes': ['study.drill', 'study.drill.title'],
+  practice: ['home.action.practice', 'study.practice.title'],
+  'guess-move': ['study.guessMove', 'study.guessMove.title'],
+  problems: ['study.problems', 'study.problems.title'],
+  'rank-ladder': ['study.rankLadder', 'study.rankLadder.title'],
+  'pro-games': ['study.proGames', 'study.proGames.title'],
+} as const;
+
+function localizeStudyItem(item: StudyMenuItem, locale: AppLocaleId, dueCount: number): StudyMenuItem {
+  const keys = STUDY_ITEM_KEYS[item.id as keyof typeof STUDY_ITEM_KEYS];
+  if (!keys) return item;
+  const label = translate(locale, keys[0]);
+  return {
+    ...item,
+    label,
+    title: translate(locale, keys[1]),
+    ...(item.id === 'practice'
+      ? { ariaLabel: practiceActionLabel(label, dueCount, locale), badge: practiceDueBadgeText(dueCount, locale) }
+      : {}),
+  };
+}
 
 /**
  * The desktop Study menu, in the order the phone drawer's "Study & practice"
@@ -25,7 +54,7 @@ export function buildStudyMenuItems(args: {
   onScoreQuiz?: () => void;
   onRankLadder?: () => void;
   onProGames?: () => void;
-}): StudyMenuItem[] {
+}, locale: AppLocaleId = 'en'): StudyMenuItem[] {
   const items: Array<StudyMenuItem | null> = [
     args.onLessons ? { id: 'lessons', label: 'Learn Go', icon: 'book', run: args.onLessons, title: 'Interactive lessons on captures, life and openings' } : null,
     args.onScoreQuiz ? { id: 'score-quiz', label: 'Score quiz', icon: 'gauge', run: args.onScoreQuiz, title: 'Estimate who is ahead, then check against the engine' } : null,
@@ -44,5 +73,7 @@ export function buildStudyMenuItems(args: {
     args.onRankLadder ? { id: 'rank-ladder', label: 'Rank ladder', icon: 'levelUp', run: args.onRankLadder, title: 'Climb a ladder of bots, one rank at a time' } : null,
     args.onProGames ? { id: 'pro-games', label: 'Pro game library', icon: 'star', run: args.onProGames, title: 'Browse and open professional games' } : null,
   ];
-  return items.filter((item): item is StudyMenuItem => item !== null);
+  return items
+    .filter((item): item is StudyMenuItem => item !== null)
+    .map((item) => localizeStudyItem(item, locale, args.practiceDueCount ?? 0));
 }

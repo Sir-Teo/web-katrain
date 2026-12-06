@@ -194,6 +194,7 @@ import {
 } from './gameTree';
 import { loadStoredSettings, saveStoredSettings, defaultSettings } from './settingsPersistence';
 import { appendMove, EMPTY_MOVE_HISTORY } from '../utils/moveHistory';
+import { detectBrowserLocale, readBrowserLanguages } from '../utils/locales';
 
 type ApplyEditToolOptions = {
   paintOnly?: boolean;
@@ -596,12 +597,12 @@ const restoreEditHistory = (entry: EditHistoryEntry, state: GameStore) => {
 
 const initialSettings: GameSettings = {
   ...defaultSettings,
-  // English until the player picks otherwise. Guessed from the browser, a
-  // French system marked the whole (English) UI French, and screen readers
-  // read it with French pronunciation (WCAG 3.1.1). Only a few surfaces are
-  // translated yet (src/i18n), so the guess would still be wrong for most of
-  // the app even in a language that has a catalog.
-  appLocale: 'en',
+  // A first visit opens in the browser's language when it is one of the
+  // translated ones (zh, zh-TW, ja, ko) and in English otherwise; a stored
+  // setting, English included, is the reader's own choice and wins. Guessing
+  // every language marked a French system's English UI French, and screen
+  // readers read it with French pronunciation (WCAG 3.1.1).
+  appLocale: detectBrowserLocale(readBrowserLanguages()),
   ...(loadStoredSettings() ?? {}),
 };
 setKataGoEngineSource(initialSettings.engineSource, initialSettings.localEngineUrl);
@@ -5877,7 +5878,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       return {
         mistakeDrill: null,
         notification: attempted > 0
-          ? { message: drillSummaryText(drill.solvedIds.length, attempted), type: 'info' as const }
+          ? { message: drillSummaryText(drill.solvedIds.length, attempted, state.settings.appLocale), type: 'info' as const }
           : state.notification,
       };
     });

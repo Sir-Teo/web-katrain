@@ -1,4 +1,6 @@
 import { ENGINE_MAX_VISITS } from '../engine/katago/limits';
+import { translate } from '../i18n/translate';
+import type { AppLocaleId } from '../types';
 
 export const ANALYSIS_VISIT_PRESETS = [16, 250, 1000, 5000] as const;
 export const ANALYSIS_MIN_VISITS = 16;
@@ -49,12 +51,14 @@ export function formatVisitCount(visits: number): string {
   return `${Math.round(thousands)}k`;
 }
 
-export function visitPresetLabel(visits: number, defaultVisits?: number): string {
-  if (defaultVisits !== undefined && visits === clampAnalysisVisits(defaultVisits)) return 'Default';
-  if (visits <= 16) return 'Fast';
-  if (visits <= 250) return 'Balanced';
-  if (visits <= 1000) return 'Deep';
-  return 'Thorough';
+export function visitPresetLabel(visits: number, defaultVisits?: number, locale: AppLocaleId = 'en'): string {
+  if (defaultVisits !== undefined && visits === clampAnalysisVisits(defaultVisits)) {
+    return translate(locale, 'visits.preset.default');
+  }
+  if (visits <= 16) return translate(locale, 'visits.preset.fast');
+  if (visits <= 250) return translate(locale, 'visits.preset.balanced');
+  if (visits <= 1000) return translate(locale, 'visits.preset.deep');
+  return translate(locale, 'visits.preset.thorough');
 }
 
 export function visitPresetDescription(visits: number): string {

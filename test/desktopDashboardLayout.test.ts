@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { en } from '../src/i18n/messages/en';
 import { getDashboardLayoutMode } from '../src/utils/dashboardLayout';
 
 describe('desktop dashboard layout', () => {
@@ -137,13 +138,17 @@ describe('desktop dashboard layout', () => {
     const menuStart = source.indexOf('const ViewMenu');
     const viewMenu = source.slice(menuStart);
 
-    expect(viewMenu).toContain("item('Coordinates'");
-    expect(viewMenu).toContain("item('Library panel'");
-    expect(viewMenu).toContain("item('Analysis panel'");
+    expect(viewMenu).toContain("item(t('dashboard.view.coordinates')");
+    expect(viewMenu).toContain("item(t('dashboard.view.library')");
+    expect(viewMenu).toContain("item(t('dashboard.view.analysis')");
+    expect([en['dashboard.view.coordinates'], en['dashboard.view.library'], en['dashboard.view.analysis']])
+      .toEqual(['Coordinates', 'Library panel', 'Analysis panel']);
     // Settings and About each already have a dedicated home (the header icon
     // cluster and the Help popover), so the menu does not repeat them.
     expect(viewMenu).not.toContain("item('Settings'");
     expect(viewMenu).not.toContain("item('About'");
+    expect(viewMenu).not.toContain("item(t('home.action.settings')");
+    expect(viewMenu).not.toContain("item(t('dashboard.help.about')");
     // The build link does belong here: it is the only place build metadata
     // lives now that the header no longer carries a version chip.
     expect(viewMenu).toContain('data-dashboard-build-link');
@@ -212,8 +217,9 @@ describe('desktop dashboard layout', () => {
     const layoutSource = readFileSync('src/components/Layout.tsx', 'utf8');
 
     expect(dashboardSource).toContain('onCopySgf: () => void');
-    expect(dashboardSource).toContain('aria-label="More file actions"');
-    expect(dashboardSource).toContain('<span className="mi-label">Copy SGF</span>');
+    expect(dashboardSource).toContain("aria-label={t('dashboard.moreFile')}");
+    expect(dashboardSource).toContain("<span className=\"mi-label\">{t('home.action.copySgf')}</span>");
+    expect([en['dashboard.moreFile'], en['home.action.copySgf']]).toEqual(['More file actions', 'Copy SGF']);
     expect(dashboardSource).toContain('onClick={() => { closePop(); onCopySgf(); }}');
     expect(layoutSource).toContain('onCopySgf={handleCopySgf}');
   });

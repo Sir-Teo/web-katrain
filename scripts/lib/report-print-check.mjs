@@ -78,18 +78,32 @@ export async function assertReportPrinting(devtoolsPort, appUrl, screenshotDir) 
           assert.equal(await evaluate(cdp, 'document.querySelectorAll(".pdf-board").length'), 0, 'Direct-print case was prepared by the app button');
         }
         const full = await print(`${width}x${height}-game-report.pdf`);
-        // A summary can span two pages depending on installed font metrics.
-        // Ten position pages must not become twenty plus a trailing blank.
-        assert.ok(full.pages >= 11 && full.pages <= 13, `Report unexpectedly produced ${full.pages} pages`);
+        // The summary with its graph, the detail page with the legend, and the
+        // ten mistakes two to a page: seven pages. A summary can run onto an
+        // eighth depending on installed font metrics; one diagram to a page
+        // (twelve) or a trailing blank must not come back.
+        assert.ok(full.pages >= 7 && full.pages <= 8, `Report unexpectedly produced ${full.pages} pages`);
         assert.ok(full.images >= 10, 'Printed report omitted board diagrams');
         await wait('document.querySelectorAll(".pdf-board").length===10');
-        assert.equal(await evaluate(cdp, `[...document.querySelectorAll('.pdf-position-page')].every(p=>p.querySelectorAll('.pdf-tree-node').length===24)`), true, 'Printed continuation lost moves');
-        // Isolate one complete position in this private fixture to establish
-        // that its board, legend and all 24 continuation moves fit one page.
+        assert.equal(await evaluate(cdp, 'document.querySelectorAll(".pdf-position-page").length'), 5, 'Mistakes are not printed two to a page');
+        assert.equal(await evaluate(cdp, `[...document.querySelectorAll('.pdf-position')].every(p=>p.querySelectorAll('.pdf-tree-node').length===24)`), true, 'Printed continuation lost moves');
+        // The line is drawn on the board as numbered stones; in this fixture it
+        // keeps returning to the same four points, so the caption names the rest.
+        assert.equal(await evaluate(cdp, `[...document.querySelectorAll('.pdf-position')].every(p=>!!p.querySelector('[data-report-line-repeats]'))`), true, 'Moves played on a numbered point are not captioned');
+        assert.equal(await evaluate(cdp, `(()=>{const g=document.querySelector('[data-report-print-graph] svg.pdf-graph-svg');if(!g)return false;
+          const d=k=>g.querySelector('[data-report-graph-line="'+k+'"]')?.getAttribute('d')??'';
+          return d('winrate').split('L').length>20&&d('score').split('L').length>20&&g.querySelectorAll('[data-report-graph-marker]').length===10;})()`), true, 'Printed report lost its win-rate and score graph');
+        for (const section of ['phase-accuracy', 'study-focus', 'legend']) {
+          assert.equal(await evaluate(cdp, `!!document.querySelector('[data-report-print-${section}]')`), true, `Printed report left out ${section}`);
+        }
+        assert.equal(await evaluate(cdp, '!!document.querySelector("[data-report-preliminary]")'), false, 'A finished analysis printed as preliminary');
+        // Isolate one complete page of positions in this private fixture to
+        // establish that its two boards, legends and all 24 continuation moves
+        // of each fit one page.
         await evaluate(cdp, `(()=>{const s=document.createElement('style');s.id='report-print-fixture';s.textContent='@media print{.pdf-page:not(.pdf-position-page),.pdf-position-page~.pdf-position-page{display:none!important}.pdf-position-page{break-after:auto!important;page-break-after:auto!important}}';document.head.append(s);return true})()`);
         const position = await print(`${width}x${height}-report-position.pdf`);
-        assert.equal(position.pages, 1, 'A single board and its continuation split across printed pages');
-        assert.ok(position.images >= 1);
+        assert.equal(position.pages, 1, 'Two boards and their continuations split across printed pages');
+        assert.ok(position.images >= 2);
         await evaluate(cdp, '(()=>{document.querySelector("#report-print-fixture").remove();return true})()');
         // Return to the on-screen dialog, check its nested guide and close it.
         await click('document.querySelector(\'[aria-label="Open report guide"]\')');
@@ -110,7 +124,7 @@ export async function assertReportPrinting(devtoolsPort, appUrl, screenshotDir) 
       }
     }
     fs.writeFileSync(path.join(screenshotDir, 'report-print.json'), JSON.stringify(reports, null, 2));
-    console.log('Report printing: app and browser print include every board; 24-move positions fit one page, complete reports stay bounded, and the game remains unchanged.');
+    console.log('Report printing: app and browser print include every board, two to a page with 24-move lines, the graph, phase accuracy, study focus and legend; complete reports stay bounded, and the game remains unchanged.');
   } finally {
     browser.close();
   }

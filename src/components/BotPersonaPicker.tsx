@@ -41,7 +41,7 @@ export const BotPersonaPicker: React.FC<BotPersonaPickerProps> = ({ selectedId, 
     []
   );
   return (
-    <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Choose a bot">
+    <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Choose a bot" lang="en">
       {ordered.map((persona) => {
         const active = persona.id === selectedId;
         const styleLabel = persona.styleTags.join(' · ');

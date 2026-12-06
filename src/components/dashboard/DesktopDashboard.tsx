@@ -17,11 +17,12 @@ import { AnalysisExperienceToggle } from '../AnalysisExperienceToggle';
 import { NotesPanel } from '../NotesPanel';
 import { Timer } from '../Timer';
 import { LanguageSwitcher } from '../layout/LanguageSwitcher';
+import { useT } from '../../i18n/useT';
 import { getDashboardLayoutMode, type DashboardLayoutMode } from '../../utils/dashboardLayout';
 import { computeTerritorySwing, describeTerritorySwing, resolveSwingBaseline } from '../../utils/territorySwing';
 import { LIBRARY_OPEN_STORAGE_KEY } from '../../utils/layoutPreferences';
 import { APP_BUILD_LABEL, APP_COMMIT_URL, APP_ISSUE_REPORT_URL } from '../../utils/appInfo';
-import { formatEngineBackendLabel, getEngineModelSource } from '../../utils/engineStatusSummary';
+import { formatEngineBackendLabel, formatEngineModelSource, getEngineModelSource } from '../../utils/engineStatusSummary';
 import { AnalysisModelNotice } from '../AnalysisModelNotice';
 import { saveSettingsActiveTab } from '../../utils/settingsTabs';
 import { DEFAULT_EVAL_THRESHOLDS, getEvaluationClass } from '../../utils/nodeAnalysis';
@@ -294,6 +295,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     onSettings, onCommandPalette, onKeyboardHelp, onFindNotes, onAbout,
     toast, headerNotification,
   } = props;
+  const t = useT();
   const rulesLabel = formatRulesLabel(rules);
 
   // Game info starts closed: the gamestrip already carries the summary, so this
@@ -600,7 +602,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
   const practiceDueBadge = practiceDueBadgeText(practiceDueCount);
   const studyItems = buildStudyMenuItems({
     onLessons, onPractice, practiceDueCount, onDrillMistakes, onGuessMove, onProblem, onScoreQuiz, onRankLadder, onProGames,
-  });
+  }, t.locale);
   const renderStartActions = () => (
     <>
       {onLessons && (
@@ -659,14 +661,14 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
         </div>
         <div className="header-divider" />
         <div className="iconcluster" id="wk-file-actions">
-          <button type="button" className="iconbtn" title="New game" aria-label="New game" onClick={onNewGame}><Icon name="plus" /></button>
-          <button type="button" className="iconbtn" title="Open game (SGF, board photo or model weights)" aria-label="Open game (SGF, board photo or model weights)" onClick={onLoadSgf}><Icon name="folder" /></button>
-          <button type="button" className="iconbtn" title="Save SGF" aria-label="Save SGF" onClick={onSaveSgf}><Icon name="save" /></button>
+          <button type="button" className="iconbtn" title={t('home.action.newGame')} aria-label={t('home.action.newGame')} onClick={onNewGame}><Icon name="plus" /></button>
+          <button type="button" className="iconbtn" title={t('dashboard.openGame')} aria-label={t('dashboard.openGame')} onClick={onLoadSgf}><Icon name="folder" /></button>
+          <button type="button" className="iconbtn" title={t('dashboard.saveSgf')} aria-label={t('dashboard.saveSgf')} onClick={onSaveSgf}><Icon name="save" /></button>
           <button
             type="button"
             className={`iconbtn${pop?.id === 'file' ? ' active' : ''}`}
-            title="More file actions"
-            aria-label="More file actions"
+            title={t('dashboard.moreFile')}
+            aria-label={t('dashboard.moreFile')}
             aria-haspopup="dialog"
             aria-expanded={pop?.id === 'file'}
             onClick={(e) => openPop('file', e)}
@@ -675,15 +677,15 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           </button>
         </div>
         <div className="iconcluster" id="wk-util-actions">
-          {surfaces.headerPowerTools && <button type="button" className="iconbtn" title="Command palette" aria-label="Command palette" onClick={onCommandPalette}><Icon name="search" /></button>}
+          {surfaces.headerPowerTools && <button type="button" className="iconbtn" title={t('dashboard.commandPalette')} aria-label={t('dashboard.commandPalette')} onClick={onCommandPalette}><Icon name="search" /></button>}
           {/* Always here, unlike the start surface's button: this is where a
               player who has dismissed "Get started" sees cards fall due. */}
           {onPractice && (
             <button
               type="button"
               className="iconbtn"
-              title={practiceDueCount > 0 ? `Practice: ${practiceDueCount} due` : 'Practice'}
-              aria-label={practiceActionLabel('Practice', practiceDueCount)}
+              title={practiceDueCount > 0 ? t('dashboard.practiceDue', { count: practiceDueCount }) : t('home.action.practice')}
+              aria-label={practiceActionLabel(t('home.action.practice'), practiceDueCount, t.locale)}
               onClick={onPractice}
               data-dashboard-practice="true"
             >
@@ -695,12 +697,12 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
               )}
             </button>
           )}
-          <button type="button" className="iconbtn" title="Settings" aria-label="Settings" onClick={onSettings}><Icon name="settings" /></button>
+          <button type="button" className="iconbtn" title={t('home.action.settings')} aria-label={t('home.action.settings')} onClick={onSettings}><Icon name="settings" /></button>
           <button
             type="button"
             className={`iconbtn${pop?.id === 'help' ? ' active' : ''}`}
-            title="Help"
-            aria-label="Help"
+            title={t('dashboard.help')}
+            aria-label={t('dashboard.help')}
             aria-haspopup="dialog"
             aria-expanded={pop?.id === 'help'}
             onClick={(e) => openPop('help', e)}
@@ -736,7 +738,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
               "status · backend" and the popover carries the full identity. */}
           {engineBackend ? (
             <span className="meta" id="wk-engine-pill-meta">
-              {formatEngineBackendLabel(engineBackend)}
+              {formatEngineBackendLabel(engineBackend, t.locale)}
             </span>
           ) : null}
         </button>}
@@ -751,7 +753,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
             }}
           >
             <span className="dot" />
-            Analyze
+            {t('dashboard.analyze')}
           </button>
         )}
         {/* Score quiz, rank ladder, guess the move, problems and the pro
@@ -764,11 +766,11 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
             id="wk-study-menu-btn"
             aria-haspopup="dialog"
             aria-expanded={pop?.id === 'study'}
-            title="Study"
-            aria-label="Study"
+            title={t('dashboard.study')}
+            aria-label={t('dashboard.study')}
             onClick={(e) => openPop('study', e)}
           >
-            <Icon name="target" size={14} /> <span className="vlabel">Study</span>
+            <Icon name="target" size={14} /> <span className="vlabel">{t('dashboard.study')}</span>
           </button>
         )}
         <button
@@ -779,7 +781,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           aria-expanded={pop?.id === 'view'}
           onClick={(e) => openPop('view', e)}
         >
-          <Icon name="sliders" size={14} /> <span className="vlabel">View</span>
+          <Icon name="sliders" size={14} /> <span className="vlabel">{t('dashboard.view')}</span>
         </button>
       </header>
 
@@ -1457,7 +1459,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           engineState={engineState}
           backend={engineBackend}
           model={engineModelLabel}
-          modelSource={getEngineModelSource(settings.katagoModelUrl)}
+          modelSource={formatEngineModelSource(getEngineModelSource(settings.katagoModelUrl), t.locale)}
           modelUrl={settings.katagoModelUrl}
           onChooseModel={chooseModel}
           cacheSize={analysisCacheSize}
@@ -1474,46 +1476,46 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           onClick={(e) => e.stopPropagation()}
           role="dialog"
           aria-modal="false"
-          aria-label="File actions"
+          aria-label={t('dashboard.file.label')}
           tabIndex={-1}
           data-dashboard-popover="true"
         >
           {/* The section said Export and offered two of the six ways this app
               can hand out a position; the other four were reachable only from
               the command palette, which is not where someone looks for them. */}
-          <div className="menu-section-label">Export</div>
+          <div className="menu-section-label">{t('dashboard.file.export')}</div>
           <button type="button" className="menu-item" onClick={() => { closePop(); onCopySgf(); }}>
-            <Icon name="copy" size={14} /><span className="mi-label">Copy SGF</span>
+            <Icon name="copy" size={14} /><span className="mi-label">{t('home.action.copySgf')}</span>
           </button>
           <button type="button" className="menu-item" onClick={() => { closePop(); onCopyBoardText(); }}>
-            <Icon name="copy" size={14} /><span className="mi-label">Copy position as text</span>
+            <Icon name="copy" size={14} /><span className="mi-label">{t('dashboard.file.copyText')}</span>
           </button>
           <button type="button" className="menu-item" onClick={() => { closePop(); onCopyShareLink(); }}>
-            <Icon name="link" size={14} /><span className="mi-label">Copy share link</span>
+            <Icon name="link" size={14} /><span className="mi-label">{t('dashboard.file.copyLink')}</span>
           </button>
           <button type="button" className="menu-item" onClick={() => { closePop(); onCopyBoardImage(); }}>
-            <Icon name="image" size={14} /><span className="mi-label">Copy board image</span>
+            <Icon name="image" size={14} /><span className="mi-label">{t('dashboard.file.copyImage')}</span>
           </button>
           <button type="button" className="menu-item" onClick={() => { closePop(); onExportBoardImage(); }}>
-            <Icon name="download" size={14} /><span className="mi-label">Export board image (PNG)</span>
+            <Icon name="download" size={14} /><span className="mi-label">{t('dashboard.file.exportImage')}</span>
           </button>
           <button type="button" className="menu-item" onClick={() => { closePop(); onPrintKifu(); }}>
-            <Icon name="file" size={14} /><span className="mi-label">Print kifu (PDF)</span>
+            <Icon name="file" size={14} /><span className="mi-label">{t('dashboard.file.print')}</span>
           </button>
           <button type="button" className="menu-item" onClick={() => { const trigger = popTriggerRef.current; closePop(); onSaveToLibrary(trigger); }}>
-            <Icon name="book" size={14} /><span className="mi-label">Save to library</span>
+            <Icon name="book" size={14} /><span className="mi-label">{t('dashboard.file.saveLibrary')}</span>
           </button>
           <div className="menu-divider" />
-          <div className="menu-section-label">Import</div>
+          <div className="menu-section-label">{t('dashboard.file.import')}</div>
           <button type="button" className="menu-item" onClick={() => { const trigger = popTriggerRef.current; closePop(); onPasteSgf(trigger); }}>
-            <Icon name="clipboard" size={14} /><span className="mi-label">Paste SGF / OGS</span>
+            <Icon name="clipboard" size={14} /><span className="mi-label">{t('home.action.pasteSgf')}</span>
           </button>
           {/* No aria-label: the visible "Board from photo" is the name, the way
               the Paste item above it works, and the name every other surface
               uses for this action. The label it used to carry was another
               name, nowhere on screen. */}
           <button type="button" className="menu-item" onClick={() => { const trigger = popTriggerRef.current; closePop(); onScanBoard(trigger); }}>
-            <Icon name="camera" size={14} /><span className="mi-label">Board from photo</span>
+            <Icon name="camera" size={14} /><span className="mi-label">{t('home.action.photoBoard')}</span>
           </button>
         </div>
       )}
@@ -1524,7 +1526,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           onClick={(e) => e.stopPropagation()}
           role="dialog"
           aria-modal="false"
-          aria-label="Study"
+          aria-label={t('dashboard.study')}
           tabIndex={-1}
           data-dashboard-popover="true"
           data-dashboard-study-menu="true"
@@ -1552,15 +1554,15 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           onClick={(e) => e.stopPropagation()}
           role="dialog"
           aria-modal="false"
-          aria-label="Help"
+          aria-label={t('dashboard.help')}
           tabIndex={-1}
           data-dashboard-popover="true"
         >
           <button type="button" className="menu-item" onClick={() => { const trigger = popTriggerRef.current; closePop(); onKeyboardHelp(trigger); }}>
-            <Icon name="keyboard" size={14} /><span className="mi-label">Keyboard shortcuts</span>
+            <Icon name="keyboard" size={14} /><span className="mi-label">{t('dashboard.help.shortcuts')}</span>
           </button>
           <button type="button" className="menu-item" onClick={() => { const trigger = popTriggerRef.current; closePop(); onAbout(trigger); }}>
-            <Icon name="info" size={14} /><span className="mi-label">About Web KaTrain</span>
+            <Icon name="info" size={14} /><span className="mi-label">{t('dashboard.help.about')}</span>
           </button>
           <div className="menu-divider" />
           <a
@@ -1568,13 +1570,13 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
             href={APP_ISSUE_REPORT_URL}
             target="_blank"
             rel="noopener noreferrer"
-            title="Report an issue on GitHub"
-            aria-label="Report an issue on GitHub"
+            title={t('dashboard.help.reportIssueLabel')}
+            aria-label={t('dashboard.help.reportIssueLabel')}
             data-dashboard-report-issue="true"
             onClick={closePop}
           >
             <Icon name="bug" />
-            <span className="mi-label">Report an issue</span>
+            <span className="mi-label">{t('dashboard.help.reportIssue')}</span>
           </a>
         </div>
       )}
@@ -1615,11 +1617,12 @@ const EnginePopover: React.FC<{
   onVisitsChange: (visits: number) => void;
   onClearCache: () => void;
 }> = ({ rect, engineState, backend, model, modelSource, modelUrl, onChooseModel, cacheSize, visits, visitsDisabled, onVisitsChange, onClearCache }) => {
+  const t = useT();
   const states: Record<EngineState, [string, string]> = {
-    ready: ['Ready', 'var(--green)'],
-    running: ['Analyzing', 'var(--live)'],
-    loading: ['Loading', 'var(--live)'],
-    error: ['Error', 'var(--red)'],
+    ready: [t('engine.state.ready'), 'var(--green)'],
+    running: [t('dashboard.engine.running'), 'var(--live)'],
+    loading: [t('engine.state.loading'), 'var(--live)'],
+    error: [t('engine.state.error'), 'var(--red)'],
   };
   const [label, color] = states[engineState];
   const left = Math.max(8, Math.min(rect.left, window.innerWidth - 300 - 8));
@@ -1630,23 +1633,23 @@ const EnginePopover: React.FC<{
       onClick={(e) => e.stopPropagation()}
       role="dialog"
       aria-modal="false"
-      aria-label="Engine details"
+      aria-label={t('dashboard.engine.label')}
       tabIndex={-1}
       data-dashboard-popover="true"
     >
-      <div className="pop-head"><div className="pop-eyebrow">Engine</div><div className="pop-title">KataGo · in-browser</div></div>
+      <div className="pop-head"><div className="pop-eyebrow">{t('dashboard.engine.eyebrow')}</div><div className="pop-title">{t('dashboard.engine.title')}</div></div>
       <div className="engine-detail">
         <AnalysisModelNotice modelUrl={modelUrl} modelName={model} onChooseModel={onChooseModel} />
         <dl className="ed-grid">
-          <div><dt>State</dt><dd style={{ color }}>{label}</dd></div>
-          <div><dt>Backend</dt><dd>{formatEngineBackendLabel(backend)}</dd></div>
-          <div><dt>Model</dt><dd>{model || '—'}</dd></div>
-          <div><dt>Source</dt><dd>{modelSource}</dd></div>
+          <div><dt>{t('dashboard.engine.state')}</dt><dd style={{ color }}>{label}</dd></div>
+          <div><dt>{t('dashboard.engine.backend')}</dt><dd>{formatEngineBackendLabel(backend, t.locale)}</dd></div>
+          <div><dt>{t('dashboard.engine.model')}</dt><dd>{model || '—'}</dd></div>
+          <div><dt>{t('dashboard.engine.source')}</dt><dd>{modelSource}</dd></div>
         </dl>
         <div className="ed-row ed-row-depth" data-analysis-live-visit-presets="true">
           <div className="ed-depth-heading">
-            <span>Analysis depth</span>
-            <span>{clampAnalysisVisits(visits)} visits</span>
+            <span>{t('dashboard.engine.depth')}</span>
+            <span>{t.plural('dashboard.engine.visits', clampAnalysisVisits(visits), { count: clampAnalysisVisits(visits) })}</span>
           </div>
           <div className="depth-presets">
             {ANALYSIS_VISIT_PRESETS.map((preset) => (
@@ -1658,16 +1661,16 @@ const EnginePopover: React.FC<{
                 disabled={visitsDisabled}
                 aria-pressed={clampAnalysisVisits(visits) === preset}
                 data-analysis-live-depth-option={preset}
-                title={visitsDisabled ? 'Stop game analysis before changing live visits' : `Set live analysis to ${preset} visits`}
+                title={visitsDisabled ? t('dashboard.engine.depthLocked') : t('dashboard.engine.setDepth', { count: preset })}
               >
                 <span className="dp-v">{preset}</span>
-                <span className="dp-l">{visitPresetLabel(preset)}</span>
+                <span className="dp-l">{visitPresetLabel(preset, undefined, t.locale)}</span>
               </button>
             ))}
           </div>
         </div>
         <div className="ed-row">
-          <span style={{ color: 'var(--faint)', fontSize: 12 }}>Cached positions</span>
+          <span style={{ color: 'var(--faint)', fontSize: 12 }}>{t('dashboard.engine.cache')}</span>
           {/* The count is the only text here, so without a label the button
               announced as just a number -- and it throws away every cached
               evaluation. */}
@@ -1675,8 +1678,8 @@ const EnginePopover: React.FC<{
             type="button"
             className="pbtn"
             onClick={onClearCache}
-            aria-label={`Clear ${cacheSize} cached position${cacheSize === 1 ? '' : 's'}`}
-            title="Clear cached positions"
+            aria-label={t.plural('dashboard.engine.clearCache', cacheSize, { count: cacheSize })}
+            title={t('dashboard.engine.clearCacheTitle')}
           ><Icon name="trash" size={12} /> {cacheSize}</button>
         </div>
       </div>
@@ -1693,6 +1696,7 @@ const ViewMenu: React.FC<{
   onToggleLibrary: () => void;
   onToggleSidebar: () => void;
 }> = ({ rect, showCoords, onToggleCoords, libraryOpen, sidebarOpen, onToggleLibrary, onToggleSidebar }) => {
+  const t = useT();
   const item = (label: string, on: boolean | null, kbd: string, onClick: () => void, iconName?: IconName) => (
     <button
       type="button"
@@ -1702,7 +1706,7 @@ const ViewMenu: React.FC<{
     >
       {iconName ? <Icon name={iconName} size={14} /> : null}
       <span className="mi-label">{label}</span>
-      {typeof on === 'boolean' ? <span className="mi-state">{on ? 'on' : 'off'}</span> : null}
+      {typeof on === 'boolean' ? <span className="mi-state">{on ? t('dashboard.view.on') : t('dashboard.view.off')}</span> : null}
       {kbd ? <span className="mi-kbd">{kbd}</span> : null}
     </button>
   );
@@ -1713,16 +1717,16 @@ const ViewMenu: React.FC<{
       onClick={(e) => e.stopPropagation()}
       role="dialog"
       aria-modal="false"
-      aria-label="View options"
+      aria-label={t('dashboard.view.label')}
       tabIndex={-1}
       data-dashboard-popover="true"
     >
-      <div className="menu-section-label">Display</div>
-      {item('Coordinates', showCoords, 'C', onToggleCoords)}
+      <div className="menu-section-label">{t('dashboard.view.display')}</div>
+      {item(t('dashboard.view.coordinates'), showCoords, 'C', onToggleCoords)}
       <div className="menu-divider" />
-      <div className="menu-section-label">Layout</div>
-      {item('Library panel', libraryOpen, '[', onToggleLibrary, 'book')}
-      {item('Analysis panel', sidebarOpen, ']', onToggleSidebar, 'chart')}
+      <div className="menu-section-label">{t('dashboard.view.layout')}</div>
+      {item(t('dashboard.view.library'), libraryOpen, '[', onToggleLibrary, 'book')}
+      {item(t('dashboard.view.analysis'), sidebarOpen, ']', onToggleSidebar, 'chart')}
       <div className="menu-divider" />
       {/* The only place build metadata lives now that the header chip is gone. */}
       {APP_COMMIT_URL ? (
@@ -1731,8 +1735,8 @@ const ViewMenu: React.FC<{
           target="_blank"
           rel="noopener noreferrer"
           className="menu-build"
-          title={`Open build commit: ${APP_BUILD_LABEL}`}
-          aria-label={`Open build commit ${APP_BUILD_LABEL}`}
+          title={t('dashboard.view.buildTitle', { build: APP_BUILD_LABEL })}
+          aria-label={t('dashboard.view.buildLabel', { build: APP_BUILD_LABEL })}
           data-dashboard-build-link="true"
         >
           <Icon name="info" size={12} />

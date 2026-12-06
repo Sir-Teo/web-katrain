@@ -2,12 +2,14 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { FirstRunChooserView } from '../src/components/FirstRunChooser';
+import { GameReportModal } from '../src/components/GameReportModal';
 import { GuidedReviewCard, type GuidedReviewCardActions } from '../src/components/GuidedReviewCard';
 import { MobileHome } from '../src/components/MobileHome';
+import { NewGameModal, type AiConfigValues } from '../src/components/NewGameModal';
 import { SettingsModal } from '../src/components/SettingsModal';
 import { LanguageSwitcher } from '../src/components/layout/LanguageSwitcher';
 import { MenuDrawer } from '../src/components/layout/MenuDrawer';
-import { loadLocaleCatalog, resolveRenderedLocale } from '../src/i18n/translate';
+import { loadLocaleCatalog, resolveRenderedLocale, translatePlural } from '../src/i18n/translate';
 import { useGameStore } from '../src/store/gameStore';
 import { normalizeStoredSettings } from '../src/store/settingsPersistence';
 import type { AppLocaleId } from '../src/types';
@@ -23,6 +25,14 @@ import {
 import { APP_LOCALE_OPTIONS, getAppLocaleHtmlLang, SWITCHER_LOCALE_OPTIONS } from '../src/utils/locales';
 import { gradeDrillGuess } from '../src/utils/mistakeDrill';
 import { DEFAULT_EVAL_THRESHOLDS } from '../src/utils/nodeAnalysis';
+import {
+  computeGameReport,
+  describeReportSwing,
+  formatPolicyRank,
+  getPhaseLabel,
+  getReportStudyFocus,
+  sortMoveReportEntries,
+} from '../src/utils/gameReport';
 import { reviewedTwelveMoveGame } from './helpers/reviewedGame';
 
 /**
@@ -276,12 +286,15 @@ describe('translated surfaces', () => {
     const moment = currentGuidedReviewMoment(asking)!;
     const verdict = gradeDrillGuess(nodes[3]!, { x: 15, y: 3 }, moment.pointsLost, moment.played);
     const answered = recordGuidedReviewAnswer(asking, { verdict, guess: { x: 15, y: 3 } });
-    const explanation = ["After K10, White's best reply R5 captures the black stone at R4."];
+    const explanation = [
+      translatePlural('ko', 'moment.reply.capture.white', 1, { move: 'K10', reply: 'R5', at: 'R4', count: '1' }),
+    ];
     const html = renderReview(answered, null, explanation);
     expect(text(html)).toContain('찾았습니다. Q16 — 엔진의 최선수입니다. 정답!');
     expect(text(html)).toContain('흑이 K10에 두었습니다(실착). 5.0집과 승률 26% 손해입니다.');
-    // Still English, and marked so a screen reader switches voice for it.
-    expect(html).toContain('lang="en">After K10');
+    // A whole sentence in the card's language, so no English island around it.
+    expect(text(html)).toContain('K10 이후, 백은 최선의 응수인 R5 착점으로 R4의 흑돌 1개를 따냅니다.');
+    expect(html).not.toMatch(/lang="en"[^>]*data-guided-review-explanation|data-guided-review-explanation[^>]*lang="en"/);
     expect(html).toContain('data-guided-review-cost="true"');
   });
 
@@ -295,5 +308,84 @@ describe('translated surfaces', () => {
     expect(text(html)).toContain('已跳过');
     // The result's class stays the English id the stylesheet knows.
     expect(html).toContain('guided-review-result--skipped');
+  });
+
+  it('opens the game report in Japanese', () => {
+    // The store a server render sees is the initial one, so this is the
+    // report with no game: its frame and empty state.
+    setStoredLocale('ja');
+    const visible = text(renderToStaticMarkup(<GameReportModal onClose={noop} setReportHoverMove={noop} />));
+    expect(visible).toContain('対局レポート');
+    expect(visible).toContain('対局解析のまとめ');
+    expect(visible).toContain('検討する手がありません');
+    expect(visible).toContain('完了');
+    expect(visible).not.toContain('Game Analysis Summary');
+    expect(visible).not.toContain('No moves to review');
+  });
+
+  it('words the report figures in the reader\'s language', () => {
+    const { nodes } = reviewedTwelveMoveGame();
+    const report = computeGameReport({ currentNode: nodes[nodes.length - 1]!, thresholds: DEFAULT_EVAL_THRESHOLDS });
+    const worst = sortMoveReportEntries(report.moveEntries, 'loss')[0]!;
+    expect(describeReportSwing(worst, 'zh')).toMatch(/^(黑方|白方)/);
+    expect(describeReportSwing(worst, 'zh')).not.toMatch(/[A-Za-z]{3,}/);
+    expect(getPhaseLabel('endgame', 'ja')).toBe('ヨセ');
+    expect(formatPolicyRank(undefined, 'ko')).toBe('순위 외');
+    const focus = getReportStudyFocus({ reportsByPhase: { all: report }, locale: 'zh-TW' })!;
+    for (const line of [focus.issueLabel, focus.beginnerTip, focus.proTip]) {
+      expect(line).not.toMatch(/\b(Review|Replay|Filter|Tighten|Fix)\b/);
+    }
+  });
+
+  it('opens Settings in Simplified Chinese at the top level, deeper controls marked as English', () => {
+    setStoredLocale('zh');
+    const html = renderToStaticMarkup(<SettingsModal onClose={noop} onChooseLevel={noop} />);
+    const visible = text(html);
+
+    for (const phrase of ['设置', '常规', 'AI/引擎', '快捷键', '使用体验', '外观', '显示坐标', '棋盘主题',
+      '默认棋盘大小', '界面主题', '音效', '重新选择你的水平…']) {
+      expect(visible).toContain(phrase);
+    }
+    expect(html).toContain('aria-label="关闭设置"');
+    expect(html).toContain('placeholder="搜索设置"');
+    for (const english of ['Show Coordinates', 'Appearance', 'Default Board Size', 'Sound Effects']) {
+      expect(visible).not.toContain(english);
+    }
+    // The Input section's controls are not translated yet, and say so.
+    expect(html).toMatch(/>输入<\/h3><div class="mt-4 space-y-4" lang="en">/);
+  });
+
+  it('sets up a new game in Japanese, the expert strategy knobs marked as English', () => {
+    setStoredLocale('ja');
+    const settings = useGameStore.getState().settings;
+    const html = renderToStaticMarkup(
+      <NewGameModal
+        onClose={noop}
+        onStart={noop}
+        defaultKomi={6.5}
+        defaultRules="japanese"
+        defaultBoardSize={19}
+        defaultHandicap={2}
+        defaultInfo={{ blackName: '', whiteName: '', blackRank: '', whiteRank: '', event: '', date: '', place: '', gameName: '' }}
+        defaultAiConfig={{ ...settings, opponent: 'white' } as AiConfigValues}
+        defaultTimerConfig={{ mode: 'byo-yomi', mainTimeMinutes: 10, byoLengthSeconds: 30, byoPeriods: 5 }}
+        defaultSetupPosition={{ enabled: false, untilMove: 100, targetAdvantage: 20 }}
+        teachModeOn={false}
+      />
+    );
+    const visible = text(html);
+
+    for (const phrase of ['新規対局', '対局者と対局情報', 'あなたの名前（黒）', 'AI の名前（白）', 'コミ', '置き石',
+      '星に置きます。白から打ちます。', 'AI が白', 'あなたは黒番です。', '打ちながら教えて', '持ち時間',
+      '10 分 + 5 × 30 秒', '持ち時間の後、30 秒の秒読みが 5 回。', 'キャンセル', '開始']) {
+      expect(visible).toContain(phrase);
+    }
+    for (const english of ['Players & game info', 'Handicap Stones', 'You play as', 'Teach me as I play', 'No timer', 'Cancel']) {
+      expect(visible).not.toContain(english);
+    }
+    // What is still English says so, for screen readers and the browser.
+    expect(html).toMatch(/<p class="text-xs ui-text-faint" lang="en">/);
+    expect(html).toContain('role="radiogroup" aria-label="Choose a bot" lang="en"');
+    expect(html).toMatch(/<div class="hidden" lang="en"><label for="new-game-ai-strategy"/);
   });
 });

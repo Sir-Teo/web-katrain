@@ -1,6 +1,7 @@
-import type { BoardState, Player } from '../types';
+import type { AppLocaleId, BoardState, Player } from '../types';
 import { applyCapturesInPlace, getLiberties, getOpponent } from './gameLogic';
 import type { KeyMoment } from './keyMoments';
+import { resolveRenderedLocale, translate, translatePlural } from '../i18n/translate';
 
 /**
  * Why a key moment mattered, in sentences built only from what the engine
@@ -100,11 +101,16 @@ export function lineTactics(board: BoardState, first: Player, line: readonly str
   return events;
 }
 
-const REGION_NAMES = [
-  ['upper left', 'top', 'upper right'],
-  ['left side', 'center', 'right side'],
-  ['lower left', 'bottom', 'lower right'],
-] as const;
+export type BoardRegion =
+  | 'upperLeft' | 'top' | 'upperRight'
+  | 'leftSide' | 'center' | 'rightSide'
+  | 'lowerLeft' | 'bottom' | 'lowerRight';
+
+const REGIONS: readonly (readonly BoardRegion[])[] = [
+  ['upperLeft', 'top', 'upperRight'],
+  ['leftSide', 'center', 'rightSide'],
+  ['lowerLeft', 'bottom', 'lowerRight'],
+];
 
 /**
  * The region where ownership moved most against `mover`, in points: the sum
@@ -116,7 +122,7 @@ export function ownershipSwing(
   before: readonly (readonly number[])[],
   after: readonly (readonly number[])[],
   mover: Player,
-): { region: string; points: number } | null {
+): { region: BoardRegion; points: number } | null {
   const size = before.length;
   if (size === 0 || after.length !== size) return null;
   const sign = mover === 'black' ? 1 : -1;
@@ -134,29 +140,30 @@ export function ownershipSwing(
   // the move lost; say nothing unless the board as a whole moved too.
   const net = sums.flat().reduce((total, points) => total + points, 0);
   if (net < MIN_REGION_POINTS) return null;
-  let best: { region: string; points: number } | null = null;
+  let best: { region: BoardRegion; points: number } | null = null;
   for (let r = 0; r < 3; r++) {
     for (let c = 0; c < 3; c++) {
       const points = sums[r]![c]!;
-      if (!best || points > best.points) best = { region: REGION_NAMES[r]![c]!, points };
+      if (!best || points > best.points) best = { region: REGIONS[r]![c]!, points };
     }
   }
   return best && best.points >= MIN_REGION_POINTS ? best : null;
 }
 
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
-const count = (n: number) => WORDS[n] ?? String(n);
-const sideName = (player: Player) => (player === 'black' ? 'Black' : 'White');
 const ORDINALS = ['', 'first', 'second', 'third', 'fourth'];
-const ordinal = (n: number) => ORDINALS[n] ?? `${n}th`;
 
-function stonesPhrase(event: LineEvent): string {
-  const side = event.owner === 'black' ? 'black' : 'white';
-  return event.stones === 1 ? `the ${side} stone at ${event.at}` : `${count(event.stones)} ${side} stones at ${event.at}`;
+/**
+ * How many stones, and which move of the line: words in English ("three
+ * white stones", "on its third move"), numerals elsewhere, where the sentence
+ * template carries its own counter word (3颗, 3子, 3개) or ordinal (第3手).
+ */
+function countValue(locale: AppLocaleId, n: number): string {
+  return resolveRenderedLocale(locale) === 'en' ? WORDS[n] ?? String(n) : String(n);
 }
 
-function eventPhrase(event: LineEvent): string {
-  return event.kind === 'capture' ? `captures ${stonesPhrase(event)}` : `puts ${stonesPhrase(event)} in atari`;
+function nthValue(locale: AppLocaleId, n: number): string {
+  return resolveRenderedLocale(locale) === 'en' ? ORDINALS[n] ?? `${n}th` : String(n);
 }
 
 /** Captures matter more than ataris, and sooner more than later. */
@@ -181,8 +188,13 @@ interface MomentExplanationInput {
 /**
  * Up to two sentences, most telling first: what the reply punishes, then what
  * the engine's move achieves or where the points went.
+ *
+ * Each case is one whole sentence in the catalog (`moment.*`), chosen by who
+ * plays the line, what it does and how soon, with the stone count as its
+ * plural: a translation never has to stitch "captures" to "the white stone"
+ * to "on its third move".
  */
-export function explainKeyMoment(input: MomentExplanationInput, limit = 2): string[] {
+export function explainKeyMoment(input: MomentExplanationInput, limit = 2, locale: AppLocaleId = 'en'): string[] {
   const { moment } = input;
   const mover = moment.player;
   const opponent = getOpponent(mover);
@@ -191,10 +203,17 @@ export function explainKeyMoment(input: MomentExplanationInput, limit = 2): stri
   if (input.reply?.length && input.boardAfter) {
     const event = mostTelling(lineTactics(input.boardAfter, opponent, input.reply), opponent);
     if (event) {
+      const params = {
+        move: moment.moveLabel,
+        reply: event.move,
+        at: event.at,
+        count: countValue(locale, event.stones),
+        nth: nthValue(locale, event.ply),
+      };
       sentences.push(
         event.ply === 1
-          ? `After ${moment.moveLabel}, ${sideName(opponent)}'s best reply ${event.move} ${eventPhrase(event)}.`
-          : `After ${moment.moveLabel}, ${sideName(opponent)}'s best line ${eventPhrase(event)} on its ${ordinal(event.ply)} move, ${event.move}.`,
+          ? translatePlural(locale, `moment.reply.${event.kind}.${event.by}`, event.stones, params)
+          : translatePlural(locale, `moment.replyLine.${event.kind}.${event.by}`, event.stones, params),
       );
     }
   }
@@ -202,10 +221,17 @@ export function explainKeyMoment(input: MomentExplanationInput, limit = 2): stri
   if (moment.pv.length > 0) {
     const event = mostTelling(lineTactics(input.boardBefore, mover, moment.pv), mover);
     if (event) {
+      const params = {
+        best: moment.bestLabel,
+        reply: event.move,
+        at: event.at,
+        count: countValue(locale, event.stones),
+        nth: nthValue(locale, event.ply),
+      };
       sentences.push(
         event.ply === 1
-          ? `${moment.bestLabel} ${eventPhrase(event)} at once.`
-          : `The engine's line from ${moment.bestLabel} ${eventPhrase(event)} on its ${ordinal(event.ply)} move, ${event.move}.`,
+          ? translatePlural(locale, `moment.best.${event.kind}.${event.by}`, event.stones, params)
+          : translatePlural(locale, `moment.bestLine.${event.kind}.${event.by}`, event.stones, params),
       );
     }
   }
@@ -214,7 +240,12 @@ export function explainKeyMoment(input: MomentExplanationInput, limit = 2): stri
     const swing = ownershipSwing(input.territoryBefore, input.territoryAfter, mover);
     if (swing) {
       const points = Math.round(swing.points);
-      sentences.push(`The engine's territory estimate moved most in the ${swing.region}: about ${points} point${points === 1 ? '' : 's'} toward ${sideName(opponent)}.`);
+      sentences.push(
+        translatePlural(locale, `moment.territory.${opponent}`, points, {
+          region: translate(locale, `moment.region.${swing.region}`),
+          points,
+        }),
+      );
     }
   }
 

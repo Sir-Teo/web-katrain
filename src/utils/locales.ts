@@ -64,3 +64,38 @@ export function getAppLocaleShortLabel(value: AppLocaleId): string {
   return option.shortLabel ?? option.value.toUpperCase();
 }
 
+
+/**
+ * The language a first visit opens in: the first of the browser's preferred
+ * languages that has a catalog, by its own tag -- Simplified Chinese for zh,
+ * zh-CN, zh-SG and zh-Hans; Traditional for zh-TW, zh-HK, zh-MO and zh-Hant;
+ * ja; ko -- and English otherwise. English listed ahead of the others wins,
+ * and a browser asking only for a language with no catalog (fr, de, ...) gets
+ * English, so the document is never marked as a language it is not written
+ * in (WCAG 3.1.1).
+ *
+ * Only a first visit asks: a stored choice, even English, is the reader's.
+ */
+export function detectBrowserLocale(languages: readonly string[] | null | undefined): TranslatedLocaleId {
+  for (const raw of languages ?? []) {
+    if (typeof raw !== 'string') continue;
+    const parts = raw.trim().toLowerCase().replace(/_/g, '-').split('-');
+    const language = parts[0];
+    if (language === 'en') return 'en';
+    if (language === 'ja') return 'ja';
+    if (language === 'ko') return 'ko';
+    if (language === 'zh') {
+      const rest = parts.slice(1);
+      if (rest.includes('hant') || rest.some((part) => part === 'tw' || part === 'hk' || part === 'mo')) return 'zh-TW';
+      return 'zh';
+    }
+  }
+  return 'en';
+}
+
+/** `navigator.languages`, or `navigator.language`, or nothing outside a browser. */
+export function readBrowserLanguages(): readonly string[] {
+  if (typeof navigator === 'undefined') return [];
+  if (Array.isArray(navigator.languages) && navigator.languages.length > 0) return navigator.languages;
+  return navigator.language ? [navigator.language] : [];
+}

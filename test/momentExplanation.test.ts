@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { loadLocaleCatalog } from '../src/i18n/translate';
 import { boardFromDiagram } from './helpers/engineHarness';
 import {
   explainKeyMoment,
@@ -59,7 +60,7 @@ describe('ownership swing', () => {
     const before = grid(() => 0);
     // The lower right third flips from neutral to two-thirds White.
     const after = grid((x, y) => (x >= 6 && y >= 6 ? -2 / 3 : 0));
-    expect(ownershipSwing(before, after, 'black')).toEqual({ region: 'lower right', points: 6 });
+    expect(ownershipSwing(before, after, 'black')).toEqual({ region: 'lowerRight', points: 6 });
     // The same change is a gain for White: nothing to report.
     expect(ownershipSwing(before, after, 'white')).toBeNull();
   });
@@ -135,6 +136,28 @@ describe('explaining a key moment', () => {
     });
     expect(sentences).toHaveLength(2);
     expect(sentences.join(' ')).not.toMatch(/territory/);
+  });
+
+  it('reads the same facts as whole sentences in each language', async () => {
+    await Promise.all((['zh', 'ja', 'ko'] as const).map((locale) => loadLocaleCatalog(locale)));
+    expect(explainKeyMoment({ moment, boardBefore: BEFORE, boardAfter: AFTER, reply: ['D3'] }, 2, 'zh')).toEqual([
+      'H9 之后，白方的最佳应手 D3 提掉 D4 处的 1 颗黑子。',
+      'G6 可以立刻提掉 G7 处的 1 颗白子。',
+    ]);
+    expect(
+      explainKeyMoment({ moment: { ...moment, bestLabel: 'A1', pv: ['A1', 'J1', 'G6'] }, boardBefore: BEFORE }, 2, 'ja')
+    ).toEqual(['A1 から始まるエンジンの手順では、3 手目の G6 で G7 の白石 1 子を取ります。']);
+    const territory = explainKeyMoment(
+      {
+        moment: { ...moment, pv: ['A1'] },
+        boardBefore: BEFORE,
+        territoryBefore: grid(() => 0),
+        territoryAfter: leftSideToWhite,
+      },
+      2,
+      'ko'
+    );
+    expect(territory).toEqual(['엔진의 집 예상은 왼쪽 변 쪽에서 가장 크게 움직여, 약 9집이 백 쪽으로 기울었습니다.']);
   });
 
   it('says nothing it cannot read off the analysis', () => {

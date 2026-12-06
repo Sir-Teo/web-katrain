@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { en } from '../src/i18n/messages/en';
 
 const collectTsxFiles = (dir: string): string[] => {
   const files: string[] = [];
@@ -78,6 +79,26 @@ const carriesLabel = (name: string[], label: string[]): boolean => {
 
 type Finding = { path: string; line: number; shows: string[]; named: string };
 
+/**
+ * A translated label is checked in its English source: `t('key')`, as an
+ * aria-label or as text inside the button, reads as `en[key]`. Without this a
+ * button left the check the moment its strings moved into the catalog.
+ */
+const catalogText = (key: string): string | null => (key in en ? en[key as keyof typeof en] : null);
+
+const resolveTranslatedText = (content: string): string =>
+  content.replace(/\{t\('([\w.-]+)'\)\}/g, (whole, key: string) => {
+    const text = catalogText(key);
+    return text === null ? whole : `${SEGMENT_BREAK}${text}${SEGMENT_BREAK}`;
+  });
+
+const ariaLabelOf = (openingTag: string): string | null => {
+  const literal = /\baria-label="([^"]*)"/.exec(openingTag);
+  if (literal) return literal[1]!;
+  const translated = /\baria-label=\{t\('([\w.-]+)'\)\}/.exec(openingTag);
+  return translated ? catalogText(translated[1]!) : null;
+};
+
 const buttonsWithVisibleText = (): Finding[] =>
   collectTsxFiles('src').flatMap((path) => {
     const source = readFileSync(path, 'utf8');
@@ -90,13 +111,13 @@ const buttonsWithVisibleText = (): Finding[] =>
       const close = source.indexOf('</button>', tagEnd);
       if (close < 0) continue;
 
-      const label = /\baria-label="([^"]*)"/.exec(source.slice(start, tagEnd + 1));
-      if (!label) continue;
+      const named = ariaLabelOf(source.slice(start, tagEnd + 1));
+      if (named === null) continue;
 
-      const shows = textSegments(source.slice(tagEnd + 1, close));
+      const shows = textSegments(resolveTranslatedText(source.slice(tagEnd + 1, close)));
       if (shows.length === 0) continue;
 
-      findings.push({ path, line: source.slice(0, start).split('\n').length, shows, named: label[1]! });
+      findings.push({ path, line: source.slice(0, start).split('\n').length, shows, named });
     }
 
     return findings;

@@ -1939,7 +1939,8 @@ export const Layout: React.FC = () => {
     backendNote: engineBackendNote,
     modelLabel: engineModelLabel,
     modelUrl: settings.katagoModelUrl,
-  }), [engineBackend, engineBackendNote, engineError, engineModelLabel, engineStatus, settings.katagoBackend, settings.katagoModelUrl]);
+    locale: t.locale,
+  }), [engineBackend, engineBackendNote, engineError, engineModelLabel, engineStatus, settings.katagoBackend, settings.katagoModelUrl, t.locale]);
   const engineDot = engineSummary.dotClass;
   const engineMeta = engineSummary.compactLabel;
   const engineMetaTitle = engineSummary.title;
@@ -1953,28 +1954,29 @@ export const Layout: React.FC = () => {
     modelUrl: settings.katagoModelUrl,
     modelName: engineModelName,
     activeBackend: engineBackend,
+    locale: t.locale,
   });
 
   const statusText = engineError
-    ? `Engine error: ${engineError}`
+    ? t('status.engineError', { error: engineError })
     : isSelfplayToEnd
-      ? 'Selfplay to end… (Esc to stop)'
+      ? t('status.selfplay')
       : isSelectingRegionOfInterest
-        ? 'Select region of interest (drag on board, Esc cancels)'
+        ? t('status.regionOfInterest')
         : scoringMode
-          ? 'Scoring mode'
+          ? t('status.scoring')
         : notification?.message
           ? notification.message
           : isInsertMode
-            ? 'Insert mode (I to finish)'
+            ? t('status.insert')
             : isAiThinking
-              ? 'AI thinking…'
+              ? t('engine.activity.aiThinking')
               : isGameAnalysisRunning
-              ? `Analyzing game (${gameAnalysisType ?? '…'})… ${gameAnalysisDone}/${gameAnalysisTotal}`
+              ? t('status.analyzingGame', { kind: gameAnalysisType ? t(`report.kind.${gameAnalysisType}`) : '…', done: gameAnalysisDone, total: gameAnalysisTotal })
               : isContinuousAnalysis
-                ? 'Pondering… (Space)'
+                ? t('status.pondering')
                 : isAnalysisMode
-                  ? 'Analysis mode on (Tab toggles)'
+                  ? t('status.analysisMode')
                   // Nothing notable is happening: stay empty rather than echo the
                   // engine badge's own "Ready" next to it. Consumers skip the row
                   // when this is blank.

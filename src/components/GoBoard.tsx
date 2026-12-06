@@ -31,7 +31,7 @@ import { getHorizontalSwipeNavigationAction } from '../utils/swipeNavigation';
 import { buildStonePlacementGrid } from '../utils/stonePlacementMove';
 import { getMoveAnimation } from '../utils/moveAnimation';
 import { getPunishQuizPrompt, gradePunishGuess, punishQuizPromptText, punishQuizVerdictText } from '../utils/punishQuiz';
-import { DRILL_EVALUATING_TEXT, drillPromptText, drillRevealText, drillSummaryText, drillVerdictText } from '../utils/mistakeDrill';
+import { drillEvaluatingText, drillPromptText, drillRevealText, drillSummaryText, drillVerdictText } from '../utils/mistakeDrill';
 import { currentGuidedReviewMoment, isGuidedReviewAsking } from '../utils/guidedReview';
 import { classifyNodeMoveQuality, describeMoveQuality } from '../utils/moveQuality';
 import { GameReviewOffer, GuidedReviewOverlay } from './GuidedReviewCard';
@@ -89,6 +89,7 @@ import {
 import { boardToQaString, countBoardStones } from '../utils/boardQaSnapshot';
 import { computeTerritorySwing, hasVisibleSwing, resolveSwingBaseline, swingAlpha } from '../utils/territorySwing';
 import { moveHistoryToArray } from '../utils/moveHistory';
+import { useT } from '../i18n/useT';
 
 const OWNERSHIP_COLORS = {
   black: [0.0, 0.0, 0.1, 0.75],
@@ -273,6 +274,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
   onOpenGameReport,
   onReviewGame,
 }) => {
+  const t = useT();
   const {
     board,
     playMove,
@@ -3297,9 +3299,9 @@ export const GoBoard: React.FC<GoBoardProps> = ({
           const best = currentNode.analysis?.moves?.find((move) => move.order === 0) ?? currentNode.analysis?.moves?.[0];
           const marks: Array<{ key: string; x: number; y: number; label: string; tone: 'best' | 'played' }> = [];
           if (best && best.x >= 0 && best.y >= 0) {
-            marks.push({ key: 'best', x: best.x, y: best.y, label: 'Engine', tone: 'best' });
+            marks.push({ key: 'best', x: best.x, y: best.y, label: t('drill.mark.engine'), tone: 'best' });
           }
-          marks.push({ key: 'played', x: drillMistake.played.x, y: drillMistake.played.y, label: 'Played', tone: 'played' });
+          marks.push({ key: 'played', x: drillMistake.played.x, y: drillMistake.played.y, label: t('drill.mark.played'), tone: 'played' });
           return marks.map((mark) => {
             const d = toDisplay(mark.x, mark.y);
             return (
@@ -3334,7 +3336,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
                 height: cellSize * 0.92,
               }}
             >
-              <span className="drill-mark-label">You</span>
+              <span className="drill-mark-label">{t('drill.mark.you')}</span>
             </div>
           );
         })()}
@@ -3351,9 +3353,9 @@ export const GoBoard: React.FC<GoBoardProps> = ({
             if (existing) existing.labels.push(label);
             else marks.set(key, { x: point.x, y: point.y, labels: [label], tone });
           };
-          add(guidedMoment.best, 'Engine', 'best');
-          add(guidedMoment.played, 'Played', 'played');
-          if (guidedAnswer.guess) add(guidedAnswer.guess, 'You', 'guess');
+          add(guidedMoment.best, t('drill.mark.engine'), 'best');
+          add(guidedMoment.played, t('drill.mark.played'), 'played');
+          if (guidedAnswer.guess) add(guidedAnswer.guess, t('drill.mark.you'), 'guess');
           return [...marks.entries()].map(([key, mark]) => {
             const d = toDisplay(mark.x, mark.y);
             return (
@@ -3444,41 +3446,41 @@ export const GoBoard: React.FC<GoBoardProps> = ({
             <div className="ui-panel border rounded-lg shadow-xl pl-3 pr-1 py-1.5 text-xs font-semibold flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="min-w-0 flex-1 basis-48" role="status">
                 {mistakeDrill.phase === 'done'
-                  ? drillSummaryText(mistakeDrill.solvedIds.length, mistakeDrill.mistakes.length)
+                  ? drillSummaryText(mistakeDrill.solvedIds.length, mistakeDrill.mistakes.length, t.locale)
                   : !drillOnThisPosition
-                    ? `Drill paused at position ${mistakeDrill.index + 1} of ${mistakeDrill.mistakes.length}.`
+                    ? t('drill.paused', { index: mistakeDrill.index + 1, total: mistakeDrill.mistakes.length })
                     : mistakeDrill.phase === 'asking'
                       ? mistakeDrill.pendingGuess
-                        ? DRILL_EVALUATING_TEXT
-                        : drillPromptText(drillMistake!, mistakeDrill.index, mistakeDrill.mistakes.length)
+                        ? drillEvaluatingText(t.locale)
+                        : drillPromptText(drillMistake!, mistakeDrill.index, mistakeDrill.mistakes.length, t.locale)
                       : mistakeDrill.revealed
-                        ? drillRevealText(drillMistake!, currentNode)
-                        : drillVerdictText(mistakeDrill.verdict!)}
+                        ? drillRevealText(drillMistake!, currentNode, t.locale)
+                        : drillVerdictText(mistakeDrill.verdict!, t.locale)}
                 {/* Said once, where the miss is read, so the player knows the
                     position will come back rather than wondering where it went. */}
-                {drillAnswered && mistakeDrill.savedForPractice ? ' Saved to Practice.' : null}
+                {drillAnswered && mistakeDrill.savedForPractice ? `${t.sentenceGap}${t('drill.saved')}` : null}
               </span>
               {/* One group, so the actions wrap together instead of leaving the
                   close button stranded on a row of its own. */}
               <span className="ml-auto flex shrink-0 items-center gap-1">
               {mistakeDrill.phase !== 'done' && !drillOnThisPosition && (
                 <button type="button" className={DRILL_ACTION_CLASS} onClick={resumeMistakeDrill}>
-                  Resume
+                  {t('review.action.resume')}
                 </button>
               )}
               {drillAsking && (
                 <button type="button" className={DRILL_ACTION_CLASS} onClick={revealMistakeDrill}>
-                  Show me
+                  {t('review.action.showMe')}
                 </button>
               )}
               {drillAnswered && (
                 <button type="button" className={DRILL_ACTION_CLASS} onClick={advanceMistakeDrill}>
-                  {mistakeDrill.index + 1 >= mistakeDrill.mistakes.length ? 'Finish' : 'Next'}
+                  {mistakeDrill.index + 1 >= mistakeDrill.mistakes.length ? t('review.action.finish') : t('review.action.next')}
                 </button>
               )}
               <button
                 type="button"
-                aria-label="End mistake drill"
+                aria-label={t('drill.end')}
                 className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface)] hover:text-[var(--ui-text)] desktop-shell:h-8 desktop-shell:w-8"
                 onClick={stopMistakeDrill}
               >

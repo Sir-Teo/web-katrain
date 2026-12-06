@@ -2,7 +2,8 @@
 
 A small message layer in `src/i18n/` with partial Simplified Chinese,
 Traditional Chinese, Japanese and Korean, covering the path a newcomer walks
-first. Everything else is English.
+first: choosing a level, starting a game, and reviewing it. Everything else is
+English.
 
 ## Status
 
@@ -22,19 +23,35 @@ header comment; once all are reviewed, remove `language.draftNote` and
 
 ## Coverage
 
-Translated: the welcome question (`FirstRunChooser`, `src/utils/firstRun.ts`),
-the phone home screen (`MobileHome`), the guided review (`GuidedReviewCard`) and
-the language pickers, with their aria-labels and titles. `data-*` hooks stay as
-they are.
+On first visit, with no stored setting, the app picks the first of
+`navigator.languages` it has a catalog for (`detectBrowserLocale`); a stored
+choice always wins. Settings and the language pickers say which parts are
+translated (`language.coverage`) and that they are drafts.
+
+| Surface | Where | State |
+| --- | --- | --- |
+| Welcome question | `FirstRunChooser`, `utils/firstRun.ts` | Translated |
+| Phone home screen | `MobileHome` | Translated |
+| Language pickers | `LanguageSwitcher`, Settings | Translated |
+| Desktop header and its menus | `DesktopDashboard` header, File / Study / Help / View menus, engine popover; `dashboard/studyMenu.ts` | Translated |
+| New game dialog | `NewGameModal` | Translated; AI strategy options, bot blurbs (`BotPersonaPicker`), rule summaries and the generated-position summary are English, marked `lang="en"` |
+| Guided review | `GuidedReviewCard`, `utils/momentExplanation.ts` (whole-sentence templates per case) | Translated |
+| Game report, on screen and printed | `GameReportModal`, `utils/gameReport.ts` | Translated; the report guide's long definitions and the time-pressure notes are English, marked `lang="en"` |
+| Mistake drill | the chip and board marks in `GoBoard`, `utils/mistakeDrill.ts` | Translated |
+| Engine status | the pill, the state · backend chip and its tooltip (`utils/engineStatusSummary.ts`), the status text in `Layout` | Translated; backend and model names and the worker's own fallback note stay as reported |
+| Settings, top level | `SettingsModal`: title, search, tab names, section headings, Experience, Appearance, board defaults, sound, Analysis detail | Translated; the Input, Rules, Analysis overlays and Human-like moves sections are marked `lang="en"` |
 
 Still English, each a follow-up:
 
-- the guided review's move explanations (`momentExplanation.ts`), built from
-  sentence fragments; translating them needs whole-sentence templates. They are
-  marked `lang="en"`;
-- the engine status line outside the home screen, the mistake drill, and the
-  game report (`describeGameTag(tag, locale)` is ready for it);
-- the rest of Settings, the menu, the desktop dashboard and other dialogs.
+- the rest of Settings: timer fields, mistake highlighting, teach mode, the AI
+  and KataGo sections, and the shortcut list; theme names and descriptions;
+  settings search results;
+- the desktop board column: game strip, navigation bar, analysis sidebar and
+  start strip (`DesktopDashboard` below the header);
+- the phone and tablet board top bar and its Tools sheet (`TopControlBar`) and
+  the phone menu drawer (`MenuDrawer`) apart from its language row;
+- other dialogs (library, photo board, paste, keyboard help, about), toasts and
+  the command palette.
 
 Go terms:
 
@@ -58,7 +75,7 @@ Go terms:
 - Plurals are `foo.one` / `foo.other`, chosen with `Intl.PluralRules`; zh, ja and
   ko give only `.other`. English lists keep the app's "41, 43 and 45"; others use
   `Intl.ListFormat`. Chinese and Japanese join sentences without a space.
-- English ships in the main bundle; each other catalog is a ~4 KB compressed
+- English ships in the main bundle; each other catalog is a ~12 KB compressed
   chunk, requested by `main.tsx` before the first render. Until it arrives the
   app renders English, and `<html lang>` follows what is on screen. A failed
   load is retried on the next pick or visit.
@@ -97,7 +114,9 @@ and toast punctuation (`test/notificationCopy.test.ts`).
 
 - **All**: the move-quality ladder (`moveQuality.label.*`,
   `moveQuality.heading.*`), the mode names (`firstRun.layout.*`,
-  `firstRun.analysis.*`) and the drill verdicts (`drill.verdict.*`).
+  `firstRun.analysis.*`), the drill verdicts (`drill.verdict.*`), the report's
+  phase names and legend (`report.phase.*`, `report.legend.*`) and the engine
+  reasons (`engine.reason.*`).
 - **zh**: 缓手 / 失误 / 恶手 as the lower bands; 界面 for "layout"; 教练式分析;
   拍照识谱.
 - **zh-TW**: 覆盤 or 復盤 for "review"; 棋士; 手把導覽; 拍照識譜.
