@@ -625,9 +625,11 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
         <span className={['analysis-command-bar__dot', engineDot].join(' ')} aria-hidden="true" />
         <span className="analysis-command-bar__status-text">
           <span className="analysis-command-bar__status-state">{engineSummary.stateLabel}</span>
-          <span className="analysis-command-bar__status-detail" aria-hidden="true">
-            {engineSummary.isFallback ? ' fallback' : ''}{' · '}{engineSummary.activeBackendLabel}
-          </span>
+          {engineSummary.backendKnown && (
+            <span className="analysis-command-bar__status-detail" aria-hidden="true">
+              {engineSummary.isFallback ? ' fallback' : ''}{' · '}{engineSummary.activeBackendLabel}
+            </span>
+          )}
         </span>
         {engineError && (
           <button
