@@ -88,6 +88,7 @@ import {
   writeFirstRunAnswer,
   type FirstRunChoice,
 } from '../utils/firstRun';
+import { defaultNewGameOpponent, defaultNewGameTimer } from '../utils/newGameDefaults';
 import { markPwaInstallEngaged } from '../utils/pwa';
 import { getLayoutSurfaces } from '../utils/layoutPreset';
 import { BOT_PERSONAS, botPersonaAiPatch } from '../data/botPersonas';
@@ -142,7 +143,7 @@ import { readLocalStorage, writeLocalStorage } from '../utils/storage';
 import { getMediaQueryList, subscribeMediaQueryList } from '../utils/mediaQuery';
 import { PREFERS_DARK_MEDIA_QUERY, getResolvedUiTheme } from '../utils/uiThemes';
 import { syncThemeColorMeta } from '../utils/themeColor';
-import { buildDocumentTitle } from '../utils/documentTitle';
+import { buildDocumentTitle, gameSubject } from '../utils/documentTitle';
 import { copyTextToClipboard, readClipboardText } from '../utils/clipboard';
 import { formatBoardTextDiagram } from '../utils/boardTextDiagram';
 import { FIRST_RUN_LIBRARY_MIN_WIDTH, getInitialLibraryOpen, LIBRARY_OPEN_STORAGE_KEY } from '../utils/layoutPreferences';
@@ -901,7 +902,7 @@ export const Layout: React.FC = () => {
   };
 
   const defaultAiConfig: AiConfigValues = {
-    opponent: isAiPlaying && aiColor ? aiColor : 'none',
+    opponent: defaultNewGameOpponent({ isAiPlaying, aiColor }),
     aiStrategy: settings.aiStrategy,
     humanSlProfile: settings.humanSlProfile,
     aiRankKyu: settings.aiRankKyu,
@@ -953,12 +954,7 @@ export const Layout: React.FC = () => {
       opponent: preset.aiColor,
     };
   };
-  const defaultTimerConfig: TimerConfigValues = {
-    mode: settings.timerMainTimeMinutes > 0 || settings.timerByoPeriods > 0 ? 'byo-yomi' : 'none',
-    mainTimeMinutes: settings.timerMainTimeMinutes,
-    byoLengthSeconds: settings.timerByoLengthSeconds,
-    byoPeriods: settings.timerByoPeriods,
-  };
+  const defaultTimerConfig: TimerConfigValues = defaultNewGameTimer(settings);
 
   // Toast helper. Dismissal is the store's job — it holds errors until they are
   // read and promotes anything queued behind them; the flat 2500ms timer that
@@ -3570,7 +3566,7 @@ export const Layout: React.FC = () => {
             defaultInfo={defaultGameInfo}
             defaultAiConfig={newGamePreset ? firstGameAiConfig(newGamePreset) : defaultAiConfig}
             defaultPersonaId={newGamePreset?.personaId ?? null}
-            defaultTimerConfig={defaultTimerConfig}
+            defaultTimerConfig={newGamePreset ? defaultNewGameTimer(settings, { firstGame: true }) : defaultTimerConfig}
           />
         )}
       </Suspense>
@@ -3764,6 +3760,7 @@ export const Layout: React.FC = () => {
             moveCount={currentMoveNumber}
             totalMoves={totalMovesInCurrentLine}
             loadedFileName={loadedLibraryFileName ?? loadedExternalFile?.name ?? null}
+            gameTitle={gameSubject({ fileName: titleFileName, blackName: titleBlackName, whiteName: titleWhiteName })}
             dirty={currentGameDirty}
             currentNode={currentNode}
             treeVersion={treeVersion}

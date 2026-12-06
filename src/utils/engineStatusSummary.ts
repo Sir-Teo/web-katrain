@@ -33,7 +33,7 @@ export function getEngineActivityPresentation(
   }
   if (args.isAnalysisMode) return { state: 'ready', label: 'Analysis mode' };
   const modelUrl = isNativeKataGoBackend(args.activeBackend) ? null : args.modelUrl;
-  return { state: 'ready', label: isSmallKataGoModel(modelUrl, args.modelName) ? 'Test model ready' : 'KataGo ready' };
+  return { state: 'ready', label: isSmallKataGoModel(modelUrl, args.modelName) ? 'Ready · light model' : 'KataGo ready' };
 }
 
 /**
@@ -212,7 +212,7 @@ export function getEngineStatusSummary(args: EngineStatusSummaryArgs): EngineSta
     `Backend: ${activeBackendLabel}`,
     isFallback ? `Requested: ${requestedBackendLabel}` : '',
     args.modelLabel ? `Model: ${args.modelLabel}` : '',
-    isSmallKataGoModel(isNative ? null : args.modelUrl, args.modelLabel) ? 'Lightweight test model. Choose stronger weights in Settings → AI for serious review.' : '',
+    isSmallKataGoModel(isNative ? null : args.modelUrl, args.modelLabel) ? 'Light model: quick to load, weaker. Choose a stronger model in Settings → AI for serious review.' : '',
     `Source: ${modelSource}`,
     reasonLabel ? `Reason: ${reasonLabel}` : '',
     args.error ? `Error: ${args.error}` : '',

@@ -61,6 +61,8 @@ interface DesktopDashboardProps {
   moveCount: number;
   totalMoves: number;
   loadedFileName: string | null;
+  /** The players, or the file when nobody is named (see gameSubject). */
+  gameTitle?: string;
   dirty: boolean;
   currentNode: GameNode;
   /** Bumps when the tree changes in place, analysis landing on a node included. */
@@ -263,7 +265,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     boardControls,
     blackName, whiteName, blackRank, whiteRank,
     capturedBlack, capturedWhite, komi, boardSize, handicap, rules, result,
-    currentPlayer, moveCount, totalMoves, loadedFileName, dirty, currentNode, treeVersion, drillHidesAnswer,
+    currentPlayer, moveCount, totalMoves, loadedFileName, gameTitle, dirty, currentNode, treeVersion, drillHidesAnswer,
     hoveredCandidateKey, onHoverCandidate, branchInfo,
     showAnalysis, winRate, scoreLead, pointsLost, pointsLostLabel,
     engineState, enginePillLabel, engineMetaTitle, engineBackend, engineModelLabel, analysisCacheSize,
@@ -821,7 +823,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                 <span className="gs-sep gs-sep-file" />
                 <div className="gs-file">
                   <Icon name="book" size={13} />
-                  <span className="fn" title={loadedFileName || 'Untitled'}>{loadedFileName || 'Untitled'}</span>
+                  <span className="fn" title={loadedFileName || gameTitle || 'Untitled'}>{gameTitle || loadedFileName || 'Untitled'}</span>
                 </div>
                 <span className={`gs-save ${dirty ? 'dirty' : 'saved'}`}>
                   <Icon name={dirty ? 'alert' : 'check'} size={11} />{dirty ? 'Unsaved' : 'Saved'}
@@ -1212,9 +1214,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
               ))}
               <div className="section-body flush">
                 {showAnalysis && (
-                  <div className="mx-3 my-2">
-                    <AnalysisModelNotice modelUrl={settings.katagoModelUrl} modelName={engineModelLabel} onChooseModel={chooseModel} />
-                  </div>
+                  <AnalysisModelNotice modelUrl={settings.katagoModelUrl} modelName={engineModelLabel} onChooseModel={chooseModel} once className="mx-3 my-2" />
                 )}
                 {/* Review game is this section's one prominent action; the
                     analyst's passes and the report wait under More, in the
