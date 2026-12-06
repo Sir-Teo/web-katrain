@@ -1,4 +1,5 @@
-import type { GameSettings } from '../types';
+import type { AppLocaleId, GameSettings } from '../types';
+import { translate } from '../i18n/translate';
 import { DEFAULT_EVAL_THRESHOLDS } from './nodeAnalysis';
 
 /**
@@ -67,9 +68,10 @@ export function studentLevelScale(level: unknown): number {
   return Math.pow(SCALE_PER_RANK, studentLevelRanksBelowReference(level));
 }
 
-export function formatStudentLevel(level: StudentLevel): string {
-  const amount = Number.parseInt(level, 10);
-  return level.endsWith('k') ? `${amount} kyu` : `${amount} dan`;
+/** "5 kyu" / "1 dan" in English; 5级 / 1段, 5급 / 1단 in a translated UI. */
+export function formatStudentLevel(level: StudentLevel, locale: AppLocaleId = 'en'): string {
+  const count = Number.parseInt(level, 10);
+  return translate(locale, level.endsWith('k') ? 'level.kyu' : 'level.dan', { count });
 }
 
 export function scaleEvalThresholds(thresholds: readonly number[], level: unknown): number[] {

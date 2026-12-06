@@ -77,6 +77,7 @@ import {
 } from '../utils/modelUpload';
 import { cancelAnimationFrameSafe, getAnimationNow, requestAnimationFrameSafe, type AnimationFrameHandle } from '../utils/animationFrame';
 import { getAppLocaleHtmlLang } from '../utils/locales';
+import { useT } from '../i18n/useT';
 import {
   FIRST_GAME_SETUP,
   describeFirstRunSettings,
@@ -657,12 +658,21 @@ export const Layout: React.FC = () => {
     };
   }, []);
 
+  // The language actually on screen, not the stored choice: a stored locale
+  // with no catalog (or one still downloading) renders English, and <html
+  // lang> must say English then, or a screen reader reads the English UI with
+  // another language's voice (WCAG 3.1.1).
+  const t = useT();
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.dataset.locale = t.locale;
+    document.documentElement.lang = getAppLocaleHtmlLang(t.locale);
+  }, [t.locale]);
+
   useEffect(() => {
     if (typeof document === 'undefined') return;
     document.documentElement.dataset.uiTheme = getResolvedUiTheme(settings.uiTheme);
     document.documentElement.dataset.uiDensity = settings.uiDensity;
-    document.documentElement.dataset.locale = settings.appLocale;
-    document.documentElement.lang = getAppLocaleHtmlLang(settings.appLocale);
     syncThemeColorMeta();
     if (settings.uiTheme !== 'system') return;
     const mediaQueryList = getMediaQueryList(PREFERS_DARK_MEDIA_QUERY);
@@ -671,7 +681,7 @@ export const Layout: React.FC = () => {
       document.documentElement.dataset.uiTheme = getResolvedUiTheme('system');
       syncThemeColorMeta();
     });
-  }, [settings.appLocale, settings.uiDensity, settings.uiTheme]);
+  }, [settings.uiDensity, settings.uiTheme]);
   const [isDesktop, setIsDesktop] = useState(() => {
     return isDesktopLayoutViewport();
   });
@@ -1716,8 +1726,8 @@ export const Layout: React.FC = () => {
   const evalColors = useMemo(() => getKaTrainEvalColors(settings.trainerTheme), [settings.trainerTheme]);
   const pvAnimTimeS = useMemo(() => {
     if (activeReportHoverMove) return 0;
-    const t = settings.animPvTimeSeconds;
-    return typeof t === 'number' && Number.isFinite(t) ? t : 0.5;
+    const seconds = settings.animPvTimeSeconds;
+    return typeof seconds === 'number' && Number.isFinite(seconds) ? seconds : 0.5;
   }, [activeReportHoverMove, settings.animPvTimeSeconds]);
 
   useEffect(() => {
@@ -2280,7 +2290,7 @@ export const Layout: React.FC = () => {
     writeFirstRunAnswer(choice);
     setFirstRunChooser(null);
     updateSettings(option.settings);
-    toast(describeFirstRunSettings(option.settings), 'success');
+    toast(describeFirstRunSettings(option.settings, t.locale), 'success');
     if (option.landing === 'lessons') {
       // As the home screen's own Lessons action does: close it, and come back
       // to it when the lessons close.
@@ -4440,8 +4450,9 @@ export const Layout: React.FC = () => {
       {isMobile && (
         <MobileHome
           open={mobileHomeOpen}
-          blackName={blackName}
-          whiteName={whiteName}
+          // The home screen is translated; an unnamed side is named in its language.
+          blackName={getRootProp('PB') || t('common.black')}
+          whiteName={getRootProp('PW') || t('common.white')}
           boardSize={boardSize}
           moveCount={currentMoveNumber}
           totalMoveCount={totalMovesInCurrentLine}

@@ -3,7 +3,8 @@ import { FaChartLine, FaPlayCircle, FaSeedling, FaStar, FaTimes } from 'react-ic
 import { useBackGestureToClose } from '../hooks/useEscapeToClose';
 import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
 import { isComposingKeyEvent } from '../utils/keyboardComposition';
-import { FIRST_RUN_OPTIONS, type FirstRunChoice } from '../utils/firstRun';
+import { FIRST_RUN_OPTIONS, getFirstRunOptionText, type FirstRunChoice } from '../utils/firstRun';
+import { useT } from '../i18n/useT';
 
 const CHOICE_ICONS: Record<FirstRunChoice, React.ReactNode> = {
   new: <FaSeedling size={16} />,
@@ -27,79 +28,82 @@ type FirstRunChooserViewProps = FirstRunChooserProps & {
 };
 
 /** The markup alone, so it renders without a browser for tests. */
-export const FirstRunChooserView: React.FC<FirstRunChooserViewProps> = ({ onChoose, onSkip, reopened = false, dialogRef }) => (
-  <div
-    className="fixed inset-0 z-[70] flex items-center justify-center bg-black/65 p-3 mobile-safe-inset mobile-safe-area-bottom"
-    data-first-run-chooser={reopened ? 'reopened' : 'first-run'}
-  >
+export const FirstRunChooserView: React.FC<FirstRunChooserViewProps> = ({ onChoose, onSkip, reopened = false, dialogRef }) => {
+  const t = useT();
+  return (
     <div
-      className="ui-panel flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-lg border shadow-xl"
-      ref={dialogRef}
-      tabIndex={-1}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="first-run-title"
-      aria-describedby="first-run-description"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/65 p-3 mobile-safe-inset mobile-safe-area-bottom"
+      data-first-run-chooser={reopened ? 'reopened' : 'first-run'}
     >
-      <div className="ui-bar flex items-center justify-between border-b border-[var(--ui-border)] px-4 py-3">
-        <h2 id="first-run-title" className="text-lg font-semibold text-[var(--ui-text)]">
-          {reopened ? 'Choose your level' : 'Welcome to Web KaTrain'}
-        </h2>
-        <button
-          type="button"
-          onClick={onSkip}
-          className="ui-control grid place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
-          aria-label={reopened ? 'Close without changing anything' : 'Skip the welcome question'}
-        >
-          <FaTimes aria-hidden="true" />
-        </button>
-      </div>
+      <div
+        className="ui-panel flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-lg border shadow-xl"
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="first-run-title"
+        aria-describedby="first-run-description"
+      >
+        <div className="ui-bar flex items-center justify-between border-b border-[var(--ui-border)] px-4 py-3">
+          <h2 id="first-run-title" className="text-lg font-semibold text-[var(--ui-text)]">
+            {t(reopened ? 'firstRun.title.reopened' : 'firstRun.title.welcome')}
+          </h2>
+          <button
+            type="button"
+            onClick={onSkip}
+            className="ui-control grid place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
+            aria-label={t(reopened ? 'firstRun.closeLabel.reopened' : 'firstRun.closeLabel.welcome')}
+          >
+            <FaTimes aria-hidden="true" />
+          </button>
+        </div>
 
-      <div className="flex-1 space-y-3 overflow-y-auto p-4">
-        <p id="first-run-description" className="text-sm leading-6 text-[var(--ui-text-muted)]">
-          How well do you know Go? Your answer sets how your moves are judged, how much engine detail the analysis
-          shows, and how much of the layout is on screen.
-        </p>
-        <ul className="grid gap-2 sm:grid-cols-2">
-          {FIRST_RUN_OPTIONS.map((option) => (
-            <li key={option.choice}>
-              <button
-                type="button"
-                onClick={() => onChoose(option.choice)}
-                data-first-run-choice={option.choice}
-                className="flex h-full min-h-14 w-full items-start gap-3 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-3 text-left hover:bg-[var(--ui-surface-2)]"
-              >
-                <span className="mt-0.5 shrink-0 text-[var(--ui-accent)]" aria-hidden="true">
-                  {CHOICE_ICONS[option.choice]}
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-sm font-semibold text-[var(--ui-text)]">{option.title}</span>
-                  <span className="mt-0.5 block text-xs leading-5 text-[var(--ui-text-muted)]">{option.detail}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
+        <div className="flex-1 space-y-3 overflow-y-auto p-4">
+          <p id="first-run-description" className="text-sm leading-6 text-[var(--ui-text-muted)]">
+            {t('firstRun.description')}
+          </p>
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {FIRST_RUN_OPTIONS.map((option) => {
+              const text = getFirstRunOptionText(option.choice, t.locale);
+              return (
+                <li key={option.choice}>
+                  <button
+                    type="button"
+                    onClick={() => onChoose(option.choice)}
+                    data-first-run-choice={option.choice}
+                    className="flex h-full min-h-14 w-full items-start gap-3 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-3 text-left hover:bg-[var(--ui-surface-2)]"
+                  >
+                    <span className="mt-0.5 shrink-0 text-[var(--ui-accent)]" aria-hidden="true">
+                      {CHOICE_ICONS[option.choice]}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-[var(--ui-text)]">{text.title}</span>
+                      <span className="mt-0.5 block text-xs leading-5 text-[var(--ui-text-muted)]">{text.detail}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
 
-      <div className="ui-bar flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ui-border)] px-4 py-3">
-        <p className="min-w-0 flex-1 text-xs text-[var(--ui-text-muted)]">
-          {reopened
-            ? 'Your current settings stay as they are unless you pick one.'
-            : 'Skip keeps the full layout. You can choose later in Settings.'}
-        </p>
-        <button
-          type="button"
-          onClick={onSkip}
-          data-first-run-skip="true"
-          className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
-        >
-          {reopened ? 'Cancel' : 'Skip'}
-        </button>
+        <div className="ui-bar flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ui-border)] px-4 py-3">
+          <p className="min-w-0 flex-1 text-xs text-[var(--ui-text-muted)]">
+            {t(reopened ? 'firstRun.footer.reopened' : 'firstRun.footer.welcome')}
+          </p>
+          <button
+            type="button"
+            onClick={onSkip}
+            data-first-run-skip="true"
+            className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
+          >
+            {t(reopened ? 'firstRun.cancel' : 'firstRun.skip')}
+          </button>
+        </div>
       </div>
     </div>
-  </div>
-);
+  );
+};
 
 FirstRunChooserView.displayName = 'FirstRunChooserView';
 

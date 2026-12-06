@@ -28,7 +28,9 @@ import {
   countRootHandicapStones,
   describeHandicapPda,
 } from '../utils/handicapAi';
-import { APP_LOCALE_OPTIONS } from '../utils/locales';
+import { getUntranslatedStoredLocale, SWITCHER_LOCALE_OPTIONS } from '../utils/locales';
+import { useT } from '../i18n/useT';
+import { loadLocaleCatalog, resolveRenderedLocale } from '../i18n/translate';
 import { BOARD_SIZES, getMaxHandicap } from '../utils/boardSize';
 import { useShortcutLabels } from '../hooks/useShortcutLabels';
 import { SETTINGS_TAB_LABELS, searchAvailableSettings, type SettingsSearchEntry } from '../utils/settingsSearch';
@@ -204,6 +206,8 @@ const ADVANCED_ENGINE_SETTING_IDS = new Set([
 export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusModel = false, onChooseLevel }) => {
     useEscapeToClose(onClose);
     const dialogRef = useInitialDialogFocus<HTMLDivElement>();
+    // Only the language row is translated so far; the rest of Settings is English.
+    const t = useT();
     const { settings, updateSettings, engineBackend, engineModelName, komi, handicapStoneCount } = useGameStore(
         (state) => ({
             settings: state.settings,
@@ -355,7 +359,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
     ];
     const uiThemeMeta = UI_THEME_OPTIONS.find((theme) => theme.value === settings.uiTheme);
     const uiDensityMeta = UI_DENSITY_OPTIONS.find((density) => density.value === settings.uiDensity);
-    const appLocaleMeta = APP_LOCALE_OPTIONS.find((locale) => locale.value === settings.appLocale);
+    // The select shows the language on screen; a stored language with no
+    // translation (see LanguageSwitcher) renders English, and the note says so.
+    const renderedLocale = resolveRenderedLocale(settings.appLocale);
+    const untranslatedLocale = getUntranslatedStoredLocale(settings.appLocale);
     const backendOptions: Array<{
         value: GameSettings['katagoBackend'];
         label: string;
@@ -956,26 +963,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         <p className={subtextClass}>Defaults for the New Game dialog.</p>
 
                                         <div className="space-y-2">
-                                            <label htmlFor="settings-app-locale" className="ui-text-muted block">Document language metadata</label>
+                                            <label htmlFor="settings-app-locale" className="ui-text-muted block">{t('language.heading')}</label>
                                             <select
                                                 id="settings-app-locale"
-                                                value={settings.appLocale}
-                                                onChange={(e) => updateSettings({ appLocale: e.target.value as GameSettings['appLocale'] })}
+                                                value={renderedLocale}
+                                                onChange={(e) => {
+                                                    const appLocale = e.target.value as GameSettings['appLocale'];
+                                                    void loadLocaleCatalog(appLocale);
+                                                    updateSettings({ appLocale });
+                                                }}
                                                 className={selectClass}
                                                 data-settings-locale="true"
                                             >
-                                                {APP_LOCALE_OPTIONS.map((locale) => (
-                                                    <option key={locale.value} value={locale.value} lang={locale.htmlLang}>
-                                                        {/* Same guard as LanguageSwitcher: the native name only adds
-                                                            information when it differs, else this reads "English (English)". */}
-                                                        {locale.label}
-                                                        {locale.label === locale.nativeLabel ? '' : ` (${locale.nativeLabel})`}
-                                                    </option>
-                                                ))}
+                                                {SWITCHER_LOCALE_OPTIONS.map((locale) => {
+                                                    const name = t(`language.name.${locale.value}`);
+                                                    return (
+                                                        <option key={locale.value} value={locale.value} lang={locale.htmlLang}>
+                                                            {/* Same guard as LanguageSwitcher: the native name only adds
+                                                                information when it differs, else this reads "English (English)". */}
+                                                            {name}
+                                                            {name === locale.nativeLabel ? '' : ` (${locale.nativeLabel})`}
+                                                        </option>
+                                                    );
+                                                })}
                                             </select>
-                                            {appLocaleMeta ? (
-                                                <p className={subtextClass}>Sets browser language metadata for accessibility and future translations.</p>
-                                            ) : null}
+                                            <p className={subtextClass} data-settings-locale-note="true">
+                                                {t.sentences(
+                                                    untranslatedLocale && t('language.untranslated', { name: untranslatedLocale.label }),
+                                                    t('language.coverage'),
+                                                    t('language.draftNote')
+                                                )}
+                                            </p>
                                         </div>
 
                                         <div className="space-y-2">

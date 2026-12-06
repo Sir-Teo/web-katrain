@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { FirstRunChooserView } from '../src/components/FirstRunChooser';
-import { FIRST_RUN_OPTIONS } from '../src/utils/firstRun';
+import { FIRST_RUN_OPTIONS, getFirstRunOptionText } from '../src/utils/firstRun';
 
 const noop = () => undefined;
 
@@ -18,7 +18,7 @@ describe('FirstRunChooser', () => {
     expect(html).toContain('Welcome to Web KaTrain');
     for (const option of FIRST_RUN_OPTIONS) {
       expect(html).toContain(`data-first-run-choice="${option.choice}"`);
-      expect(html).toContain(option.title);
+      expect(html).toContain(getFirstRunOptionText(option.choice).title);
     }
     expect(html).toContain('New to Go');
     expect(html).toContain('I know the rules');

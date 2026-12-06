@@ -173,8 +173,11 @@ describe('the rest of the controls whose meaning is in their options', () => {
   });
 
   it('finds the language control by the other word for it', () => {
-    expect(labels('locale')).toContain('Document language metadata');
-    expect(labels('translation')).toContain('Document language metadata');
+    // Called "Document language metadata" until it translated anything; the
+    // old name still finds it.
+    for (const query of ['locale', 'translation', 'document language', 'japanese']) {
+      expect(labels(query), query).toContain('Language');
+    }
   });
 
   it('offers both controls that have a Dark option, and only those', () => {

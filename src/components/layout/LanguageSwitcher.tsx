@@ -1,26 +1,43 @@
 import React from 'react';
 import { FaCheck, FaChevronDown, FaGlobe } from 'react-icons/fa';
 import type { AppLocaleId } from '../../types';
-import { APP_LOCALE_OPTIONS, getAppLocaleOption, getAppLocaleShortLabel } from '../../utils/locales';
+import {
+  getAppLocaleHtmlLang,
+  getAppLocaleOption,
+  getAppLocaleShortLabel,
+  getUntranslatedStoredLocale,
+  SWITCHER_LOCALE_OPTIONS,
+} from '../../utils/locales';
 import { getNextLanguageOptionIndex, isLanguageSwitcherNavigationKey } from '../../utils/languageSwitcherNavigation';
+import { useT } from '../../i18n/useT';
+import { loadLocaleCatalog, resolveRenderedLocale } from '../../i18n/translate';
 
 interface LanguageSwitcherProps {
+  /** The stored choice, which may be a language with no translation yet. */
   appLocale: AppLocaleId;
   onLocaleChange: (locale: AppLocaleId) => void;
   className?: string;
 }
 
 export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ appLocale, onLocaleChange, className }) => {
+  const t = useT();
+  // The switcher shows the language on screen, not the one stored. A stored
+  // French (from when every Kaya locale was offered) renders English, so
+  // English is what is checked here; the stored value is left alone and the
+  // tooltip says why the app is not in French.
+  const renderedLocale = resolveRenderedLocale(appLocale);
+  const untranslated = getUntranslatedStoredLocale(appLocale);
+  const options = SWITCHER_LOCALE_OPTIONS;
   const [open, setOpen] = React.useState(false);
   const [activeOptionIndex, setActiveOptionIndex] = React.useState(() =>
-    Math.max(0, APP_LOCALE_OPTIONS.findIndex((locale) => locale.value === appLocale))
+    Math.max(0, options.findIndex((locale) => locale.value === renderedLocale))
   );
   const containerRef = React.useRef<HTMLDivElement>(null);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const optionRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
-  const activeLocale = getAppLocaleOption(appLocale);
+  const activeLocale = getAppLocaleOption(renderedLocale);
   const menuId = React.useId();
-  const activeOptionId = `${menuId}-option-${APP_LOCALE_OPTIONS[activeOptionIndex]?.value ?? activeLocale.value}`;
+  const activeOptionId = `${menuId}-option-${options[activeOptionIndex]?.value ?? activeLocale.value}`;
 
   const closeWithFocus = React.useCallback(() => {
     setOpen(false);
@@ -44,9 +61,9 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ appLocale, o
   }, [closeWithFocus, open]);
 
   React.useEffect(() => {
-    const index = APP_LOCALE_OPTIONS.findIndex((locale) => locale.value === appLocale);
+    const index = options.findIndex((locale) => locale.value === renderedLocale);
     if (index >= 0) setActiveOptionIndex(index);
-  }, [appLocale]);
+  }, [options, renderedLocale]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -62,6 +79,10 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ appLocale, o
   };
 
   const selectLocale = (locale: AppLocaleId) => {
+    // Asked for here as well as by the store subscription: picking the
+    // language already stored changes nothing in the store, and is how a
+    // reader retries a catalog that failed to download.
+    void loadLocaleCatalog(locale);
     onLocaleChange(locale);
     closeWithFocus();
   };
@@ -69,8 +90,8 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ appLocale, o
   const handleButtonKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
     if (!isLanguageSwitcherNavigationKey(event.key)) return;
     event.preventDefault();
-    const currentIndex = APP_LOCALE_OPTIONS.findIndex((locale) => locale.value === activeLocale.value);
-    openAtIndex(getNextLanguageOptionIndex(event.key, currentIndex, APP_LOCALE_OPTIONS.length));
+    const currentIndex = options.findIndex((locale) => locale.value === activeLocale.value);
+    openAtIndex(getNextLanguageOptionIndex(event.key, currentIndex, options.length));
   };
 
   const handleOptionKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
@@ -82,7 +103,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ appLocale, o
 
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      selectLocale(APP_LOCALE_OPTIONS[activeOptionIndex]?.value ?? activeLocale.value);
+      selectLocale(options[activeOptionIndex]?.value ?? activeLocale.value);
       return;
     }
 
@@ -90,25 +111,25 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ appLocale, o
     event.preventDefault();
     const navigationKey = event.key;
     setActiveOptionIndex((index) =>
-      getNextLanguageOptionIndex(navigationKey, index, APP_LOCALE_OPTIONS.length)
+      getNextLanguageOptionIndex(navigationKey, index, options.length)
     );
   };
 
+  const shortLabel = getAppLocaleShortLabel(activeLocale.value);
+  const uiLang = getAppLocaleHtmlLang(t.locale);
+
   return (
     <div className={['app-language-switcher relative', className ?? ''].join(' ')} ref={containerRef} data-language-switcher="desktop">
-      {/* The trigger sets the page's language metadata; it neither translates
-          the interface nor writes anything into a saved game. Settings, the mobile drawer and this button's
-          own menu all call it the document language, so the trigger's tooltip
-          and accessible name say the same rather than promising a UI language. */}
       <button
         ref={triggerRef}
         type="button"
         className="h-8 min-w-[88px] px-2 rounded-lg bg-[var(--ui-surface)] border border-[var(--ui-border)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)] flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors whitespace-nowrap"
         onClick={() => setOpen((value) => !value)}
-        title={`Document language: ${activeLocale.label}${activeLocale.label === activeLocale.nativeLabel ? '' : ` (${activeLocale.nativeLabel})`}`}
-        // Starts with what the button shows, so a voice command naming the
-        // visible "EN" finds it (WCAG 2.5.3).
-        aria-label={`${getAppLocaleShortLabel(activeLocale.value)}, document language: ${activeLocale.label}`}
+        title={t.sentences(
+          t('language.triggerTitle', { name: activeLocale.nativeLabel }),
+          untranslated && t('language.untranslated', { name: untranslated.label })
+        )}
+        aria-label={t('language.triggerLabel', { code: shortLabel, name: activeLocale.nativeLabel })}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -118,7 +139,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ appLocale, o
       >
         <FaGlobe aria-hidden="true" size={13} />
         {/* Not "SGF · …": nothing here is written into a saved game. */}
-        <span>{getAppLocaleShortLabel(activeLocale.value)}</span>
+        <span>{shortLabel}</span>
         <FaChevronDown aria-hidden="true" size={9} className={open ? 'rotate-180 transition-transform' : 'transition-transform'} />
       </button>
 
@@ -126,16 +147,17 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ appLocale, o
         <div
           id={menuId}
           role="listbox"
-          aria-label="Select document language metadata"
+          aria-label={t('language.select')}
           aria-activedescendant={activeOptionId}
           className="absolute right-0 top-full mt-2 w-[224px] ui-panel border rounded-lg shadow-xl overflow-hidden z-50"
           data-language-switcher-menu="true"
         >
           <div className="px-3 py-2 text-xs font-semibold text-[var(--ui-text-muted)] uppercase tracking-wider bg-[var(--ui-surface-2)] border-b border-[var(--ui-border)]">
-            Document language metadata
+            {t('language.heading')}
           </div>
-          {APP_LOCALE_OPTIONS.map((locale, index) => {
+          {options.map((locale, index) => {
             const active = locale.value === activeLocale.value;
+            const uiName = t(`language.name.${locale.value}`);
             return (
               <button
                 type="button"
@@ -164,10 +186,11 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ appLocale, o
                       with the page language's phonetics. The select in
                       SettingsModal already marks its options this way. */}
                   <span lang={locale.htmlLang} className="block truncate text-sm font-medium">{locale.nativeLabel}</span>
-                  {/* The English name only earns a line when it differs from the
-                      native one — for English itself the two are identical. */}
-                  {locale.label !== locale.nativeLabel && (
-                    <span lang="en" className="block truncate text-[0.6875rem] text-[var(--ui-text-faint)]">{locale.label}</span>
+                  {/* The name in the interface's own language only earns a
+                      line when it differs from the native one -- for the
+                      language on screen the two are identical. */}
+                  {uiName !== locale.nativeLabel && (
+                    <span lang={uiLang} className="block truncate text-[0.6875rem] text-[var(--ui-text-faint)]">{uiName}</span>
                   )}
                 </span>
                 {active && <FaCheck aria-hidden="true" className="shrink-0 text-[var(--ui-accent)]" size={12} />}

@@ -2880,26 +2880,42 @@ async function main() {
             return;
           }
           const optionValues = Array.from(menu.querySelectorAll('[data-language-option]')).map((option) => option.getAttribute('data-language-option'));
-          const requiredLocales = ['en', 'zh', 'ko', 'ja', 'fr', 'de', 'es', 'it'];
+          const requiredLocales = ['en', 'zh', 'zh-TW', 'ko', 'ja'];
           for (const locale of requiredLocales) {
             if (!optionValues.includes(locale)) localeSmokeFailures.push('top language option missing: ' + locale);
           }
-          const germanOption = menu.querySelector('[data-language-option="de"]');
-          if (!germanOption) {
-            localeSmokeFailures.push('top language German option missing');
+          // Only languages with a translation are offered.
+          for (const locale of ['fr', 'de', 'es', 'it']) {
+            if (optionValues.includes(locale)) localeSmokeFailures.push('top language option offered without a translation: ' + locale);
+          }
+          const japaneseOption = menu.querySelector('[data-language-option="ja"]');
+          if (!japaneseOption) {
+            localeSmokeFailures.push('top language Japanese option missing');
             return;
           }
-          germanOption.click();
-          await waitForFrames(4);
-          if (document.documentElement.lang !== 'de') {
-            localeSmokeFailures.push('top language switcher did not update html lang to de');
+          japaneseOption.click();
+          // The catalog is its own chunk; the page says Japanese once it has arrived.
+          await waitForCondition(() => (
+            document.documentElement.lang === 'ja'
+            && document.documentElement.getAttribute('data-locale') === 'ja'
+          ));
+          if (document.documentElement.lang !== 'ja') {
+            localeSmokeFailures.push('top language switcher did not update html lang to ja');
           }
-          if (document.documentElement.getAttribute('data-locale') !== 'de') {
-            localeSmokeFailures.push('top language switcher did not update root data-locale to de');
+          if (document.documentElement.getAttribute('data-locale') !== 'ja') {
+            localeSmokeFailures.push('top language switcher did not update root data-locale to ja');
           }
           const afterTrigger = document.querySelector('[data-language-switcher-button="true"]');
-          if (afterTrigger?.getAttribute('data-current-locale') !== 'de') {
+          if (afterTrigger?.getAttribute('data-current-locale') !== 'ja') {
             localeSmokeFailures.push('top language switcher current locale not updated');
+          }
+          // Back to English: the checks after this one find controls by their English names.
+          afterTrigger?.click();
+          await waitForFrames(3);
+          document.querySelector('[data-language-option="en"]')?.click();
+          await waitForCondition(() => document.documentElement.lang === 'en');
+          if (document.documentElement.lang !== 'en') {
+            localeSmokeFailures.push('top language switcher did not return to English');
           }
         };
         const runBoardThemePickerSmoke = async (dialog) => {
@@ -2949,14 +2965,20 @@ async function main() {
             return;
           }
           const optionValues = Array.from(selector.querySelectorAll('option')).map((option) => option.value);
-          const requiredLocales = ['en', 'zh', 'ko', 'ja', 'fr', 'de', 'es', 'it'];
+          const requiredLocales = ['en', 'zh', 'zh-TW', 'ko', 'ja'];
           for (const locale of requiredLocales) {
             if (!optionValues.includes(locale)) localeSmokeFailures.push('locale option missing: ' + locale);
           }
+          for (const locale of ['fr', 'de', 'es', 'it']) {
+            if (optionValues.includes(locale)) localeSmokeFailures.push('locale option offered without a translation: ' + locale);
+          }
           const valueSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
-          if (valueSetter) valueSetter.call(selector, 'ja');
-          else selector.value = 'ja';
-          selector.dispatchEvent(new Event('change', { bubbles: true }));
+          const chooseLocale = (locale) => {
+            if (valueSetter) valueSetter.call(selector, locale);
+            else selector.value = locale;
+            selector.dispatchEvent(new Event('change', { bubbles: true }));
+          };
+          chooseLocale('ja');
           await waitForCondition(() => (
             selector.value === 'ja'
             && document.documentElement.lang === 'ja'
@@ -2968,6 +2990,13 @@ async function main() {
           }
           if (document.documentElement.getAttribute('data-locale') !== 'ja') {
             localeSmokeFailures.push('root data-locale did not update to ja');
+          }
+          // Back to English: the rest of the Settings smoke finds tabs and
+          // controls by their English names.
+          chooseLocale('en');
+          await waitForCondition(() => selector.value === 'en' && document.documentElement.lang === 'en');
+          if (document.documentElement.lang !== 'en') {
+            localeSmokeFailures.push('locale selector did not return to English');
           }
         };
         const runPhotoBoardTraceImportSmoke = async () => {
@@ -3643,19 +3672,34 @@ async function main() {
                 localeSmokeFailures.push('mobile menu locale selector missing');
               } else {
                 const optionValues = Array.from(menuLocale.querySelectorAll('option')).map((option) => option.value);
-                for (const locale of ['en', 'zh', 'ko', 'ja', 'fr', 'de', 'es', 'it']) {
+                for (const locale of ['en', 'zh', 'zh-TW', 'ko', 'ja']) {
                   if (!optionValues.includes(locale)) localeSmokeFailures.push('mobile menu locale option missing: ' + locale);
                 }
-                const valueSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
-                if (valueSetter) valueSetter.call(menuLocale, 'fr');
-                else menuLocale.value = 'fr';
-                menuLocale.dispatchEvent(new Event('change', { bubbles: true }));
-                await waitForFrames(4);
-                if (document.documentElement.lang !== 'fr') {
-                  localeSmokeFailures.push('mobile menu locale did not update html lang to fr');
+                for (const locale of ['fr', 'de', 'es', 'it']) {
+                  if (optionValues.includes(locale)) localeSmokeFailures.push('mobile menu locale offered without a translation: ' + locale);
                 }
-                if (document.documentElement.getAttribute('data-locale') !== 'fr') {
-                  localeSmokeFailures.push('mobile menu locale did not update root data-locale to fr');
+                const valueSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+                const chooseMenuLocale = (locale) => {
+                  if (valueSetter) valueSetter.call(menuLocale, locale);
+                  else menuLocale.value = locale;
+                  menuLocale.dispatchEvent(new Event('change', { bubbles: true }));
+                };
+                chooseMenuLocale('ko');
+                await waitForCondition(() => (
+                  document.documentElement.lang === 'ko'
+                  && document.documentElement.getAttribute('data-locale') === 'ko'
+                ));
+                if (document.documentElement.lang !== 'ko') {
+                  localeSmokeFailures.push('mobile menu locale did not update html lang to ko');
+                }
+                if (document.documentElement.getAttribute('data-locale') !== 'ko') {
+                  localeSmokeFailures.push('mobile menu locale did not update root data-locale to ko');
+                }
+                // Back to English before the Settings action below is found by name.
+                chooseMenuLocale('en');
+                await waitForCondition(() => document.documentElement.lang === 'en');
+                if (document.documentElement.lang !== 'en') {
+                  localeSmokeFailures.push('mobile menu locale did not return to English');
                 }
               }
               const settingsButton = findButtonByLabel('Open settings', menuDialog) || findButtonByLabel('Settings', menuDialog);

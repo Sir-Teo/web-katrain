@@ -1,4 +1,5 @@
 import type { AppLocaleId } from '../types';
+import { isTranslatedLocale, type TranslatedLocaleId } from '../i18n/translate';
 
 export type AppLocaleOption = {
   value: AppLocaleId;
@@ -26,12 +27,32 @@ export const APP_LOCALE_OPTIONS: AppLocaleOption[] = [
 
 const APP_LOCALE_IDS = new Set<AppLocaleId>(APP_LOCALE_OPTIONS.map((locale) => locale.value));
 
+/**
+ * What the language switchers offer: only languages the app can actually be
+ * read in. The full list above stays the set a stored setting may hold, so a
+ * choice made when the switcher offered thirteen languages (fr, de, ...)
+ * still loads and is kept -- it renders in English, and comes back on its own
+ * once that language has a catalog.
+ */
+export const SWITCHER_LOCALE_OPTIONS = APP_LOCALE_OPTIONS.filter(
+  (locale): locale is AppLocaleOption & { value: TranslatedLocaleId } => isTranslatedLocale(locale.value)
+);
+
 export function isAppLocaleId(value: unknown): value is AppLocaleId {
   return typeof value === 'string' && APP_LOCALE_IDS.has(value as AppLocaleId);
 }
 
 export function getAppLocaleOption(value: AppLocaleId): AppLocaleOption {
   return APP_LOCALE_OPTIONS.find((locale) => locale.value === value) ?? APP_LOCALE_OPTIONS[0]!;
+}
+
+/**
+ * The stored locale's option when it is one the app cannot render (no
+ * catalog), so a switcher can say why the UI is in English; null otherwise,
+ * including for a translated locale whose catalog is still on its way.
+ */
+export function getUntranslatedStoredLocale(value: AppLocaleId): AppLocaleOption | null {
+  return isTranslatedLocale(value) ? null : getAppLocaleOption(value);
 }
 
 export function getAppLocaleHtmlLang(value: AppLocaleId): string {

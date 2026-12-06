@@ -1,4 +1,5 @@
-import type { CandidateMove, GameNode, Player } from '../types';
+import type { AppLocaleId, CandidateMove, GameNode, Player } from '../types';
+import { translate } from '../i18n/translate';
 import { getActiveChild, type ActiveBranchMap } from './branchNavigation';
 import { computeNodePointsLost } from './nodeAnalysis';
 import { formatBoardMoveLabel } from '../lib/gtp';
@@ -376,31 +377,40 @@ export function drillPromptText(mistake: DrillMistake, index: number, total: num
   );
 }
 
-export function drillVerdictText(verdict: DrillVerdict): string {
+export function drillVerdictText(verdict: DrillVerdict, locale: AppLocaleId = 'en'): string {
   // A number from the short search is shallower than the review's own, and a
   // player comparing it with the candidate list deserves to know which it is.
-  const measured = verdict.source === 'search' ? ' (quick search)' : '';
+  const quick = verdict.source === 'search';
+  const guess = verdict.guessLabel;
+  const best = verdict.bestLabel;
   switch (verdict.kind) {
     case 'best':
-      return `${verdict.guessLabel} is the engine's own move. Solved.`;
+      return translate(locale, 'drill.verdict.best', { guess });
     case 'good': {
       // A candidate can score fractionally better than the engine's own pick,
       // and "gives up -1.1 points" is not a sentence. Nothing given up is
       // nothing given up.
       const lost = Math.max(0, verdict.guessPointsLost ?? 0);
-      return lost < 0.05
-        ? `${verdict.guessLabel} gives up nothing${measured}. The engine plays ${verdict.bestLabel}.`
-        : `${verdict.guessLabel} gives up ${lost.toFixed(1)} points${measured} — good enough. The engine plays ${verdict.bestLabel}.`;
+      if (lost < 0.05) {
+        return translate(locale, quick ? 'drill.verdict.goodNothingQuick' : 'drill.verdict.goodNothing', { guess, best });
+      }
+      return translate(locale, quick ? 'drill.verdict.goodQuick' : 'drill.verdict.good', { guess, best, lost: lost.toFixed(1) });
     }
     case 'better':
-      return (
-        `${verdict.guessLabel} loses ${Math.max(0, verdict.guessPointsLost ?? 0).toFixed(1)}${measured} instead of ` +
-        `${verdict.playedPointsLost.toFixed(1)} — better, but ${verdict.bestLabel} is the move.`
-      );
+      return translate(locale, quick ? 'drill.verdict.betterQuick' : 'drill.verdict.better', {
+        guess,
+        best,
+        lost: Math.max(0, verdict.guessPointsLost ?? 0).toFixed(1),
+        played: verdict.playedPointsLost.toFixed(1),
+      });
     default:
       return verdict.guessPointsLost === null
-        ? `The engine did not consider ${verdict.guessLabel}. It plays ${verdict.bestLabel}.`
-        : `${verdict.guessLabel} still loses ${Math.max(0, verdict.guessPointsLost).toFixed(1)}${measured}. The engine plays ${verdict.bestLabel}.`;
+        ? translate(locale, 'drill.verdict.unconsidered', { guess, best })
+        : translate(locale, quick ? 'drill.verdict.stillLosesQuick' : 'drill.verdict.stillLoses', {
+            guess,
+            best,
+            lost: Math.max(0, verdict.guessPointsLost).toFixed(1),
+          });
   }
 }
 

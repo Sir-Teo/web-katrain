@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { usePracticeStore } from '../store/practiceStore';
 import { addLocalDays } from '../utils/practiceScheduler';
+import { translate, translatePlural } from '../i18n/translate';
+import type { AppLocaleId } from '../types';
 
 /** setTimeout's ceiling; a longer delay fires at once. */
 const MAX_TIMEOUT_MS = 2_147_483_647;
@@ -45,13 +47,13 @@ export function usePracticeDue(): { dueCount: number; cardCount: number } {
 }
 
 /** "3 due" for a badge; null when there is nothing to show. */
-export function practiceDueBadgeText(dueCount: number): string | null {
+export function practiceDueBadgeText(dueCount: number, locale: AppLocaleId = 'en'): string | null {
   if (dueCount <= 0) return null;
-  return `${dueCount > 99 ? '99+' : dueCount} due`;
+  return translate(locale, 'practice.dueBadge', { count: dueCount > 99 ? '99+' : dueCount });
 }
 
 /** The accessible name of a control that opens practice, with its count. */
-export function practiceActionLabel(label: string, dueCount: number): string {
+export function practiceActionLabel(label: string, dueCount: number, locale: AppLocaleId = 'en'): string {
   if (dueCount <= 0) return label;
-  return `${label}, ${dueCount} ${dueCount === 1 ? 'card' : 'cards'} due`;
+  return translatePlural(locale, 'practice.actionLabel', dueCount, { label, count: dueCount });
 }

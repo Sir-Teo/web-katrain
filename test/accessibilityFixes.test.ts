@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { en } from '../src/i18n/messages/en';
 
 const read = (path: string) => readFileSync(path, 'utf8');
 
@@ -30,9 +31,13 @@ describe('names and ARIA that assistive tech actually reads', () => {
 
   it('names buttons starting with what they show (WCAG 2.5.3)', () => {
     const switcher = read('src/components/layout/LanguageSwitcher.tsx');
-    expect(switcher).toContain('aria-label={`${getAppLocaleShortLabel(activeLocale.value)}, document language:');
+    // The name is a translated message now; the code it starts with is the one
+    // the chip shows, and every catalog keeps {code} first (i18nCatalogs.test).
+    expect(switcher).toContain("const shortLabel = getAppLocaleShortLabel(activeLocale.value);");
+    expect(switcher).toContain("aria-label={t('language.triggerLabel', { code: shortLabel,");
+    expect(en['language.triggerLabel'].startsWith('{code}')).toBe(true);
     // Nothing the chip sets is written into a saved game, so it does not say "SGF".
-    expect(switcher).toContain('<span>{getAppLocaleShortLabel(activeLocale.value)}</span>');
+    expect(switcher).toContain('<span>{shortLabel}</span>');
     const tenuki = read('src/components/TenukiRow.tsx');
     expect(tenuki).not.toContain('aria-label="Ask what playing elsewhere would cost"');
     expect(tenuki).toContain('aria-describedby={tenukiDescriptionId}');

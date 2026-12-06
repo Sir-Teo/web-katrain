@@ -1,0 +1,298 @@
+import { readFileSync } from 'node:fs';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { FirstRunChooserView } from '../src/components/FirstRunChooser';
+import { GuidedReviewCard, type GuidedReviewCardActions } from '../src/components/GuidedReviewCard';
+import { MobileHome } from '../src/components/MobileHome';
+import { SettingsModal } from '../src/components/SettingsModal';
+import { LanguageSwitcher } from '../src/components/layout/LanguageSwitcher';
+import { MenuDrawer } from '../src/components/layout/MenuDrawer';
+import { loadLocaleCatalog, resolveRenderedLocale } from '../src/i18n/translate';
+import { normalizeStoredSettings, useGameStore } from '../src/store/gameStore';
+import type { AppLocaleId } from '../src/types';
+import { describeFirstRunSettings, getFirstRunOption } from '../src/utils/firstRun';
+import {
+  computeGuidedReviewSummary,
+  createGuidedReviewSession,
+  currentGuidedReviewMoment,
+  goToGuidedReviewMoment,
+  recordGuidedReviewAnswer,
+  selectGuidedReviewMoments,
+} from '../src/utils/guidedReview';
+import { APP_LOCALE_OPTIONS, getAppLocaleHtmlLang, SWITCHER_LOCALE_OPTIONS } from '../src/utils/locales';
+import { gradeDrillGuess } from '../src/utils/mistakeDrill';
+import { DEFAULT_EVAL_THRESHOLDS } from '../src/utils/nodeAnalysis';
+import { reviewedTwelveMoveGame } from './helpers/reviewedGame';
+
+/**
+ * The surfaces read the locale from the store, the way the app sets it, and
+ * render through `useT`. Catalogs are loaded up front: in the app the first
+ * render is English until they arrive, which i18nTranslate.test covers.
+ */
+const setStoredLocale = (appLocale: AppLocaleId) =>
+  useGameStore.setState((state) => ({ settings: { ...state.settings, appLocale } }));
+
+beforeAll(async () => {
+  await Promise.all((['zh', 'zh-TW', 'ja', 'ko'] as const).map((locale) => loadLocaleCatalog(locale)));
+});
+
+afterEach(() => {
+  setStoredLocale('en');
+});
+
+const noop = () => undefined;
+
+const menuProps = {
+  open: true as const,
+  onClose: noop,
+  onQuickNewGame: noop,
+  onNewGame: noop,
+  onSave: noop,
+  onSaveToLibrary: noop,
+  onLoad: noop,
+  onScanBoard: noop,
+  onCopy: noop,
+  onCopyText: noop,
+  onCopyShareLink: noop,
+  onCopyBoardImage: noop,
+  onPaste: noop,
+  onSettings: noop,
+  onCommandPalette: noop,
+  onKeyboardHelp: noop,
+  onAbout: noop,
+};
+
+const homeProps = {
+  open: true,
+  blackName: 'Shin Jinseo',
+  whiteName: 'Ke Jie',
+  boardSize: 19,
+  moveCount: 12,
+  totalMoveCount: 42,
+  engineMeta: 'Ready · WebGPU',
+  recentItems: [],
+  onClose: noop,
+  onQuickNewGame: noop,
+  onNewGame: noop,
+  onLessons: noop,
+  onOpenSgf: noop,
+  onScanBoard: noop,
+  onSaveToLibrary: noop,
+  onCopySgf: noop,
+  onPasteSgf: noop,
+  onOpenLibrary: noop,
+  onOpenReport: noop,
+  onOpenSettings: noop,
+  onOpenRecent: noop,
+};
+
+const reviewActions: GuidedReviewCardActions = {
+  begin: noop,
+  goTo: noop,
+  reveal: noop,
+  retry: noop,
+  resume: noop,
+  stepLine: noop,
+  stop: noop,
+  setPlayer: noop,
+  setCount: noop,
+  setLevel: noop,
+  stopAnalysis: noop,
+  restartAnalysis: noop,
+  drillMistakes: noop,
+  openReport: noop,
+};
+
+const reviewSetUp = () => {
+  const { root, nodes } = reviewedTwelveMoveGame();
+  const args = { rootNode: root, activeBranchChildIds: {}, thresholds: DEFAULT_EVAL_THRESHOLDS };
+  const moments = selectGuidedReviewMoments({ ...args, player: 'all', count: 3 });
+  const summary = computeGuidedReviewSummary({ ...args, result: 'W+1.5' });
+  const session = createGuidedReviewSession({ phase: 'summary', moments, readFirstBefore: false });
+  return { nodes, summary, session };
+};
+
+const renderReview = (
+  session: ReturnType<typeof reviewSetUp>['session'],
+  summary: ReturnType<typeof reviewSetUp>['summary'] | null,
+  explanation?: string[]
+) =>
+  renderToStaticMarkup(
+    <GuidedReviewCard
+      session={session}
+      summary={summary}
+      playerNames={{ black: 'Student', white: 'Rival' }}
+      studentLevel="5k"
+      progress={{ done: 4, total: 13 }}
+      onPosition
+      explanation={explanation}
+      actions={reviewActions}
+    />
+  );
+
+/** Visible text, with markup dropped. */
+const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/\s+/g, ' ');
+
+describe('the language switchers', () => {
+  it('offer only the languages the app is translated into', () => {
+    expect(SWITCHER_LOCALE_OPTIONS.map((locale) => locale.value)).toEqual(['en', 'zh', 'zh-TW', 'ko', 'ja']);
+    // The stored setting still accepts the rest, so an earlier choice loads.
+    expect(APP_LOCALE_OPTIONS.length).toBeGreaterThan(SWITCHER_LOCALE_OPTIONS.length);
+
+    const settingsHtml = renderToStaticMarkup(<SettingsModal onClose={noop} />);
+    const settingsSelect = settingsHtml.slice(settingsHtml.indexOf('id="settings-app-locale"'));
+    const settingsOptions = [...settingsSelect.slice(0, settingsSelect.indexOf('</select>')).matchAll(/<option value="([^"]+)"/g)].map(
+      (match) => match[1]
+    );
+    expect(settingsOptions).toEqual(['en', 'zh', 'zh-TW', 'ko', 'ja']);
+
+    const menuHtml = renderToStaticMarkup(<MenuDrawer {...menuProps} appLocale="en" onLocaleChange={noop} />);
+    const menuSelect = menuHtml.slice(menuHtml.indexOf('id="menu-app-locale"'));
+    const menuOptions = [...menuSelect.slice(0, menuSelect.indexOf('</select>')).matchAll(/<option value="([^"]+)"/g)].map(
+      (match) => match[1]
+    );
+    expect(menuOptions).toEqual(['en', 'zh', 'zh-TW', 'ko', 'ja']);
+
+    // The desktop menu only renders open in a browser; it lists the same set.
+    const switcherSource = readFileSync('src/components/layout/LanguageSwitcher.tsx', 'utf8');
+    expect(switcherSource).toContain('const options = SWITCHER_LOCALE_OPTIONS;');
+    expect(switcherSource).not.toContain('APP_LOCALE_OPTIONS');
+  });
+
+  it('label themselves in the language on screen', () => {
+    setStoredLocale('ja');
+    const html = renderToStaticMarkup(<LanguageSwitcher appLocale="ja" onLocaleChange={noop} />);
+
+    expect(html).toContain('data-current-locale="ja"');
+    expect(html).toContain('aria-label="JA、言語：日本語"');
+    expect(html).toContain('title="言語：日本語"');
+  });
+});
+
+describe('a stored language with no translation', () => {
+  it('survives loading the settings', () => {
+    // Offered by the switcher before it only listed translated languages; a
+    // player who picked it must not lose the choice.
+    expect(normalizeStoredSettings({ appLocale: 'fr' })?.appLocale).toBe('fr');
+    expect(normalizeStoredSettings({ appLocale: 'de' })?.appLocale).toBe('de');
+  });
+
+  it('renders English, and the switcher says English rather than pretending', () => {
+    setStoredLocale('fr');
+    expect(resolveRenderedLocale('fr')).toBe('en');
+    // What Layout writes into <html lang>.
+    expect(getAppLocaleHtmlLang(resolveRenderedLocale('fr'))).toBe('en');
+
+    const switcher = renderToStaticMarkup(<LanguageSwitcher appLocale="fr" onLocaleChange={noop} />);
+    expect(switcher).toContain('data-current-locale="en"');
+    expect(switcher).toContain('aria-label="EN, language: English"');
+    expect(switcher).toContain('French has no translation yet, so the app is shown in English.');
+
+    const menu = renderToStaticMarkup(<MenuDrawer {...menuProps} appLocale="fr" onLocaleChange={noop} />);
+    expect(menu).toContain('French is not translated yet');
+    expect(menu).toMatch(/<option value="en" lang="en" selected="">English<\/option>/);
+    expect(menu).not.toContain('value="fr"');
+
+    const home = renderToStaticMarkup(<MobileHome {...homeProps} />);
+    expect(home).toContain('Continue board');
+    expect(home).toContain('Shin Jinseo vs Ke Jie');
+
+    // Nothing rewrote the stored choice.
+    expect(useGameStore.getState().settings.appLocale).toBe('fr');
+  });
+
+  it('marks the page with the rendered language, not the stored one', () => {
+    const layout = readFileSync('src/components/Layout.tsx', 'utf8');
+    expect(layout).toContain('document.documentElement.lang = getAppLocaleHtmlLang(t.locale);');
+    expect(layout).not.toContain('getAppLocaleHtmlLang(settings.appLocale)');
+  });
+});
+
+describe('translated surfaces', () => {
+  it('asks the first-run question in Simplified Chinese', () => {
+    setStoredLocale('zh');
+    const html = renderToStaticMarkup(<FirstRunChooserView onChoose={noop} onSkip={noop} />);
+
+    expect(html).toContain('欢迎使用 Web KaTrain');
+    expect(html).toContain('你对围棋了解多少？');
+    expect(html).toContain('围棋新手');
+    expect(html).toContain('段位棋手');
+    expect(html).toContain('aria-label="跳过欢迎问题"');
+    expect(html).toContain('>跳过</button>');
+    // Test hooks are untouched.
+    expect(html).toContain('data-first-run-choice="dan"');
+    expect(html).toContain('data-first-run-skip="true"');
+    expect(html).not.toContain('Welcome to Web KaTrain');
+
+    expect(describeFirstRunSettings(getFirstRunOption('new').settings, 'zh')).toBe(
+      '已设为简洁界面、教练式分析，并按20级的水平评判着法。可随时在“设置”中更改。'
+    );
+  });
+
+  it('asks it in Traditional Chinese when reopened', () => {
+    setStoredLocale('zh-TW');
+    const html = renderToStaticMarkup(<FirstRunChooserView onChoose={noop} onSkip={noop} reopened />);
+
+    expect(html).toContain('選擇你的程度');
+    expect(html).toContain('>取消</button>');
+    expect(describeFirstRunSettings(getFirstRunOption('dan').settings, 'zh-TW')).toContain('1段');
+  });
+
+  it('lays out the phone home screen in Japanese', () => {
+    setStoredLocale('ja');
+    const html = renderToStaticMarkup(
+      <MobileHome {...homeProps} onPractice={noop} practiceCardCount={4} practiceDueCount={2} quickNewGameHandicap={2} />
+    );
+
+    expect(html).toContain('Shin Jinseo 対 Ke Jie');
+    expect(html).toContain('対局を続ける');
+    expect(html).toContain('クイック新規対局');
+    expect(html).toContain('19路盤・既定の設定');
+    expect(html).toContain('aria-label="盤面に戻る"');
+    expect(html).toContain('aria-label="開始または再開"');
+    expect(html).toContain('aria-label="練習、復習するカード 2 枚"');
+    expect(html).toContain('19路盤・2子局');
+    expect(html).toContain('準備完了');
+    expect(html).not.toContain('Continue board');
+    expect(html).toContain('data-mobile-home="true"');
+  });
+
+  it('runs the guided review in Korean, from summary to verdict', () => {
+    setStoredLocale('ko');
+    const { nodes, summary, session } = reviewSetUp();
+
+    const summaryText = text(renderReview(session, summary));
+    expect(summaryText).toContain('대국 복기');
+    expect(summaryText).toContain('핵심 장면 3개');
+    expect(summaryText).toContain('실착');
+    expect(summaryText).toContain('박빙');
+    expect(summaryText).toContain('5급');
+    expect(summaryText).toContain('복기 시작');
+
+    const asking = goToGuidedReviewMoment(session, 0);
+    expect(text(renderReview(asking, null))).toContain('핵심 장면 1/3 · 5수째, 흑 차례입니다. 어디에 두시겠어요? 답할 때까지');
+
+    const moment = currentGuidedReviewMoment(asking)!;
+    const verdict = gradeDrillGuess(nodes[3]!, { x: 15, y: 3 }, moment.pointsLost, moment.played);
+    const answered = recordGuidedReviewAnswer(asking, { verdict, guess: { x: 15, y: 3 } });
+    const explanation = ["After K10, White's best reply R5 captures the black stone at R4."];
+    const html = renderReview(answered, null, explanation);
+    expect(text(html)).toContain('찾았습니다. Q16 — 엔진의 최선수입니다. 정답!');
+    expect(text(html)).toContain('흑이 K10에 두었습니다(실착). 5.0집과 승률 26% 손해입니다.');
+    // Still English, and marked so a screen reader switches voice for it.
+    expect(html).toContain('lang="en">After K10');
+    expect(html).toContain('data-guided-review-cost="true"');
+  });
+
+  it('closes the guided review in Simplified Chinese without a space between sentences', () => {
+    setStoredLocale('zh');
+    const { session } = reviewSetUp();
+    const done = goToGuidedReviewMoment(session, session.moments.length);
+    const html = renderReview(done, null);
+
+    expect(text(html)).toContain('复盘完成：展示了 3 个关键时刻。');
+    expect(text(html)).toContain('已跳过');
+    // The result's class stays the English id the stylesheet knows.
+    expect(html).toContain('guided-review-result--skipped');
+  });
+});

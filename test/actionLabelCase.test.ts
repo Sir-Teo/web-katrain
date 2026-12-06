@@ -1,17 +1,23 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { en } from '../src/i18n/messages/en';
 
 const read = (path: string) => readFileSync(path, 'utf8');
 
-const mobileHome = read('src/components/MobileHome.tsx');
 const desktop = read('src/components/dashboard/DesktopDashboard.tsx');
 const mobileTools = read('src/components/layout/TopControlBar.tsx');
 const menuDrawer = read('src/components/layout/MenuDrawer.tsx');
 
-/** The labels the mobile home prints on its action rows. */
-const homeLabels = (): string[] => [
-  ...mobileHome.matchAll(/\b(?:compactLabel|label)=(?:"([^"]*)"|\{[^}]*?'([^']*)'\s*:\s*'([^']*)'\})/g),
-].flatMap((match) => [match[1], match[2], match[3]].filter(Boolean) as string[]);
+/**
+ * The labels the mobile home prints on its action rows, full and compact. They
+ * moved from MobileHome.tsx into the English catalog when the home screen was
+ * translated; the English text is still the one checked against the rest of
+ * the app.
+ */
+const homeLabels = (): string[] =>
+  Object.entries(en)
+    .filter(([key]) => key.startsWith('home.action.'))
+    .map(([, label]) => label);
 
 describe('action labels read the same on every surface', () => {
   it('finds the mobile home labels it is checking', () => {
