@@ -147,7 +147,7 @@ export function ModelTierPickerView({
           ? `Speeds are estimated from ${formatSpeed(speed.visitsPerSecond)} visits/s measured on ${BACKEND_LABEL[speed.backend] ?? speed.backend} with ${MODEL_TIERS.find((t) => t.id === speed.tier)?.label}. A GPU usually does better than this on the larger networks.`
           : 'Run an analysis to measure this device; the picker then estimates each network’s speed and recommends one.'}
         {' '}A downloaded network stays available offline.{' '}
-        <a className="underline" href={publicUrl('models/NETWORK-LICENSES.txt')} target="_blank" rel="noopener noreferrer">
+        <a className="inline-flex min-h-6 items-center underline" href={publicUrl('models/NETWORK-LICENSES.txt')} target="_blank" rel="noopener noreferrer">
           Network licenses
         </a>
       </p>
