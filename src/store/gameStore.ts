@@ -5118,13 +5118,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   navigateEnd: () => set((state) => {
       let node = state.currentNode;
-      let activeBranchChildIds = state.activeBranchChildIds;
-      while (node.children.length > 0) {
-          const child = getActiveChild(node, activeBranchChildIds);
-          if (!child) break;
-          activeBranchChildIds = rememberActiveBranchPath(activeBranchChildIds, child);
+      // Remember the path once, at the end: it records every ancestor, and
+      // doing it at each step copied the map per move (27 s on 10,000 moves).
+      for (let child = getActiveChild(node, state.activeBranchChildIds); child; child = getActiveChild(node, state.activeBranchChildIds)) {
           node = child;
       }
+      const activeBranchChildIds = node === state.currentNode
+          ? state.activeBranchChildIds
+          : rememberActiveBranchPath(state.activeBranchChildIds, node);
       return {
           currentNode: node,
           board: node.gameState.board,
