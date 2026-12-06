@@ -64,8 +64,8 @@ export const PlayingLevelView: React.FC<PlayingLevelViewProps> = ({
     <div data-playing-level="true">
       <p className="mt-2 text-sm text-[var(--ui-text-muted)]">
         Compares each player&apos;s moves with how players of each rank, from 20 kyu to 9 dan, tend to move, using KataGo&apos;s
-        human-style net. The rank that fits best is the reading. It is not a rating: one game gives a rough reading, and a short
-        one, mostly opening, a rougher one.
+        human-style net. The rank that fits best is the reading. It is not a rating: on test games it came within four ranks of
+        the player&apos;s actual rank about two times in three, and a short game, mostly opening, reads less reliably.
       </p>
 
       {state.kind === 'idle' || state.kind === 'error' ? (

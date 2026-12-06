@@ -337,6 +337,34 @@ the engine, because the game records the network learned from often omit passes.
 The moves that policy likes are also given a couple of visits in every analysis,
 so the report can say what the move a player of that rank would choose costs.
 
+### Playing level
+
+The Game Report's Playing Level card reads a level off the human network: for
+each player it scores up to 30 of their moves, spread evenly through the game,
+under ten rank profiles from 20k to 9d, and reports the rank under which those
+moves are most likely (`src/utils/rankEstimate.ts`, `rankEstimateRun.ts`;
+the worker's `katago:human_likelihood` request runs one batch of ten profiles
+per position). It is a maximum-likelihood fit to a network trained on KGS
+games, not a rating: no results go in. The range shown is where the summed
+log-likelihood stays within 2 of the best; games kept with "This was me" are
+added together, which narrows it.
+
+How well it does, measured in Node with the same code:
+
+- Pro games (go4go, seven sides): six peaked at 9d, the top of the grid; the
+  seventh at about 6d, with a range from 3d to the top.
+- OGS games (24 ranked, even, human-against-human 19x19 games of at least 120
+  moves; 48 sides from 20k to 4d; 24 moves per side): rank correlation with
+  the players' OGS ranks 0.79; median error 2.7 ranks; within 4 ranks for 31
+  of 48 sides; off by 8 or more for 7. The range held the OGS rank for 38 of
+  48 (79%), with a median width of 8 ranks. Readings averaged 0.55 ranks
+  weaker than OGS; OGS and KGS ranks are not the same scale, and no
+  correction is applied.
+- The worst misses are mid-kyu players whose sampled moves fit every kyu
+  rank about equally; the peak then drifts to the weak end ("at most 4k, best
+  fit 20k or weaker"), which is why the card keeps the range's far end.
+- Openings say little: the first 22 moves of a pro game read 3d and 4d.
+
 ### Finished games
 
 Two passes end the game. Under area scoring the result is then a matter of
