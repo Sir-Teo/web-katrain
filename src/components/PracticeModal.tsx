@@ -23,7 +23,6 @@ import {
   describePracticeDue,
   isPracticeDue,
   schedulePracticeOutcome,
-  selectPracticeSession,
   type PracticeOutcome,
 } from '../utils/practiceScheduler';
 import {
@@ -36,6 +35,18 @@ import {
 } from '../utils/practiceSession';
 import { DRILL_EVALUATING_TEXT } from '../utils/mistakeDrill';
 import type { PracticeStorageLocation } from '../utils/practiceCardStorage';
+import {
+  DEFAULT_PRACTICE_SET,
+  PRACTICE_SET_SIZES,
+  describePracticeSet,
+  loadPracticeSetPreference,
+  practiceSetOptions,
+  resolvePracticeSet,
+  savePracticeSetPreference,
+  selectPracticeSet,
+  type PracticeSetFilter,
+} from '../utils/practiceDailySet';
+import { useStudyDialogs } from '../store/studyDialogsStore';
 
 const PLAYER_LABEL = { black: 'Black', white: 'White' } as const;
 
@@ -53,6 +64,13 @@ const exportFilename = (now: number): string => {
   const date = new Date(now);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `web-katrain-practice-cards-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}.json`;
+};
+
+/** Where a card came from, ahead of its game and move. */
+const describeOrigin = (card: PracticeCard): string => {
+  if (card.origin === 'drill') return 'Missed in a drill';
+  if (card.origin === 'own-game') return card.played ? 'Missed in your game' : 'Only move in your game';
+  return 'Remembered';
 };
 
 const describeSource = (card: PracticeCard): string => {
@@ -113,7 +131,78 @@ export interface PracticeSessionViewProps {
   onExport: () => void;
   onImport: () => void;
   onClose: () => void;
+  /** The set this round is drawn from; the plain daily five when absent. */
+  setFilter?: PracticeSetFilter;
+  /** Steering the set, offered between rounds. */
+  onSetChange?: (filter: PracticeSetFilter) => void;
+  onStartSet?: () => void;
 }
+
+const setSelectClass = 'min-h-11 w-full rounded-lg border ui-input px-2 py-1 text-sm text-[var(--ui-text)] desktop-shell:min-h-8';
+
+/** Count, topic and game for the next round. */
+const PracticeSetBar: React.FC<{
+  cards: readonly PracticeCard[];
+  filter: PracticeSetFilter;
+  onChange: (filter: PracticeSetFilter) => void;
+  onStart?: () => void;
+}> = ({ cards, filter, onChange, onStart }) => {
+  const options = useMemo(() => practiceSetOptions(cards), [cards]);
+  return (
+    <div className="space-y-2 border-b border-[var(--ui-border)] px-4 py-3 text-left" data-practice-set="true">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <label className="block text-xs text-[var(--ui-text-muted)]">
+          Cards
+          <select
+            className={setSelectClass}
+            value={filter.size}
+            onChange={(event) => onChange({ ...filter, size: Number(event.target.value) })}
+            data-practice-set-size="true"
+          >
+            {PRACTICE_SET_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
+          </select>
+        </label>
+        <label className="block text-xs text-[var(--ui-text-muted)]">
+          Topic
+          <select
+            className={setSelectClass}
+            value={filter.tag ?? ''}
+            onChange={(event) => onChange({ ...filter, tag: event.target.value || null })}
+            data-practice-set-topic="true"
+          >
+            <option value="">All topics</option>
+            {options.topics.map((topic) => (
+              <option key={topic.tag} value={topic.tag}>{topic.label} ({topic.count})</option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-xs text-[var(--ui-text-muted)]">
+          Game
+          <select
+            className={setSelectClass}
+            value={filter.gameId ?? ''}
+            onChange={(event) => onChange({ ...filter, gameId: event.target.value || null })}
+            disabled={options.games.length === 0}
+            data-practice-set-game="true"
+          >
+            <option value="">All games</option>
+            {options.games.map((game) => (
+              <option key={game.gameId} value={game.gameId}>{game.title} ({game.count})</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-[var(--ui-text-muted)]">{describePracticeSet(filter, options)}</p>
+        {onStart && (
+          <button type="button" onClick={onStart} className={secondaryButton} data-practice-set-start="true">
+            Start this set
+          </button>
+        )}
+      </div>
+    </div>
+  );
+};
 
 /**
  * Everything the dialog draws, from plain props, so a test can render each
@@ -138,6 +227,9 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
   onExport,
   onImport,
   onClose,
+  setFilter = DEFAULT_PRACTICE_SET,
+  onSetChange,
+  onStartSet,
 }) => {
   const asking = session.phase === 'asking' && !!card;
   const answered = session.phase === 'answered' && !!card;
@@ -145,8 +237,8 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
   const size = card?.position.boardSize ?? 19;
   const suggested = suggestedPracticeOutcome(session.revealed ? null : session.verdict);
   const moreAvailable = useMemo(
-    () => session.phase === 'done' && selectPracticeSession(cards, now, 1, new Set(session.asked)).length > 0,
-    [cards, now, session.phase, session.asked],
+    () => session.phase === 'done' && selectPracticeSet(cards, now, { ...setFilter, size: 1 }, new Set(session.asked)).length > 0,
+    [cards, now, session.phase, session.asked, setFilter],
   );
   const nextDue = useMemo(() => {
     const upcoming = cards.filter((item) => !isPracticeDue(item.schedule, now)).map((item) => item.schedule.dueAt);
@@ -204,7 +296,7 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
           </p>
         </div>
         <p className="truncate text-xs text-[var(--ui-text-muted)]" title={describeSource(card)}>
-          {card.origin === 'drill' ? 'Missed in a drill' : 'Remembered'} · {describeSource(card)}
+          {describeOrigin(card)} · {describeSource(card)}
         </p>
         <div className="mx-auto w-full max-w-[340px]">
           <StaticBoard
@@ -270,7 +362,7 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
         </p>
         {moreAvailable && (
           <button type="button" onClick={onMore} className={primaryButton} autoFocus data-practice-more="true">
-            Practice 5 more
+            Practice {setFilter.size} more
           </button>
         )}
       </div>
@@ -284,6 +376,9 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
           <p className="border-b border-[var(--ui-border)] px-4 py-2 text-xs text-[var(--ui-warning,#d69e2e)]" role="status">
             This browser is not letting the app store anything, so these cards will be gone after a reload. Export them to keep them.
           </p>
+        )}
+        {onSetChange && status === 'ready' && started && cards.length > 0 && !asking && !answered && (
+          <PracticeSetBar cards={cards} filter={setFilter} onChange={onSetChange} onStart={onStartSet} />
         )}
         {body}
         {message && (
@@ -365,14 +460,19 @@ export const PracticeModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
   const [now, setNow] = useState(() => Date.now());
   const [message, setMessage] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  // The set asked for ("Drill this game"), else the count and topic last chosen.
+  const [setFilter, setSetFilter] = useState<PracticeSetFilter>(() =>
+    resolvePracticeSet(useStudyDialogs.getState().takePracticeSet(), loadPracticeSetPreference()));
+  // What the first round is drawn from; later rounds read `setFilter`.
+  const initialSetRef = useRef(setFilter);
 
-  // Daily 5 as soon as the cards are read.
+  // The daily set as soon as the cards are read.
   useEffect(() => {
     let live = true;
     void usePracticeStore.getState().load().then(() => {
       if (!live) return;
       const at = Date.now();
-      dispatch({ type: 'start', queue: selectPracticeSession(usePracticeStore.getState().cards, at).map((item) => item.id) });
+      dispatch({ type: 'start', queue: selectPracticeSet(usePracticeStore.getState().cards, at, initialSetRef.current).map((item) => item.id) });
       setNow(at);
       setStarted(true);
     });
@@ -443,10 +543,23 @@ export const PracticeModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
 
   const handleMore = () => {
     const at = Date.now();
-    const queue = selectPracticeSession(usePracticeStore.getState().cards, at, undefined, new Set(session.asked));
+    const queue = selectPracticeSet(usePracticeStore.getState().cards, at, setFilter, new Set(session.asked));
     dispatch({ type: 'start', queue: queue.map((item) => item.id) });
     setNow(at);
     setMessage(null);
+  };
+
+  const handleSetChange = (filter: PracticeSetFilter) => {
+    setSetFilter(filter);
+    savePracticeSetPreference(filter);
+  };
+
+  const handleStartSet = () => {
+    const at = Date.now();
+    const queue = selectPracticeSet(usePracticeStore.getState().cards, at, setFilter);
+    dispatch({ type: 'start', queue: queue.map((item) => item.id) });
+    setNow(at);
+    setMessage(queue.length === 0 ? 'No cards match this set yet.' : null);
   };
 
   const handleDelete = () => {
@@ -532,6 +645,9 @@ export const PracticeModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
           onExport={handleExport}
           onImport={() => fileInputRef.current?.click()}
           onClose={close}
+          setFilter={setFilter}
+          onSetChange={handleSetChange}
+          onStartSet={handleStartSet}
         />
         <input
           ref={fileInputRef}
