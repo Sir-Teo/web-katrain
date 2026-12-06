@@ -5,6 +5,7 @@ import { applyCapturesInPlace, applySelfCaptureInPlace, boardsEqual, getLibertie
 import { playStoneSound, playCaptureSound, playPassSound, playNewGameSound } from '../utils/sound';
 import { coordinateToSgf, expandSgfPointList, extractKaTrainUserNoteFromSgfComment, formatSgfDate, type ParsedSgf } from '../utils/sgf';
 import { getKataGoEngineClient, isKataGoCanceledError } from '../engine/katago/client';
+import { setKataGoEngineSource } from '../engine/katago/engineSource';
 import type { KataGoAnalysisPayload } from '../engine/katago/types';
 import { ENGINE_MAX_TIME_MS, ENGINE_MAX_VISITS } from '../engine/katago/limits';
 import { clampAnalysisVisits } from '../utils/visitPresets';
@@ -633,6 +634,7 @@ export function normalizeStoredSettings(
       ['analysisPolicyMetric', oneOf('policy', 'delta_score', 'delta_winrate')],
       ['analysisSwingCompare', oneOf('previous', 'best')],
       ['katagoOwnershipMode', oneOf('root', 'tree')],
+      ['engineSource', oneOf('browser', 'local')],
       ['humanSlBotStyle', oneOf('imitate', 'search')],
       ['analysisPolicySource', oneOf('engine', 'human')],
       ['aiStrategy', oneOf(
@@ -1501,6 +1503,8 @@ const defaultSettings: GameSettings = {
   katagoWideRootNoise: 0.04,
   katagoRootPolicyTemperature: 1.0,
   katagoFillDameBeforePass: true,
+  engineSource: 'browser',
+  localEngineUrl: '',
   katagoAnalysisPvLen: 15,
   katagoNnRandomize: true,
   katagoConservativePass: true,
@@ -1571,6 +1575,7 @@ const initialSettings: GameSettings = {
   appLocale: 'en',
   ...(loadStoredSettings() ?? {}),
 };
+setKataGoEngineSource(initialSettings.engineSource, initialSettings.localEngineUrl);
 // Construct the startup position after loading preferences, as New Game does.
 // Building it before settings were read always opened an empty 19x19 board.
 const initialBoardSize = initialSettings.defaultBoardSize;
@@ -4411,9 +4416,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
         'humanSlModelUrl',
         'humanSlProfile',
         'humanSlBotStyle',
+        'engineSource',
       ];
 
-      const engineChanged = engineKeys.some((k) => newSettings[k] !== undefined && newSettings[k] !== state.settings[k]);
+      setKataGoEngineSource(nextSettings.engineSource, nextSettings.localEngineUrl);
+      // The bridge URL only decides anything while the native engine is selected,
+      // so editing it with the browser engine in use keeps the analysis.
+      const localEngineChanged = nextSettings.engineSource === 'local'
+        && nextSettings.localEngineUrl.trim() !== state.settings.localEngineUrl.trim();
+      const engineChanged = localEngineChanged
+        || engineKeys.some((k) => newSettings[k] !== undefined && newSettings[k] !== state.settings[k]);
       if (!engineChanged) return { settings: nextSettings };
       analysisRevision++;
 

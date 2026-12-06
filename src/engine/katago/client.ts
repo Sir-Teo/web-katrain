@@ -3,6 +3,11 @@ import type { BoardState, GameRules, KataGoBackendPreference, Move, Player, Regi
 import { getWorkerConstructor } from '../../utils/browserWorker';
 import { recordEngineSpeed } from '../../utils/engineSpeed';
 import type { AnalysisQueueSignal } from '../../utils/analysisQueue';
+import { KataGoCanceledError } from './canceled';
+import { getKataGoEngineSource } from './engineSource';
+import { disposeRemoteKataGoClient, getRemoteKataGoClient } from './remoteClient';
+
+export { KataGoCanceledError, isKataGoCanceledError } from './canceled';
 
 type Analysis = NonNullable<Extract<KataGoWorkerResponse, { type: 'katago:analyze_result' }>['analysis']>;
 type EvalResult = NonNullable<Extract<KataGoWorkerResponse, { type: 'katago:eval_result' }>['eval']>;
@@ -11,21 +16,6 @@ type EvalBatchResult = NonNullable<Extract<KataGoWorkerResponse, { type: 'katago
 const takeFeatureHistory = (moves: Move[]): Move[] => (moves.length <= 5 ? moves : moves.slice(moves.length - 5));
 
 type WorkerErrorEventLike = { error?: unknown; message?: string };
-
-export class KataGoCanceledError extends Error {
-  readonly canceled = true;
-
-  constructor(message = 'Analysis canceled') {
-    super(message);
-    this.name = 'KataGoCanceledError';
-  }
-}
-
-export const isKataGoCanceledError = (err: unknown): err is KataGoCanceledError => {
-  if (!err || typeof err !== 'object') return false;
-  if ((err as { canceled?: boolean }).canceled) return true;
-  return err instanceof Error && err.name === 'KataGoCanceledError';
-};
 
 /**
  * How many replacement workers may start within RESTART_WINDOW_MS. A worker
@@ -583,6 +573,20 @@ class KataGoEngineClient {
   }
 }
 
+export type KataGoAnalyzeArgs = Parameters<KataGoEngineClient['analyze']>[0];
+export type KataGoEvaluateArgs = Parameters<KataGoEngineClient['evaluate']>[0];
+export type KataGoEvaluateBatchArgs = Parameters<KataGoEngineClient['evaluateBatch']>[0];
+
+/** What the app asks of an engine, whether it runs in the browser or natively. */
+export interface KataGoEngine {
+  analyze(args: KataGoAnalyzeArgs): Promise<Analysis>;
+  evaluate(args: KataGoEvaluateArgs): Promise<EvalResult>;
+  evaluateBatch(args: KataGoEvaluateBatchArgs): Promise<EvalBatchResult>;
+  getEngineInfo(): { backend: string | null; modelName: string | null; backendNote: string | null };
+  init(modelUrl: string, backend?: KataGoBackendPreference): Promise<void>;
+  dispose(): void;
+}
+
 let singleton: KataGoEngineClient | null = null;
 
 function formatWorkerError(err: unknown, prefix: string): Error {
@@ -590,7 +594,27 @@ function formatWorkerError(err: unknown, prefix: string): Error {
   return new Error(message ? `${prefix}: ${message}` : prefix);
 }
 
-export function getKataGoEngineClient(): KataGoEngineClient {
+/**
+ * The engine for the next request, chosen by the engine source setting. Asked
+ * per request, so switching engines takes effect without a reload; the browser
+ * worker is only started once something actually needs it.
+ */
+export function getKataGoEngineClient(): KataGoEngine {
+  const source = getKataGoEngineSource();
+  if (source.kind === 'local') return getRemoteKataGoClient(source.url);
+  // Back on the browser engine: let the bridge's KataGo stop working for us.
+  disposeRemoteKataGoClient();
+  if (!singleton) singleton = new KataGoEngineClient();
+  return singleton;
+}
+
+/**
+ * The in-browser engine, whichever engine analysis uses. The playing-level
+ * reading needs the human net's policy under ten ranks at once, which only
+ * this engine answers in one request; asking for it leaves a Local KataGo
+ * connection as it is.
+ */
+export function getBrowserKataGoEngineClient(): KataGoEngineClient {
   if (!singleton) singleton = new KataGoEngineClient();
   return singleton;
 }
@@ -598,4 +622,5 @@ export function getKataGoEngineClient(): KataGoEngineClient {
 export function resetKataGoEngineClientForTests(): void {
   singleton?.dispose();
   singleton = null;
+  disposeRemoteKataGoClient();
 }

@@ -253,6 +253,10 @@ export interface GameSettings {
   katagoNnRandomize: boolean; // KataGo nnRandomize (random symmetries)
   katagoConservativePass: boolean; // KataGo conservativePass (KaTrain default: true)
   katagoFillDameBeforePass: boolean; // KataGo fillDameBeforePass, territory scoring only
+  // Which engine answers: KataGo in the browser, or a native KataGo on this
+  // computer reached through scripts/katago-bridge.mjs at localEngineUrl.
+  engineSource: 'browser' | 'local';
+  localEngineUrl: string; // ws://127.0.0.1:<port>/?token=<token>, as the bridge prints it
   // KataGo human SL net: predicts how a human of a given rank would play.
   humanSlEnabled: boolean;
   humanSlModelUrl: string;

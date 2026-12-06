@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { shallow } from 'zustand/shallow';
-import { getKataGoEngineClient } from '../engine/katago/client';
+import { getBrowserKataGoEngineClient } from '../engine/katago/client';
 import { KATAGO_HUMAN_MODEL_SIZE } from '../engine/katago/modelDefaults';
 import { useGameStore } from '../store/gameStore';
 import type { Player } from '../types';
@@ -63,8 +63,9 @@ export const PlayingLevelView: React.FC<PlayingLevelViewProps> = ({
   return (
     <div data-playing-level="true">
       <p className="mt-2 text-sm text-[var(--ui-text-muted)]">
-        How likely KataGo&apos;s human-style net finds each player&apos;s moves for players of each rank, from 20 kyu to 9 dan. The rank
-        whose moves fit best is the reading. It is not a rating: one game is a rough reading.
+        Compares each player&apos;s moves with how players of each rank, from 20 kyu to 9 dan, tend to move, using KataGo&apos;s
+        human-style net. The rank that fits best is the reading. It is not a rating: one game gives a rough reading, and a short
+        one, mostly opening, a rougher one.
       </p>
 
       {state.kind === 'idle' || state.kind === 'error' ? (
@@ -176,7 +177,7 @@ export const PlayingLevelCard: React.FC<{ playerNames: Record<Player, string> }>
     abortRef.current = controller;
     setState({ kind: 'running', done: 0, total: 0 });
     try {
-      const client = getKataGoEngineClient();
+      const client = getBrowserKataGoEngineClient();
       const curves = await measureRankCurves({
         line,
         rules: settings.gameRules,

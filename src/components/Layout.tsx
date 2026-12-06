@@ -1847,6 +1847,7 @@ export const Layout: React.FC = () => {
     isAnalysisMode,
     modelUrl: settings.katagoModelUrl,
     modelName: engineModelName,
+    activeBackend: engineBackend,
   });
 
   const statusText = engineError

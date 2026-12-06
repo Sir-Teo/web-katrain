@@ -1,11 +1,14 @@
 import { isSmallKataGoModel } from '../engine/katago/modelDefaults';
+import { useGameStore } from '../store/gameStore';
 
 export function AnalysisModelNotice({ modelUrl, modelName, onChooseModel }: {
   modelUrl: string;
   modelName?: string | null;
   onChooseModel?: () => void;
 }) {
-  if (!isSmallKataGoModel(modelUrl, modelName)) return null;
+  // A native KataGo loads its own network; the browser model URL is not in use.
+  const usesNativeEngine = useGameStore((state) => state.settings.engineSource === 'local');
+  if (usesNativeEngine || !isSmallKataGoModel(modelUrl, modelName)) return null;
   return (
     <div className="rounded-md border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3 text-xs leading-relaxed text-[var(--ui-text-muted)]" data-analysis-model-notice="true">
       <p className="font-semibold text-[var(--ui-text)]">Lightweight test model selected</p>

@@ -62,6 +62,8 @@ import {
     type SettingsTabId,
 } from '../utils/settingsTabs';
 import { formatEngineBackendLabel } from '../utils/engineStatusSummary';
+import { isNativeKataGoBackend } from '../engine/katago/engineSource';
+import { LocalEngineSettings } from './LocalEngineSettings';
 import { describeModelDownloadError } from '../utils/modelDownloadError';
 import { DEFAULT_EVAL_THRESHOLDS } from '../utils/nodeAnalysis';
 import {
@@ -377,7 +379,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
     ];
     const activeBackendLabel = formatEngineBackendLabel(engineBackend ?? settings.katagoBackend);
     const requestedBackendLabel = formatEngineBackendLabel(settings.katagoBackend);
-    const isBackendFallback = !!engineBackend && engineBackend !== settings.katagoBackend;
+    const isBackendFallback = !!engineBackend && engineBackend !== settings.katagoBackend && !isNativeKataGoBackend(engineBackend);
     const focusBackendOption = (value: GameSettings['katagoBackend']) => {
         window.setTimeout(() => {
             document.querySelector<HTMLElement>(`[data-katago-backend-option="${value}"]`)?.focus();
@@ -2979,6 +2981,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                     </div>
                                     ) : null}
                                 </div>  
+
+                                <div id="settings-engine-source" data-settings-search-id="settings-engine-source">
+                                    <LocalEngineSettings />
+                                </div>
                             </div>  
                         )}  
 
