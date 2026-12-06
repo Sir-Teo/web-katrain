@@ -160,7 +160,7 @@ export interface ParsedMatBias {
   readonly weights: Float32Array; // [channels]
 }
 
-export type ActivationKind = 'identity' | 'relu' | 'mish';
+export type ActivationKind = 'identity' | 'relu' | 'mish' | 'silu';
 
 export function parseBatchNormV8(p: KataGoBinModelParser): ParsedBatchNorm {
   p.readToken();
@@ -194,6 +194,8 @@ export function parseActivationKind(p: KataGoBinModelParser, modelVersion: numbe
   if (kindTok === 'ACTIVATION_IDENTITY') return 'identity';
   if (kindTok === 'ACTIVATION_RELU') return 'relu';
   if (kindTok === 'ACTIVATION_MISH') return 'mish';
+  // Version 17's transformer nets use SiLU.
+  if (kindTok === 'ACTIVATION_SILU') return 'silu';
   throw new Error(`Unsupported activation kind token: ${kindTok}`);
 }
 
@@ -222,4 +224,129 @@ export function parseMatBias(p: KataGoBinModelParser): ParsedMatBias {
   const channels = p.readInt();
   const weights = p.readBinaryFloats(channels);
   return { name, channels, weights };
+}
+
+/**
+ * KataGo's model version 17 adds transformer blocks. The field order below is
+ * that of the v17 .bin export (KataGo v1.17+). katago-web (MIT, Junwoo Kim;
+ * see THIRD_PARTY_NOTICES.md) was the reference for it, and its outputs are
+ * what the port was checked against.
+ */
+
+/** RMS norm over channels, or over the whole board and channels when `spatial`. */
+export interface ParsedRmsNorm {
+  readonly channels: number;
+  readonly epsilon: number;
+  readonly spatial: boolean;
+  /** Channel groups normalized apart; 0 means one group. */
+  readonly cgroupSize: number;
+  readonly gamma: Float32Array;
+  readonly beta: Float32Array;
+}
+
+/** The weight-only RMS norm in front of each transformer block. */
+export interface ParsedTransformerNorm {
+  readonly channels: number;
+  readonly epsilon: number;
+  readonly weights: Float32Array;
+}
+
+export interface ParsedTransformerAttention {
+  readonly kind: 'transformer_attention';
+  readonly numHeads: number;
+  readonly numKVHeads: number;
+  readonly qHeadDim: number;
+  readonly vHeadDim: number;
+  readonly useRope: boolean;
+  readonly learnableRope: boolean;
+  readonly preLN: ParsedTransformerNorm;
+  readonly qProj: ParsedMatMul;
+  readonly kProj: ParsedMatMul;
+  readonly vProj: ParsedMatMul;
+  readonly outProj: ParsedMatMul;
+  /** Learnable RoPE: per KV head and pair, an (x, y) frequency. */
+  readonly ropeFreqs?: Float32Array;
+  /** Fixed RoPE: the base of the frequencies. */
+  readonly ropeTheta?: number;
+}
+
+export interface ParsedTransformerFfn {
+  readonly kind: 'transformer_ffn';
+  readonly inChannels: number;
+  readonly ffnChannels: number;
+  readonly useSwiGLU: boolean;
+  readonly preLN: ParsedTransformerNorm;
+  readonly linear1: ParsedMatMul;
+  readonly linearGate?: ParsedMatMul;
+  readonly linear2: ParsedMatMul;
+}
+
+export function parseRmsNorm(p: KataGoBinModelParser): ParsedRmsNorm {
+  p.readToken(); // name
+  const channels = p.readInt();
+  const epsilon = p.readFloatAscii();
+  const spatial = p.readInt() !== 0;
+  const cgroupSize = p.readInt();
+  const gamma = p.readBinaryFloats(channels);
+  const beta = p.readBinaryFloats(channels);
+  return { channels, epsilon, spatial, cgroupSize, gamma, beta };
+}
+
+function parseTransformerNorm(p: KataGoBinModelParser): ParsedTransformerNorm {
+  p.readToken(); // name
+  const channels = p.readInt();
+  const epsilon = p.readFloatAscii();
+  const weights = p.readBinaryFloats(channels);
+  return { channels, epsilon, weights };
+}
+
+export function parseTransformerAttention(p: KataGoBinModelParser): ParsedTransformerAttention {
+  p.readToken(); // name
+  const numHeads = p.readInt();
+  const numKVHeads = p.readInt();
+  const qHeadDim = p.readInt();
+  const vHeadDim = p.readInt();
+  const useRope = p.readInt() !== 0;
+  const learnableRope = p.readInt() !== 0;
+  const preLN = parseTransformerNorm(p);
+  const qProj = parseMatMul(p);
+  const kProj = parseMatMul(p);
+  const vProj = parseMatMul(p);
+  const outProj = parseMatMul(p);
+  if (numKVHeads <= 0 || numHeads % numKVHeads !== 0) {
+    throw new Error(`Attention with ${numHeads} heads cannot share ${numKVHeads} key/value heads`);
+  }
+  if (qProj.outChannels !== numHeads * qHeadDim || kProj.outChannels !== numKVHeads * qHeadDim || vProj.outChannels !== numKVHeads * vHeadDim) {
+    throw new Error('Attention projections do not match the head sizes');
+  }
+  let ropeFreqs: Float32Array | undefined;
+  let ropeTheta: number | undefined;
+  if (useRope) {
+    if (qHeadDim % 2 !== 0) throw new Error(`RoPE needs an even head size, not ${qHeadDim}`);
+    p.readToken(); // name
+    if (learnableRope) {
+      const kvHeads = p.readInt();
+      const pairs = p.readInt();
+      const axes = p.readInt();
+      if (kvHeads !== numKVHeads || pairs !== qHeadDim / 2 || axes !== 2) {
+        throw new Error('Learnable RoPE table does not match the attention heads');
+      }
+      ropeFreqs = p.readBinaryFloats(kvHeads * pairs * axes);
+    } else {
+      ropeTheta = p.readFloatAscii();
+    }
+  }
+  return { kind: 'transformer_attention', numHeads, numKVHeads, qHeadDim, vHeadDim, useRope, learnableRope, preLN, qProj, kProj, vProj, outProj, ropeFreqs, ropeTheta };
+}
+
+export function parseTransformerFfn(p: KataGoBinModelParser): ParsedTransformerFfn {
+  p.readToken(); // name
+  const inChannels = p.readInt();
+  const ffnChannels = p.readInt();
+  const useSwiGLU = p.readInt() !== 0;
+  const preLN = parseTransformerNorm(p);
+  const linear1 = parseMatMul(p);
+  const linearGate = useSwiGLU ? parseMatMul(p) : undefined;
+  const linear2 = parseMatMul(p);
+  return { kind: 'transformer_ffn', inChannels, ffnChannels, useSwiGLU, preLN, linear1, linearGate, linear2 };
 }

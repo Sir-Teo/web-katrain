@@ -168,7 +168,10 @@ and stay available offline. Network licenses ship in
 
 You can also enter a KataGo model URL or upload `.bin`, `.gz`, or `.bin.gz`
 weights for the session. The parser supports KataGo model versions 8 through
-16. Uploaded browser models are capped at 128 MB.
+17, including the transformer nets (`kata1-tf2-…`, `kata1-tf3-…`); on the CPU
+these are several times slower per position than the b18, see
+[Transformer nets](docs/engine.md#transformer-nets-model-version-17). Uploaded
+browser models are capped at 128 MB.
 
 For full native speed, the app can instead use KataGo installed on your own
 computer. Run `node scripts/katago-bridge.mjs --katago <katago> --config

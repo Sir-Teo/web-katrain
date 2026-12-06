@@ -13,6 +13,7 @@ use a native KataGo on the same computer; see [Local KataGo](#local-katago).
 | `src/engine/katago/worker.ts` | Model loading, backend selection, feature extraction, request queue, and worker responses. |
 | `src/engine/katago/loadModelV8.ts` | Parser for KataGo `.bin` model versions 8 through 16. |
 | `src/engine/katago/modelV8.ts` | TensorFlow.js model graph construction and forward passes. |
+| `src/engine/katago/transformer.ts` | Attention, feed-forward and RMS-norm blocks of version 17 nets. |
 | `src/engine/katago/featuresV7Fast.ts` | Fast feature tensor filling for KataGo v7-style inputs. |
 | `src/engine/katago/fastBoard.ts` | Compact board representation, legal move checks, ko, captures, ladders, and board-size setup. |
 | `src/engine/katago/analyzeMcts.ts` | PUCT/MCTS search, expansion, rollout evaluation, PVs, and ownership aggregation. |
@@ -53,8 +54,56 @@ At runtime, the worker:
 5. Builds and warms the TensorFlow.js model.
 6. Caches the loaded model until the model URL changes.
 
-Supported model versions are 8 through 16. Models with unsupported meta encoder
+Supported model versions are 8 through 17. Models with unsupported meta encoder
 versions or unsupported trunk block kinds fail fast with a visible engine error.
+
+### Transformer nets (model version 17)
+
+KataGo's newest nets (`kata1-tf2-…`, `kata1-tf3-…`) are version 17: the
+nested-bottleneck trunk with attention and feed-forward blocks inside, learned
+rotary positions, SwiGLU, and an RMS norm at the trunk's end. The engine reads
+and runs them (`binModelParser.ts`, `transformer.ts`); load one by URL or upload
+like any other net. katago-web (MIT; see `THIRD_PARTY_NOTICES.md`) was the
+reference for the format.
+
+How it was checked: on kata1-tf2-b10c384, every output (policy, pass, value,
+score, ownership) matched katago-web's implementation to within 2e-5, on six
+positions from a pro game on 19x19 and two on 9x9; `test/transformer.test.ts`
+pins the block math against a plain-loop version of the same definitions; and
+the WebGPU self-check (see Backends) compares each net with the CPU backend
+before it is used, transformer nets included. Leaks were checked by tensor
+count: none per evaluation, and disposing frees everything.
+
+Why none is offered by default yet. On KataGo's rating list the transformers
+are stronger per network than the b18 the app recommends -- tf2-b10c384 about
+13710 Elo against b18c384nbt's 13624, tf3-b10c512 about 14170, tf3-b11c768
+about 14640 -- and tf2 is a smaller download (38 MB against 96 MB). But the
+browser engine searches, and on the CPU each evaluation costs more:
+
+| Board | Net | Batch 1 | Batch 8, per position |
+| --- | --- | --- | --- |
+| 19x19 | tf2-b10c384 (v17) | 4.1 s | 3.9 s |
+| 19x19 | b18c384nbt | 1.0 s | 0.91 s |
+| 13x13 | tf2-b10c384 (v17) | 1.65 s | 1.66 s |
+| 13x13 | b18c384nbt | 0.72 s | 0.41 s |
+| 9x9 | tf2-b10c384 (v17) | 0.75 s | 0.74 s |
+| 9x9 | b18c384nbt | 0.24 s | 0.21 s |
+
+(TF.js WASM backend, one thread, in Node on the development container; the
+same code the worker runs. Absolute times on a user's machine differ; the
+ratio is the point.)
+
+Batching, which is how the search fills the hardware, helps the b18 and
+barely helps the transformer: at batch 8 the transformer costs about four
+times as much per position on every board size, and most on 19x19, where
+attention (whose cost grows with the square of the number of points) weighs
+most. At equal thinking time on WASM the b18 searches about four times as
+many positions, which is worth more than the transformer's stronger single
+evaluation. On WebGPU, where matrix products are what the GPU does
+best, the balance may differ; that needs measuring on real GPUs before a
+transformer is offered as a tier. KataGo compiled to WebAssembly with ONNX
+Runtime WebGPU (katago-web's other engine) is a separate option; it needs
+JSPI, which only some browsers ship.
 
 Uploaded models are accepted as `.bin`, `.gz`, or `.bin.gz` files and are capped
 at 128 MB for browser practicality.

@@ -5,7 +5,22 @@ import type {
   ParsedConv2d,
   ParsedMatBias,
   ParsedMatMul,
+  ParsedRmsNorm,
+  ParsedTransformerAttention,
+  ParsedTransformerFfn,
 } from './binModelParser';
+import {
+  forwardAttention,
+  forwardFfn,
+  makeAttention,
+  makeFfn,
+  makeRmsNorm,
+  rmsNorm,
+  transformerTensors,
+  type TfAttention,
+  type TfFfn,
+  type TfRmsNorm,
+} from './transformer';
 
 type TfBn = { scale: tf.Tensor4D; bias: tf.Tensor4D };
 
@@ -63,6 +78,7 @@ function makeMatBias(bias: ParsedMatBias): TfMatBias {
 function applyActivation4D(x: tf.Tensor4D, kind: ActivationKind): tf.Tensor4D {
   if (kind === 'identity') return x;
   if (kind === 'relu') return tf.relu(x) as tf.Tensor4D;
+  if (kind === 'silu') return tf.mul(x, tf.sigmoid(x)) as tf.Tensor4D;
   // mish: x * tanh(softplus(x))
   return tf.mul(x, tf.tanh(tf.softplus(x))) as tf.Tensor4D;
 }
@@ -70,6 +86,7 @@ function applyActivation4D(x: tf.Tensor4D, kind: ActivationKind): tf.Tensor4D {
 function applyActivation2D(x: tf.Tensor2D, kind: ActivationKind): tf.Tensor2D {
   if (kind === 'identity') return x;
   if (kind === 'relu') return tf.relu(x) as tf.Tensor2D;
+  if (kind === 'silu') return tf.mul(x, tf.sigmoid(x)) as tf.Tensor2D;
   return tf.mul(x, tf.tanh(tf.softplus(x))) as tf.Tensor2D;
 }
 
@@ -134,7 +151,9 @@ export type ParsedTrunkBlock =
       postBN: ParsedBatchNorm;
       postActivation: ActivationKind;
       postConv: ParsedConv2d;
-    };
+    }
+  | ParsedTransformerAttention
+  | ParsedTransformerFfn;
 
 export type ParsedKataGoModelV8 = {
   modelName: string;
@@ -174,7 +193,9 @@ export type ParsedKataGoModelV8 = {
     conv1: ParsedConv2d;
     ginput: ParsedMatMul;
     blocks: ParsedTrunkBlock[];
-    tipBN: ParsedBatchNorm;
+    /** Batch norm at the trunk's end, or RMS norm in the transformer nets. */
+    tipBN?: ParsedBatchNorm;
+    tipRmsNorm?: ParsedRmsNorm;
     tipActivation: ActivationKind;
   };
   policy: {
@@ -239,7 +260,13 @@ type TfTrunkBlock =
       postBN: TfBn;
       postActivation: ActivationKind;
       postConv: TfConv;
-    };
+    }
+  | TfAttention
+  | TfFfn;
+
+/** The trunk tip's RMS norm, then its activation. */
+const rmsNormAct = (x: tf.Tensor4D, n: TfRmsNorm, activation: ActivationKind): tf.Tensor4D =>
+  applyActivation4D(rmsNorm(x, n), activation);
 
 export class KataGoModelV8Tf {
   readonly modelName: string;
@@ -263,7 +290,8 @@ export class KataGoModelV8Tf {
   private readonly trunkConv1: TfConv;
   private readonly trunkGInput: TfMatMul;
   private readonly trunkBlocks: TfTrunkBlock[];
-  private readonly trunkTipBN: TfBn;
+  private readonly trunkTipBN?: TfBn;
+  private readonly trunkTipRmsNorm?: TfRmsNorm;
   private readonly trunkTipActivation: ActivationKind;
 
   private readonly p1: TfConv;
@@ -339,6 +367,8 @@ export class KataGoModelV8Tf {
           w2: makeConv(b.w2),
         };
       }
+      if (b.kind === 'transformer_attention') return makeAttention(b);
+      if (b.kind === 'transformer_ffn') return makeFfn(b);
       return {
         kind: 'nested_bottleneck',
         numBlocks: b.numBlocks,
@@ -352,7 +382,9 @@ export class KataGoModelV8Tf {
       };
     };
     this.trunkBlocks = parsed.trunk.blocks.map(toTfBlock);
-    this.trunkTipBN = makeBn(parsed.trunk.tipBN);
+    if (parsed.trunk.tipBN) this.trunkTipBN = makeBn(parsed.trunk.tipBN);
+    else if (parsed.trunk.tipRmsNorm) this.trunkTipRmsNorm = makeRmsNorm(parsed.trunk.tipRmsNorm);
+    else throw new Error('The trunk has no final norm');
     this.trunkTipActivation = parsed.trunk.tipActivation;
 
     this.p1 = makeConv(parsed.policy.p1);
@@ -490,7 +522,8 @@ export class KataGoModelV8Tf {
       trunk = tf.add(trunk, tf.reshape(metaBias, [metaBias.shape[0], 1, 1, metaBias.shape[1]])) as tf.Tensor4D;
     }
     trunk = this.applyBlockStack(trunk, this.trunkBlocks);
-    return bnAct(trunk, this.trunkTipBN, this.trunkTipActivation);
+    if (this.trunkTipRmsNorm) return rmsNormAct(trunk, this.trunkTipRmsNorm, this.trunkTipActivation);
+    return bnAct(trunk, this.trunkTipBN!, this.trunkTipActivation);
   }
 
   /**
@@ -521,6 +554,14 @@ export class KataGoModelV8Tf {
 
   private applyBlockStack(trunk: tf.Tensor4D, blocks: TfTrunkBlock[]): tf.Tensor4D {
     for (const block of blocks) {
+      if (block.kind === 'transformer_attention') {
+        trunk = forwardAttention(trunk, block);
+        continue;
+      }
+      if (block.kind === 'transformer_ffn') {
+        trunk = forwardFfn(trunk, block);
+        continue;
+      }
       if (block.kind === 'ordinary') {
         const a = bnAct(trunk, block.preBN, block.preActivation);
         const b = conv2d(a, block.w1);
@@ -559,8 +600,8 @@ export class KataGoModelV8Tf {
     const tensors: tf.Tensor[] = [
       this.trunkConv1.filter,
       this.trunkGInput.w,
-      this.trunkTipBN.scale,
-      this.trunkTipBN.bias,
+      ...(this.trunkTipBN ? [this.trunkTipBN.scale, this.trunkTipBN.bias] : []),
+      ...(this.trunkTipRmsNorm ? [this.trunkTipRmsNorm.gamma, this.trunkTipRmsNorm.beta] : []),
       this.p1.filter,
       this.g1.filter,
       this.g1BN.scale,
@@ -585,6 +626,10 @@ export class KataGoModelV8Tf {
     ];
 
     const pushBlockTensors = (block: TfTrunkBlock): void => {
+      if (block.kind === 'transformer_attention' || block.kind === 'transformer_ffn') {
+        tensors.push(...transformerTensors(block));
+        return;
+      }
       tensors.push(block.preBN.scale, block.preBN.bias);
       if (block.kind === 'ordinary') {
         tensors.push(block.w1.filter, block.midBN.scale, block.midBN.bias, block.w2.filter);

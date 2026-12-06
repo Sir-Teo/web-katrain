@@ -6,6 +6,9 @@ import {
   parseConv2d,
   parseMatBias,
   parseMatMul,
+  parseRmsNorm,
+  parseTransformerAttention,
+  parseTransformerFfn,
 } from './binModelParser';
 import type { ParsedKataGoModelV8 } from './modelV8';
 
@@ -17,8 +20,8 @@ export function parseKataGoModelV8(data: Uint8Array, onBinaryBlock?: BinaryBlock
 
   const modelName = p.readToken();
   const modelVersion = p.readInt();
-  if (modelVersion < 8 || modelVersion > 16) {
-    throw new Error(`Unsupported modelVersion ${modelVersion}, supported 8..16`);
+  if (modelVersion < 8 || modelVersion > 17) {
+    throw new Error(`Unsupported modelVersion ${modelVersion}, supported 8..17`);
   }
   const numInputChannels = p.readInt();
   const numInputGlobalChannels = p.readInt();
@@ -64,11 +67,10 @@ export function parseKataGoModelV8(data: Uint8Array, onBinaryBlock?: BinaryBlock
   const regularNumChannels = p.readInt();
   p.readInt();
   const gpoolNumChannels = p.readInt();
+  // 0 is KataGo's batch-norm trunk tip; 1 is the RMS norm the transformer nets end with.
+  const trunkNormKind = modelVersion >= 15 ? p.readInt() : 0;
+  if (trunkNormKind !== 0 && trunkNormKind !== 1) throw new Error(`Unsupported trunk norm kind ${trunkNormKind}`);
   if (modelVersion >= 15) {
-    const trunkNormKind = p.readInt();
-    // 0 is KataGo's standard batch-norm trunk; 1 is RMS norm, which this port does
-    // not implement, so refuse rather than reading the weights as the wrong shape.
-    if (trunkNormKind !== 0) throw new Error(`Unsupported trunk norm kind ${trunkNormKind}`);
     for (let i = 0; i < 5; i++) p.readInt(); // Unused trunk params in KataGo v15+.
   }
 
@@ -142,17 +144,29 @@ export function parseKataGoModelV8(data: Uint8Array, onBinaryBlock?: BinaryBlock
       return { kind: 'nested_bottleneck', numBlocks: numInnerBlocks, preBN, preActivation, preConv, blocks, postBN, postActivation, postConv };
     }
 
+    if (kindTok === 'transformer_attention_block') return parseTransformerAttention(p);
+    if (kindTok === 'transformer_ffn_block') return parseTransformerFfn(p);
+
     throw new Error(`Unsupported trunk block kind ${kindTok}`);
   }
 
   const blocks: ParsedKataGoModelV8['trunk']['blocks'] = [];
   for (let i = 0; i < numBlocks; i++) blocks.push(parseResidualBlock());
 
-  const tipBN = parseBatchNormV8(p);
+  const tipBN = trunkNormKind === 0 ? parseBatchNormV8(p) : undefined;
+  const tipRmsNorm = trunkNormKind === 1 ? parseRmsNorm(p) : undefined;
+  if (tipRmsNorm && tipRmsNorm.cgroupSize !== 0) {
+    // Grouped RMS norm is not implemented; reading on would give wrong outputs, not an error.
+    throw new Error(`Unsupported grouped RMS norm (group size ${tipRmsNorm.cgroupSize})`);
+  }
   const tipActivation = parseActivationKind(p, modelVersion);
 
   // policy head
   p.readToken(); // policy head name
+  if (modelVersion >= 17) {
+    p.readInt(); // policy output channels, which p2 states again
+    for (let i = 0; i < 3; i++) p.readInt(); // Unused policy params in v17.
+  }
   const p1 = parseConv2d(p);
   const g1 = parseConv2d(p);
   const g1BN = parseBatchNormV8(p);
@@ -168,6 +182,9 @@ export function parseKataGoModelV8(data: Uint8Array, onBinaryBlock?: BinaryBlock
 
   // value head
   p.readToken(); // value head name
+  if (modelVersion >= 17) {
+    for (let i = 0; i < 3; i++) p.readInt(); // Unused value params in v17.
+  }
   const v1 = parseConv2d(p);
   const v1BN = parseBatchNormV8(p);
   const v1Activation = parseActivationKind(p, modelVersion);
@@ -200,6 +217,7 @@ export function parseKataGoModelV8(data: Uint8Array, onBinaryBlock?: BinaryBlock
       ginput,
       blocks,
       tipBN,
+      tipRmsNorm,
       tipActivation,
     },
     policy: {
