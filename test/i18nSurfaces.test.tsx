@@ -5,6 +5,7 @@ import { FirstRunChooserView } from '../src/components/FirstRunChooser';
 import { GameReportModal } from '../src/components/GameReportModal';
 import { GuidedReviewCard, type GuidedReviewCardActions } from '../src/components/GuidedReviewCard';
 import { MobileHome } from '../src/components/MobileHome';
+import { NewGameModal, type AiConfigValues } from '../src/components/NewGameModal';
 import { SettingsModal } from '../src/components/SettingsModal';
 import { LanguageSwitcher } from '../src/components/layout/LanguageSwitcher';
 import { MenuDrawer } from '../src/components/layout/MenuDrawer';
@@ -334,5 +335,39 @@ describe('translated surfaces', () => {
     for (const line of [focus.issueLabel, focus.beginnerTip, focus.proTip]) {
       expect(line).not.toMatch(/\b(Review|Replay|Filter|Tighten|Fix)\b/);
     }
+  });
+
+  it('sets up a new game in Japanese, the expert strategy knobs marked as English', () => {
+    setStoredLocale('ja');
+    const settings = useGameStore.getState().settings;
+    const html = renderToStaticMarkup(
+      <NewGameModal
+        onClose={noop}
+        onStart={noop}
+        defaultKomi={6.5}
+        defaultRules="japanese"
+        defaultBoardSize={19}
+        defaultHandicap={2}
+        defaultInfo={{ blackName: '', whiteName: '', blackRank: '', whiteRank: '', event: '', date: '', place: '', gameName: '' }}
+        defaultAiConfig={{ ...settings, opponent: 'white' } as AiConfigValues}
+        defaultTimerConfig={{ mode: 'byo-yomi', mainTimeMinutes: 10, byoLengthSeconds: 30, byoPeriods: 5 }}
+        defaultSetupPosition={{ enabled: false, untilMove: 100, targetAdvantage: 20 }}
+        teachModeOn={false}
+      />
+    );
+    const visible = text(html);
+
+    for (const phrase of ['新規対局', '対局者と対局情報', 'あなたの名前（黒）', 'AI の名前（白）', 'コミ', '置き石',
+      '星に置きます。白から打ちます。', 'AI が白', 'あなたは黒番です。', '打ちながら教えて', '持ち時間',
+      '10 分 + 5 × 30 秒', '持ち時間の後、30 秒の秒読みが 5 回。', 'キャンセル', '開始']) {
+      expect(visible).toContain(phrase);
+    }
+    for (const english of ['Players & game info', 'Handicap Stones', 'You play as', 'Teach me as I play', 'No timer', 'Cancel']) {
+      expect(visible).not.toContain(english);
+    }
+    // What is still English says so, for screen readers and the browser.
+    expect(html).toMatch(/<p class="text-xs ui-text-faint" lang="en">/);
+    expect(html).toContain('role="radiogroup" aria-label="Choose a bot" lang="en"');
+    expect(html).toMatch(/<div class="hidden" lang="en"><label for="new-game-ai-strategy"/);
   });
 });
