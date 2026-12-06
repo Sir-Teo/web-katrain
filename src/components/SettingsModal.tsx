@@ -21,6 +21,7 @@ import { getEngineModelLabel } from '../utils/engineLabel';
 import { UI_THEME_OPTIONS } from '../utils/uiThemes';
 import { RULES_OPTIONS, rulesOf } from '../utils/goRules';
 import { describeAiStrength, estimateAiRank } from '../utils/aiStrength';
+import { AI_THINK_TIME_OPTIONS_MS, automaticAiThinkTimeMs, formatThinkTime, isPolicyOnlyAiStrategy } from '../utils/aiMoveBudget';
 import {
   HANDICAP_PDA_LIMIT,
   automaticHandicapPda,
@@ -1761,6 +1762,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         only adds something for full strength, imitation, or none. */}
                                     {(!aiStrength.calibrated || aiStrength.imitates || !aiStrength.label) && (
                                         <p className={subtextClass}>{describeAiStrength(aiStrength)}</p>
+                                    )}
+
+                                    {isPolicyOnlyAiStrategy(settings.aiStrategy) ? (
+                                        <p className={`${subtextClass} mt-2`} data-ai-budget="policy">
+                                            Plays from the network’s policy: one evaluation per move, no search, so it answers at once.
+                                        </p>
+                                    ) : (
+                                        <div className="mt-3 space-y-1">
+                                            <label htmlFor="settings-ai-think-time" className="text-[var(--ui-text-muted)] block text-sm">Think time</label>
+                                            <select
+                                                id="settings-ai-think-time"
+                                                value={AI_THINK_TIME_OPTIONS_MS.includes(settings.aiThinkTimeMs as (typeof AI_THINK_TIME_OPTIONS_MS)[number]) ? settings.aiThinkTimeMs : 0}
+                                                onChange={(e) => updateSettings({ aiThinkTimeMs: Number(e.target.value) })}
+                                                className={selectClass}
+                                            >
+                                                {AI_THINK_TIME_OPTIONS_MS.map((ms) => (
+                                                    <option key={ms} value={ms}>
+                                                        {ms === 0
+                                                            ? `Automatic (${formatThinkTime(automaticAiThinkTimeMs({ engineSource: settings.engineSource, backend: engineBackend }))} on this engine)`
+                                                            : `${formatThinkTime(ms)} per move`}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            <p className={subtextClass}>
+                                                How long this AI searches before each move, up to the Visits limit below. Separate from analysis, so a quick opponent does not mean shallow analysis.
+                                            </p>
+                                        </div>
                                     )}
 
                                     {settings.aiStrategy === 'handicap' && (

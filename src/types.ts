@@ -287,6 +287,11 @@ export interface GameSettings {
     | 'jigo'
     | 'simple'
     | 'settle';
+  /**
+   * How long a searching AI strategy thinks per move, in ms; 0 is Automatic
+   * (utils/aiMoveBudget.ts). Policy strategies ignore it: they need one evaluation.
+   */
+  aiThinkTimeMs: number;
   aiHandicapAutomatic: boolean; // KaTrain ai:handicap/automatic
   aiHandicapPda: number; // KaTrain ai:handicap/pda (manual playoutDoublingAdvantage)
   aiRankKyu: number; // KaTrain ai:p:rank/kyu_rank

@@ -3820,7 +3820,7 @@ export class MctsSearch {
     adaptiveBatch?: boolean;
     shouldAbort?: () => boolean;
   }): Promise<boolean> {
-    const maxVisits = Math.max(16, Math.min(args.visits, ENGINE_MAX_VISITS));
+    const maxVisits = Math.max(1, Math.min(args.visits, ENGINE_MAX_VISITS));
     const maxTimeMs = Math.max(25, Math.min(args.maxTimeMs, ENGINE_MAX_TIME_MS));
     // Not a clamp on its own: with NaN, or a string that came through a
     // message, both comparisons are false and this yields NaN. The batch loop

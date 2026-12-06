@@ -6,6 +6,7 @@ import type { ActiveBranchMap } from './branchNavigation';
 import { isDrillSolved, type DrillVerdict } from './mistakeDrill';
 import { DEFAULT_KEY_MOMENT_COUNT, selectKeyMoments, type KeyMoment, type KeyMomentPlayerFilter } from './keyMoments';
 import { countMoveQualityBands, type MoveQualityCounts } from './moveQuality';
+import type { MoveLabel } from './moveLabels';
 
 /**
  * A guided review: the game's few key moments, one at a time, each asked as a
@@ -197,6 +198,8 @@ export function guidedReviewFinishText(
 export interface GuidedReviewSummary {
   report: GameReport;
   bands: Record<Player, MoveQualityCounts>;
+  /** Only moves found and Misses, per player (utils/moveLabels). */
+  labels: Record<Player, Record<MoveLabel, number>>;
   tags: GameTag[];
   /** Positions on the line, and how many of them carry review-ready analysis. */
   analyzedMoves: number;
@@ -222,6 +225,10 @@ export function computeGuidedReviewSummary(args: {
   return {
     report,
     bands: countMoveQualityBands(report.moveEntries, args.thresholds),
+    labels: {
+      black: { onlyMove: report.stats.black.onlyMoves ?? 0, miss: report.stats.black.misses ?? 0 },
+      white: { onlyMove: report.stats.white.onlyMoves ?? 0, miss: report.stats.white.misses ?? 0 },
+    },
     tags: computeGameTags({
       entries: report.moveEntries,
       stats: report.stats,

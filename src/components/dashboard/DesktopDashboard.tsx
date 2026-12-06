@@ -723,18 +723,20 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
             </span>
           ) : null}
         </button>
-        <button
-          type="button"
-          className="analyze-toggle"
-          aria-pressed={isContinuousAnalysis}
-          onClick={() => {
-            if (!isContinuousAnalysis) setMode('analyze');
-            toggleContinuousAnalysis();
-          }}
-        >
-          <span className="dot" />
-          Analyze
-        </button>
+        {surfaces.analysisShortcuts && (
+          <button
+            type="button"
+            className="analyze-toggle"
+            aria-pressed={isContinuousAnalysis}
+            onClick={() => {
+              if (!isContinuousAnalysis) setMode('analyze');
+              toggleContinuousAnalysis();
+            }}
+          >
+            <span className="dot" />
+            Analyze
+          </button>
+        )}
         <button
           type="button"
           className="tbtn"
@@ -1215,12 +1217,13 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                 )}
                 {/* Review game is this section's one prominent action; the
                     analyst's passes and the report wait under More, in the
-                    same three columns they always had. */}
+                    same three columns they always had. Simple has no More:
+                    Review game alone fills the graph and the report. */}
                 {mode === 'analyze' && (
                   <ReviewGameEntry
                     variant="dashboard"
                     onReview={onReviewGame}
-                    more={(
+                    more={surfaces.analysisShortcuts && (
                     <div className="overlay-row overlay-row--actions">
                       <button
                         type="button"
@@ -1352,7 +1355,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                   </div>
                 )}
                 {mode === 'analyze' && <TenukiRow className="tenuki-row" />}
-                {!showAnalysis && (
+                {!showAnalysis && surfaces.analysisShortcuts && (
                   <div className="coach-card">
                     <div className="cc-head">
                       <div className="cc-title">Live analysis is off</div>

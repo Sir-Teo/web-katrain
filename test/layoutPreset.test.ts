@@ -27,6 +27,7 @@ describe('layout presets', () => {
       boardToolChips: true,
       inlineModeActions: true,
       reviewDetailSections: true,
+      analysisShortcuts: true,
     });
   });
 
@@ -43,6 +44,8 @@ describe('layout presets', () => {
     expect(simple.navSkipButtons).toBe(false);
     expect(simple.navRotate).toBe(false);
     expect(simple.boardToolChips).toBe(false);
+    // "Review game" is Simple's one way into analysis.
+    expect(simple.analysisShortcuts).toBe(false);
     expect(simple.inlineModeActions).toBe(false);
     expect(simple.reviewDetailSections).toBe(false);
   });

@@ -7,7 +7,8 @@
  * away, and only the densest surfaces -- each of them stays one click away
  * (a collapsed section opens, a moved button sits in the More sheet), so a
  * beginner is never stranded without a tool, just not shown all of them at
- * once.
+ * once. The one exception is the engine's seven ways into analysis: Simple
+ * keeps "Review game" alone, and the rest are in the command palette.
  *
  * Every shell reads the same table below, so "what does Simple hide?" has one
  * answer, and the Pro row is the place to check that nothing changed for
@@ -52,6 +53,15 @@ interface LayoutSurfaces {
    * they start collapsed under their headers until opened.
    */
   reviewDetailSections: boolean;
+  /**
+   * The ways into analysis beside "Review game": the top bar's Analyze
+   * switch, the "Turn on" of the live-analysis card, the graph's "Analyze
+   * game", and Quick graph, Fast review and the report under Review game's
+   * More. When false, "Review game" is the one way in; it fills the graph,
+   * the report and the guided review on its own. The others stay in the
+   * command palette.
+   */
+  analysisShortcuts: boolean;
 }
 
 const PRO_SURFACES: LayoutSurfaces = Object.freeze({
@@ -67,6 +77,7 @@ const PRO_SURFACES: LayoutSurfaces = Object.freeze({
   boardToolChips: true,
   inlineModeActions: true,
   reviewDetailSections: true,
+  analysisShortcuts: true,
 });
 
 /**
@@ -88,6 +99,7 @@ const SIMPLE_SURFACES: LayoutSurfaces = Object.freeze({
   boardToolChips: false,
   inlineModeActions: false,
   reviewDetailSections: false,
+  analysisShortcuts: false,
 });
 
 /**

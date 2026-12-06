@@ -30,6 +30,12 @@ export const en = {
   'moveQuality.heading.inaccuracy': 'Inaccuracies',
   'moveQuality.heading.mistake': 'Mistakes',
   'moveQuality.heading.blunder': 'Blunders',
+  'moveLabel.label.onlyMove': 'Only move',
+  'moveLabel.label.miss': 'Miss',
+  'moveLabel.heading.onlyMove': 'Only moves',
+  'moveLabel.heading.miss': 'Misses',
+  'moveLabel.help.onlyMove': 'Found the one move that held: every other move lost {points} points or more.',
+  'moveLabel.help.miss': 'Let the opponent’s mistake go: gave back half or more of what it offered.',
 
   'firstRun.title.welcome': 'Welcome to Web KaTrain',
   'firstRun.title.reopened': 'Choose your level',
@@ -190,6 +196,14 @@ export const en = {
   'review.analyzing.bar': 'Game review analysis',
   'review.analyzing.value': '{done} of {total} positions',
   'review.analyzing.stop': 'Stop and review what is done',
+  'review.analyzing.pass': 'First pass over every move — {done} of {total} positions',
+  'review.analyzing.keyMoves': 'Searching the key moves deeper — {done} of {total} positions',
+  'review.preliminary': 'Preliminary: some key moves have only the first pass’s quick search.',
+  'review.finishKeyMoves': 'Search them deeper',
+  'review.offer.title': 'Review this game?',
+  'review.offer.body': 'A quick pass over every move fills the graph and the report, then the key moves are searched deeper for a guided review.',
+  'review.offer.start': 'Review game',
+  'review.offer.dismiss': 'Not now',
 
   // One sentence per case rather than a "(quick search)" fragment spliced in,
   // so a translation can put the note wherever its grammar wants it.

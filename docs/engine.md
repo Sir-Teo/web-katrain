@@ -267,6 +267,130 @@ and self-play to the end. AI strategies follow KaTrain: `default`, `rank`,
 `influence`, `jigo`, `simple`, `settle`, `handicap`, `antimirror` and `human`.
 `simple` and `settle` request per-move ownership.
 
+AI moves have their own budget, separate from analysis
+(`src/utils/aiMoveBudget.ts`):
+
+- The policy strategies (`rank`, `policy`, `weighted`, `pick`, `local`,
+  `tenuki`, `influence`, `territory`) read only the root policy, so they ask for
+  one evaluation, the root's, and both engines answer that without searching.
+  Their KaTrain calibrations were measured from the policy, so the shorter
+  budget leaves the stated strengths as they were.
+- Every other strategy searches for **Settings → AI → Think time**, up to the
+  Visits limit. Automatic is 1.5 s on WASM and the CPU, and 3 s on WebGPU and
+  Local KataGo. The fixed strengths shown for `default`, `handicap`,
+  `antimirror`, `simple` and `settle` are KaTrain's for a full search with a
+  strong network; on the bundled test network and a short think time they play
+  far weaker, and Settings says so.
+
+Measured on the production build in headless Chromium (threaded WASM, bundled
+network, 9x9, a 4-core machine shared with other work): the 18 kyu `rank` bot
+replied in 8.1-8.3 s per move with the analysis budget, and in 0.16-0.28 s
+with one evaluation (1.3 s for the first move, which loads the network). A
+`default` bot on Automatic replied in 1.7-1.9 s, from 8.3-8.5 s.
+
+### Review game
+
+"Review game" analyzes the line in two passes (`src/utils/progressiveReview.ts`):
+
+1. **First pass.** Every position gets a shallow search: 8 visits within 300 ms
+   on WASM and the CPU, 25 within 400 ms on WebGPU and Local KataGo (never more
+   than Fast visits). That fills the graph, the move-quality bands, the report
+   and the choice of key moments. The report marks its figures as preliminary.
+2. **Key moves.** The 12 costliest moves are searched again at the analysis
+   visits, the position before and after each: up to 1.2 s a position on WASM,
+   2.5 s on fast engines. Their figures update in place. The guided review
+   opens on the result.
+
+Stopping keeps what is done. When some key moves are left with only the first
+pass, the review card says so and offers "Search them deeper".
+
+When a game of 20 moves or more is loaded from an SGF, the board offers
+"Review game" with a "Not now" beside it. It starts nothing by itself, since a
+review takes a minute or more of the engine. In the Simple layout, "Review
+game" is the one way into analysis (`analysisShortcuts` in
+`src/utils/layoutPreset.ts`). The top bar's Analyze switch, the live-analysis
+card's "Turn on", Quick graph, Fast review, Re-analyze and the report under
+More belong to Pro, the default, and stay in the command palette. The empty
+graph's button reads "Review game" in Simple and "Analyze game" in Pro.
+
+The first pass searches rather than reading the network's value alone, because
+it has to rank the moves. On the bundled network and a 231-move pro game, the
+points lost by each move correlated with a 100-visit search's like this:
+
+| First-pass search | Correlation | Top-5 costliest found in top 12 |
+| --- | --- | --- |
+| Value only | 0.26 | 2 |
+| 1 visit | 0.37 | 1 |
+| 4 visits | 0.56 | 3 |
+| 8 visits | 0.61 | 4 |
+| 16 visits | 0.70 | 5 |
+
+Searches of consecutive positions reuse the tree. The worker keeps the
+previous search's tree when a request names its position as the parent, and
+re-roots it at the move played. Game analysis and play-to-end playouts ask for
+this.
+
+What game analysis finds is also kept across sessions, in its own IndexedDB
+database, `web-katrain-analysis` (`src/utils/analysisPersistence.ts`). Each
+position gets one record: root values, candidate moves with their lines,
+visits, and root ownership at one byte a point. Records are keyed by the
+network and the analysis position key, so another network, rules or komi never
+read them. Reviewing the same game again, from the library, a file or a link,
+starts from those records and searches only what they lack. The database keeps
+the newest 25,000 positions, about a hundred games, and "Clear analysis"
+empties it. It keeps no search trees and no raw network outputs; the worker's
+own cache holds those for the session.
+
+Measured on the production build in headless Chromium (threaded WASM, bundled
+network, the 231-move game, a 4-core machine shared with other work at load
+9-10), back to back:
+
+- Before, the guided review's fast analysis took 241 s before it showed the
+  summary.
+- "Review game" finished the first pass, with the graph and report usable, at
+  166 s. It showed the summary at 201 s, with the same three key moments.
+
+The first pass does not cut its visits to fit a time budget, because a
+shallower search misses refutations and grades kinder. A build that held the
+pass to 250 ms a position (2-3 visits at that load) finished it at 77 s, but it
+graded the same game at 94% and 98% accuracy. The 8-visit pass gave 73% and
+70%, and the 25-visit fast review 63% and 64%. Even after its key moves,
+"Review game" grades a little kinder than Fast review, which searches every
+move deeper.
+
+A full analysis run redraws the app once a second rather than with every
+result. At 120 ms intervals the main thread was the bottleneck: one run took
+266 s, against 148 s once a second.
+
+## Game report accuracy
+
+The report's accuracy is KaTrain's (`accuracyFromWeightedPointLoss` in
+`src/utils/gameReport.ts`):
+
+    accuracy = 100 × 0.75^L
+    L        = Σ(loss × adj) / Σ adj, over the player's moves
+    adj      = clamp(max(complexity, loss / 4), 0.05, 1)
+
+`loss` is the points a move lost to the engine's choice. `complexity` is the
+prior-weighted mean loss of the engine's candidates, capped at 1. A move in a
+position with nothing to get wrong barely counts, and a loss of 4 points or
+more always counts in full. Each point of weighted loss costs a quarter of what
+is left: 1 point is 75, 2 points 56, 4 points 32.
+
+Two labels sit beside the bands (`src/utils/moveLabels.ts`). Both are judged
+at the student level, from the same ladder the bands use, whose Mistake floor
+is 3 points at 1 dan and about 9.6 at 20 kyu:
+
+- **Only move**: the move is in the Best band, and every other move the search
+  tried (at least two) lost the Mistake floor or more.
+- **Miss**: the opponent's previous move lost at least the Mistake floor, and
+  this reply gave back half of that or more, and at least the Inaccuracy floor.
+  The chance to punish went by. A Miss takes precedence over Only move.
+
+The report counts both per player and marks them in its mistake list. The
+guided review counts them in its summary and names a moment's label once it is
+answered.
+
 ## Accuracy checks
 
 - `test/engineGolden.test.ts` runs the shipped network on the 5x5 position whose

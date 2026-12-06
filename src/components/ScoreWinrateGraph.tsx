@@ -13,6 +13,7 @@ import { getScoreWinrateGraphTheme } from '../utils/scoreWinrateGraphTheme';
 import { useResolvedUiTheme } from '../hooks/useResolvedUiTheme';
 import { formatAnalysisScoreLead } from '../utils/analysisSummary';
 import { getEffectiveEvalThresholds } from '../utils/studentLevel';
+import { getLayoutSurfaces } from '../utils/layoutPreset';
 
 const SCORE_GRANULARITY = 5;
 const WINRATE_GRANULARITY = 10;
@@ -92,6 +93,7 @@ export const ScoreWinrateGraph: React.FC<{
     gameAnalysisTotal,
     isGameAnalysisRunning,
     startFastGameAnalysis,
+    analysisShortcuts,
   } = useGameStore(
     (state) => ({
       currentNode: state.currentNode,
@@ -107,6 +109,7 @@ export const ScoreWinrateGraph: React.FC<{
       gameAnalysisTotal: state.gameAnalysisTotal,
       isGameAnalysisRunning: state.isGameAnalysisRunning,
       startFastGameAnalysis: state.startFastGameAnalysis,
+      analysisShortcuts: getLayoutSurfaces(state.settings.layoutPreset).analysisShortcuts,
     }),
     shallow
   );
@@ -556,10 +559,18 @@ export const ScoreWinrateGraph: React.FC<{
                   data-analysis-graph-empty-cta="true"
                   onClick={(event) => {
                     event.stopPropagation();
-                    startFastGameAnalysis();
+                    if (analysisShortcuts) {
+                      startFastGameAnalysis();
+                      return;
+                    }
+                    // Simple's one way in: the guided review, which fills
+                    // this graph on its way (see utils/layoutPreset).
+                    const store = useGameStore.getState();
+                    if (!store.guidedReview) store.startGuidedReview();
+                    else if (store.guidedReview.phase !== 'analyzing') store.resumeGuidedReview();
                   }}
                 >
-                  Analyze game
+                  {analysisShortcuts ? 'Analyze game' : 'Review game'}
                 </button>
               </>
             )}

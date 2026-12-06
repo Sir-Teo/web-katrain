@@ -34,7 +34,7 @@ import { getPunishQuizPrompt, gradePunishGuess, punishQuizPromptText, punishQuiz
 import { DRILL_EVALUATING_TEXT, drillPromptText, drillRevealText, drillSummaryText, drillVerdictText } from '../utils/mistakeDrill';
 import { currentGuidedReviewMoment, isGuidedReviewAsking } from '../utils/guidedReview';
 import { classifyNodeMoveQuality, describeMoveQuality } from '../utils/moveQuality';
-import { GuidedReviewOverlay } from './GuidedReviewCard';
+import { GameReviewOffer, GuidedReviewOverlay } from './GuidedReviewCard';
 import { MoveQualityIcon } from './MoveQualityIcon';
 import { isReadFirstHiding } from '../utils/readFirst';
 import { getEffectiveEvalThresholds, getEffectiveMistakeThreshold } from '../utils/studentLevel';
@@ -224,6 +224,8 @@ interface GoBoardProps {
   onToggleDeadStone?: (x: number, y: number) => void;
   /** Lets the guided review's finish screen hand over to the full report. */
   onOpenGameReport?: () => void;
+  /** "Review game", for the offer the board makes after an SGF is loaded. */
+  onReviewGame?: () => void;
 }
 
 type EditDragState = {
@@ -266,6 +268,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
   deadStones,
   onToggleDeadStone,
   onOpenGameReport,
+  onReviewGame,
 }) => {
   const {
     board,
@@ -305,6 +308,8 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     readFirst,
     guidedReview,
     answerGuidedReview,
+    reviewOffered,
+    dismissReviewOffer,
   } = useGameStore(
     (state) => ({
       board: state.board,
@@ -344,6 +349,8 @@ export const GoBoard: React.FC<GoBoardProps> = ({
       readFirst: state.readFirst,
       guidedReview: state.guidedReview,
       answerGuidedReview: state.answerGuidedReview,
+      reviewOffered: state.reviewOffer !== null && state.reviewOffer === state.rootNode.id,
+      dismissReviewOffer: state.dismissReviewOffer,
     }),
     shallow
   );
@@ -3404,6 +3411,16 @@ export const GoBoard: React.FC<GoBoardProps> = ({
             {...OVERLAY_EVENT_GUARDS}
           >
             <GuidedReviewOverlay placement={guidedPlacement} onOpenGameReport={onOpenGameReport} />
+          </div>
+        )}
+
+        {/* After an SGF is loaded: the offer to review it (see loadGame). */}
+        {reviewOffered && !guidedReview && !mistakeDrill && !isEditMode && !scoringMode && (
+          <div className="absolute left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1rem)] max-w-[34rem] bottom-3" {...OVERLAY_EVENT_GUARDS}>
+            <GameReviewOffer
+              onReview={() => (onReviewGame ? onReviewGame() : useGameStore.getState().startGuidedReview())}
+              onDismiss={dismissReviewOffer}
+            />
           </div>
         )}
 

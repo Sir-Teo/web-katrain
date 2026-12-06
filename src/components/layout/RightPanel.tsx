@@ -528,28 +528,33 @@ export const RightPanel: React.FC<RightPanelProps> = ({
     analysisCoverage: summarizeAnalysisCoverage(treeListNodes, { isAnalyzed: (node) => isReportReadyAnalysis(node.analysis) }),
   });
   const quickGraphRunning = isGameAnalysisRunning && gameAnalysisType === 'quick';
+  // Simple keeps the drill and leaves Review game the one way into analysis.
   const reviewMoreActions = (
     <div className="flex flex-col gap-1.5" data-review-more-actions="true">
       <div className="flex flex-wrap items-center gap-1.5">
-        <button
-          type="button"
-          className={['panel-action-button', fastReviewButton.state === 'running' ? 'danger active' : ''].join(' ')}
-          onClick={() => (fastReviewButton.state === 'running' ? stopGameAnalysis() : startFastGameAnalysis())}
-          disabled={fastReviewButton.disabled}
-          title={fastReviewButton.title}
-          aria-label={fastReviewButton.ariaLabel}
-        >
-          {fastReviewButton.label}
-        </button>
-        <button
-          type="button"
-          className={['panel-action-button', quickGraphRunning ? 'danger active' : ''].join(' ')}
-          onClick={() => (quickGraphRunning ? stopGameAnalysis() : startQuickGameAnalysis())}
-          title={quickGraphRunning ? 'Stop quick graph analysis' : 'Run a quick policy graph pass'}
-          aria-label={quickGraphRunning ? 'Stop quick graph analysis' : 'Run quick graph analysis'}
-        >
-          {quickGraphRunning ? `Stop quick (${gameAnalysisDone}/${gameAnalysisTotal})` : 'Quick graph'}
-        </button>
+        {surfaces.analysisShortcuts && (
+          <>
+            <button
+              type="button"
+              className={['panel-action-button', fastReviewButton.state === 'running' ? 'danger active' : ''].join(' ')}
+              onClick={() => (fastReviewButton.state === 'running' ? stopGameAnalysis() : startFastGameAnalysis())}
+              disabled={fastReviewButton.disabled}
+              title={fastReviewButton.title}
+              aria-label={fastReviewButton.ariaLabel}
+            >
+              {fastReviewButton.label}
+            </button>
+            <button
+              type="button"
+              className={['panel-action-button', quickGraphRunning ? 'danger active' : ''].join(' ')}
+              onClick={() => (quickGraphRunning ? stopGameAnalysis() : startQuickGameAnalysis())}
+              title={quickGraphRunning ? 'Stop quick graph analysis' : 'Run a quick policy graph pass'}
+              aria-label={quickGraphRunning ? 'Stop quick graph analysis' : 'Run quick graph analysis'}
+            >
+              {quickGraphRunning ? `Stop quick (${gameAnalysisDone}/${gameAnalysisTotal})` : 'Quick graph'}
+            </button>
+          </>
+        )}
         <button
           type="button"
           className="panel-action-button"
@@ -563,7 +568,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           Drill my mistakes
         </button>
       </div>
-      <AnalysisStatsActions onOpenGameAnalysis={onOpenGameAnalysis} onOpenGameReport={onOpenGameReport} />
+      {surfaces.analysisShortcuts && (
+        <AnalysisStatsActions onOpenGameAnalysis={onOpenGameAnalysis} onOpenGameReport={onOpenGameReport} />
+      )}
     </div>
   );
 
