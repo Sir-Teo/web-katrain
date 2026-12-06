@@ -61,7 +61,7 @@ swallow private-mode, blocked-storage and quota failures. Every key is
 | Data | Where |
 | --- | --- |
 | Settings, UI state | localStorage |
-| Current game (auto-save) | localStorage, `src/utils/autoSave.ts` |
+| Current game (auto-save) | localStorage, one copy per tab (`src/utils/autoSave.ts`); the tab's id in sessionStorage |
 | Library | IndexedDB `web-katrain-library`, written record by record; localStorage fallback when IndexedDB fails |
 | Uploaded model | IndexedDB `web-katrain-models` |
 | Practice cards | IndexedDB `web-katrain-practice`; localStorage fallback, merged back when the database answers |
@@ -72,6 +72,12 @@ Several tabs (the installed app beside a browser tab) share all of this.
 each other: a Web Lock serializes every library read-modify-write across tabs,
 and a BroadcastChannel tells the other tabs to read the library again after a
 save. Both are optional; without them a tab still orders its own writes.
+
+Each tab keeps its own recovery copy of the current game, so one tab never
+writes over or clears another's. A reload finds its tab's copy; a new tab is
+offered the newest copy left by a tab that has closed, and takes it over. A tab
+holds a Web Lock named after itself while open, which is how the others tell
+its copy from a leftover.
 
 ## Data formats
 

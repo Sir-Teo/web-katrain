@@ -55,3 +55,22 @@ export function removeLocalStorage(key: string): boolean {
   }
 }
 
+
+export function readSessionStorage(key: string): string | null {
+  try {
+    return getSessionStorage()?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeSessionStorage(key: string, value: string): boolean {
+  try {
+    const storage = getSessionStorage();
+    if (!storage) return false;
+    storage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}

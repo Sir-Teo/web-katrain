@@ -14,7 +14,7 @@ import { readLibraryPosition, writeLibraryPosition } from '../utils/libraryPosit
 import { NOTHING_TO_TAKE_BACK_MESSAGE, getPlayerUndoSteps } from '../utils/playerUndo';
 import { getNodePath, resolveNodePath } from '../utils/pinnedVariations';
 import { pickSharedImportText, readSharedFromQuery } from '../utils/pwaOpen';
-import { AUTO_SAVE_MAX_LABEL, clearAutoSavedGame, readAutoSavedGame, writeAutoSavedGame, type AutoSavedGame } from '../utils/autoSave';
+import { AUTO_SAVE_MAX_LABEL, clearAutoSavedGame, findRecoverableAutoSave, readAutoSavedGame, writeAutoSavedGame, type AutoSavedGame } from '../utils/autoSave';
 import type { AutoSaveStatus } from '../utils/saveStatusDisplay';
 import {
   LIBRARY_CURRENT_FOLDER_STORAGE_KEY,
@@ -1399,11 +1399,16 @@ export const Layout: React.FC = () => {
   useEffect(() => {
     if (autoSaveRecoveryCheckedRef.current) return;
     autoSaveRecoveryCheckedRef.current = true;
-    const snapshot = readAutoSavedGame();
-    if (snapshot && snapshot.sgf !== generateCurrentSgf()) {
-      setAutoSaveRecovery(snapshot);
-    }
-    setAutoSaveRecoveryChecked(true);
+    // This tab's copy after a reload; in a new tab, one left by a tab that has
+    // closed. Telling those apart asks the other tabs, so it is not instant.
+    void findRecoverableAutoSave()
+      .catch(() => null)
+      .then((snapshot) => {
+        if (snapshot && snapshot.sgf !== generateCurrentSgf()) {
+          setAutoSaveRecovery(snapshot);
+        }
+        setAutoSaveRecoveryChecked(true);
+      });
   }, [generateCurrentSgf]);
 
   // Whether there is anything to write is decided when the write is due, not
