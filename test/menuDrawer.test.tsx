@@ -110,9 +110,11 @@ describe('MenuDrawer', () => {
     expect(html).toContain('for="menu-app-locale"');
     expect(html).toContain('id="menu-app-locale"');
     expect(html).toContain('data-menu-locale="true"');
-    expect(html).toContain('Document language');
-    expect(html).toContain('Metadata');
-    expect(html).toContain('Japanese');
+    expect(html).toContain('>Language<');
+    // Native names, and only the languages the app is translated into.
+    expect(html).toContain('>日本語</option>');
+    expect(html).toContain('value="zh-TW"');
+    expect(html).not.toContain('value="fr"');
   });
 
   it('keeps the drawer title and close action available while scrolling', () => {

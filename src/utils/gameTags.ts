@@ -1,4 +1,5 @@
-import type { Player } from '../types';
+import type { AppLocaleId, Player } from '../types';
+import { translate, translatePlural } from '../i18n/translate';
 import type { MoveReportEntry, PlayerReportStats } from './gameReport';
 
 export type GameTagId =
@@ -9,11 +10,66 @@ export type GameTagId =
   | 'marathon'
   | 'perfect-play';
 
+/**
+ * The numbers and side a tag's description is written from, kept so the
+ * description can be written again in another language.
+ */
+export type GameTagFacts = {
+  count?: number;
+  percent?: number;
+  player?: Player;
+};
+
 export type GameTag = {
   id: GameTagId;
+  /** English, as the Game Report shows it; `describeGameTag` for another language. */
   label: string;
   description: string;
+  facts: GameTagFacts;
 };
+
+/** A tag's label and description in `locale`. */
+export function describeGameTag(
+  tag: Pick<GameTag, 'id' | 'facts'>,
+  locale: AppLocaleId = 'en'
+): { label: string; description: string } {
+  const { count = 0, percent = 0, player = 'black' } = tag.facts;
+  const side = translate(locale, player === 'black' ? 'common.black' : 'common.white');
+  switch (tag.id) {
+    case 'marathon':
+      return {
+        label: translate(locale, 'gameTag.marathon'),
+        description: translate(locale, 'gameTag.marathon.description', { count }),
+      };
+    case 'close-game':
+      return {
+        label: translate(locale, 'gameTag.closeGame'),
+        description: translatePlural(locale, 'gameTag.closeGame.description', count, { count }),
+      };
+    case 'epic-comeback':
+      return {
+        label: translate(locale, 'gameTag.epicComeback'),
+        description: translate(locale, 'gameTag.epicComeback.description', { player: side, percent }),
+      };
+    case 'missed-win':
+      return {
+        label: translate(locale, 'gameTag.missedWin'),
+        description: translate(locale, 'gameTag.missedWin.description', { player: side, percent }),
+      };
+    case 'rollercoaster':
+      return {
+        label: translate(locale, 'gameTag.rollercoaster'),
+        description: translate(locale, 'gameTag.rollercoaster.description', { count }),
+      };
+    case 'perfect-play':
+      return {
+        label: translate(locale, 'gameTag.perfectPlay'),
+        description: translate(locale, 'gameTag.perfectPlay.description', { player: side, percent }),
+      };
+  }
+}
+
+const englishTag = (id: GameTagId, facts: GameTagFacts): GameTag => ({ id, ...describeGameTag({ id, facts }), facts });
 
 export type GameTagsInput = {
   /** Move report entries in move order (as produced by computeGameReport). */
@@ -78,19 +134,11 @@ export function computeGameTags(input: GameTagsInput): GameTag[] {
   const margin = parseResultMargin(result);
 
   if (moveCount >= Math.round(boardSize * boardSize * 0.7)) {
-    tags.push({
-      id: 'marathon',
-      label: 'Marathon',
-      description: `An unusually long game: ${moveCount} moves.`,
-    });
+    tags.push(englishTag('marathon', { count: moveCount }));
   }
 
   if (margin !== null && margin <= CLOSE_GAME_MARGIN) {
-    tags.push({
-      id: 'close-game',
-      label: 'Close game',
-      description: `Decided by only ${margin} point${margin === 1 ? '' : 's'}.`,
-    });
+    tags.push(englishTag('close-game', { count: margin }));
   }
 
   const hasCoverage =
@@ -103,29 +151,16 @@ export function computeGameTags(input: GameTagsInput): GameTag[] {
       1
     );
     if (winnerLow <= COMEBACK_WIN_RATE) {
-      const winnerName = winner === 'black' ? 'Black' : 'White';
-      const loserName = winner === 'black' ? 'White' : 'Black';
-      tags.push({
-        id: 'epic-comeback',
-        label: 'Epic comeback',
-        description: `${winnerName} won after falling to a ${Math.round(winnerLow * 100)}% win rate.`,
-      });
-      tags.push({
-        id: 'missed-win',
-        label: 'Missed win',
-        description: `${loserName} let a ${Math.round((1 - winnerLow) * 100)}% win rate slip away.`,
-      });
+      const loser: Player = winner === 'black' ? 'white' : 'black';
+      tags.push(englishTag('epic-comeback', { player: winner, percent: Math.round(winnerLow * 100) }));
+      tags.push(englishTag('missed-win', { player: loser, percent: Math.round((1 - winnerLow) * 100) }));
     }
   }
 
   if (hasCoverage) {
     const leadChanges = countLeadChanges(entries);
     if (leadChanges >= ROLLERCOASTER_LEAD_CHANGES) {
-      tags.push({
-        id: 'rollercoaster',
-        label: 'Rollercoaster',
-        description: `The lead changed hands ${leadChanges} times.`,
-      });
+      tags.push(englishTag('rollercoaster', { count: leadChanges }));
     }
 
     for (const player of ['black', 'white'] as const) {
@@ -135,11 +170,7 @@ export function computeGameTags(input: GameTagsInput): GameTag[] {
         (playerStats.accuracy ?? 0) >= PERFECT_ACCURACY &&
         (playerStats.maxPtLoss ?? Number.POSITIVE_INFINITY) <= PERFECT_MAX_POINT_LOSS
       ) {
-        tags.push({
-          id: 'perfect-play',
-          label: 'Perfect play',
-          description: `${player === 'black' ? 'Black' : 'White'} played at ${Math.round(playerStats.accuracy ?? 0)}% accuracy without a single real mistake.`,
-        });
+        tags.push(englishTag('perfect-play', { player, percent: Math.round(playerStats.accuracy ?? 0) }));
         break;
       }
     }

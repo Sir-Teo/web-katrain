@@ -1,4 +1,5 @@
-import type { BoardSize, GameSettings, Player } from '../types';
+import type { AppLocaleId, BoardSize, GameSettings, Player } from '../types';
+import { translate } from '../i18n/translate';
 import { formatStudentLevel } from './studentLevel';
 import { getLocalStorage, readLocalStorage, writeLocalStorage } from './storage';
 
@@ -65,8 +66,6 @@ export type FirstRunSettings = Pick<GameSettings, 'studentLevel' | 'analysisExpe
 
 export interface FirstRunOption {
   choice: FirstRunChoice;
-  title: string;
-  detail: string;
   settings: FirstRunSettings;
   landing: FirstRunLanding;
 }
@@ -87,29 +86,21 @@ export interface FirstRunOption {
 export const FIRST_RUN_OPTIONS: readonly FirstRunOption[] = [
   {
     choice: 'new',
-    title: 'New to Go',
-    detail: 'Start with short lessons on capturing, eyes and the opening.',
     settings: { studentLevel: '20k', analysisExperience: 'coach', layoutPreset: 'simple' },
     landing: 'lessons',
   },
   {
     choice: 'rules',
-    title: 'I know the rules',
-    detail: 'Play a first 9×9 game against a gentle computer opponent.',
     settings: { studentLevel: '18k', analysisExperience: 'coach', layoutPreset: 'simple' },
     landing: 'first-game',
   },
   {
     choice: 'kyu',
-    title: 'Kyu player',
-    detail: 'Plain-language reviews, judged for a kyu player.',
     settings: { studentLevel: '10k', analysisExperience: 'coach', layoutPreset: 'simple' },
     landing: 'board',
   },
   {
     choice: 'dan',
-    title: 'Dan player',
-    detail: 'The full layout, with every engine number on show.',
     settings: { studentLevel: '1d', analysisExperience: 'pro', layoutPreset: 'pro' },
     landing: 'board',
   },
@@ -120,10 +111,20 @@ export const FIRST_RUN_OPTIONS: readonly FirstRunOption[] = [
  * it, because three settings changing at once from one click should not be a
  * mystery afterwards.
  */
-export function describeFirstRunSettings(settings: FirstRunSettings): string {
-  const layout = settings.layoutPreset === 'simple' ? 'Simple layout' : 'Pro layout';
-  const analysis = settings.analysisExperience === 'coach' ? 'Coach analysis' : 'Pro analysis';
-  return `${layout}, ${analysis}, and moves judged for ${formatStudentLevel(settings.studentLevel)}. Change any of these in Settings.`;
+export function describeFirstRunSettings(settings: FirstRunSettings, locale: AppLocaleId = 'en'): string {
+  return translate(locale, 'firstRun.applied', {
+    layout: translate(locale, settings.layoutPreset === 'simple' ? 'firstRun.layout.simple' : 'firstRun.layout.pro'),
+    analysis: translate(locale, settings.analysisExperience === 'coach' ? 'firstRun.analysis.coach' : 'firstRun.analysis.pro'),
+    level: formatStudentLevel(settings.studentLevel, locale),
+  });
+}
+
+/** An answer's title and one-line description, as the chooser prints them. */
+export function getFirstRunOptionText(choice: FirstRunChoice, locale: AppLocaleId = 'en'): { title: string; detail: string } {
+  return {
+    title: translate(locale, `firstRun.option.${choice}.title`),
+    detail: translate(locale, `firstRun.option.${choice}.detail`),
+  };
 }
 
 export function isFirstRunChoice(value: unknown): value is FirstRunChoice {

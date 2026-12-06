@@ -1,10 +1,11 @@
-import type { GameNode, Player } from '../types';
+import type { AppLocaleId, GameNode, Player } from '../types';
+import { formatList, translate, translatePlural } from '../i18n/translate';
 import { computeGameReport, type GameReport } from './gameReport';
 import { computeGameTags, type GameTag } from './gameTags';
 import type { ActiveBranchMap } from './branchNavigation';
 import { isDrillSolved, type DrillVerdict } from './mistakeDrill';
 import { DEFAULT_KEY_MOMENT_COUNT, selectKeyMoments, type KeyMoment, type KeyMomentPlayerFilter } from './keyMoments';
-import { countMoveQualityBands, MOVE_QUALITY_BAND_INFO, type MoveQualityCounts } from './moveQuality';
+import { countMoveQualityBands, type MoveQualityCounts } from './moveQuality';
 
 /**
  * A guided review: the game's few key moments, one at a time, each asked as a
@@ -135,12 +136,17 @@ export function stepGuidedReviewLine(session: GuidedReviewSession, delta: number
   return next === session.lineStep ? session : { ...session, lineStep: next };
 }
 
-function playerName(player: Player): string {
-  return player === 'black' ? 'Black' : 'White';
+function playerName(player: Player, locale: AppLocaleId): string {
+  return translate(locale, player === 'black' ? 'common.black' : 'common.white');
 }
 
-export function guidedReviewPromptText(moment: KeyMoment, index: number, total: number): string {
-  return `Key moment ${index + 1} of ${total} · Move ${moment.moveNumber}, ${playerName(moment.player)} to play. What would you play?`;
+export function guidedReviewPromptText(moment: KeyMoment, index: number, total: number, locale: AppLocaleId = 'en'): string {
+  return translate(locale, 'review.prompt', {
+    index: index + 1,
+    total,
+    move: moment.moveNumber,
+    player: playerName(moment.player, locale),
+  });
 }
 
 function formatPercent(fraction: number): string {
@@ -154,28 +160,38 @@ function formatPercent(fraction: number): string {
  * engine's move: the verdict above it already has, and on a phone every line
  * of the strip is a line of board it covers.
  */
-export function guidedReviewCostText(moment: KeyMoment): string {
-  const band = MOVE_QUALITY_BAND_INFO[moment.band].label;
-  const points = `${moment.pointsLost.toFixed(1)} point${moment.pointsLost.toFixed(1) === '1.0' ? '' : 's'}`;
-  const winRate = moment.winRateLost >= 0.02 ? ` and ${formatPercent(moment.winRateLost)} win rate` : '';
-  return `${playerName(moment.player)} played ${moment.moveLabel} (${band}): it gave up ${points}${winRate}.`;
+export function guidedReviewCostText(moment: KeyMoment, locale: AppLocaleId = 'en'): string {
+  const points = moment.pointsLost.toFixed(1);
+  const params = {
+    player: playerName(moment.player, locale),
+    move: moment.moveLabel,
+    band: translate(locale, `moveQuality.label.${moment.band}`),
+    points,
+  };
+  // Counted as printed: "1.0 point", not "1.0 points" from the unrounded 0.98.
+  const count = Number(points);
+  return moment.winRateLost >= 0.02
+    ? translatePlural(locale, 'review.costWithWinRate', count, { ...params, winRate: formatPercent(moment.winRateLost) })
+    : translatePlural(locale, 'review.cost', count, params);
 }
 
 /** The note shown when one fight's several moves were folded into the moment. */
-export function guidedReviewMergedText(moment: KeyMoment): string | null {
+export function guidedReviewMergedText(moment: KeyMoment, locale: AppLocaleId = 'en'): string | null {
   if (moment.mergedMoveNumbers.length === 0) return null;
   const moves = moment.mergedMoveNumbers.map((move) => String(move));
-  const list = moves.length === 1 ? moves[0]! : `${moves.slice(0, -1).join(', ')} and ${moves[moves.length - 1]}`;
-  return `The same fight also went wrong at move${moves.length === 1 ? '' : 's'} ${list}.`;
+  return translatePlural(locale, 'review.merged', moves.length, { moves: formatList(locale, moves) });
 }
 
-export function guidedReviewFinishText(session: Pick<GuidedReviewSession, 'moments' | 'solvedNodeIds' | 'attemptedNodeIds'>): string {
+export function guidedReviewFinishText(
+  session: Pick<GuidedReviewSession, 'moments' | 'solvedNodeIds' | 'attemptedNodeIds'>,
+  locale: AppLocaleId = 'en'
+): string {
   const total = session.moments.length;
-  if (total === 0) return 'No key mistakes at this level. Well played.';
+  if (total === 0) return translate(locale, 'review.finished.none');
   const solved = session.solvedNodeIds.length;
-  if (session.attemptedNodeIds.length === 0) return `Review complete: ${total} key moment${total === 1 ? '' : 's'} shown.`;
-  if (solved === total) return `Review complete. You found a better move at all ${total} key moments.`;
-  return `Review complete. You found a better move at ${solved} of ${total} key moment${total === 1 ? '' : 's'}.`;
+  if (session.attemptedNodeIds.length === 0) return translatePlural(locale, 'review.finished.shown', total, { count: total });
+  if (solved === total) return translate(locale, 'review.finished.all', { count: total });
+  return translatePlural(locale, 'review.finished.some', total, { solved, total });
 }
 
 export interface GuidedReviewSummary {

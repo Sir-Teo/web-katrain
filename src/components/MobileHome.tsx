@@ -23,6 +23,8 @@ import { getQuickNewGameWarning } from '../utils/quickNewGame';
 import type { BoardSize } from '../types';
 import { isInsideOtherDialog } from '../utils/keyboardTarget';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
+import { useT } from '../i18n/useT';
+import type { PlainMessageKey, Translator } from '../i18n/translate';
 
 interface MobileHomeProps {
   open: boolean;
@@ -107,6 +109,26 @@ const HomeAction: React.FC<HomeActionProps> = ({ label, compactLabel, icon, onCl
   </button>
 );
 
+/**
+ * The engine's state word, the first part of `engineMeta`. The status summary
+ * that writes it is shared with the rest of the app, which is still English, so
+ * it is matched here rather than rewritten there; an unknown word is shown as is.
+ */
+const ENGINE_STATE_KEYS: Record<string, PlainMessageKey> = {
+  Ready: 'home.engine.ready',
+  Loading: 'home.engine.loading',
+  Error: 'home.engine.error',
+  Idle: 'home.engine.idle',
+};
+
+function translateEngineState(t: Translator, state: string): string {
+  const fallback = / fallback$/.exec(state);
+  const base = fallback ? state.slice(0, fallback.index) : state;
+  const key = ENGINE_STATE_KEYS[base];
+  if (!key) return state;
+  return fallback ? t('home.engine.fallback', { state: t(key) }) : t(key);
+}
+
 export const MobileHome: React.FC<MobileHomeProps> = ({
   open,
   blackName,
@@ -139,6 +161,7 @@ export const MobileHome: React.FC<MobileHomeProps> = ({
   onOpenSettings,
   onOpenRecent,
 }) => {
+  const t = useT();
   const homeRef = React.useRef<HTMLDivElement>(null);
   const closeButtonRef = React.useRef<HTMLButtonElement>(null);
   useEscapeToClose(onClose, open);
@@ -227,9 +250,10 @@ export const MobileHome: React.FC<MobileHomeProps> = ({
   const compactGamepadName = gamepadName ? formatGamepadLabel(gamepadName, 18) : null;
   const hasMultipleGamepads = gamepadCount > 1;
   const gamepadStatusText = hasMultipleGamepads
-    ? `Gamepad navigation connected: ${gamepadName}. ${gamepadCount} controllers connected; using the most recently active. Tap to disable.`
-    : `Gamepad navigation connected: ${gamepadName}. Tap to disable.`;
-  const quickNewGameWarning = getQuickNewGameWarning(quickNewGameBoardSize, quickNewGameHandicap);
+    ? t('home.gamepad.multiple', { name: gamepadName ?? '', count: gamepadCount })
+    : t('home.gamepad.single', { name: gamepadName ?? '' });
+  const quickNewGameWarning = getQuickNewGameWarning(quickNewGameBoardSize, quickNewGameHandicap, t.locale);
+  const practiceLabel = t('home.action.practice');
 
   return (
     <div
@@ -246,7 +270,7 @@ export const MobileHome: React.FC<MobileHomeProps> = ({
             <div className="min-w-0 flex-1">
               <h2 id="mobile-home-title" className="truncate text-base font-bold text-[var(--ui-text)]">Web KaTrain</h2>
               <div className="truncate text-xs ui-text-muted">
-                {blackName} vs {whiteName}
+                {t('home.players', { black: blackName, white: whiteName })}
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
@@ -275,8 +299,8 @@ export const MobileHome: React.FC<MobileHomeProps> = ({
                 ref={closeButtonRef}
                 className="ui-control grid place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
                 onClick={onClose}
-                aria-label="Return to board"
-                title="Return to board"
+                aria-label={t('home.returnToBoard')}
+                title={t('home.returnToBoard')}
               >
                 <FaTimes aria-hidden="true" />
               </button>
@@ -295,69 +319,81 @@ export const MobileHome: React.FC<MobileHomeProps> = ({
           <section className="mobile-home-summary border-y border-[var(--ui-border)] py-3">
             <div className="grid grid-cols-3 gap-2 text-center">
               <div className="px-2 py-2">
-                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">Board</div>
+                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">{t('home.stat.board')}</div>
                 <div className="mt-1 text-sm font-semibold">{boardSize}×{boardSize}</div>
               </div>
               <div className="border-x border-[var(--ui-border)] px-2 py-2">
-                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">Move</div>
+                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">{t('home.stat.move')}</div>
                 <div className="mt-1 text-sm font-semibold">
                   #{moveCount}
                   {hasGameToContinue ? <span className="ui-text-faint"> / {totalMoveCount}</span> : null}
                 </div>
               </div>
               <div className="px-2 py-2">
-                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">Engine</div>
-                <div className="mt-1 truncate text-sm font-semibold">{engineMeta.split(' · ')[0] ?? 'Idle'}</div>
+                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">{t('home.stat.engine')}</div>
+                <div className="mt-1 truncate text-sm font-semibold">{translateEngineState(t, engineMeta.split(' · ')[0] || 'Idle')}</div>
               </div>
             </div>
           </section>
 
           <section
             className="mobile-home-actions mobile-home-actions--primary mt-3 border-y border-[var(--ui-border)]"
-            aria-label="Start or continue"
+            aria-label={t('home.section.start')}
           >
             <HomeAction
-              label={hasGameToContinue ? 'Continue board' : 'Open board'}
-              compactLabel={hasGameToContinue ? 'Continue' : 'Board'}
+              label={t(hasGameToContinue ? 'home.action.continueBoard' : 'home.action.openBoard')}
+              compactLabel={t(hasGameToContinue ? 'home.action.continueBoard.short' : 'home.action.openBoard.short')}
               icon={<FaThLarge />}
               onClick={onClose}
               primary={hasGameToContinue}
             />
             <HomeAction
-              label="Quick new game"
-              compactLabel="Quick game"
+              label={t('home.action.quickNewGame')}
+              compactLabel={t('home.action.quickNewGame.short')}
               icon={<FaBolt />}
               onClick={onQuickNewGame}
-              hint={`${quickNewGameBoardSize}×${quickNewGameBoardSize} defaults`}
+              hint={t('home.hint.quickNewGame', { size: quickNewGameBoardSize })}
               title={quickNewGameWarning}
               ariaLabel={quickNewGameWarning}
               primary={!hasGameToContinue}
             />
-            <HomeAction label="New game" compactLabel="New game" icon={<FaPlay />} onClick={onNewGame} />
+            <HomeAction label={t('home.action.newGame')} compactLabel={t('home.action.newGame.short')} icon={<FaPlay />} onClick={onNewGame} />
             {onLessons && (
-              <HomeAction label="Learn Go" compactLabel="Learn Go" icon={<FaGraduationCap />} onClick={onLessons} hint="Captures, life and openings" />
+              <HomeAction
+                label={t('home.action.learnGo')}
+                compactLabel={t('home.action.learnGo.short')}
+                icon={<FaGraduationCap />}
+                onClick={onLessons}
+                hint={t('home.hint.learnGo')}
+              />
             )}
             {/* Only once there is something in it: on a first visit an empty
                 Practice would be one more row between the player and a game. */}
             {onPractice && practiceCardCount > 0 && (
               <HomeAction
-                label="Practice"
-                compactLabel="Practice"
+                label={practiceLabel}
+                compactLabel={t('home.action.practice.short')}
                 icon={<FaLayerGroup />}
                 onClick={onPractice}
-                hint={practiceDueCount > 0 ? 'Positions you missed, due today' : 'Nothing due today'}
-                ariaLabel={practiceActionLabel('Practice', practiceDueCount)}
-                badge={practiceDueBadgeText(practiceDueCount)}
+                hint={t(practiceDueCount > 0 ? 'home.hint.practiceDue' : 'home.hint.practiceNone')}
+                ariaLabel={practiceActionLabel(practiceLabel, practiceDueCount, t.locale)}
+                badge={practiceDueBadgeText(practiceDueCount, t.locale)}
               />
             )}
-            <HomeAction label="Open game / model" compactLabel="Open game" icon={<FaFolderOpen />} onClick={onOpenSgf} />
-            <HomeAction label="Photo Board" compactLabel="Photo Board" icon={<FaCamera />} onClick={onScanBoard} hint="Camera or image" />
-            <HomeAction label="Paste SGF / OGS" compactLabel="Paste SGF" icon={<FaClipboard />} onClick={onPasteSgf} />
+            <HomeAction label={t('home.action.openGame')} compactLabel={t('home.action.openGame.short')} icon={<FaFolderOpen />} onClick={onOpenSgf} />
+            <HomeAction
+              label={t('home.action.photoBoard')}
+              compactLabel={t('home.action.photoBoard.short')}
+              icon={<FaCamera />}
+              onClick={onScanBoard}
+              hint={t('home.hint.photoBoard')}
+            />
+            <HomeAction label={t('home.action.pasteSgf')} compactLabel={t('home.action.pasteSgf.short')} icon={<FaClipboard />} onClick={onPasteSgf} />
           </section>
 
           {recentItems.length > 0 && (
             <section className="mobile-home-recent mt-4">
-              <div className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide ui-text-faint">{recentKind === 'featured' ? 'Famous games' : 'Recent'}</div>
+              <div className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide ui-text-faint">{t(recentKind === 'featured' ? 'home.heading.featured' : 'home.heading.recent')}</div>
               <div className="space-y-2">
                 {recentItems.slice(0, 3).map((item) => (
                   <button
@@ -373,7 +409,7 @@ export const MobileHome: React.FC<MobileHomeProps> = ({
                         covers the rest, and a pointer that can hover. */}
                     <div className="line-clamp-2 text-sm font-semibold text-[var(--ui-text)]" title={item.name}>{item.name}</div>
                     <div className="mt-1 truncate text-xs ui-text-faint">
-                      {formatRecentLibraryFileDetail(item, recentKind)}
+                      {formatRecentLibraryFileDetail(item, recentKind, t.locale)}
                     </div>
                   </button>
                 ))}
@@ -382,16 +418,16 @@ export const MobileHome: React.FC<MobileHomeProps> = ({
           )}
 
           <section className="mobile-home-manage mt-4">
-            <div className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide ui-text-faint">Manage</div>
+            <div className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide ui-text-faint">{t('home.heading.manage')}</div>
             <div
               className="mobile-home-actions mobile-home-actions--secondary border-y border-[var(--ui-border)]"
-              aria-label="Manage game and app"
+              aria-label={t('home.section.manage')}
             >
-              <HomeAction label="Save copy to library" compactLabel="Save copy" icon={<FaSave />} onClick={onSaveToLibrary} />
-              <HomeAction label="Copy SGF" compactLabel="Copy SGF" icon={<FaCopy />} onClick={onCopySgf} />
-              <HomeAction label="Game library" compactLabel="Library" icon={<FaBook />} onClick={onOpenLibrary} />
-              <HomeAction label="Game report" compactLabel="Report" icon={<FaChartLine />} onClick={onOpenReport} />
-              <HomeAction label="Settings" compactLabel="Settings" icon={<FaCog />} onClick={onOpenSettings} />
+              <HomeAction label={t('home.action.saveCopy')} compactLabel={t('home.action.saveCopy.short')} icon={<FaSave />} onClick={onSaveToLibrary} />
+              <HomeAction label={t('home.action.copySgf')} compactLabel={t('home.action.copySgf.short')} icon={<FaCopy />} onClick={onCopySgf} />
+              <HomeAction label={t('home.action.library')} compactLabel={t('home.action.library.short')} icon={<FaBook />} onClick={onOpenLibrary} />
+              <HomeAction label={t('home.action.report')} compactLabel={t('home.action.report.short')} icon={<FaChartLine />} onClick={onOpenReport} />
+              <HomeAction label={t('home.action.settings')} compactLabel={t('home.action.settings.short')} icon={<FaCog />} onClick={onOpenSettings} />
             </div>
           </section>
         </div>

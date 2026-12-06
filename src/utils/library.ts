@@ -6,6 +6,8 @@ import { countSgfGames, countSgfMoves, sgfTrailingGames } from './sgfScan';
 import { expandSgfPointList } from './sgf';
 import { getIndexedDB, getLocalStorage, readLocalStorage, removeLocalStorage, writeLocalStorage } from './storage';
 import { toSearchTerms } from './searchTerms';
+import { translatePlural } from '../i18n/translate';
+import type { AppLocaleId } from '../types';
 
 export type LibraryBase = {
   id: string;
@@ -359,8 +361,12 @@ export const selectRecentLibraryFiles = (
 };
 
 /** The detail line under a Recent or featured game: moves, size, and a date. */
-export const formatRecentLibraryFileDetail = (file: LibraryFile, kind: 'recent' | 'featured'): string => {
-  const parts = [`${file.moveCount} moves`];
+export const formatRecentLibraryFileDetail = (
+  file: LibraryFile,
+  kind: 'recent' | 'featured',
+  locale: AppLocaleId = 'en'
+): string => {
+  const parts = [translatePlural(locale, 'library.moveCount', file.moveCount, { count: file.moveCount })];
   if (kind === 'featured') {
     // Bundled names already end in "(2005-12-10)"; don't say it twice.
     if (file.metadata.date && !file.name.includes(file.metadata.date)) parts.push(file.metadata.date);

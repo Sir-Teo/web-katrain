@@ -44,10 +44,12 @@ describe('language switcher keyboard navigation', () => {
     // with the page language's phonetics.
     expect(option).toContain('<span lang={locale.htmlLang}');
     expect(option).toContain('{locale.nativeLabel}');
-    expect(option).toContain('<span lang="en"');
+    // The second line names the language in the interface's own language
+    // (Japanese in a Japanese UI), so it carries that language, not "en".
+    expect(option).toContain('<span lang={uiLang}');
 
     // The native name and the short code are both in the target language;
-    // only the English name is English.
+    // only the interface-language name is in the interface's.
     const nativeSpan = option.slice(option.indexOf('{locale.nativeLabel}') - 120, option.indexOf('{locale.nativeLabel}'));
     expect(nativeSpan).toContain('lang={locale.htmlLang}');
   });

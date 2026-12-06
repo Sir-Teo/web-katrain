@@ -1568,10 +1568,11 @@ const defaultSettings: GameSettings = {
 
 const initialSettings: GameSettings = {
   ...defaultSettings,
-  // English until the player picks otherwise. Every string in the app is
-  // English, and this only sets <html lang>: guessed from the browser, a
-  // French system marked the whole UI French, and screen readers read it with
-  // French pronunciation (WCAG 3.1.1).
+  // English until the player picks otherwise. Guessed from the browser, a
+  // French system marked the whole (English) UI French, and screen readers
+  // read it with French pronunciation (WCAG 3.1.1). Only a few surfaces are
+  // translated yet (src/i18n), so the guess would still be wrong for most of
+  // the app even in a language that has a catalog.
   appLocale: 'en',
   ...(loadStoredSettings() ?? {}),
 };

@@ -1,5 +1,6 @@
 import type { GameNode, Player } from '../types';
 import { DEFAULT_EVAL_THRESHOLDS, computeNodePointsLost, getEvaluationClass } from './nodeAnalysis';
+import { en } from '../i18n/messages/en';
 
 /**
  * Words for "how good was that move", in the vocabulary every chess and go
@@ -34,12 +35,14 @@ export interface MoveQualityBandInfo {
   color: string;
 }
 
+// The English words come from the catalog the guided review translates, so
+// the two cannot drift apart.
 export const MOVE_QUALITY_BAND_INFO: Record<MoveQualityBand, MoveQualityBandInfo> = {
-  best: { label: 'Best', plural: 'Best', shape: 'star', color: '#15803d' },
-  good: { label: 'Good', plural: 'Good', shape: 'circle', color: '#0e7490' },
-  inaccuracy: { label: 'Inaccuracy', plural: 'Inaccuracies', shape: 'diamond', color: '#a16207' },
-  mistake: { label: 'Mistake', plural: 'Mistakes', shape: 'triangle', color: '#c2410c' },
-  blunder: { label: 'Blunder', plural: 'Blunders', shape: 'octagon', color: '#b91c1c' },
+  best: { label: en['moveQuality.label.best'], plural: en['moveQuality.heading.best'], shape: 'star', color: '#15803d' },
+  good: { label: en['moveQuality.label.good'], plural: en['moveQuality.heading.good'], shape: 'circle', color: '#0e7490' },
+  inaccuracy: { label: en['moveQuality.label.inaccuracy'], plural: en['moveQuality.heading.inaccuracy'], shape: 'diamond', color: '#a16207' },
+  mistake: { label: en['moveQuality.label.mistake'], plural: en['moveQuality.heading.mistake'], shape: 'triangle', color: '#c2410c' },
+  blunder: { label: en['moveQuality.label.blunder'], plural: en['moveQuality.heading.blunder'], shape: 'octagon', color: '#b91c1c' },
 };
 
 /** How far a band sits from Best: 0 for Best, 4 for Blunder. */

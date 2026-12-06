@@ -31,7 +31,9 @@ import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import { useShortcutLabels } from '../../hooks/useShortcutLabels';
 import { formatRecentLibraryFileDetail, type LibraryFile } from '../../utils/library';
 import { getQuickNewGameWarning } from '../../utils/quickNewGame';
-import { APP_LOCALE_OPTIONS, getAppLocaleOption } from '../../utils/locales';
+import { getUntranslatedStoredLocale, SWITCHER_LOCALE_OPTIONS } from '../../utils/locales';
+import { useT } from '../../i18n/useT';
+import { loadLocaleCatalog, resolveRenderedLocale } from '../../i18n/translate';
 import type { AppLocaleId, BoardSize } from '../../types';
 
 const MENU_DRAWER_SHORTCUT_IDS = ['new-game', 'save-sgf', 'save-library', 'open-sgf', 'copy-sgf', 'paste-sgf', 'command-palette', 'settings-modal', 'keyboard-help'] as const;
@@ -121,7 +123,16 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
 }) => {
   const shortcutLabels = useShortcutLabels(MENU_DRAWER_SHORTCUT_IDS);
   const quickNewGameWarning = getQuickNewGameWarning(quickNewGameBoardSize, quickNewGameHandicap);
-  const activeLocale = getAppLocaleOption(appLocale);
+  const t = useT();
+  // As in LanguageSwitcher: the select shows the language on screen, and a
+  // stored language with no translation yet is named underneath instead.
+  const renderedLocale = resolveRenderedLocale(appLocale);
+  const untranslatedLocale = getUntranslatedStoredLocale(appLocale);
+  const localeNote = untranslatedLocale
+    ? t('language.untranslatedShort', { name: untranslatedLocale.label })
+    : renderedLocale !== 'en'
+      ? t('language.draftShort')
+      : null;
   const drawerRef = React.useRef<HTMLDivElement>(null);
   const closeButtonRef = React.useRef<HTMLButtonElement>(null);
   const focusInputModeRef = React.useRef<'pointer' | 'keyboard'>('keyboard');
@@ -558,19 +569,25 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
             <div className="px-3 text-xs uppercase tracking-wide ui-text-faint mb-2">Settings</div>
             <label htmlFor="menu-app-locale" className="w-full flex items-center justify-between gap-3 px-3 py-2 rounded">
               <span className="flex min-w-0 flex-col">
-                <span className="text-sm text-[var(--ui-text)]">Document language</span>
-                <span className="text-xs ui-text-faint truncate">Metadata · {activeLocale.label}</span>
+                <span className="text-sm text-[var(--ui-text)]">{t('language.heading')}</span>
+                {localeNote ? <span className="text-xs ui-text-faint truncate">{localeNote}</span> : null}
               </span>
               <select
                 id="menu-app-locale"
-                value={activeLocale.value}
-                onChange={(event) => onLocaleChange?.(event.target.value as AppLocaleId)}
+                value={renderedLocale}
+                onChange={(event) => {
+                  const locale = event.target.value as AppLocaleId;
+                  void loadLocaleCatalog(locale);
+                  onLocaleChange?.(locale);
+                }}
                 className="ui-input min-h-11 max-w-[9rem] rounded border px-2 py-1 text-sm text-[var(--ui-text)]"
                 data-menu-locale="true"
               >
-                {APP_LOCALE_OPTIONS.map((locale) => (
-                  <option key={locale.value} value={locale.value}>
-                    {locale.label}
+                {/* Native names: whoever needs this list most is someone who
+                    cannot read the language the menu is in. */}
+                {SWITCHER_LOCALE_OPTIONS.map((locale) => (
+                  <option key={locale.value} value={locale.value} lang={locale.htmlLang}>
+                    {locale.nativeLabel}
                   </option>
                 ))}
               </select>

@@ -18,7 +18,10 @@ import {
 import { drillVerdictText, findNodeOnLine, isDrillSolved } from '../utils/mistakeDrill';
 import { explainKeyMoment } from '../utils/momentExplanation';
 import { KEY_MOMENT_COUNT_OPTIONS, type KeyMomentPlayerFilter } from '../utils/keyMoments';
-import { MOVE_QUALITY_BAND_INFO, MOVE_QUALITY_BANDS } from '../utils/moveQuality';
+import { MOVE_QUALITY_BANDS } from '../utils/moveQuality';
+import { describeGameTag } from '../utils/gameTags';
+import { useT } from '../i18n/useT';
+import type { PlainMessageKey } from '../i18n/translate';
 import {
   formatStudentLevel,
   getEffectiveEvalThresholds,
@@ -85,21 +88,26 @@ const SEGMENT_CLASS = (active: boolean) => [
   active ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent)]' : 'text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)]',
 ].join(' ');
 
-const PLAYER_FILTERS: Array<{ value: KeyMomentPlayerFilter; label: string }> = [
-  { value: 'all', label: 'Both' },
-  { value: 'black', label: 'Black' },
-  { value: 'white', label: 'White' },
+const PLAYER_FILTERS: Array<{ value: KeyMomentPlayerFilter; label: PlainMessageKey }> = [
+  { value: 'all', label: 'review.filter.both' },
+  { value: 'black', label: 'common.black' },
+  { value: 'white', label: 'common.white' },
 ];
+
+const sideKey = (player: Player): PlainMessageKey => (player === 'black' ? 'common.black' : 'common.white');
 
 function formatAccuracy(accuracy: number | undefined): string {
   return typeof accuracy === 'number' && Number.isFinite(accuracy) ? `${Math.round(accuracy)}%` : '—';
 }
 
-const CloseButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
-  <button type="button" className={CLOSE_CLASS} aria-label="Close game review" title="Close game review" onClick={onClick}>
-    <FaTimes size={11} aria-hidden="true" />
-  </button>
-);
+const CloseButton: React.FC<{ onClick: () => void }> = ({ onClick }) => {
+  const t = useT();
+  return (
+    <button type="button" className={CLOSE_CLASS} aria-label={t('review.close')} title={t('review.close')} onClick={onClick}>
+      <FaTimes size={11} aria-hidden="true" />
+    </button>
+  );
+};
 
 const Header: React.FC<{ title: string; onClose: () => void }> = ({ title, onClose }) => (
   <div className="flex items-center gap-2">
@@ -115,22 +123,23 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
   studentLevel,
   actions,
 }) => {
+  const t = useT();
   const players: Player[] = session.player === 'all' ? ['black', 'white'] : [session.player];
   const partial = summary && summary.totalMoves > 0 && summary.analyzedMoves < summary.totalMoves;
   return (
     <>
-      <Header title="Game review" onClose={actions.stop} />
+      <Header title={t('review.title')} onClose={actions.stop} />
       {summary && summary.analyzedMoves === 0 ? (
         <p className="text-xs text-[var(--ui-text-muted)]" role="status">
-          No moves have been analyzed yet, so there is nothing to review.
+          {t('review.nothingAnalyzed')}
         </p>
       ) : summary ? (
         <>
           <table className="guided-review-table w-full text-xs" data-guided-review-summary="true">
-            <caption className="sr-only">Accuracy and move quality per player</caption>
+            <caption className="sr-only">{t('review.table.caption')}</caption>
             <thead>
               <tr>
-                <th scope="col" className="text-left font-semibold ui-text-faint">Move quality</th>
+                <th scope="col" className="text-left font-semibold ui-text-faint">{t('review.table.moveQuality')}</th>
                 {players.map((player) => (
                   <th key={player} scope="col" className="text-right font-semibold text-[var(--ui-text)]">
                     <span className={`guided-review-stone guided-review-stone--${player}`} aria-hidden="true" />
@@ -141,7 +150,7 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
             </thead>
             <tbody>
               <tr>
-                <th scope="row" className="text-left font-semibold text-[var(--ui-text)]">Accuracy</th>
+                <th scope="row" className="text-left font-semibold text-[var(--ui-text)]">{t('review.table.accuracy')}</th>
                 {players.map((player) => (
                   <td key={player} className="text-right font-mono text-sm font-semibold text-[var(--ui-text)]">
                     {formatAccuracy(summary.report.stats[player].accuracy)}
@@ -153,7 +162,7 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
                   <th scope="row" className="text-left font-normal text-[var(--ui-text-muted)]">
                     <span className="inline-flex items-center gap-1.5">
                       <MoveQualityIcon band={band} size={13} />
-                      {MOVE_QUALITY_BAND_INFO[band].plural}
+                      {t(`moveQuality.heading.${band}`)}
                     </span>
                   </th>
                   {players.map((player) => (
@@ -164,25 +173,26 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
             </tbody>
           </table>
           {summary.tags.length > 0 && (
-            <ul className="flex flex-wrap gap-1.5" aria-label="Game tags">
-              {summary.tags.map((tag) => (
-                <li key={tag.id} className="guided-review-tag" title={tag.description}>{tag.label}</li>
-              ))}
+            <ul className="flex flex-wrap gap-1.5" aria-label={t('review.tags')}>
+              {summary.tags.map((tag) => {
+                const text = describeGameTag(tag, t.locale);
+                return <li key={tag.id} className="guided-review-tag" title={text.description}>{text.label}</li>;
+              })}
             </ul>
           )}
           {partial && (
             <div className="flex flex-wrap items-center gap-2">
               <p className="min-w-0 flex-1 text-[0.6875rem] text-[var(--ui-warning)]">
-                Based on {summary.analyzedMoves} of {summary.totalMoves} moves; the rest were not analyzed.
+                {t('review.partial', { analyzed: summary.analyzedMoves, total: summary.totalMoves })}
               </p>
-              <button type="button" className={ACTION_CLASS} onClick={actions.restartAnalysis}>Analyze the rest</button>
+              <button type="button" className={ACTION_CLASS} onClick={actions.restartAnalysis}>{t('review.analyzeRest')}</button>
             </div>
           )}
         </>
       ) : null}
 
       <div className="guided-review-options flex flex-wrap items-center gap-2 text-xs">
-        <div className="flex items-center overflow-hidden rounded-md border border-[var(--ui-border)]" role="group" aria-label="Whose moves to review">
+        <div className="flex items-center overflow-hidden rounded-md border border-[var(--ui-border)]" role="group" aria-label={t('review.whoseMoves')}>
           {PLAYER_FILTERS.map((filter) => (
             <button
               key={filter.value}
@@ -191,12 +201,12 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
               aria-pressed={session.player === filter.value}
               onClick={() => actions.setPlayer(filter.value)}
             >
-              {filter.label}
+              {t(filter.label)}
             </button>
           ))}
         </div>
         <label className="flex items-center gap-1 text-[var(--ui-text-muted)]">
-          Moments
+          {t('review.momentsLabel')}
           <select
             className="min-h-11 rounded-md border border-[var(--ui-border)] bg-[var(--ui-surface)] px-1 text-[var(--ui-text)] desktop-shell:min-h-8"
             value={session.count}
@@ -205,17 +215,17 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
             {KEY_MOMENT_COUNT_OPTIONS.map((count) => <option key={count} value={count}>{count}</option>)}
           </select>
         </label>
-        <label className="flex items-center gap-1 text-[var(--ui-text-muted)]" title="Moves are judged against what is reasonable at this level">
-          Your level
+        <label className="flex items-center gap-1 text-[var(--ui-text-muted)]" title={t('review.level.title')}>
+          {t('review.level')}
           <select
             className="min-h-11 rounded-md border border-[var(--ui-border)] bg-[var(--ui-surface)] px-1 text-[var(--ui-text)] desktop-shell:min-h-8"
             value={studentLevel}
-            aria-label="Your level, which sets how strictly moves are judged"
+            aria-label={t('review.level.label')}
             onChange={(event) => {
               if (isStudentLevel(event.target.value)) actions.setLevel(event.target.value);
             }}
           >
-            {STUDENT_LEVELS.map((level) => <option key={level} value={level}>{formatStudentLevel(level)}</option>)}
+            {STUDENT_LEVELS.map((level) => <option key={level} value={level}>{formatStudentLevel(level, t.locale)}</option>)}
           </select>
         </label>
       </div>
@@ -223,9 +233,9 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
       {session.moments.length > 0 ? (
         <>
           <div className="text-xs font-semibold text-[var(--ui-text)]">
-            {session.moments.length} key moment{session.moments.length === 1 ? '' : 's'}
+            {t.plural('review.momentCount', session.moments.length, { count: session.moments.length })}
           </div>
-          <ol className="guided-review-moments flex flex-col gap-1" aria-label="Key moments">
+          <ol className="guided-review-moments flex flex-col gap-1" aria-label={t('review.momentList')}>
             {session.moments.map((moment, index) => (
               <li key={moment.nodeId}>
                 <button
@@ -234,9 +244,9 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
                   onClick={() => actions.goTo(index)}
                 >
                   <MoveQualityIcon band={moment.band} size={14} />
-                  <span className="font-mono">Move {moment.moveNumber}</span>
+                  <span className="font-mono">{t('review.moveNumber', { number: moment.moveNumber })}</span>
                   <span className="text-[var(--ui-text-muted)]">
-                    {moment.player === 'black' ? 'Black' : 'White'} · {MOVE_QUALITY_BAND_INFO[moment.band].label}
+                    {t(sideKey(moment.player))} · {t(`moveQuality.label.${moment.band}`)}
                   </span>
                   <span className="ml-auto font-mono text-[var(--ui-text-muted)]">−{moment.pointsLost.toFixed(1)}</span>
                 </button>
@@ -246,17 +256,17 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
         </>
       ) : summary && summary.analyzedMoves > 0 ? (
         <p className="text-xs text-[var(--ui-text-muted)]" data-guided-review-empty="true">
-          {guidedReviewFinishText(session)}
+          {guidedReviewFinishText(session, t.locale)}
         </p>
       ) : null}
 
       <div className="flex flex-wrap items-center justify-end gap-2">
         {session.moments.length > 0 ? (
           <button type="button" className={PRIMARY_CLASS} onClick={actions.begin} data-guided-review-start="true">
-            Start review
+            {t('review.start')}
           </button>
         ) : (
-          <button type="button" className={ACTION_CLASS} onClick={actions.stop}>Close</button>
+          <button type="button" className={ACTION_CLASS} onClick={actions.stop}>{t('review.closeAction')}</button>
         )}
       </div>
     </>
@@ -269,6 +279,7 @@ const MomentView: React.FC<Omit<GuidedReviewCardProps, 'summary' | 'playerNames'
   actions,
   explanation,
 }) => {
+  const t = useT();
   const moment = currentGuidedReviewMoment(session);
   if (!moment) return null;
   const total = session.moments.length;
@@ -276,26 +287,26 @@ const MomentView: React.FC<Omit<GuidedReviewCardProps, 'summary' | 'playerNames'
   const answer = session.answers[moment.nodeId];
   const verdict = answer?.verdict ?? null;
   const last = session.index + 1 >= total;
-  const merged = guidedReviewMergedText(moment);
+  const merged = guidedReviewMergedText(moment, t.locale);
   const lineLength = moment.pv.length;
 
   let status: React.ReactNode;
   if (!onPosition) {
-    status = `Review paused at key moment ${session.index + 1} of ${total}.`;
+    status = t('review.paused', { index: session.index + 1, total });
   } else if (!answered) {
     status = (
       <>
-        {guidedReviewPromptText(moment, session.index, total)}{' '}
-        <span className="font-normal text-[var(--ui-text-muted)]">Engine hints are hidden until you answer.</span>
+        {guidedReviewPromptText(moment, session.index, total, t.locale)}{t.sentenceGap}
+        <span className="font-normal text-[var(--ui-text-muted)]">{t('review.hintsHidden')}</span>
       </>
     );
   } else {
-    status = verdict ? drillVerdictText(verdict) : `Shown without a guess. The engine plays ${moment.bestLabel}.`;
+    status = verdict ? drillVerdictText(verdict, t.locale) : t('review.shownWithoutGuess', { move: moment.bestLabel });
   }
 
   // Short labels: the answered strip's four actions have to share one row
   // on a phone, where each extra row is a row of board covered.
-  const nextLabel = last ? 'Finish' : answered ? 'Next' : 'Skip';
+  const nextLabel = t(last ? 'review.action.finish' : answered ? 'review.action.next' : 'review.action.skip');
 
   // Stepping the line, the strip shrinks to one row: the verdict and the
   // cost have been read, and the line's moves land anywhere on the board,
@@ -303,29 +314,33 @@ const MomentView: React.FC<Omit<GuidedReviewCardProps, 'summary' | 'playerNames'
   if (answered && onPosition && session.lineStep !== null && lineLength > 0) {
     const step = session.lineStep;
     return (
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Engine line" data-guided-review-line="true">
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('review.line.group')} data-guided-review-line="true">
         <button
           type="button"
           className={ACTION_CLASS}
-          aria-label="Previous move of the engine line"
+          aria-label={t('review.line.previous')}
           disabled={step <= 0}
           onClick={() => actions.stepLine(-1)}
         >
           ◀
         </button>
+        {/* Spoken and shown as two whole phrases rather than a hidden word
+            spliced in front of the visible one: where "Engine" goes, and
+            whether a space follows it, differs by language. */}
         <span className="font-mono text-xs tabular-nums text-[var(--ui-text)]" aria-live="polite">
-          <span className="sr-only">Engine </span>Line {step + 1}/{lineLength}: {moment.pv[step]}
+          <span className="sr-only">{t('review.line.positionSpoken', { step: step + 1, total: lineLength, move: moment.pv[step] ?? '' })}</span>
+          <span aria-hidden="true">{t('review.line.position', { step: step + 1, total: lineLength, move: moment.pv[step] ?? '' })}</span>
         </span>
         <button
           type="button"
           className={ACTION_CLASS}
-          aria-label="Next move of the engine line"
+          aria-label={t('review.line.next')}
           disabled={step >= lineLength - 1}
           onClick={() => actions.stepLine(1)}
         >
           ▶
         </button>
-        <button type="button" className={ACTION_CLASS} onClick={() => actions.stepLine(null)} aria-label="Hide engine line">Hide</button>
+        <button type="button" className={ACTION_CLASS} onClick={() => actions.stepLine(null)} aria-label={t('review.line.hideLabel')}>{t('review.line.hide')}</button>
         <button type="button" className={`${PRIMARY_CLASS} ml-auto`} onClick={() => actions.goTo(session.index + 1)}>{nextLabel}</button>
       </div>
     );
@@ -337,9 +352,10 @@ const MomentView: React.FC<Omit<GuidedReviewCardProps, 'summary' | 'playerNames'
         <p className="min-w-0 flex-1 text-xs font-semibold text-[var(--ui-text)]" role="status" data-guided-review-status="true">
           {answered && verdict && onPosition ? (
             <span className={`guided-review-verdict guided-review-verdict--${isDrillSolved(verdict.kind) ? 'solved' : 'missed'}`}>
-              {isDrillSolved(verdict.kind) ? 'Found it. ' : 'Not quite. '}
+              {t(isDrillSolved(verdict.kind) ? 'review.found' : 'review.notQuite')}
             </span>
           ) : null}
+          {answered && verdict && onPosition ? t.sentenceGap : null}
           {status}
         </p>
         <CloseButton onClick={actions.stop} />
@@ -348,26 +364,32 @@ const MomentView: React.FC<Omit<GuidedReviewCardProps, 'summary' | 'playerNames'
         <div className="flex flex-col gap-1 text-xs text-[var(--ui-text)]" data-guided-review-cost="true">
           <p className="flex items-start gap-1.5">
             <MoveQualityIcon band={moment.band} size={14} style={{ marginTop: 1 }} />
-            <span>{guidedReviewCostText(moment)}</span>
+            <span>{guidedReviewCostText(moment, t.locale)}</span>
           </p>
           {merged && <p className="text-[var(--ui-text-muted)]">{merged}</p>}
+          {/* Still English in every language: the sentences are assembled
+              from phrase fragments (utils/momentExplanation), and translating
+              them means rebuilding that assembly per language. Marked as
+              English so a screen reader does not read them in the page's voice. */}
           {explanation?.map((sentence) => (
-            <p key={sentence} className="text-[var(--ui-text-muted)]" data-guided-review-explanation="true">{sentence}</p>
+            <p key={sentence} className="text-[var(--ui-text-muted)]" data-guided-review-explanation="true" lang={t.locale === 'en' ? undefined : 'en'}>
+              {sentence}
+            </p>
           ))}
         </div>
       )}
       <div className="flex flex-wrap items-center justify-end gap-1.5">
         {answered && onPosition && lineLength > 0 && (
-          <button type="button" className={`${ACTION_CLASS} mr-auto`} onClick={() => actions.stepLine(1)} aria-label="Show the engine line">
-            Show line
+          <button type="button" className={`${ACTION_CLASS} mr-auto`} onClick={() => actions.stepLine(1)} aria-label={t('review.line.showLabel')}>
+            {t('review.line.show')}
           </button>
         )}
         {!onPosition ? (
-          <button type="button" className={PRIMARY_CLASS} onClick={actions.resume}>Resume</button>
+          <button type="button" className={PRIMARY_CLASS} onClick={actions.resume}>{t('review.action.resume')}</button>
         ) : !answered ? (
-          <button type="button" className={ACTION_CLASS} onClick={actions.reveal}>Show me</button>
+          <button type="button" className={ACTION_CLASS} onClick={actions.reveal}>{t('review.action.showMe')}</button>
         ) : (
-          <button type="button" className={ACTION_CLASS} onClick={actions.retry}>Try again</button>
+          <button type="button" className={ACTION_CLASS} onClick={actions.retry}>{t('review.action.tryAgain')}</button>
         )}
         <button
           type="button"
@@ -375,7 +397,7 @@ const MomentView: React.FC<Omit<GuidedReviewCardProps, 'summary' | 'playerNames'
           disabled={session.index === 0}
           onClick={() => actions.goTo(session.index - 1)}
         >
-          Previous
+          {t('review.action.previous')}
         </button>
         <button type="button" className={answered ? PRIMARY_CLASS : ACTION_CLASS} onClick={() => actions.goTo(session.index + 1)}>
           {nextLabel}
@@ -385,72 +407,77 @@ const MomentView: React.FC<Omit<GuidedReviewCardProps, 'summary' | 'playerNames'
   );
 };
 
-const FinishView: React.FC<Pick<GuidedReviewCardProps, 'session' | 'actions'>> = ({ session, actions }) => (
-  <>
-    <Header title="Game review" onClose={actions.stop} />
-    <p className="text-xs text-[var(--ui-text)]" role="status" data-guided-review-finish="true">{guidedReviewFinishText(session)}</p>
-    {session.moments.length > 0 && (
-      <ol className="flex flex-col gap-1" aria-label="Key moments reviewed">
-        {session.moments.map((moment, index) => {
-          const answer = session.answers[moment.nodeId];
-          const solved = session.solvedNodeIds.includes(moment.nodeId);
-          const result = solved ? 'Found' : answer?.verdict ? 'Missed' : answer ? 'Shown' : 'Skipped';
-          return (
-            <li key={moment.nodeId}>
-              <button
-                type="button"
-                className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-xs text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)] desktop-shell:min-h-8"
-                onClick={() => actions.goTo(index)}
-              >
-                <MoveQualityIcon band={moment.band} size={14} />
-                <span className="font-mono">Move {moment.moveNumber}</span>
-                <span className="text-[var(--ui-text-muted)]">{moment.moveLabel} → {moment.bestLabel}</span>
-                <span className={`ml-auto font-semibold guided-review-result guided-review-result--${result.toLowerCase()}`}>{result}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-    )}
-    <div className="flex flex-wrap items-center justify-end gap-1.5">
-      {actions.openReport && (
-        <button type="button" className={ACTION_CLASS} onClick={actions.openReport}>Full report</button>
-      )}
-      {actions.drillMistakes && session.moments.length > 0 && (
-        <button type="button" className={ACTION_CLASS} onClick={actions.drillMistakes}>Drill all mistakes</button>
-      )}
+const FinishView: React.FC<Pick<GuidedReviewCardProps, 'session' | 'actions'>> = ({ session, actions }) => {
+  const t = useT();
+  return (
+    <>
+      <Header title={t('review.title')} onClose={actions.stop} />
+      <p className="text-xs text-[var(--ui-text)]" role="status" data-guided-review-finish="true">{guidedReviewFinishText(session, t.locale)}</p>
       {session.moments.length > 0 && (
-        <button type="button" className={ACTION_CLASS} onClick={() => actions.goTo(0)}>Review again</button>
+        <ol className="flex flex-col gap-1" aria-label={t('review.reviewedList')}>
+          {session.moments.map((moment, index) => {
+            const answer = session.answers[moment.nodeId];
+            const solved = session.solvedNodeIds.includes(moment.nodeId);
+            // The id styles the result; only the text is translated.
+            const result = solved ? 'found' : answer?.verdict ? 'missed' : answer ? 'shown' : 'skipped';
+            return (
+              <li key={moment.nodeId}>
+                <button
+                  type="button"
+                  className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-xs text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)] desktop-shell:min-h-8"
+                  onClick={() => actions.goTo(index)}
+                >
+                  <MoveQualityIcon band={moment.band} size={14} />
+                  <span className="font-mono">{t('review.moveNumber', { number: moment.moveNumber })}</span>
+                  <span className="text-[var(--ui-text-muted)]">{moment.moveLabel} → {moment.bestLabel}</span>
+                  <span className={`ml-auto font-semibold guided-review-result guided-review-result--${result}`}>{t(`review.result.${result}`)}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
       )}
-      <button type="button" className={PRIMARY_CLASS} onClick={actions.stop}>Done</button>
-    </div>
-  </>
-);
+      <div className="flex flex-wrap items-center justify-end gap-1.5">
+        {actions.openReport && (
+          <button type="button" className={ACTION_CLASS} onClick={actions.openReport}>{t('review.fullReport')}</button>
+        )}
+        {actions.drillMistakes && session.moments.length > 0 && (
+          <button type="button" className={ACTION_CLASS} onClick={actions.drillMistakes}>{t('review.drillAll')}</button>
+        )}
+        {session.moments.length > 0 && (
+          <button type="button" className={ACTION_CLASS} onClick={() => actions.goTo(0)}>{t('review.again')}</button>
+        )}
+        <button type="button" className={PRIMARY_CLASS} onClick={actions.stop}>{t('review.done')}</button>
+      </div>
+    </>
+  );
+};
 
 const AnalyzingView: React.FC<Pick<GuidedReviewCardProps, 'progress' | 'actions'>> = ({ progress, actions }) => {
+  const t = useT();
   const total = progress?.total ?? 0;
   const done = progress?.done ?? 0;
   const percent = total > 0 ? Math.round((done / total) * 100) : 0;
   return (
     <>
-      <Header title="Game review" onClose={actions.stop} />
+      <Header title={t('review.title')} onClose={actions.stop} />
       <p className="text-xs text-[var(--ui-text)]" role="status">
-        Analyzing the game first{total > 0 ? ` — ${done} of ${total} positions` : '…'}
+        {total > 0 ? t('review.analyzing.progress', { done, total }) : t('review.analyzing.waiting')}
       </p>
       <div
         className="h-2 overflow-hidden rounded bg-[var(--ui-surface-2)]"
         role="progressbar"
-        aria-label="Game review analysis"
+        aria-label={t('review.analyzing.bar')}
         aria-valuemin={0}
         aria-valuemax={total}
         aria-valuenow={done}
-        aria-valuetext={`${done} of ${total} positions`}
+        aria-valuetext={t('review.analyzing.value', { done, total })}
       >
         <div className="h-full bg-[var(--ui-accent)]" style={{ width: `${percent}%` }} />
       </div>
       <div className="flex justify-end">
         <button type="button" className={ACTION_CLASS} onClick={actions.stopAnalysis}>
-          Stop and review what is done
+          {t('review.analyzing.stop')}
         </button>
       </div>
     </>
@@ -459,6 +486,7 @@ const AnalyzingView: React.FC<Pick<GuidedReviewCardProps, 'progress' | 'actions'
 
 export const GuidedReviewCard: React.FC<GuidedReviewCardProps> = (props) => {
   const { session, placement = 'bottom' } = props;
+  const t = useT();
   const isStrip = session.phase === 'moment';
   return (
     <section
@@ -466,7 +494,7 @@ export const GuidedReviewCard: React.FC<GuidedReviewCardProps> = (props) => {
         'guided-review ui-panel border rounded-lg shadow-xl flex flex-col gap-2 p-3',
         isStrip ? `guided-review--strip guided-review--${placement}` : 'guided-review--card',
       ].join(' ')}
-      aria-label="Game review"
+      aria-label={t('review.title')}
       data-guided-review={session.phase}
     >
       {session.phase === 'analyzing' && <AnalyzingView progress={props.progress} actions={props.actions} />}
@@ -499,6 +527,7 @@ export const GuidedReviewOverlay: React.FC<{
     shallow
   );
   const { session, rootNode, activeBranchChildIds, treeVersion, settings } = state;
+  const t = useT();
   const needsSummary = session?.phase === 'summary';
   const summary = React.useMemo(() => {
     void treeVersion;
@@ -513,10 +542,10 @@ export const GuidedReviewOverlay: React.FC<{
   const playerNames = React.useMemo<Record<Player, string>>(() => {
     const props = rootNode.properties ?? {};
     return {
-      black: formatGameInfoPlayer(readRootInfoValue(props, 'PB'), readRootInfoValue(props, 'BR'), 'Black'),
-      white: formatGameInfoPlayer(readRootInfoValue(props, 'PW'), readRootInfoValue(props, 'WR'), 'White'),
+      black: formatGameInfoPlayer(readRootInfoValue(props, 'PB'), readRootInfoValue(props, 'BR'), t('common.black')),
+      white: formatGameInfoPlayer(readRootInfoValue(props, 'PW'), readRootInfoValue(props, 'WR'), t('common.white')),
     };
-  }, [rootNode]);
+  }, [rootNode, t]);
   const actions = React.useMemo<GuidedReviewCardActions>(() => {
     const store = useGameStore.getState;
     return {

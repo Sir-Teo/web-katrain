@@ -10,6 +10,7 @@ import {
   FIRST_RUN_OPTIONS,
   FIRST_RUN_STORAGE_KEY,
   getFirstRunOption,
+  getFirstRunOptionText,
   hasStoredSettings,
   isFirstRunChoice,
   readFirstRunAnswer,
@@ -68,8 +69,10 @@ describe('first-run presets', () => {
       expect(isStudentLevel(option.settings.studentLevel)).toBe(true);
       expect(isLayoutPreset(option.settings.layoutPreset)).toBe(true);
       expect(['coach', 'pro']).toContain(option.settings.analysisExperience);
-      expect(option.title.length).toBeGreaterThan(0);
-      expect(option.detail).toMatch(/[.!?]$/);
+      // The text lives in the English catalog now, keyed by the choice.
+      const text = getFirstRunOptionText(option.choice);
+      expect(text.title.length).toBeGreaterThan(0);
+      expect(text.detail).toMatch(/[.!?]$/);
       expect(getFirstRunOption(option.choice)).toBe(option);
     }
   });

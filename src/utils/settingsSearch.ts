@@ -42,7 +42,7 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
   { id: 'settings-fuzzy-stone-placement', tab: 'general', label: "Fuzzy Stone Placement" },
   { id: 'settings-default-board-size', tab: 'general', label: "Default Board Size", keywords: BOARD_SIZES.flatMap(size => [`${size}x${size}`, `${size}×${size}`]) },
   { id: 'settings-default-handicap', tab: 'general', label: "Default Handicap" },
-  { id: 'settings-app-locale', tab: 'general', label: "Document language metadata", keywords: ['locale', 'translation'] },
+  { id: 'settings-app-locale', tab: 'general', label: "Language", keywords: ['locale', 'translation', 'document language', 'chinese', 'japanese', 'korean'] },
   { id: 'settings-ui-theme', tab: 'general', label: "UI Theme", keywords: ['dark', 'light', 'system', 'kaya', 'studio', 'appearance'] },
   // The nine board themes by name, so the one someone remembers finds the
   // control that offers it.

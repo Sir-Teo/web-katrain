@@ -92,7 +92,7 @@ describe('TopControlBar', () => {
     expect(source).toContain('role="listbox"');
     expect(source).toContain('role="option"');
     expect(source).toContain('onLocaleChange(locale);');
-    expect(source).toContain('Select document language metadata');
+    expect(source).toContain("aria-label={t('language.select')}");
     expect(readFileSync('src/index.css', 'utf8')).toContain('.app-language-switcher');
   });
 
