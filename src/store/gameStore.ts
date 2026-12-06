@@ -1,27 +1,35 @@
 import { createWithEqualityFn as create } from 'zustand/traditional';
-import { DEFAULT_BOARD_SIZE, type FloatArray, type GameRules, type GameState, type BoardState, type Player, type AnalysisResult, type BoardDrawing, type GameNode, type Move, type GameSettings, type CandidateMove, type RegionOfInterest, type BoardSize, type KataGoBackendPreference, type EditTool } from '../types';
+import {
+  DEFAULT_BOARD_SIZE,
+  type FloatArray,
+  type GameRules,
+  type GameState,
+  type Player,
+  type AnalysisResult,
+  type BoardDrawing,
+  type GameNode,
+  type Move,
+  type GameSettings,
+  type CandidateMove,
+  type RegionOfInterest,
+  type BoardSize,
+  type EditTool,
+} from '../types';
 import { findMistakeNavigationTarget } from '../utils/mistakeNavigation';
 import { applyCapturesInPlace, applySelfCaptureInPlace, boardsEqual, getLiberties, getLegalMoves, isEye, isValidMove } from '../utils/gameLogic';
 import { playStoneSound, playCaptureSound, playPassSound, playNewGameSound } from '../utils/sound';
-import { coordinateToSgf, expandSgfPointList, extractKaTrainUserNoteFromSgfComment, formatSgfDate, type ParsedSgf } from '../utils/sgf';
+import { coordinateToSgf, extractKaTrainUserNoteFromSgfComment, formatSgfDate, type ParsedSgf } from '../utils/sgf';
 import { getKataGoEngineClient, isKataGoCanceledError } from '../engine/katago/client';
 import { setKataGoEngineSource } from '../engine/katago/engineSource';
 import type { KataGoAnalysisPayload } from '../engine/katago/types';
 import { ENGINE_MAX_TIME_MS, ENGINE_MAX_VISITS } from '../engine/katago/limits';
 import { clampAnalysisVisits } from '../utils/visitPresets';
-import { computeNodePointsLost, DEFAULT_EVAL_THRESHOLDS } from '../utils/nodeAnalysis';
-import { DEFAULT_STUDENT_LEVEL, getEffectiveEvalThresholds, getEffectiveMistakeThreshold, isStudentLevel } from '../utils/studentLevel';
-import { DEFAULT_LAYOUT_PRESET, isLayoutPreset } from '../utils/layoutPreset';
-import { KATAGO_HUMAN_MODEL_URL, KATAGO_RECOMMENDED_MODEL_URL, KATAGO_SMALL_MODEL_PATH } from '../engine/katago/modelDefaults';
-import { KATAGO_HUMAN_PROFILE_DEFAULT } from '../engine/katago/searchParams';
+import { computeNodePointsLost } from '../utils/nodeAnalysis';
+import { getEffectiveEvalThresholds, getEffectiveMistakeThreshold } from '../utils/studentLevel';
 import { decodeKaTrainKt, kaTrainAnalysisToAnalysisResult } from '../utils/katrainSgfAnalysis';
 import { decodeKayaKa } from '../utils/kayaSgfAnalysis';
-import { publicUrl } from '../utils/publicUrl';
-import { isLegacyGameEncoding } from '../utils/gameRecordImport';
-import { isBoardThemeId } from '../utils/boardThemes';
-import { isAppLocaleId } from '../utils/locales';
-import { createEmptyBoard, getHandicapPoints, getMaxHandicap, normalizeBoardSize } from '../utils/boardSize';
-import { makeAnalysisPositionKey, makeGameStateAnalysisPositionKey } from '../utils/analysisPositionKey';
+import { createEmptyBoard, getMaxHandicap, normalizeBoardSize } from '../utils/boardSize';
+import { makeAnalysisPositionKey } from '../utils/analysisPositionKey';
 import { computeTenukiValue, opponentFollowUp, type TenukiAnalysisState } from '../utils/tenukiValue';
 import {
   collectDrillMistakes,
@@ -87,7 +95,7 @@ import {
 import { formatBoardMoveLabel, formatGtpMove, parseGtpMove } from '../lib/gtp';
 import { buildTsumegoFrame, canFrameAsTsumego } from '../utils/tsumegoFrame';
 import { clampTsumegoFrameMargin } from '../utils/tsumegoFrameOptions';
-import { isGameRules, isSuicideLegal, rulesFromSgf, rulesLabel, rulesOf, rulesToSgf, suicideAllowingRulesLabel, type KoRule } from '../utils/goRules';
+import { isSuicideLegal, rulesLabel, rulesOf, suicideAllowingRulesLabel, type KoRule } from '../utils/goRules';
 import { readRecordedResult, toSgfResult } from '../utils/manualScore';
 import { engineHistoryBoards, koReferenceBoard } from '../utils/positionHistory';
 import { resolveModelUrlForFetch } from '../utils/modelUrl';
@@ -104,19 +112,71 @@ import {
   dismissNotification,
   emptyNotificationQueue,
 } from '../utils/notificationQueue';
-import { readLocalStorage, writeLocalStorage } from '../utils/storage';
 import { getAnimationNow } from '../utils/animationFrame';
-
-type BranchClipboardNode = {
-  move: Move | null;
-  properties: Record<string, string[]>;
-  endState: string | null;
-  timeUsedSeconds: number;
-  note: string;
-  aiThoughts: string;
-  drawings?: BoardDrawing[];
-  children: BranchClipboardNode[];
-};
+import {
+  type BranchClipboardNode,
+  createEmptyTerritory,
+  getBoardSizeFromBoard,
+  applyHandicapStones,
+  rulesToSgfRu,
+  parseSgfRu,
+  ownershipToTerritoryGrid,
+  isPassMove,
+  moveKey,
+  nodeIsInMoveRange,
+  nodeIsParentOfMoveInRange,
+  selectFullGameAnalysisNodes,
+  normalizeRegionOfInterest,
+  isMoveInRegion,
+  createNode,
+  createRootNodeId,
+  nodeAnalysisPositionKey,
+  parentAnalysisPositionKey,
+  nodeAnalysisVisitCount,
+  findNodeById,
+  MARKER_PROPERTIES,
+  SEGMENT_PROPERTIES,
+  type SegmentProperty,
+  SETUP_PROPERTIES,
+  ROOT_MOVE_NODE_PROPERTIES,
+  editToolToMarkerProperty,
+  cloneBoard,
+  ensureNodeProperties,
+  cloneNodeProperties,
+  cloneDrawings,
+  copyBranchSnapshot,
+  countClipboardNodes,
+  removeValue,
+  removeSetupCoord,
+  removeSetupProperties,
+  removeMarkupCoord,
+  hasMarkupCoord,
+  hasSetupCoord,
+  addUniqueValue,
+  nextAlternateSetupStone,
+  nextAlphaLabel,
+  nextNumberLabel,
+  applySetupPropsToNode,
+  applySgfPlayerToMoveToNode,
+  countNodes,
+  clearAnalysisInSubtree,
+  countAnalyzedNodes,
+  getAnalysisCacheSize,
+  cloneGameState,
+  cloneGameNodeTree,
+  applyKomiToSubtree,
+  formatKomiProperty,
+  parseHandicapProperty,
+  applyRootHandicap,
+  syncRootSetupPropertiesFromBoard,
+  rootSetupPropertiesMatchBoard,
+  replayChildMove,
+  pasteBranchSnapshot,
+  rebuildDescendants,
+} from './gameTree';
+import { loadStoredSettings, saveStoredSettings, defaultSettings } from './settingsPersistence';
+export { DEFAULT_KATAGO_VISITS, normalizeStoredSettings } from './settingsPersistence';
+export { selectFullGameAnalysisNodes, type SegmentProperty } from './gameTree';
 
 type ApplyEditToolOptions = {
   paintOnly?: boolean;
@@ -407,683 +467,6 @@ const guidedReviewTeardown = (state: Pick<GameStore, 'guidedReview' | 'readFirst
 });
 
 
-const createEmptyTerritory = (boardSize: number): number[][] =>
-  Array.from({ length: boardSize }, () => Array.from({ length: boardSize }, () => 0));
-
-const getBoardSizeFromBoard = (board: BoardState): BoardSize =>
-  normalizeBoardSize(board.length, DEFAULT_BOARD_SIZE);
-
-const applyHandicapStones = (board: BoardState, boardSize: BoardSize, handicap: number): void => {
-  const points = getHandicapPoints(boardSize, handicap);
-  for (const [x, y] of points) {
-    if (x >= 0 && x < boardSize && y >= 0 && y < boardSize) {
-      board[y]![x] = 'black';
-    }
-  }
-};
-
-const SETTINGS_STORAGE_KEY = 'web-katrain:settings:v3';
-const LEGACY_SETTINGS_STORAGE_KEYS = ['web-katrain:settings:v2', 'web-katrain:settings:v1'] as const;
-const OLD_DEFAULT_KATAGO_VISITS = 500;
-/**
- * Stamped on every save. The visits default went from 500 to 5000 while this
- * key was current, so stored settings holding 500 had to be read as the old
- * default -- but a 500 chosen afterwards is a choice, and it came back as 5000
- * on every reload. Settings saved since carry this, and keep their 500.
- */
-const SETTINGS_REVISION_FIELD = 'settingsRevision';
-const SETTINGS_REVISION = 1;
-export const DEFAULT_KATAGO_VISITS = 5000;
-
-const normalizeModelUrl = (value: unknown): string | null => {
-  if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  if (/^(blob:|data:)/i.test(trimmed)) return null;
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  if (trimmed.startsWith('/')) {
-    if (trimmed.startsWith('/models/')) return publicUrl(trimmed.slice(1));
-    return trimmed;
-  }
-  if (trimmed.startsWith('models/')) return publicUrl(trimmed);
-  return trimmed;
-};
-
-const normalizeKataGoBackend = (value: unknown): KataGoBackendPreference | null => {
-  return value === 'wasm' || value === 'webgpu' || value === 'cpu' ? value : null;
-};
-
-const isLegacyDefaultModelUrl = (value: string): boolean => {
-  const legacyPath = `/${KATAGO_SMALL_MODEL_PATH}`;
-  return (
-    value === KATAGO_RECOMMENDED_MODEL_URL ||
-    value === publicUrl(KATAGO_SMALL_MODEL_PATH) ||
-    value === KATAGO_SMALL_MODEL_PATH ||
-    value === legacyPath ||
-    value.endsWith(legacyPath)
-  );
-};
-
-
-/**
- * Make sense of whatever is in localStorage under the settings key.
- *
- * This reads input the app did not write: the key is editable by hand, it
- * survives across versions, and a value that was valid two releases ago may name
- * a board theme or a backend that no longer exists. Every field that could reach
- * arithmetic or a lookup is checked here, and anything that fails is dropped so
- * the default takes over — losing one preference is always better than failing
- * to start.
- *
- * Separated from the read so it can be tested and fuzzed, which is the only
- * reason it is exported.
- */
-export function normalizeStoredSettings(
-  parsed: unknown,
-  legacyKey?: string | null,
-): Partial<GameSettings> | null {
-  {
-    const isLegacySettings = legacyKey != null;
-    const isV1Settings = legacyKey === 'web-katrain:settings:v1';
-    // An array is an object as far as typeof is concerned, and spreading one
-    // over the defaults would put numeric keys into the settings.
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-    // An uploaded human net lives in a blob: URL that dies with the page, so a
-    // stored one would only produce a failing fetch on the next load.
-    if ('humanSlModelUrl' in parsed) {
-      const stored = (parsed as { humanSlModelUrl?: unknown }).humanSlModelUrl;
-      if (typeof stored !== 'string' || /^blob:/i.test(stored.trim())) {
-        delete (parsed as { humanSlModelUrl?: unknown }).humanSlModelUrl;
-      }
-    }
-    if ('katagoModelUrl' in parsed) {
-      const normalized = normalizeModelUrl((parsed as { katagoModelUrl?: unknown }).katagoModelUrl);
-      if (normalized) {
-        // katagotraining.org sends no CORS headers, so a stored link to its b18
-        // could never load; the same network is now a tier this site serves.
-        (parsed as { katagoModelUrl: string }).katagoModelUrl =
-          (isLegacySettings && isLegacyDefaultModelUrl(normalized)) || normalized === KATAGO_RECOMMENDED_MODEL_URL
-            ? publicUrl(KATAGO_SMALL_MODEL_PATH)
-            : normalized;
-      } else {
-        delete (parsed as { katagoModelUrl?: unknown }).katagoModelUrl;
-      }
-    }
-    if ('katagoBackend' in parsed) {
-      const backend = normalizeKataGoBackend((parsed as { katagoBackend?: unknown }).katagoBackend);
-      if (backend) {
-        (parsed as { katagoBackend: KataGoBackendPreference }).katagoBackend =
-          isV1Settings && backend === 'wasm' ? 'webgpu' : backend;
-      } else {
-        delete (parsed as { katagoBackend?: unknown }).katagoBackend;
-      }
-    }
-    const revision = (parsed as Record<string, unknown>)[SETTINGS_REVISION_FIELD];
-    delete (parsed as Record<string, unknown>)[SETTINGS_REVISION_FIELD];
-    const savedBeforeRevisions = typeof revision !== 'number';
-    if (savedBeforeRevisions && (parsed as { katagoVisits?: unknown }).katagoVisits === OLD_DEFAULT_KATAGO_VISITS) {
-      (parsed as { katagoVisits: number }).katagoVisits = DEFAULT_KATAGO_VISITS;
-    }
-    if ('boardTheme' in parsed) {
-      if (!isBoardThemeId((parsed as { boardTheme?: unknown }).boardTheme)) {
-        delete (parsed as { boardTheme?: unknown }).boardTheme;
-      }
-    }
-    if ('appLocale' in parsed) {
-      if (!isAppLocaleId((parsed as { appLocale?: unknown }).appLocale)) {
-        delete (parsed as { appLocale?: unknown }).appLocale;
-      }
-    }
-    if ('legacyGameEncoding' in parsed && !isLegacyGameEncoding((parsed as { legacyGameEncoding?: unknown }).legacyGameEncoding)) {
-      delete (parsed as { legacyGameEncoding?: unknown }).legacyGameEncoding;
-    }
-    if ('analysisExperience' in parsed) {
-      const experience = (parsed as { analysisExperience?: unknown }).analysisExperience;
-      if (experience !== 'coach' && experience !== 'pro') {
-        delete (parsed as { analysisExperience?: unknown }).analysisExperience;
-      }
-    }
-    if ('defaultBoardSize' in parsed) {
-      const sizeRaw = (parsed as { defaultBoardSize?: unknown }).defaultBoardSize;
-      const sizeNum = typeof sizeRaw === 'number' ? sizeRaw : Number.parseInt(String(sizeRaw ?? ''), 10);
-      (parsed as { defaultBoardSize: BoardSize }).defaultBoardSize = normalizeBoardSize(sizeNum, DEFAULT_BOARD_SIZE);
-    }
-    if ('defaultHandicap' in parsed) {
-      const size = (parsed as { defaultBoardSize?: BoardSize }).defaultBoardSize ?? DEFAULT_BOARD_SIZE;
-      const max = getMaxHandicap(size);
-      const raw = (parsed as { defaultHandicap?: unknown }).defaultHandicap;
-      const num = typeof raw === 'number' ? raw : Number.parseInt(String(raw ?? ''), 10);
-      (parsed as { defaultHandicap: number }).defaultHandicap = Number.isFinite(num)
-        ? Math.max(0, Math.min(Math.floor(num), max))
-        : 0;
-    }
-
-    /**
-     * The fields above are each checked by hand because each needs a different
-     * repair. The rest only need "is this still one of the shapes the UI can
-     * read?", so they are listed rather than written out, and anything that
-     * fails is dropped so the default takes over.
-     *
-     * These were missed, and `trainerEvalThresholds` was the one that mattered:
-     * the readers all guard with `?.length`, which a *string* passes, so a
-     * stored `"abc"` reached `computeGameReport` and threw on `thresholds.map`
-     * — the Game Report died on settings the app had itself declared valid.
-     * The others degrade quietly rather than throwing (`data-ui-theme="nope"`
-     * matches no CSS; `trainerShowDots: 7` indexes to `undefined`), which is
-     * worse to diagnose, not better.
-     */
-    const oneOf = <T extends string>(...allowed: T[]) => (value: unknown): boolean =>
-      typeof value === 'string' && (allowed as string[]).includes(value);
-    const arrayOf = (test: (item: unknown) => boolean) => (value: unknown): boolean =>
-      Array.isArray(value) && value.length > 0 && value.every(test);
-    const topMovesMetric = oneOf(
-      'top_move_score', 'top_move_delta_score', 'top_move_winrate',
-      'top_move_delta_winrate', 'top_move_visits', 'top_move_nothing',
-    );
-    /**
-     * Every remaining numeric setting, which must be a real number.
-     *
-     * The readers clamp, but `Math.max(1, Math.min(value, 64))` is not a
-     * clamp: given a string or NaN both comparisons are false and the result
-     * is NaN, which then passes for a number all the way down. Measured with
-     * the real engine: a batch size of NaN makes `jobs.length < batchSize`
-     * false on the first try, so the batch comes back empty, the root never
-     * gains a visit, and the search's own stuck-batch guard breaks out --
-     * analysis returns nothing at all, immediately, with no error anywhere.
-     *
-     * `defaultBoardSize` and `defaultHandicap` are absent because they are
-     * repaired above rather than dropped; each has a meaningful nearest value.
-     */
-    const numericSettings = [
-      'noteFontScale', 'tsumegoFrameMargin', 'setupPositionMove', 'setupPositionAdvantage',
-      'timerMainTimeMinutes', 'timerByoLengthSeconds', 'timerByoPeriods', 'timerMinimalUseSeconds',
-      'showLastNMistakes', 'mistakeThreshold', 'animPvTimeSeconds', 'animPvMoves',
-      'trainerLowVisits', 'katagoVisits', 'katagoFastVisits', 'katagoMaxTimeMs',
-      'katagoBatchSize', 'katagoMaxChildren', 'katagoTopK', 'katagoWideRootNoise',
-      'katagoRootPolicyTemperature', 'katagoAnalysisPvLen',
-    ] as const satisfies ReadonlyArray<keyof GameSettings>;
-    const numericFields = parsed as Record<string, unknown>;
-    for (const key of numericSettings) {
-      if (!(key in numericFields)) continue;
-      const value = numericFields[key];
-      if (typeof value === 'number' && Number.isFinite(value)) continue;
-      // A number written as text still says what the reader wanted, the way
-      // `defaultBoardSize` above treats one. Anything else has no number in it.
-      // `Number('')` and `Number('   ')` are both 0, which is a value nobody
-      // wrote down; only text with something in it can name a number.
-      const text = typeof value === 'string' ? value.trim() : '';
-      const parsedNumber = text ? Number(text) : Number.NaN;
-      if (Number.isFinite(parsedNumber)) numericFields[key] = parsedNumber;
-      else delete numericFields[key];
-    }
-
-    const checks: Array<[keyof GameSettings, (value: unknown) => boolean]> = [
-      // `labels` in computeGameReport names the second-to-last threshold, so a
-      // single-entry list is not a usable ladder even though it is an array.
-      ['trainerEvalThresholds', (value) =>
-        Array.isArray(value) && value.length >= 2
-        && value.every((item) => typeof item === 'number' && Number.isFinite(item))],
-      ['trainerShowDots', arrayOf((item) => typeof item === 'boolean')],
-      ['trainerSaveFeedback', arrayOf((item) => typeof item === 'boolean')],
-      ['uiTheme', oneOf('system', 'noir', 'kaya', 'studio', 'light')],
-      ['uiDensity', oneOf('compact', 'comfortable', 'large')],
-      ['gameRules', isGameRules],
-      ['trainerTheme', oneOf('theme:normal', 'theme:red-green-colourblind')],
-      ['trainerTopMovesShow', topMovesMetric],
-      ['trainerTopMovesShowSecondary', topMovesMetric],
-      ['analysisPolicyMetric', oneOf('policy', 'delta_score', 'delta_winrate')],
-      ['analysisSwingCompare', oneOf('previous', 'best')],
-      ['katagoOwnershipMode', oneOf('root', 'tree')],
-      ['engineSource', oneOf('browser', 'local')],
-      ['humanSlBotStyle', oneOf('imitate', 'search')],
-      ['analysisPolicySource', oneOf('engine', 'human')],
-      ['aiStrategy', oneOf(
-        'default', 'human', 'handicap', 'antimirror', 'rank', 'scoreloss', 'policy', 'weighted',
-        'pick', 'local', 'tenuki', 'territory', 'influence', 'jigo', 'simple', 'settle',
-      )],
-      ['studentLevel', isStudentLevel],
-      ['layoutPreset', isLayoutPreset],
-      ['teachNumUndoPrompts', (value) =>
-        Array.isArray(value) && value.every((item) => typeof item === 'number' && Number.isFinite(item))],
-    ];
-    const fields = parsed as Record<string, unknown>;
-    for (const [key, isValid] of checks) {
-      if (key in fields && !isValid(fields[key])) delete fields[key];
-    }
-
-    // Whatever is left must at least have its default's type. A stored
-    // `humanSlProfile: null` reached describeHumanProfile, whose
-    // `profile.startsWith` threw while the desktop notes panel rendered -- the
-    // whole UI failed to start on one corrupt field.
-    const defaults = defaultSettings as unknown as Record<string, unknown>;
-    for (const key of Object.keys(fields)) {
-      if (!(key in defaults)) continue;
-      const expected = defaults[key];
-      const value = fields[key];
-      if (Array.isArray(expected)) {
-        if (!Array.isArray(value)) delete fields[key];
-      } else if (typeof expected === 'number') {
-        if (typeof value !== 'number' || !Number.isFinite(value)) delete fields[key];
-      } else if (typeof expected === 'string' || typeof expected === 'boolean') {
-        if (typeof value !== typeof expected) delete fields[key];
-      }
-    }
-
-    return parsed as Partial<GameSettings>;
-  }
-}
-
-const loadStoredSettings = (): Partial<GameSettings> | null => {
-  try {
-    const rawCurrent = readLocalStorage(SETTINGS_STORAGE_KEY);
-    const legacyEntry = rawCurrent
-      ? null
-      : LEGACY_SETTINGS_STORAGE_KEYS.map((key) => ({ key, raw: readLocalStorage(key) })).find((entry) => entry.raw);
-    const raw = rawCurrent ?? legacyEntry?.raw;
-    if (!raw) return null;
-    return normalizeStoredSettings(JSON.parse(raw), legacyEntry?.key ?? null);
-  } catch {
-    return null;
-  }
-};
-
-const saveStoredSettings = (settings: GameSettings): void => {
-  writeLocalStorage(SETTINGS_STORAGE_KEY, JSON.stringify({ ...settings, [SETTINGS_REVISION_FIELD]: SETTINGS_REVISION }));
-};
-
-const rulesToSgfRu = (rules: GameRules): string => rulesToSgf(rules);
-
-const parseSgfRu = (ru: string | undefined): GameRules | null => rulesFromSgf(ru);
-
-const ownershipToTerritoryGrid = (ownership: ArrayLike<number>, boardSize: number): number[][] => {
-  const territory: number[][] = Array(boardSize)
-    .fill(0)
-    .map(() => Array(boardSize).fill(0));
-  for (let y = 0; y < boardSize; y++) {
-    for (let x = 0; x < boardSize; x++) {
-      const v = ownership[y * boardSize + x];
-      territory[y][x] = typeof v === 'number' ? v : 0;
-    }
-  }
-  return territory;
-};
-
-const isPassMove = (m: Move | null | undefined): boolean => !!m && (m.x < 0 || m.y < 0);
-
-const moveKey = (m: Move): string => `${m.player}:${m.x},${m.y}`;
-
-const collectNodesInTree = (root: GameNode): GameNode[] => {
-  const out: GameNode[] = [];
-  const stack: GameNode[] = [root];
-  while (stack.length > 0) {
-    const n = stack.pop()!;
-    out.push(n);
-    for (let i = n.children.length - 1; i >= 0; i--) stack.push(n.children[i]!);
-  }
-  return out;
-};
-
-const nodeMoveIndex = (node: GameNode): number => node.gameState.moveHistory.length - 1;
-
-const nodeIsInMoveRange = (node: GameNode, moveRange: [number, number] | null): boolean => {
-  if (!moveRange) return true;
-  const moveIndex = nodeMoveIndex(node);
-  return moveIndex >= moveRange[0] && moveIndex <= moveRange[1];
-};
-
-const nodeIsParentOfMoveInRange = (node: GameNode, moveRange: [number, number] | null): boolean => {
-  if (!moveRange) return false;
-  return node.children.some((child) => nodeIsInMoveRange(child, moveRange));
-};
-
-const computePointsLostForNode = (node: GameNode): number | null => {
-  const move = node.move;
-  const parent = node.parent;
-  if (!move || !parent) return null;
-
-  const parentScore = parent.analysis?.rootScoreLead;
-  const childScore = node.analysis?.rootScoreLead;
-  if (typeof parentScore === 'number' && typeof childScore === 'number') {
-    const sign = move.player === 'black' ? 1 : -1;
-    return sign * (parentScore - childScore);
-  }
-  return null;
-};
-
-const nodeHasMistakeContext = (node: GameNode, mistakesThreshold: number): boolean => {
-  let maxLoss = Math.max(0, computePointsLostForNode(node) ?? 0);
-  for (const child of node.children) {
-    maxLoss = Math.max(maxLoss, Math.max(0, computePointsLostForNode(child) ?? 0));
-  }
-  return maxLoss > mistakesThreshold;
-};
-
-export const selectFullGameAnalysisNodes = (args: {
-  rootNode: GameNode;
-  moveRange: [number, number] | null;
-  mistakesOnly: boolean;
-  mistakesThreshold: number;
-}): GameNode[] => {
-  return collectNodesInTree(args.rootNode).filter((node) => {
-    if (args.moveRange && !nodeIsInMoveRange(node, args.moveRange) && !nodeIsParentOfMoveInRange(node, args.moveRange)) {
-      return false;
-    }
-    if (args.mistakesOnly && !nodeHasMistakeContext(node, args.mistakesThreshold)) return false;
-    return true;
-  });
-};
-
-const normalizeRegionOfInterest = (roi: RegionOfInterest | null, boardSize: number): RegionOfInterest | null => {
-  if (!roi) return null;
-  const xMin = Math.max(0, Math.min(boardSize - 1, Math.min(roi.xMin, roi.xMax)));
-  const xMax = Math.max(0, Math.min(boardSize - 1, Math.max(roi.xMin, roi.xMax)));
-  const yMin = Math.max(0, Math.min(boardSize - 1, Math.min(roi.yMin, roi.yMax)));
-  const yMax = Math.max(0, Math.min(boardSize - 1, Math.max(roi.yMin, roi.yMax)));
-  const isSinglePoint = xMin === xMax && yMin === yMax;
-  const isWholeBoard = xMin === 0 && yMin === 0 && xMax === boardSize - 1 && yMax === boardSize - 1;
-  if (isSinglePoint || isWholeBoard) return null; // KaTrain semantics.
-  return { xMin, xMax, yMin, yMax };
-};
-
-const isMoveInRegion = (m: CandidateMove, roi: RegionOfInterest): boolean => {
-  if (m.x < 0 || m.y < 0) return true; // Pass always allowed.
-  return m.x >= roi.xMin && m.x <= roi.xMax && m.y >= roi.yMin && m.y <= roi.yMax;
-};
-
-const createNode = (
-    parent: GameNode | null,
-    move: Move | null,
-    gameState: GameState,
-    idOverride?: string
-): GameNode => {
-    return {
-        id: idOverride || Math.random().toString(36).substr(2, 9),
-        parent,
-        children: [],
-        move,
-        gameState,
-        endState: null,
-        timeUsedSeconds: 0,
-        analysis: null,
-        analysisVisitsRequested: 0,
-        autoUndo: null,
-        undoThreshold: Math.random(),
-        aiThoughts: '',
-        note: '',
-        properties: {}
-    };
-};
-
-const createRootNodeId = (): string => `root-${Math.random().toString(36).slice(2, 11)}`;
-
-const nodeAnalysisPositionKey = (node: GameNode, rules: GameRules): string =>
-  makeGameStateAnalysisPositionKey(node.gameState, rules, repetitionHistoryForNode(node, rules));
-
-const parentAnalysisPositionKey = (node: GameNode, rules: GameRules): string | undefined =>
-  node.parent ? nodeAnalysisPositionKey(node.parent, rules) : undefined;
-
-const nodeAnalysisVisitCount = (node: GameNode): number => {
-  const rootVisits = node.analysis?.rootVisits;
-  if (typeof rootVisits === 'number' && Number.isFinite(rootVisits)) return Math.max(0, Math.floor(rootVisits));
-  const requested = node.analysisVisitsRequested ?? 0;
-  return Number.isFinite(requested) ? Math.max(0, Math.floor(requested)) : 0;
-};
-
-const findNodeById = (root: GameNode, id: string): GameNode | null => {
-  if (root.id === id) return root;
-  const stack: GameNode[] = [...root.children];
-  while (stack.length > 0) {
-    const n = stack.pop()!;
-    if (n.id === id) return n;
-    for (let i = 0; i < n.children.length; i++) stack.push(n.children[i]!);
-  }
-  return null;
-};
-
-const MARKER_PROPERTIES = ['TR', 'SQ', 'CR', 'MA'] as const;
-type MarkerProperty = (typeof MARKER_PROPERTIES)[number];
-// Two-point segment markup: SGF AR (arrows) and LN (lines). Stored as
-// 'startCoord:endCoord' and deliberately kept out of the point-list expansion.
-const SEGMENT_PROPERTIES = ['AR', 'LN'] as const;
-export type SegmentProperty = (typeof SEGMENT_PROPERTIES)[number];
-const SETUP_PROPERTIES = ['AB', 'AW', 'AE'] as const;
-
-/**
- * What a move written into an SGF root node takes with it when the loader
- * splits that node into our root and a first move. Everything else -- game
- * info, setup, the comment, properties we do not know -- stays on the root.
- * The first move used to get a copy of the whole node, so its comment and
- * game info were written twice on save and read back that way for good.
- */
-const ROOT_MOVE_NODE_PROPERTIES = new Set([
-  'B', 'W', 'KO', 'MN',
-  'BL', 'WL', 'OB', 'OW',
-  'BM', 'DO', 'IT', 'TE',
-  'DM', 'GB', 'GW', 'HO', 'UC', 'V',
-  'AR', 'CR', 'DD', 'LB', 'LN', 'MA', 'SL', 'SQ', 'TR',
-  'KT', 'KA',
-]);
-
-const editToolToMarkerProperty = (tool: EditTool): MarkerProperty | null => {
-  switch (tool) {
-    case 'marker-triangle':
-      return 'TR';
-    case 'marker-square':
-      return 'SQ';
-    case 'marker-circle':
-      return 'CR';
-    case 'marker-cross':
-      return 'MA';
-    default:
-      return null;
-  }
-};
-
-const cloneBoard = (board: BoardState): BoardState => board.map((row) => [...row]);
-
-
-const ensureNodeProperties = (node: GameNode): Record<string, string[]> => {
-  node.properties = node.properties ?? {};
-  return node.properties;
-};
-
-const cloneNodeProperties = (props: Record<string, string[]> | undefined): Record<string, string[]> => {
-  const out: Record<string, string[]> = {};
-  if (!props) return out;
-  for (const [key, values] of Object.entries(props)) out[key] = [...values];
-  return out;
-};
-
-const cloneDrawings = (drawings: BoardDrawing[] | undefined): BoardDrawing[] | undefined =>
-  drawings?.map((drawing) => ({ ...drawing, points: drawing.points.map((point) => ({ ...point })) }));
-
-const copyBranchSnapshot = (node: GameNode): BranchClipboardNode => {
-  const copyNode = (source: GameNode): BranchClipboardNode => ({
-    move: source.move ? { ...source.move } : null,
-    properties: cloneNodeProperties(source.properties),
-    endState: source.endState ?? null,
-    timeUsedSeconds: source.timeUsedSeconds ?? 0,
-    note: source.note ?? '',
-    aiThoughts: source.aiThoughts ?? '',
-    drawings: cloneDrawings(source.drawings),
-    children: [],
-  });
-  const root = copyNode(node);
-  const pending = [{ source: node, target: root }];
-  while (pending.length) {
-    const { source, target } = pending.pop()!;
-    for (const child of source.children) {
-      const copy = copyNode(child);
-      target.children.push(copy);
-      pending.push({ source: child, target: copy });
-    }
-  }
-  return root;
-};
-
-const countClipboardNodes = (node: BranchClipboardNode): number => {
-  let count = 0;
-  const pending = [node];
-  while (pending.length) {
-    const current = pending.pop()!;
-    count++;
-    for (const child of current.children) pending.push(child);
-  }
-  return count;
-};
-
-const removeValue = (props: Record<string, string[]>, key: string, shouldRemove: (value: string) => boolean): void => {
-  const values = props[key];
-  if (!values) return;
-  const next = values.filter((value) => !shouldRemove(value));
-  if (next.length > 0) props[key] = next;
-  else delete props[key];
-};
-
-const removeSetupCoord = (props: Record<string, string[]>, coord: string): void => {
-  for (const key of SETUP_PROPERTIES) removeValue(props, key, (value) => value === coord);
-};
-
-const removeSetupProperties = (props: Record<string, string[]>): number => {
-  let removed = 0;
-  for (const key of SETUP_PROPERTIES) {
-    removed += props[key]?.length ?? 0;
-    delete props[key];
-  }
-  return removed;
-};
-
-const removeMarkupCoord = (props: Record<string, string[]>, coord: string): void => {
-  for (const key of MARKER_PROPERTIES) removeValue(props, key, (value) => value === coord);
-  removeValue(props, 'LB', (value) => value.split(':', 1)[0] === coord);
-};
-
-const hasMarkupCoord = (props: Record<string, string[]>, coord: string): boolean =>
-  MARKER_PROPERTIES.some((key) => props[key]?.includes(coord)) ||
-  (props.LB ?? []).some((value) => value.split(':', 1)[0] === coord);
-
-const hasSetupCoord = (props: Record<string, string[]>, coord: string): boolean =>
-  SETUP_PROPERTIES.some((key) => props[key]?.includes(coord));
-
-const addUniqueValue = (props: Record<string, string[]>, key: string, value: string): void => {
-  const values = props[key] ?? [];
-  if (!values.includes(value)) props[key] = [...values, value];
-};
-
-const nextAlternateSetupStone = (props: Record<string, string[]>, currentStone: Player | null): Player | null => {
-  if (currentStone === 'black') return 'white';
-  if (currentStone === 'white') return null;
-  const blackCount = props.AB?.length ?? 0;
-  const whiteCount = props.AW?.length ?? 0;
-  return blackCount <= whiteCount ? 'black' : 'white';
-};
-
-const nextAlphaLabel = (props: Record<string, string[]>): string => {
-  let max = -1;
-  for (const value of props.LB ?? []) {
-    const label = value.slice(value.indexOf(':') + 1).trim().toUpperCase();
-    if (/^[A-Z]+$/.test(label)) {
-      let n = 0;
-      for (const ch of label) n = n * 26 + (ch.charCodeAt(0) - 64);
-      max = Math.max(max, n - 1);
-    }
-  }
-  let n = max + 1;
-  let label = '';
-  do {
-    label = String.fromCharCode(65 + (n % 26)) + label;
-    n = Math.floor(n / 26) - 1;
-  } while (n >= 0);
-  return label;
-};
-
-const nextNumberLabel = (props: Record<string, string[]>): string => {
-  let max = 0;
-  for (const value of props.LB ?? []) {
-    const label = value.slice(value.indexOf(':') + 1).trim();
-    if (/^\d+$/.test(label)) max = Math.max(max, Number.parseInt(label, 10));
-  }
-  return String(max + 1);
-};
-
-const applySetupPropsToBoard = (
-  board: BoardState,
-  props: Record<string, string[]> | undefined,
-  boardSize = board.length
-): BoardState => {
-  if (!props?.AB?.length && !props?.AW?.length && !props?.AE?.length) return board;
-  const next = cloneBoard(board);
-  const place = (player: Player, coords: string[] | undefined) => {
-    for (const coord of coords ?? []) {
-      for (const { x, y } of expandSgfPointList(coord, boardSize)) {
-        next[y]![x] = player;
-      }
-    }
-  };
-  place('black', props.AB);
-  place('white', props.AW);
-  for (const coord of props.AE ?? []) {
-    for (const { x, y } of expandSgfPointList(coord, boardSize)) {
-      next[y]![x] = null;
-    }
-  }
-  return next;
-};
-
-const applySetupPropsToNode = (node: GameNode, props: Record<string, string[]> | undefined, boardSize?: number): void => {
-  const nextBoard = applySetupPropsToBoard(node.gameState.board, props, boardSize ?? node.gameState.board.length);
-  if (nextBoard !== node.gameState.board) {
-    node.gameState = { ...node.gameState, board: nextBoard };
-  }
-};
-
-const playerFromSgfPlayerToMove = (props: Record<string, string[]> | undefined): Player | null => {
-  const value = props?.PL?.[0]?.toUpperCase();
-  if (value === 'B') return 'black';
-  if (value === 'W') return 'white';
-  return null;
-};
-
-const applySgfPlayerToMoveToNode = (node: GameNode, props: Record<string, string[]> | undefined): void => {
-  const player = playerFromSgfPlayerToMove(props);
-  if (player) node.gameState = { ...node.gameState, currentPlayer: player };
-};
-
-const countNodes = (node: GameNode): number => {
-  let count = 0;
-  const stack = [node];
-  while (stack.length > 0) {
-    const n = stack.pop()!;
-    count++;
-    for (const child of n.children) stack.push(child);
-  }
-  return count;
-};
-
-const clearAnalysisInSubtree = (node: GameNode): void => {
-  const stack = [node];
-  while (stack.length > 0) {
-    const n = stack.pop()!;
-    n.analysis = null;
-    n.analysisVisitsRequested = 0;
-    for (const child of n.children) stack.push(child);
-  }
-};
-
-const countAnalyzedNodes = (node: GameNode): number => {
-  let count = 0;
-  const stack = [node];
-  while (stack.length > 0) {
-    const n = stack.pop()!;
-    if (n.analysis) count++;
-    for (const child of n.children) stack.push(child);
-  }
-  return count;
-};
-
-const getAnalysisCacheSize = (rootNode: GameNode): number =>
-  Math.max(countAnalyzedNodes(rootNode), analysisQueue.getCacheSize());
-
 type EditHistoryEntry = {
   rootNode: GameNode;
   currentNodeId: string;
@@ -1096,43 +479,6 @@ const EDIT_HISTORY_LIMIT = 50;
 let editUndoStack: EditHistoryEntry[] = [];
 let editRedoStack: EditHistoryEntry[] = [];
 let analysisRevision = 0;
-
-const cloneMove = (move: Move | null): Move | null => (move ? { ...move } : null);
-
-const cloneGameState = (gameState: GameState): GameState => ({
-  board: cloneBoard(gameState.board),
-  currentPlayer: gameState.currentPlayer,
-  moveHistory: gameState.moveHistory.map((move) => ({ ...move })),
-  capturedBlack: gameState.capturedBlack,
-  capturedWhite: gameState.capturedWhite,
-  komi: gameState.komi,
-});
-
-const cloneGameNodeTree = (node: GameNode): GameNode => {
-  // Positions are immutable: setup edits, replay and komi changes replace
-  // gameState instead of mutating its board or move history. Reuse them here;
-  // copying the full history at every node made each annotation cost O(n²)
-  // on a long line, multiplied by up to 50 retained undo snapshots.
-  const copyNode = (source: GameNode, parent: GameNode | null): GameNode => ({
-    ...source,
-    parent,
-    children: [],
-    move: cloneMove(source.move),
-    properties: cloneNodeProperties(source.properties),
-    drawings: cloneDrawings(source.drawings),
-  });
-  const copy = copyNode(node, null);
-  const stack = [{ source: node, copy }];
-  while (stack.length > 0) {
-    const task = stack.pop()!;
-    for (const child of task.source.children) {
-      const childCopy = copyNode(child, task.copy);
-      task.copy.children.push(childCopy);
-      stack.push({ source: child, copy: childCopy });
-    }
-  }
-  return copy;
-};
 
 const editHistoryCounts = () => ({
   editUndoCount: editUndoStack.length,
@@ -1218,352 +564,6 @@ const restoreEditHistory = (entry: EditHistoryEntry, state: GameStore) => {
     isGameAnalysisRunning: false,
     gameAnalysisType: null,
   };
-};
-
-const applyKomiToSubtree = (node: GameNode, komi: number): void => {
-  const stack = [node];
-  while (stack.length > 0) {
-    const n = stack.pop()!;
-    n.gameState = { ...n.gameState, komi };
-    for (const child of n.children) stack.push(child);
-  }
-};
-
-const formatKomiProperty = (komi: number): string =>
-  Number.isInteger(komi) ? String(komi) : String(Number(komi.toFixed(2)));
-
-const parseHandicapProperty = (props: Record<string, string[]> | undefined, boardSize: BoardSize): number => {
-  const raw = props?.HA?.[0];
-  const parsed = raw ? Number.parseInt(raw, 10) : 0;
-  if (!Number.isFinite(parsed)) return 0;
-  return Math.max(0, Math.min(parsed, getMaxHandicap(boardSize)));
-};
-
-const applyRootHandicap = (board: BoardState, boardSize: BoardSize, oldHandicap: number, nextHandicap: number): BoardState => {
-  const next = cloneBoard(board);
-  for (const [x, y] of getHandicapPoints(boardSize, oldHandicap)) {
-    if (next[y]?.[x] === 'black') next[y]![x] = null;
-  }
-  for (const [x, y] of getHandicapPoints(boardSize, nextHandicap)) {
-    next[y]![x] = 'black';
-  }
-  return next;
-};
-
-const rootSetupPropertiesFromBoard = (
-  board: BoardState,
-  boardSize: BoardSize,
-  handicap: number
-): { AB?: string[]; AW?: string[] } => {
-  const ab: string[] = [];
-  const aw: string[] = [];
-  const seenBlack = new Set<string>();
-  const addBlack = (x: number, y: number) => {
-    if (board[y]?.[x] !== 'black') return;
-    const coord = coordinateToSgf(x, y);
-    if (!seenBlack.has(coord)) {
-      seenBlack.add(coord);
-      ab.push(coord);
-    }
-  };
-
-  for (const [x, y] of getHandicapPoints(boardSize, handicap)) addBlack(x, y);
-  for (let y = 0; y < boardSize; y++) {
-    for (let x = 0; x < boardSize; x++) {
-      const stone = board[y]?.[x] ?? null;
-      if (stone === 'black') addBlack(x, y);
-      else if (stone === 'white') aw.push(coordinateToSgf(x, y));
-    }
-  }
-
-  return {
-    ...(ab.length > 0 ? { AB: ab } : {}),
-    ...(aw.length > 0 ? { AW: aw } : {}),
-  };
-};
-
-const syncRootSetupPropertiesFromBoard = (
-  props: Record<string, string[]>,
-  board: BoardState,
-  boardSize: BoardSize,
-  handicap: number
-): void => {
-  const setup = rootSetupPropertiesFromBoard(board, boardSize, handicap);
-  delete props.AB;
-  delete props.AW;
-  delete props.AE;
-  if (setup.AB) props.AB = setup.AB;
-  if (setup.AW) props.AW = setup.AW;
-};
-
-const rootSetupPropertiesMatchBoard = (
-  props: Record<string, string[]> | undefined,
-  board: BoardState,
-  boardSize: BoardSize,
-  handicap: number
-): boolean => {
-  const setup = rootSetupPropertiesFromBoard(board, boardSize, handicap);
-  return JSON.stringify({
-    AB: props?.AB ?? [],
-    AW: props?.AW ?? [],
-    AE: props?.AE ?? [],
-  }) === JSON.stringify({
-    AB: setup.AB ?? [],
-    AW: setup.AW ?? [],
-    AE: [],
-  });
-};
-
-const replayChildMove = (parent: GameNode, child: GameNode, suicideLegal = false): GameState | null => {
-  const move = child.move;
-  const parentState = parent.gameState;
-  if (!move) {
-    // Comment/setup nodes do not add a move. Positions are immutable, and
-    // applying setup properties already copies the board when stones change.
-    return {
-      ...parentState,
-      board: applySetupPropsToBoard(parentState.board, child.properties),
-      currentPlayer: playerFromSgfPlayerToMove(child.properties) ?? parentState.currentPlayer,
-    };
-  }
-  const nextPlayer: Player = move.player === 'black' ? 'white' : 'black';
-
-  if (move.x < 0 || move.y < 0) {
-    const passMove: Move = { x: -1, y: -1, player: move.player };
-    return {
-      // Setup on a pass node applies here as on any other node; the loader
-      // placed it, and a rebuild that skipped it lost the stones.
-      board: applySetupPropsToBoard(cloneBoard(parentState.board), child.properties),
-      currentPlayer: playerFromSgfPlayerToMove(child.properties) ?? nextPlayer,
-      moveHistory: [...parentState.moveHistory, passMove],
-      capturedBlack: parentState.capturedBlack,
-      capturedWhite: parentState.capturedWhite,
-      komi: parentState.komi,
-    };
-  }
-
-  if (parentState.board[move.y]?.[move.x] !== null) return null;
-
-  const tentativeBoard = cloneBoard(parentState.board);
-  tentativeBoard[move.y]![move.x] = move.player;
-  const captured = applyCapturesInPlace(tentativeBoard, move.x, move.y, move.player);
-  // A group played to death is legal under New Zealand and Tromp-Taylor
-  // rules; playMove allows it, and a replay that refused it dropped the node
-  // and its whole subtree from a loaded or rebuilt game.
-  let selfCaptured = 0;
-  if (captured.length === 0) {
-    const { liberties, group } = getLiberties(tentativeBoard, move.x, move.y);
-    if (liberties === 0) {
-      if (!suicideLegal || group.length <= 1) return null;
-      selfCaptured = applySelfCaptureInPlace(tentativeBoard, move.x, move.y).length;
-    }
-  }
-
-  const koBoard = koReferenceBoard(parent);
-  if (koBoard && boardsEqual(tentativeBoard, koBoard)) return null;
-
-  const newCapturedBlack =
-    parentState.capturedBlack + (move.player === 'white' ? captured.length : 0) + (move.player === 'black' ? selfCaptured : 0);
-  const newCapturedWhite =
-    parentState.capturedWhite + (move.player === 'black' ? captured.length : 0) + (move.player === 'white' ? selfCaptured : 0);
-  return {
-    board: applySetupPropsToBoard(tentativeBoard, child.properties),
-    currentPlayer: playerFromSgfPlayerToMove(child.properties) ?? nextPlayer,
-    moveHistory: [...parentState.moveHistory, { x: move.x, y: move.y, player: move.player }],
-    capturedBlack: newCapturedBlack,
-    capturedWhite: newCapturedWhite,
-    komi: parentState.komi,
-  };
-};
-
-const pasteBranchSnapshot = (parent: GameNode, source: BranchClipboardNode, suicideLegal = false): GameNode | null => {
-  const pasteNode = (parent: GameNode, source: BranchClipboardNode): GameNode | null => {
-    const node = createNode(parent, cloneMove(source.move), parent.gameState);
-    node.properties = cloneNodeProperties(source.properties);
-    node.endState = source.endState;
-    node.timeUsedSeconds = source.timeUsedSeconds;
-    node.note = source.note;
-    node.aiThoughts = source.aiThoughts;
-    node.drawings = cloneDrawings(source.drawings);
-
-    const rebuiltState = replayChildMove(parent, node, suicideLegal);
-    if (!rebuiltState) return null;
-    node.gameState = rebuiltState;
-    return node;
-  };
-
-  const root = pasteNode(parent, source);
-  if (!root) return null;
-  const pending = [{ source, target: root }];
-  while (pending.length) {
-    const { source, target } = pending.pop()!;
-    for (const child of source.children) {
-      const pastedChild = pasteNode(target, child);
-      if (!pastedChild) continue;
-      target.children.push(pastedChild);
-      pending.push({ source: child, target: pastedChild });
-    }
-  }
-  return root;
-};
-
-const rebuildDescendants = (node: GameNode, suicideLegal = false): number => {
-  let pruned = 0;
-  const pending = [node];
-  while (pending.length) {
-    const parent = pending.pop()!;
-    const kept: GameNode[] = [];
-    for (const child of parent.children) {
-      const rebuiltState = replayChildMove(parent, child, suicideLegal);
-      if (!rebuiltState) {
-        pruned += countNodes(child);
-        continue;
-      }
-      child.gameState = rebuiltState;
-      child.analysis = null;
-      child.analysisVisitsRequested = 0;
-      kept.push(child);
-      pending.push(child);
-    }
-    parent.children = kept;
-  }
-  return pruned;
-};
-
-const defaultSettings: GameSettings = {
-  appLocale: 'en',
-  soundEnabled: true,
-  showCoordinates: true,
-  showMoveNumbers: false,
-  showBoardControls: true,
-  showAnalysisBar: true,
-  noteFontScale: 1,
-  fuzzyStonePlacement: true,
-  showNextMovePreview: true,
-  boardTheme: 'hikaru',
-  // 'system' resolves to noir/light per the device's color-scheme preference.
-  uiTheme: 'system',
-  uiDensity: 'comfortable',
-  analysisExperience: 'coach',
-  // Pro is the layout the app has always had, so anyone whose settings predate
-  // the preset -- and anyone who skips the first-run question -- keeps it.
-  layoutPreset: DEFAULT_LAYOUT_PRESET,
-  gamepadNavigation: true,
-  hapticFeedback: true,
-  defaultBoardSize: DEFAULT_BOARD_SIZE,
-  defaultHandicap: 0,
-  tsumegoFrameMargin: 4,
-  tsumegoFrameKoAllowed: false,
-  setupPositionMove: 100,
-  setupPositionAdvantage: 20,
-  timerSound: true,
-  timerMainTimeMinutes: 0,
-  timerByoLengthSeconds: 30,
-  timerByoPeriods: 5,
-  timerMinimalUseSeconds: 0,
-  showLastNMistakes: 3,
-  mistakeThreshold: 3.0,
-  studentLevel: DEFAULT_STUDENT_LEVEL,
-  legacyGameEncoding: 'auto',
-  loadSgfRewind: true,
-  loadSgfFastAnalysis: false,
-  animPvTimeSeconds: 0.5,
-  animPvMoves: 100,
-  gameRules: 'japanese',
-  trainerLowVisits: 25,
-  trainerTheme: 'theme:normal',
-  trainerEvalThresholds: [...DEFAULT_EVAL_THRESHOLDS],
-  trainerShowDots: [true, true, true, true, true, true],
-  trainerSaveFeedback: [true, true, true, true, false, false],
-  trainerEvalShowAi: true,
-  trainerTopMovesShow: 'top_move_delta_score',
-  trainerTopMovesShowSecondary: 'top_move_visits',
-  trainerExtraPrecision: false,
-  trainerSaveAnalysis: true,
-  trainerSaveMarks: false,
-  trainerLockAi: false,
-  analysisShowChildren: true,
-  analysisShowEval: true,
-  analysisShowHints: true,
-  analysisShowPolicy: false,
-  analysisPolicyMetric: 'policy',
-  analysisShowOwnership: true,
-  analysisShowSwing: false,
-  analysisSwingCompare: 'previous',
-  katagoModelUrl: publicUrl(KATAGO_SMALL_MODEL_PATH),
-  katagoBackend: 'webgpu',
-  katagoVisits: DEFAULT_KATAGO_VISITS,
-  katagoFastVisits: 25,
-  katagoMaxTimeMs: 8000,
-  katagoBatchSize: 16,
-  katagoMaxChildren: DEFAULT_BOARD_SIZE * DEFAULT_BOARD_SIZE,
-  katagoTopK: 10,
-  katagoReuseTree: true,
-  katagoOwnershipMode: 'root',
-  katagoWideRootNoise: 0.04,
-  katagoRootPolicyTemperature: 1.0,
-  katagoFillDameBeforePass: true,
-  engineSource: 'browser',
-  localEngineUrl: '',
-  katagoAnalysisPvLen: 15,
-  katagoNnRandomize: true,
-  katagoConservativePass: true,
-  humanSlEnabled: false,
-  humanSlModelUrl: KATAGO_HUMAN_MODEL_URL,
-  humanSlProfile: KATAGO_HUMAN_PROFILE_DEFAULT,
-  humanSlBotStyle: 'imitate',
-  humanSlAdaptive: false,
-  analysisPolicySource: 'engine',
-  teachNumUndoPrompts: [1, 1, 1, 0.5, 0, 0],
-
-  aiStrategy: 'rank',
-  aiHandicapAutomatic: true,
-  aiHandicapPda: 0,
-  aiRankKyu: 4.0,
-  aiScoreLossStrength: 0.2,
-  aiPolicyOpeningMoves: 22,
-  aiWeightedPickOverride: 1.0,
-  aiWeightedWeakenFac: 1.25,
-  aiWeightedLowerBound: 0.001,
-
-  aiPickPickOverride: 0.95,
-  aiPickPickN: 5,
-  aiPickPickFrac: 0.35,
-
-  aiLocalPickOverride: 0.95,
-  aiLocalStddev: 1.5,
-  aiLocalPickN: 15,
-  aiLocalPickFrac: 0.0,
-  aiLocalEndgame: 0.5,
-
-  aiTenukiPickOverride: 0.85,
-  aiTenukiStddev: 7.5,
-  aiTenukiPickN: 5,
-  aiTenukiPickFrac: 0.4,
-  aiTenukiEndgame: 0.45,
-
-  aiInfluencePickOverride: 0.95,
-  aiInfluencePickN: 5,
-  aiInfluencePickFrac: 0.3,
-  aiInfluenceThreshold: 3.5,
-  aiInfluenceLineWeight: 10,
-  aiInfluenceEndgame: 0.4,
-
-  aiTerritoryPickOverride: 0.95,
-  aiTerritoryPickN: 5,
-  aiTerritoryPickFrac: 0.3,
-  aiTerritoryThreshold: 3.5,
-  aiTerritoryLineWeight: 2,
-  aiTerritoryEndgame: 0.4,
-
-  aiJigoTargetScore: 0.5,
-
-  aiOwnershipMaxPointsLost: 1.75,
-  aiOwnershipSettledWeight: 1.0,
-  aiOwnershipOpponentFac: 0.5,
-  aiOwnershipMinVisits: 3,
-  aiOwnershipAttachPenalty: 1.0,
-  aiOwnershipTenukiPenalty: 0.5,
 };
 
 const initialSettings: GameSettings = {
