@@ -77,6 +77,19 @@ import {
 } from '../utils/modelUpload';
 import { cancelAnimationFrameSafe, getAnimationNow, requestAnimationFrameSafe, type AnimationFrameHandle } from '../utils/animationFrame';
 import { getAppLocaleHtmlLang } from '../utils/locales';
+import {
+  FIRST_GAME_SETUP,
+  describeFirstRunSettings,
+  firstRunAnswerToRecord,
+  getFirstRunOption,
+  readFirstRunAnswer,
+  readFirstRunDecision,
+  writeFirstRunAnswer,
+  type FirstRunChoice,
+} from '../utils/firstRun';
+import { markPwaInstallEngaged } from '../utils/pwa';
+import { getLayoutSurfaces } from '../utils/layoutPreset';
+import { BOT_PERSONAS, botPersonaAiPatch } from '../data/botPersonas';
 
 // Layout components
 import { MenuDrawer } from './layout/MenuDrawer';
@@ -90,6 +103,7 @@ import { NotificationToast } from './layout/NotificationToast';
 import { MobileHome } from './MobileHome';
 import { AutoSaveRecoveryModal } from './AutoSaveRecoveryModal';
 import { AboutDialog } from './AboutDialog';
+import { FirstRunChooser } from './FirstRunChooser';
 import type { CommandPaletteCommand } from './CommandPaletteModal';
 import { getDirectGameImportText, type PasteSgfSubmitResult } from '../utils/pasteSgfInput';
 import {
@@ -587,6 +601,32 @@ export const Layout: React.FC = () => {
     if (window.self !== window.top) return false;
     return isMobileLayoutViewport() && readLocalStorage(MOBILE_HOME_DISMISSED_KEY) !== 'true';
   });
+  // Decided once, on the first render, before anything has had a chance to
+  // save settings: a first visit that has already changed one would otherwise
+  // read as a returning player's.
+  const [firstRunDecision] = useState(() => {
+    if (typeof window === 'undefined') return 'deferred' as const;
+    return readFirstRunDecision({
+      openedWithContent: hasSgfFragment(window.location.hash) || readSharedFromQuery(window.location.search) !== null,
+      embedded: window.self !== window.top,
+    });
+  });
+  // 'first-run' is the visit that asks; 'reopened' is someone asking again from
+  // Settings or the palette, where leaving changes nothing.
+  const [firstRunChooser, setFirstRunChooser] = useState<'first-run' | 'reopened' | null>(
+    () => (firstRunDecision === 'show' ? 'first-run' : null)
+  );
+  useEffect(() => {
+    // Recorded for the next load: by then this one will have saved settings,
+    // and without a note a newcomer who left unanswered would look like a
+    // player from before the question existed.
+    const record = firstRunAnswerToRecord(firstRunDecision, readFirstRunAnswer());
+    if (record) writeFirstRunAnswer(record);
+  }, [firstRunDecision]);
+  // New Game normally opens on the board in front of the reader. The first-run
+  // answer "I know the rules" opens it on a small board against a gentle bot
+  // instead, and only that once.
+  const [newGamePreset, setNewGamePreset] = useState<typeof FIRST_GAME_SETUP | null>(null);
 
   // Same idea for the audio device: building it cost 89ms inside the click
   // that placed the first stone. Only when sound is actually on.
@@ -891,6 +931,16 @@ export const Layout: React.FC = () => {
     aiOwnershipAttachPenalty: settings.aiOwnershipAttachPenalty,
     aiOwnershipTenukiPenalty: settings.aiOwnershipTenukiPenalty,
   };
+  // The bot is the named persona's settings over the current ones, exactly as
+  // picking it by hand in New Game would leave them.
+  const firstGameAiConfig = (preset: typeof FIRST_GAME_SETUP): AiConfigValues => {
+    const persona = BOT_PERSONAS.find((candidate) => candidate.id === preset.personaId);
+    return {
+      ...defaultAiConfig,
+      ...(persona ? (botPersonaAiPatch(persona) as Partial<AiConfigValues>) : {}),
+      opponent: preset.aiColor,
+    };
+  };
   const defaultTimerConfig: TimerConfigValues = {
     mode: settings.timerMainTimeMinutes > 0 || settings.timerByoPeriods > 0 ? 'byo-yomi' : 'none',
     mainTimeMinutes: settings.timerMainTimeMinutes,
@@ -1140,6 +1190,10 @@ export const Layout: React.FC = () => {
     markCurrentGameClean(sgf);
     clearAutoSavedGame();
     setAutoSaveStatus(null);
+    // Only a save names the snapshot it wrote; loads and new games pass none.
+    // A saved game is the plainest sign of someone who will be back, which is
+    // when the install card is worth showing.
+    if (sgf !== undefined) markPwaInstallEngaged();
   }, [generateCurrentSgf, markCurrentGameClean]);
 
   const setLoadedLibraryFile = useCallback((id: string | null, name?: string | null) => {
@@ -2170,9 +2224,10 @@ export const Layout: React.FC = () => {
     return true;
   }, [settings.katagoModelUrl, toast, updateSettings]);
 
-  const openNewGameWithGuard = useCallback(async () => {
+  const openNewGameWithGuard = useCallback(async (preset: typeof FIRST_GAME_SETUP | null = null) => {
     setMenuOpen(false);
     if (!(await prepareForGameReplacement())) return;
+    setNewGamePreset(preset);
     setIsNewGameOpen(true);
   }, [prepareForGameReplacement]);
 
@@ -2204,6 +2259,39 @@ export const Layout: React.FC = () => {
     toast,
   ]);
 
+  const skipFirstRunChooser = () => {
+    // Only the first visit records a skip; closing it when asked again from
+    // Settings leaves the earlier answer as it was.
+    if (firstRunChooser === 'first-run') writeFirstRunAnswer('skipped');
+    setFirstRunChooser(null);
+  };
+
+  /**
+   * Apply a first-run answer and take the player where it points. Each landing
+   * is something the app already has: the lessons, New Game with a first game
+   * set up, or simply staying put -- on a phone that is the home screen, which
+   * is where a first visit already is.
+   */
+  const chooseFirstRunLevel = (choice: FirstRunChoice) => {
+    const option = getFirstRunOption(choice);
+    writeFirstRunAnswer(choice);
+    setFirstRunChooser(null);
+    updateSettings(option.settings);
+    toast(describeFirstRunSettings(option.settings), 'success');
+    if (option.landing === 'lessons') {
+      // As the home screen's own Lessons action does: close it, and come back
+      // to it when the lessons close.
+      if (isMobile && mobileHomeOpen) {
+        closeMobileHome();
+        setLessonsReturnHome(true);
+      }
+      setIsLessonsOpen(true);
+    } else if (option.landing === 'first-game') {
+      if (isMobile && mobileHomeOpen) closeMobileHome();
+      void openNewGameWithGuard(FIRST_GAME_SETUP);
+    }
+  };
+
   // Unsupported sizes fall back to 19x19 with the stones scattered across
   // it. Call after loadGame:
   // it reports what the file asked for and what it actually opened at.
@@ -2225,6 +2313,8 @@ export const Layout: React.FC = () => {
     setLoadedLibraryFile(null);
     setLoadedExternalFile({ kind: 'file', name: sourceName || getImportedSgfNameFromProperties(parsed.tree?.props, 'Loaded SGF') });
     markCurrentGameCleanAndClearAutoSave();
+    // Opening a game of their own is using the app; the install card may show.
+    markPwaInstallEngaged();
     const sizeNotice = boardSizeCoercionNotice(text);
     toast(
       appendRestoredAnalysisSummary(`Loaded "${sourceName || 'SGF'}".`, restoredAnalysisCount)
@@ -2292,6 +2382,7 @@ export const Layout: React.FC = () => {
         if (node) store.jumpToNode(node);
       }
       markCurrentGameCleanAndClearAutoSave();
+      markPwaInstallEngaged();
       const sizeNotice = boardSizeCoercionNotice(sgfText);
       if (sizeNotice) toast(sizeNotice, 'info');
       return true;
@@ -2427,6 +2518,7 @@ export const Layout: React.FC = () => {
       setLoadedLibraryFile(null);
       setLoadedExternalFile({ kind: 'pasted', name: getImportedSgfNameFromProperties(parsed.tree?.props, name) });
       markCurrentGameCleanAndClearAutoSave();
+      markPwaInstallEngaged();
       setIsProGamesOpen(false);
       navigateEnd();
       toast(appendRestoredAnalysisSummary(`Loaded ${name}.`, restoredAnalysisCount), 'success');
@@ -2459,6 +2551,7 @@ export const Layout: React.FC = () => {
             }
       );
       markCurrentGameCleanAndClearAutoSave();
+      markPwaInstallEngaged();
       const sizeNotice = boardSizeCoercionNotice(result.sgf);
       toast(
         appendRestoredAnalysisSummary(
@@ -3665,6 +3758,26 @@ export const Layout: React.FC = () => {
         keywords: ['preferences', 'configuration', 'model', 'backend', 'webgpu', 'upload'],
       },
       {
+        id: 'choose-level',
+        label: 'Choose your level (new to Go, kyu, dan)',
+        category: 'Help & Settings',
+        run: () => openSimpleModal(() => setFirstRunChooser('reopened')),
+        keywords: ['welcome', 'beginner', 'first run', 'onboarding', 'student level', 'simple', 'pro', 'getting started'],
+      },
+      {
+        id: 'toggle-layout-preset',
+        label: settings.layoutPreset === 'simple' ? 'Switch to the Pro layout' : 'Switch to the Simple layout',
+        category: 'Help & Settings',
+        run: () => {
+          const layoutPreset = settings.layoutPreset === 'simple' ? 'pro' : 'simple';
+          updateSettings({ layoutPreset });
+          toast(layoutPreset === 'simple'
+            ? 'Simple layout: the densest panels and buttons are tucked away.'
+            : 'Pro layout: every panel and button is back.', 'info');
+        },
+        keywords: ['layout', 'simple', 'pro', 'beginner', 'expert', 'declutter', 'panels'],
+      },
+      {
         id: 'keyboard-help',
         label: 'Open keyboard shortcuts',
         category: 'Help & Settings',
@@ -3847,6 +3960,7 @@ export const Layout: React.FC = () => {
   );
 
   const gamepadBlockedByOverlay = Boolean(
+    firstRunChooser ||
     isSettingsOpen ||
     isAboutOpen ||
     autoSaveRecovery ||
@@ -3967,10 +4081,18 @@ export const Layout: React.FC = () => {
         }}
       >
       <Suspense fallback={<LazyModalFallback />}>
-        {isSettingsOpen && <SettingsModal focusModel={settingsFocusModel} onClose={() => {
-          setIsSettingsOpen(false);
-          setSettingsFocusModel(false);
-        }} />}
+        {isSettingsOpen && <SettingsModal
+          focusModel={settingsFocusModel}
+          onClose={() => {
+            setIsSettingsOpen(false);
+            setSettingsFocusModel(false);
+          }}
+          onChooseLevel={() => {
+            setIsSettingsOpen(false);
+            setSettingsFocusModel(false);
+            setFirstRunChooser('reopened');
+          }}
+        />}
         {isAboutOpen && (
           <AboutDialog
             onClose={() => setIsAboutOpen(false)}
@@ -4129,7 +4251,10 @@ export const Layout: React.FC = () => {
         {isNewGameOpen && (
           <NewGameModal
             teachModeOn={isTeachMode}
-            onClose={() => setIsNewGameOpen(false)}
+            onClose={() => {
+              setIsNewGameOpen(false);
+              setNewGamePreset(null);
+            }}
             defaultSetupPosition={{
               enabled: false,
               untilMove: settings.setupPositionMove,
@@ -4236,6 +4361,7 @@ export const Layout: React.FC = () => {
             }
             markCurrentGameCleanAndClearAutoSave();
             setIsNewGameOpen(false);
+            setNewGamePreset(null);
           }}
             defaultKomi={komi}
             defaultRules={settings.gameRules}
@@ -4244,10 +4370,11 @@ export const Layout: React.FC = () => {
             // work because `loadGame` wrote the file's size into the settings,
             // which dragged the file's *handicap* in with it. Reading the live
             // board keeps the convenience without touching the setting.
-            defaultBoardSize={boardSize}
-            defaultHandicap={settings.defaultHandicap}
+            defaultBoardSize={newGamePreset?.boardSize ?? boardSize}
+            defaultHandicap={newGamePreset?.handicap ?? settings.defaultHandicap}
             defaultInfo={defaultGameInfo}
-            defaultAiConfig={defaultAiConfig}
+            defaultAiConfig={newGamePreset ? firstGameAiConfig(newGamePreset) : defaultAiConfig}
+            defaultPersonaId={newGamePreset?.personaId ?? null}
             defaultTimerConfig={defaultTimerConfig}
           />
         )}
@@ -4972,6 +5099,7 @@ export const Layout: React.FC = () => {
                     scoreDisabled={isEditMode || isInsertMode || isSelectingRegionOfInterest}
                     editShortcut={layoutShortcutLabels['toggle-edit-mode']}
                     scoreShortcut={layoutShortcutLabels['toggle-scoring']}
+                    modeActionsInline={getLayoutSurfaces(settings.layoutPreset).inlineModeActions}
                   />
                 </div>
               )}
@@ -5010,6 +5138,13 @@ export const Layout: React.FC = () => {
             <span className="hidden lg:inline">Exit focus</span>
           </button>
         </div>
+      )}
+      {firstRunChooser && (
+        <FirstRunChooser
+          reopened={firstRunChooser === 'reopened'}
+          onChoose={chooseFirstRunLevel}
+          onSkip={skipFirstRunChooser}
+        />
       )}
       {pendingResignPlayer && (
         <ResignConfirmModal

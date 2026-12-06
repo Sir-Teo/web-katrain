@@ -272,6 +272,12 @@
     display: none;
   }
 
+  /* The Simple layout keeps Edit and Score in the More sheet at every width,
+     not only on the narrow phones the rules below shed them on. */
+  .mobile-bottom-overflow-mode-actions.mobile-bottom-overflow-mode-actions--shown {
+    display: grid;
+  }
+
   /* Keep the primary review strip genuinely touch-sized even when the mobile
      root font scale makes Tailwind's rem-based min-h-11 smaller than 44px. */
   .mobile-bottom-controls button {

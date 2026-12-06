@@ -43,6 +43,7 @@ import {
   loadedModuleUrl,
   navigate,
   setViewport,
+  skipFirstRunQuestion,
   sleep,
   waitForExpression,
 } from './lib/browser.mjs';
@@ -1056,6 +1057,22 @@ async function main() {
     // a real browser tab does while someone is looking at it -- the state every
     // assertion below is written about.
     await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
+    await skipFirstRunQuestion(cdp);
+    // The install card waits until the app has been used for something, and
+    // this sweep was written with the card able to appear from the first load.
+    // Marking it earned keeps the sweep measuring the states it always has;
+    // the deferral itself is covered by unit tests.
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: `
+        try {
+          if (localStorage.getItem('web-katrain:pwa-install-engaged:v1') === null) {
+            localStorage.setItem('web-katrain:pwa-install-engaged:v1', 'true');
+          }
+        } catch {
+          // No storage, so no card to offer either.
+        }
+      `,
+    });
     // Layout shift is the one kind of breakage the measurements below cannot
     // see: every box can be the right size and in the right place by the time
     // they run, and the page can still have thrown its content around getting
@@ -3500,6 +3517,14 @@ async function main() {
           selector: '[aria-labelledby="pro-games-title"]',
           closeLabel: 'Close pro game library',
           open: openViaPalette('pro-games'),
+        });
+        // Reopened, so closing it changes no setting. The first-visit form is
+        // the same markup with Skip in place of Cancel.
+        await smokeModal({
+          name: 'choose level',
+          selector: '[aria-labelledby="first-run-title"]',
+          closeLabel: 'Close without changing anything',
+          open: openViaPalette('choose-level'),
         });
         // Two more that only act on submit, so opening and closing one changes
         // nothing: the print preview renders the kifu it would print, and the

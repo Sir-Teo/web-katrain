@@ -33,6 +33,8 @@ export interface SettingsSearchEntry {
  * drift apart, so a control added to the modal cannot quietly go unsearchable.
  */
 export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
+  // Searched by both layout names and by what someone new would type.
+  { id: 'settings-layout-preset', tab: 'general', label: "Layout (Simple / Pro)", keywords: ['simple', 'pro', 'beginner', 'expert', 'declutter', 'experience', 'level'] },
   { id: 'settings-show-coordinates', tab: 'general', label: "Show Coordinates" },
   { id: 'settings-next-move-preview', tab: 'general', label: "Next Move Preview" },
   { id: 'settings-show-move-numbers', tab: 'general', label: "Show Move Numbers" },

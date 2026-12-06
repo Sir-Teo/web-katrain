@@ -10,6 +10,7 @@ import { ENGINE_MAX_TIME_MS, ENGINE_MAX_VISITS } from '../engine/katago/limits';
 import { clampAnalysisVisits } from '../utils/visitPresets';
 import { computeNodePointsLost, DEFAULT_EVAL_THRESHOLDS } from '../utils/nodeAnalysis';
 import { DEFAULT_STUDENT_LEVEL, getEffectiveEvalThresholds, getEffectiveMistakeThreshold, isStudentLevel } from '../utils/studentLevel';
+import { DEFAULT_LAYOUT_PRESET, isLayoutPreset } from '../utils/layoutPreset';
 import { KATAGO_HUMAN_MODEL_URL, KATAGO_RECOMMENDED_MODEL_URL, KATAGO_SMALL_MODEL_PATH } from '../engine/katago/modelDefaults';
 import { KATAGO_HUMAN_PROFILE_DEFAULT } from '../engine/katago/searchParams';
 import { decodeKaTrainKt, kaTrainAnalysisToAnalysisResult } from '../utils/katrainSgfAnalysis';
@@ -643,6 +644,7 @@ export function normalizeStoredSettings(
         'pick', 'local', 'tenuki', 'territory', 'influence', 'jigo', 'simple', 'settle',
       )],
       ['studentLevel', isStudentLevel],
+      ['layoutPreset', isLayoutPreset],
       ['teachNumUndoPrompts', (value) =>
         Array.isArray(value) && value.every((item) => typeof item === 'number' && Number.isFinite(item))],
     ];
@@ -1445,6 +1447,9 @@ const defaultSettings: GameSettings = {
   uiTheme: 'system',
   uiDensity: 'comfortable',
   analysisExperience: 'coach',
+  // Pro is the layout the app has always had, so anyone whose settings predate
+  // the preset -- and anyone who skips the first-run question -- keeps it.
+  layoutPreset: DEFAULT_LAYOUT_PRESET,
   gamepadNavigation: true,
   hapticFeedback: true,
   defaultBoardSize: DEFAULT_BOARD_SIZE,

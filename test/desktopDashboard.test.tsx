@@ -54,8 +54,11 @@ describe('DesktopDashboard', () => {
     expect(source).toContain("sectionHead('gameinfo', 'Game info', 'info')");
     expect(source).toContain('<GameInfoPanel />');
     // Closed by default: the strip already carries the summary, and opening it
-    // would push the game tree down for everyone.
-    expect(source).toMatch(/useState\(\{\s*gameinfo: false,/);
+    // would push the game tree down for everyone. The open sections come from
+    // the layout preset table, which keeps it closed in both presets.
+    expect(source).toContain('useState(() => ({ ...surfaces.dashboardSections }))');
+    const presets = readFileSync('src/utils/layoutPreset.ts', 'utf8');
+    expect(presets.match(/dashboardSections: Object\.freeze\(\{\s*gameinfo: false,/g) ?? []).toHaveLength(2);
     expect(source).not.toContain('strict\n                superset');
   });
 

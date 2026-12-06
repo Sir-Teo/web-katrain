@@ -100,6 +100,12 @@ interface BottomControlBarProps {
   scoreDisabled?: boolean;
   editShortcut?: string;
   scoreShortcut?: string;
+  /**
+   * Edit and Score as icons in the bar itself. The Simple layout turns this
+   * off and they sit in the More sheet instead, as they already do on the
+   * narrowest phones.
+   */
+  modeActionsInline?: boolean;
 }
 
 export const BottomControlBar: React.FC<BottomControlBarProps> = ({
@@ -150,6 +156,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
   scoreDisabled = false,
   editShortcut,
   scoreShortcut,
+  modeActionsInline = true,
 }) => {
   const passBtnRef = useRef<HTMLButtonElement>(null);
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
@@ -606,7 +613,9 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
           </IconButton>
         </div>
 
-        {(onToggleEdit || onToggleScore) && (
+        {/* An active mode keeps its icon in the bar whatever the layout, so
+            the way back out is where the way in was. */}
+        {(onToggleEdit || onToggleScore) && (modeActionsInline || isEditMode || scoringMode) && (
           <div className="mobile-bottom-mode-actions flex items-center gap-1 sm:gap-1.5">
             {onToggleEdit && (
               <button
@@ -902,7 +911,12 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                   </button>
 
                   {(onToggleEdit || onToggleScore) && (
-                    <div className="mobile-bottom-overflow-mode-actions col-span-2 grid-cols-2 gap-1.5">
+                    <div
+                      className={[
+                        'mobile-bottom-overflow-mode-actions col-span-2 grid-cols-2 gap-1.5',
+                        modeActionsInline ? '' : 'mobile-bottom-overflow-mode-actions--shown',
+                      ].filter(Boolean).join(' ')}
+                    >
                       {onToggleEdit && (
                         <button type="button"
                           className={mobileMoreActionClass}

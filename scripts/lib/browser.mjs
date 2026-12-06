@@ -290,6 +290,27 @@ export async function chromeTarget(port, timeoutMs = 30_000) {
   );
 }
 
+/**
+ * A fresh browser profile is a first visit as far as the app can tell, and a
+ * first visit opens the welcome question over everything. Scripts that measure
+ * the app answer it as skipped before any page loads, which keeps the Pro
+ * layout their assertions were written against. Only an empty key is filled,
+ * so a run that sets an answer of its own keeps it.
+ */
+export async function skipFirstRunQuestion(cdp) {
+  await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `
+      try {
+        if (localStorage.getItem('web-katrain:first-run:v1') === null) {
+          localStorage.setItem('web-katrain:first-run:v1', 'skipped');
+        }
+      } catch {
+        // No storage: nothing to seed, and the app does not ask either.
+      }
+    `,
+  });
+}
+
 // Page.navigate acknowledges the request before the new document commits.
 // Match DOMContentLoaded to its loader ID so readiness probes cannot inspect
 // the previous board. Subscribe before navigating: events can precede replies.
