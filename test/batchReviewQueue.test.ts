@@ -1,0 +1,146 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  BATCH_KEY_SEARCHES_PER_GAME,
+  BATCH_PUZZLE_SEARCHES_PER_GAME,
+  estimateBatchRemainingMs,
+  formatBatchEta,
+  nextBatchJob,
+  normalizeBatchJob,
+  planBatchJobs,
+  resumeBatchJobs,
+  sortBatchJobs,
+  type BatchReviewGameInput,
+  type BatchReviewJob,
+} from '../src/utils/batchReviewQueue';
+import { createFakeIdb, mapStorage } from './helpers/fakeIndexedDb';
+
+const NOW = Date.UTC(2026, 11, 6, 12);
+
+const game = (key: string, positions = 50): BatchReviewGameInput => ({
+  gameKey: key,
+  positions,
+  sgf: `(;GM[1]SZ[9]GN[${key}];B[ee])`,
+  title: `Game ${key}`,
+  libraryItemId: `item-${key}`,
+});
+
+const job = (key: string, extra: Partial<BatchReviewJob> = {}): BatchReviewJob => ({
+  ...planBatchJobs([], [game(key)], NOW).jobs[0]!,
+  id: `job-${key}`,
+  ...extra,
+});
+
+describe('batch review queue', () => {
+  it('queues each game once, after what is already there', () => {
+    const existing = [job('a', { order: 3 }), job('b', { order: 4, status: 'done' })];
+    const { jobs, skipped } = planBatchJobs(existing, [game('a'), game('b'), game('c'), game('c'), game('d')], NOW);
+    expect(jobs.map((j) => j.gameKey)).toEqual(['c', 'd']);
+    expect(jobs.map((j) => j.order)).toEqual([5, 6]);
+    expect(skipped).toBe(3);
+    expect(jobs[0]).toMatchObject({ status: 'queued', phase: null, done: 0, total: 0, addedAt: NOW, libraryItemId: 'item-c', positions: 50 });
+  });
+
+  it('queues a reviewed game again only when asked, and never one still waiting', () => {
+    const existing = [job('a', { status: 'done' }), job('b', { status: 'running' }), job('c', { status: 'failed' }), job('d', { status: 'canceled' })];
+    expect(planBatchJobs(existing, [game('a'), game('b'), game('c'), game('d')], NOW).jobs.map((j) => j.gameKey)).toEqual(['c', 'd']);
+    expect(planBatchJobs(existing, [game('a'), game('b')], NOW, { again: true }).jobs.map((j) => j.gameKey)).toEqual(['a']);
+  });
+
+  it('runs the earliest queued job next', () => {
+    const jobs = [job('a', { order: 2 }), job('b', { order: 1, status: 'done' }), job('c', { order: 3 })];
+    expect(nextBatchJob(jobs)?.gameKey).toBe('a');
+    expect(nextBatchJob([job('x', { status: 'failed' })])).toBeNull();
+    expect(sortBatchJobs([jobs[2]!, jobs[0]!, jobs[1]!]).map((j) => j.gameKey)).toEqual(['b', 'a', 'c']);
+  });
+
+  it('puts a job a closed page left running back in the queue, ahead as it was', () => {
+    const jobs = [
+      job('a', { order: 1, status: 'running', phase: 'keyMoves', done: 7, total: 24, startedAt: NOW }),
+      job('b', { order: 2 }),
+      job('c', { order: 0, status: 'done', phase: 'puzzles', done: 6, total: 6 }),
+    ];
+    const resumed = resumeBatchJobs(jobs);
+    expect(resumed[0]).toMatchObject({ status: 'queued', phase: null, done: 0, total: 0, startedAt: NOW });
+    expect(resumed[2]).toEqual(jobs[2]);
+    expect(nextBatchJob(resumed)?.gameKey).toBe('a');
+  });
+
+  it("estimates what is left from each job's phase", () => {
+    const rates = { passMs: 100, keyMs: 1000 };
+    const deep = (BATCH_KEY_SEARCHES_PER_GAME + BATCH_PUZZLE_SEARCHES_PER_GAME) * 1000;
+    expect(estimateBatchRemainingMs([job('a', { positions: 50 })], rates)).toBe(50 * 100 + deep);
+    expect(estimateBatchRemainingMs([job('a', { status: 'running', phase: 'pass', done: 20, total: 50 })], rates)).toBe(30 * 100 + deep);
+    expect(estimateBatchRemainingMs([job('a', { status: 'running', phase: 'keyMoves', done: 4, total: 24 })], rates))
+      .toBe((20 + BATCH_PUZZLE_SEARCHES_PER_GAME) * 1000);
+    expect(estimateBatchRemainingMs([job('a', { status: 'running', phase: 'puzzles', done: 1, total: 3 })], rates)).toBe(2000);
+    expect(estimateBatchRemainingMs([job('a', { status: 'done' }), job('b', { status: 'failed' })], rates)).toBe(0);
+  });
+
+  it('words the estimate for the panel', () => {
+    expect(formatBatchEta(0)).toBe('nearly done');
+    expect(formatBatchEta(20_000)).toBe('under a minute');
+    expect(formatBatchEta(60_000)).toBe('about 1 minute');
+    expect(formatBatchEta(25 * 60_000)).toBe('about 25 minutes');
+    expect(formatBatchEta(90 * 60_000)).toBe('about 1.5 hours');
+    expect(formatBatchEta(60 * 60_000)).toBe('about 1 hour');
+  });
+
+  it('reads back only jobs that hold together', () => {
+    const good = job('a');
+    expect(normalizeBatchJob(JSON.parse(JSON.stringify(good)))).toEqual(good);
+    expect(normalizeBatchJob({ ...good, sgf: '' })).toBeNull();
+    expect(normalizeBatchJob({ ...good, status: 'paused' })).toBeNull();
+    expect(normalizeBatchJob({ ...good, order: 'first' })).toBeNull();
+    expect(normalizeBatchJob({ ...good, phase: 'deep', done: -3, title: '' })).toMatchObject({ phase: null, done: 0, title: 'Untitled game' });
+    expect(normalizeBatchJob(null)).toBeNull();
+  });
+});
+
+describe('batch review queue storage', () => {
+  let idb: ReturnType<typeof createFakeIdb>;
+
+  beforeEach(() => {
+    vi.resetModules();
+    idb = createFakeIdb();
+    vi.stubGlobal('indexedDB', idb.factory);
+    vi.stubGlobal('localStorage', mapStorage());
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const storage = () => import('../src/utils/batchReviewQueue');
+
+  it('keeps the queue across a reload and resumes the job that was running', async () => {
+    const { writeBatchJobs, loadBatchJobs, batchQueueIsPersistent } = await storage();
+    expect(batchQueueIsPersistent()).toBe(true);
+    const a = job('a', { order: 1, status: 'running', phase: 'pass', done: 12, total: 50 });
+    const b = job('b', { order: 2 });
+    expect(await writeBatchJobs({ put: [a, b] })).toBe(true);
+
+    vi.resetModules();
+    const reloaded = await storage();
+    const jobs = reloaded.resumeBatchJobs(await reloaded.loadBatchJobs());
+    expect(reloaded.sortBatchJobs(jobs).map((j) => [j.gameKey, j.status])).toEqual([['a', 'queued'], ['b', 'queued']]);
+    expect(reloaded.nextBatchJob(jobs)?.id).toBe(a.id);
+
+    expect(await writeBatchJobs({ put: [{ ...b, status: 'done' }], remove: [a.id] })).toBe(true);
+    expect((await loadBatchJobs()).map((j) => [j.gameKey, j.status])).toEqual([['b', 'done']]);
+  });
+
+  it('says so when a write does not land, and reads an unreadable queue as empty', async () => {
+    const { writeBatchJobs, loadBatchJobs } = await storage();
+    idb.failWrites = true;
+    expect(await writeBatchJobs({ put: [job('a')] })).toBe(false);
+    idb.failWrites = false;
+    expect(await writeBatchJobs({ put: [job('a')] })).toBe(true);
+    idb.failReads = true;
+    expect(await loadBatchJobs()).toEqual([]);
+  });
+
+  it('works without IndexedDB, as a queue for this page only', async () => {
+    vi.stubGlobal('indexedDB', undefined);
+    const { writeBatchJobs, loadBatchJobs, batchQueueIsPersistent } = await storage();
+    expect(batchQueueIsPersistent()).toBe(false);
+    expect(await writeBatchJobs({ put: [job('a')] })).toBe(false);
+    expect(await loadBatchJobs()).toEqual([]);
+  });
+});
