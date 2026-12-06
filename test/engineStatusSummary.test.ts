@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { loadLocaleCatalog } from '../src/i18n/translate';
 import {
   getEngineActivityPresentation,
   formatEngineBackendLabel,
@@ -178,5 +179,35 @@ describe('engine status summary', () => {
     const running = getEngineStatusSummary({ status: 'ready', requestedBackend: 'webgpu', activeBackend: 'wasm', modelLabel: 'kata1-b18' });
     expect(running.backendKnown).toBe(true);
     expect(running.compactLabel).toBe('Ready fallback · CPU (WASM)');
+  });
+});
+
+describe('the engine status line in a translated locale', () => {
+  it('says the state, the tooltip and the pill in the chosen language, names left as reported', async () => {
+    await loadLocaleCatalog('ja');
+    const summary = getEngineStatusSummary({
+      status: 'ready',
+      requestedBackend: 'webgpu',
+      activeBackend: 'wasm',
+      modelLabel: 'kata1-b18',
+      modelUrl: '/models/kata1-b18.bin.gz',
+      locale: 'ja',
+    });
+
+    expect(summary.compactLabel).toBe('準備完了（代替） · CPU (WASM)');
+    expect(summary.title).toContain('状態：準備完了');
+    expect(summary.title).toContain('モデル：kata1-b18');
+    expect(summary.title).toContain('入手元：同梱');
+    // The id the components compare against stays English.
+    expect(summary.stateLabel).toBe('Ready');
+    const pill = getEngineActivityPresentation({
+      status: 'ready',
+      isAiThinking: false,
+      isGameAnalysisRunning: true,
+      isContinuousAnalysis: false,
+      isAnalysisMode: false,
+      locale: 'ja',
+    });
+    expect(pill.label).toBe('解析中…');
   });
 });
