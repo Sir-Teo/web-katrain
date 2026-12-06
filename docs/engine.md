@@ -293,6 +293,14 @@ network, the 231-move game, a 4-core machine shared with other work at load
 - "Review game" finished the first pass, with the graph and report usable, at
   166 s. It showed the summary at 201 s, with the same three key moments.
 
+The first pass does not cut its visits to fit a time budget, because a
+shallower search misses refutations and grades kinder. A build that held the
+pass to 250 ms a position (2-3 visits at that load) finished it at 77 s, but it
+graded the same game at 94% and 98% accuracy. The 8-visit pass gave 73% and
+70%, and the 25-visit fast review 63% and 64%. Even after its key moves,
+"Review game" grades a little kinder than Fast review, which searches every
+move deeper.
+
 A full analysis run redraws the app once a second rather than with every
 result. At 120 ms intervals the main thread was the bottleneck: one run took
 266 s, against 148 s once a second.

@@ -37,10 +37,11 @@ const isFastEngine = (engine: ReviewEngineContext): boolean =>
   engine.engineSource === 'local' || engine.backend === 'webgpu';
 
 /**
- * Visits per position for the pass: what the slow engines can afford over a
- * whole game in about half a minute, more where the engine is fast. Never more
- * than the fast-review setting, which is what the user asked a quick search to
- * cost.
+ * The pass's search: 8 visits on WASM and the CPU, 25 where the engine is
+ * fast, never more than the fast-review setting, which is what the user asked
+ * a quick search to cost. Fewer visits rank the moves worse and grade them
+ * kinder: a pass held to a minute with 2-3 visits read a pro game at 94% and
+ * 98% accuracy, against 73% and 70% at 8 visits (docs/engine.md).
  */
 export function reviewPassBudget(
   settings: Pick<GameSettings, 'katagoFastVisits'>,
