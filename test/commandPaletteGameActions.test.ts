@@ -79,9 +79,9 @@ describe('command palette game actions', () => {
     const layout = readFileSync(LAYOUT_PATH, 'utf8');
     const call = layout.indexOf('buildCommandPaletteCommands({');
     expect(call).toBeGreaterThan(-1);
-    const passed = layout.slice(call, layout.indexOf('});', call)).match(/\b\w+(?=,)/g) ?? [];
+    const passed: string[] = layout.slice(call, layout.indexOf('});', call)).match(/\b\w+(?=,)/g) ?? [];
     expect(passed).toContain('handleResign');
-    for (const match of layout.matchAll(/\n  const (handle\w+) = /g)) {
+    for (const match of layout.matchAll(/\n {2}const (handle\w+) = /g)) {
       if (passed.includes(match[1]!)) expect(match.index, match[1]).toBeLessThan(call);
     }
   });
