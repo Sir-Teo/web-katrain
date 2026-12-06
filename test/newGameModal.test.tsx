@@ -303,8 +303,10 @@ describe('teach mode offer', () => {
     // `toggleTeachMode` flips, and also switches analysis on. Calling it for a
     // box that was already ticked would turn the mode straight back off.
     const layout = readFileSync('src/components/Layout.tsx', 'utf8');
+    const host = readFileSync('src/components/layout/DialogHost.tsx', 'utf8');
     expect(layout).toContain('if (teachMode !== useGameStore.getState().isTeachMode)');
-    expect(layout).toContain('teachModeOn={isTeachMode}');
+    expect(host).toContain('const isTeachMode = useGameStore((state) => state.isTeachMode);');
+    expect(host).toContain('teachModeOn={isTeachMode}');
   });
 });
 

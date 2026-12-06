@@ -164,7 +164,7 @@ describe('the game put back at launch', () => {
   it('is not tried while a recovery copy is being offered, or after something else opened', () => {
     const layout = readFileSync('src/components/Layout.tsx', 'utf8');
     const effect = layout.slice(layout.indexOf('const recentRestoreCheckedRef'), layout.indexOf('const discardAutoSaveRecovery'));
-    expect(effect).toContain('if (autoSaveRecovery) return;');
+    expect(effect).toContain('if (autoSaveRecoveryOpen) return;');
     expect(effect).toContain('currentRoot !== startRoot || currentRoot.children.length > 0');
     expect(effect).toContain('markCurrentGameCleanAndClearAutoSave();');
   });

@@ -27,20 +27,23 @@ describe('LazyModalBoundary', () => {
   });
 
   it('wraps every lazily loaded dialog, and names the cause it can recognise', () => {
-    const layout = readFileSync('src/components/Layout.tsx', 'utf8');
+    const host = readFileSync('src/components/layout/DialogHost.tsx', 'utf8');
 
-    // One Suspense holds all 16 dialogs, and Suspense does not catch errors,
-    // so the boundary has to sit outside it.
-    const open = layout.indexOf('<LazyModalBoundary');
-    const suspense = layout.indexOf('<Suspense fallback={<LazyModalFallback />}>');
-    const close = layout.indexOf('</LazyModalBoundary>');
+    // Each dialog on the stack gets a Suspense of its own, and Suspense does
+    // not catch errors, so the boundary has to sit outside it.
+    const open = host.indexOf('<LazyModalBoundary');
+    const suspense = host.indexOf('<Suspense fallback={<LazyModalFallback />}>');
+    const close = host.indexOf('</LazyModalBoundary>');
     expect(open).toBeGreaterThan(-1);
     expect(open).toBeLessThan(suspense);
-    expect(layout.indexOf('</Suspense>', suspense)).toBeLessThan(close);
+    expect(host.indexOf('</Suspense>', suspense)).toBeLessThan(close);
+    // A dialog that could not load comes off the stack, rather than staying
+    // open and invisible.
+    expect(host.slice(open, suspense)).toContain('closeDialog(entry.id);');
 
     // A deploy is news, not a fault.
-    expect(layout).toContain("'Web KaTrain has been updated. Reload to open this.'");
-    expect(layout).toContain("stale ? 'info' : 'error'");
+    expect(host).toContain("'Web KaTrain has been updated. Reload to open this.'");
+    expect(host).toContain("stale ? 'info' : 'error'");
   });
 
   it('marks the click while the chunk is still coming', () => {
