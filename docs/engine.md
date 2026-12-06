@@ -15,6 +15,8 @@ use a native KataGo instead ([Local KataGo](#local-katago)).
 | `featuresV7Fast.ts`, `positionInputsV7.ts` | Board to v7 input planes: history, ko, liberties, ladders, area features. |
 | `fastBoard.ts` | Compact board: legality, ko, captures, ladders, board size. |
 | `analyzeMcts.ts` | The search: PUCT, play selection, PVs, ownership. |
+| `evaluator.ts` | Network evaluation for the search: input planes, batches, read-back, root symmetries. |
+| `nnCache.ts` | Network outputs kept by their inputs, across the worker's searches. |
 | `evalV8.ts` | Post-processing of value and score outputs. |
 | `backendModules.ts` | Loads each TensorFlow.js backend when it is first selected. |
 | `backendFallback.ts`, `backendSelfCheck.ts` | Backend order, and the WebGPU-against-WASM check. |
@@ -204,8 +206,24 @@ root without changing the policy shown; "Analyze without the top move" uses the
 first.
 
 The leaves use random symmetries; the root, whose numbers the reader sees, uses
-a fixed one, averaging several when the backend is fast enough
-(`rootSymmetrySamplesForBackend`).
+a fixed one or averages several. The backend sets the most (8 on WebGPU, 4 on
+WASM, 1 on CPU; `rootSymmetrySamplesForBackend`), and the worker passes a
+100 ms budget (`ROOT_EVAL_BUDGET_MS`): the search waits for the root
+evaluation, on every re-root too, so it averages only as many as the measured
+batch latency says fit. On single-threaded WASM at 19x19 the bundled net gets
+one or two instead of four, and a re-root went from 136 ms to 56 ms. Before
+anything is measured one symmetry is timed and more are added while they fit.
+
+The worker's searches share a cache of network outputs (`nnCacheFor`, 64 MB,
+least recently used out first, emptied when the network changes). The key is a
+hash of the input planes themselves plus the symmetry, so it covers everything
+the inputs encode: stones, history, ko, komi, rules, side to move. Leaves with a
+random symmetry take whichever one the cache holds, as in KataGo. With the
+bundled net on 9x9, fresh 200-visit searches of eight consecutive positions
+found 9-19% of their evaluations cached over two runs (26-40% with pre-root
+history in the inputs, since the default `ignorePreRootHistory` makes the same
+position at another depth a different input); searching the same positions
+again found 87-90%.
 
 ## Human-like Moves
 
@@ -218,6 +236,13 @@ at the configured rank. Profiles are KataGo's: `rank_20k` to `rank_9d`,
 
 The `human` AI samples that policy at full temperature, as KataGo recommends for
 imitating a rank; passing is left to the engine.
+
+With a human policy the search also adds the five moves it rates highest to the
+root's candidates and, with `humanSlRootExploreProb`, leaves the root by it on
+that share of playouts. Both belong to one position: re-rooting the tree on the
+move played drops them, unless the caller passes the new position's human policy
+(`reRootToChild({ ..., humanPolicy })`), which applies the same move count and
+probabilities to it.
 
 ### Playing level
 

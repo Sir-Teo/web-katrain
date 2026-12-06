@@ -1,10 +1,7 @@
-import { historyFeaturesV7 } from './historyV7';
-import * as tf from '@tensorflow/tfjs-core';
 import { batchLatencyTrackerFor, treeBatchCap } from './adaptiveBatch';
 import type { BoardState, FloatArray, GameRules, Move, Player, RegionOfInterest } from '../../types';
 import { getAnimationNow } from '../../utils/animationFrame';
 import { formatGtpMove } from '../../lib/gtp';
-import { postprocessKataGoV8 } from './evalV8';
 import type { KataGoModelV8Tf } from './modelV8';
 import {
   expectedWhiteScoreValue,
@@ -27,8 +24,6 @@ import {
   opponentOf,
   playMove,
   undoMove,
-  computeLadderFeaturesV7KataGoInto,
-  computeLadderedStonesV7KataGoInto,
   computeAreaMapV7KataGoInto,
   computePassAliveAreaInto,
   isAdjacentToColor,
@@ -49,52 +44,41 @@ import {
   packHashKey,
   simpleRepetitionBoundGt,
 } from './graphHash';
-import { fillInputsV7Fast, type RecentMove } from './featuresV7Fast';
-import { areaFeatureModeForRules, groupTaxPerRegion, isAreaScoring, isSuicideLegal, rulesOf } from '../../utils/goRules';
+import type { RecentMove } from './featuresV7Fast';
+import { groupTaxPerRegion, isAreaScoring, isSuicideLegal, rulesOf } from '../../utils/goRules';
 import { POLICY_OPTIMISM, ROOT_POLICY_OPTIMISM } from './searchParams';
+import { activatedOwnership, clampRootSymmetrySamples, evaluateBatch, evaluateRootEval } from './evaluator';
+import type { NnCache } from './nnCache';
+import { NUM_SYMMETRIES, getSymPosMap } from './symmetry';
 
 import { createSuperkoHistory, type SuperkoHistory } from './superkoHistory';
 
 export type OwnershipMode = 'none' | 'root' | 'tree';
 
-type PolicyValueOutput = ReturnType<KataGoModelV8Tf['forwardPolicyValue']>;
-type PolicyValueOwnershipOutput = ReturnType<KataGoModelV8Tf['forward']>;
+export { ROOT_EVAL_BUDGET_MS, rootSymmetrySamplesForBackend } from './evaluator';
 
-const hasOwnership = (out: PolicyValueOutput | PolicyValueOwnershipOutput): out is PolicyValueOwnershipOutput => {
-  return 'ownership' in out;
-};
+/** A PV as reported for one root candidate, with the child visits it was built at. */
+type PvCache = { visits: number; depth: number; moves: number[]; pvVisits: number[]; pvEdgeVisits: number[] };
 
-type Edge = {
-  move: number; // 0..360 or PASS_MOVE
-  prior: number;
-  child: Node | null;
-  /**
-   * KataGo's edge visits, which lag the child's own visit count whenever a
-   * weightless playout evaluated the child without the parent paying for it.
-   * The parent only owns the fraction of the child's weight its edge visits bought.
-   */
-  visits: number;
-  pvCache?: { visits: number; depth: number; moves: number[]; pvVisits: number[]; pvEdgeVisits: number[] };
-};
-
-/** KataGo NodeStats::childWeight (cpp/search/searchnode.h). */
-function edgeChildWeight(edge: Edge): number {
-  const child = edge.child;
+/**
+ * KataGo NodeStats::childWeight (cpp/search/searchnode.h): the share of a child's
+ * weight that its parent's edge visits paid for.
+ */
+function edgeChildWeight(child: Node | null, edgeVisits: number): number {
   if (!child) return 0;
   const childVisits = child.visits;
-  if (childVisits <= 0 || edge.visits <= 0) return 0;
-  if (edge.visits >= childVisits) return child.weightSum;
-  return (child.weightSum * edge.visits) / childVisits;
+  if (childVisits <= 0 || edgeVisits <= 0) return 0;
+  if (edgeVisits >= childVisits) return child.weightSum;
+  return (child.weightSum * edgeVisits) / childVisits;
 }
 
 /** KataGo NodeStats::childWeightSq. */
-function edgeChildWeightSq(edge: Edge): number {
-  const child = edge.child;
+function edgeChildWeightSq(child: Node | null, edgeVisits: number): number {
   if (!child) return 0;
   const childVisits = child.visits;
-  if (childVisits <= 0 || edge.visits <= 0) return 0;
-  if (edge.visits >= childVisits) return child.weightSqSum;
-  return (child.weightSqSum * edge.visits) / childVisits;
+  if (childVisits <= 0 || edgeVisits <= 0) return 0;
+  if (edgeVisits >= childVisits) return child.weightSqSum;
+  return (child.weightSqSum * edgeVisits) / childVisits;
 }
 
 type ExpandScratch = {
@@ -163,11 +147,81 @@ class Node {
   ownership: Float32Array | null = null; // len 361, +1 black owns, -1 white owns
   inFlight = 0;
   pendingEval = false;
-  edges: Edge[] | null = null;
+
+  /*
+   * The candidate moves ("edges"), set when the node is expanded. They are typed
+   * arrays rather than an object per move: a 19x19 node with every legal move as
+   * a candidate used to hold some 360 edge objects, 28 KB, nearly all of them for
+   * moves the search never tried.
+   *
+   * Order: by prior, best first (ties by move), then any forced moves, then the
+   * pass.
+   */
+  /** Candidate moves, or null until the node is expanded. */
+  moves: Int16Array | null = null;
+  /** Each candidate's prior, parallel to `moves`. */
+  priors: Float64Array | null = null;
+  /**
+   * Children by candidate index, created as playouts first reach them. Only as
+   * long as the last candidate ever tried, so every candidate past its end is
+   * known to have no child. Null until the first child.
+   */
+  children: Array<Node | null> | null = null;
+  /**
+   * KataGo's edge visits, parallel to `children`. They lag the child's own visit
+   * count whenever a weightless playout evaluated the child without the parent
+   * paying for it, and the parent only owns the share of the child's weight its
+   * edge visits bought.
+   */
+  edgeVisits: number[] | null = null;
 
   constructor(playerToMove: StoneColor) {
     this.playerToMove = playerToMove;
   }
+}
+
+/** How many candidate moves an expanded node has; 0 before expansion. */
+function candidateCount(node: Node): number {
+  return node.moves ? node.moves.length : 0;
+}
+
+/** How many candidates, from the first, may have a child. Every later one has none. */
+function triedCount(node: Node): number {
+  return node.children ? node.children.length : 0;
+}
+
+function childAt(node: Node, index: number): Node | null {
+  const children = node.children;
+  return children !== null && index < children.length ? children[index]! : null;
+}
+
+function edgeVisitsAt(node: Node, index: number): number {
+  const visits = node.edgeVisits;
+  return visits !== null && index < visits.length ? visits[index]! : 0;
+}
+
+/** Attaches a child at a candidate index, growing the child arrays as needed. */
+function setChild(node: Node, index: number, child: Node, edgeVisits = 0): void {
+  let children = node.children;
+  let visits = node.edgeVisits;
+  if (children === null || visits === null) {
+    children = [];
+    visits = [];
+    node.children = children;
+    node.edgeVisits = visits;
+  }
+  while (children.length <= index) {
+    children.push(null);
+    visits.push(0);
+  }
+  children[index] = child;
+  visits[index] = edgeVisits;
+}
+
+/** One more edge visit for the candidate at `index`, which has a child. */
+function addEdgeVisit(node: Node, index: number): void {
+  const visits = node.edgeVisits!;
+  visits[index] = visits[index]! + 1;
 }
 
 function playerToColor(p: Player): StoneColor {
@@ -647,10 +701,25 @@ function expandNode(args: {
     return topMoves[a]! - topMoves[b]!;
   });
 
-  const edges: Edge[] = [];
+  let forcedCount = 0;
+  if (forcedMoves) {
+    for (let i = 0; i < moveCount; i++) {
+      const move = movesScratch[i]!;
+      if (forcedMoves[move] === 1 && !(allowedMoves && allowedMoves[move] === 0)) forcedCount++;
+    }
+  }
+  const count = order.length + forcedCount + 1;
+  // One buffer for both: a typed array and its buffer cost some 180 bytes of
+  // their own, which is more than a small node's candidates.
+  const buffer = new ArrayBuffer(count * (Float64Array.BYTES_PER_ELEMENT + Int16Array.BYTES_PER_ELEMENT));
+  const priors = new Float64Array(buffer, 0, count);
+  const moves = new Int16Array(buffer, count * Float64Array.BYTES_PER_ELEMENT, count);
+  let k = 0;
   for (let i = 0; i < order.length; i++) {
     const idx = order[i]!;
-    edges.push({ move: topMoves[idx]!, prior: topPriors[idx]!, child: null, visits: 0 });
+    moves[k] = topMoves[idx]!;
+    priors[k] = topPriors[idx]!;
+    k++;
   }
   if (forcedMoves) {
     // Their real policy prior, so the search still treats them on their merits;
@@ -659,12 +728,18 @@ function expandNode(args: {
       const move = movesScratch[i]!;
       if (forcedMoves[move] !== 1) continue;
       if (allowedMoves && allowedMoves[move] === 0) continue;
-      edges.push({ move, prior: priorsScratch[i]!, child: null, visits: 0 });
+      moves[k] = move;
+      priors[k] = priorsScratch[i]!;
+      k++;
     }
   }
-  edges.push({ move: PASS_MOVE, prior: passPrior, child: null, visits: 0 });
+  moves[k] = PASS_MOVE;
+  priors[k] = passPrior;
 
-  node.edges = edges;
+  node.moves = moves;
+  node.priors = priors;
+  node.children = null;
+  node.edgeVisits = null;
 }
 
 async function buildRootEval(args: {
@@ -672,6 +747,9 @@ async function buildRootEval(args: {
   ownershipMode: OwnershipMode;
   rules: GameRules;
   rootSymmetrySamples?: number;
+  /** Fit the root symmetry count to this many milliseconds (see evaluateRootEval). */
+  rootEvalBudgetMs?: number;
+  nnCache: NnCache | null;
   komi: number;
   currentPlayer: Player;
   conservativePass: boolean;
@@ -733,6 +811,9 @@ async function buildRootEval(args: {
     includeOwnership,
     rules: args.rules,
     rootSymmetrySamples: args.rootSymmetrySamples,
+    rootEvalBudgetMs: args.rootEvalBudgetMs,
+    latencyTracker: args.rootEvalBudgetMs === undefined ? null : batchLatencyTrackerFor(args.model, BOARD_AREA),
+    cache: args.nnCache,
     policyOptimism: ROOT_POLICY_OPTIMISM,
     komi: args.komi,
     playoutDoublingAdvantage: args.playoutDoublingAdvantage,
@@ -783,7 +864,10 @@ async function buildRootEval(args: {
   });
   const rootPolicy = new Float32Array(BOARD_AREA + 1);
   const policyNode = args.node ?? new Node(playerToColor(args.currentPlayer));
-  const previousEdges = args.preserveExistingChildren === true ? policyNode.edges : null;
+  const preserve = args.preserveExistingChildren === true;
+  const previousMoves = preserve ? policyNode.moves : null;
+  const previousChildren = preserve ? policyNode.children : null;
+  const previousEdgeVisits = preserve ? policyNode.edgeVisits : null;
   expandNode({
     node: policyNode,
     stones: args.rootStones,
@@ -801,15 +885,18 @@ async function buildRootEval(args: {
     policyOutputScaling: args.outputScaleMultiplier,
     rootPolicyTemperature: args.rootPolicyTemperature,
   });
-  if (previousEdges && policyNode.edges) {
-    const previousByMove = new Map<number, Edge>();
-    for (const edge of previousEdges) previousByMove.set(edge.move, edge);
-    for (const edge of policyNode.edges) {
-      const previous = previousByMove.get(edge.move);
-      if (!previous) continue;
-      edge.child = previous.child;
-      edge.visits = previous.visits;
-      edge.pvCache = previous.pvCache;
+  if (previousMoves && previousChildren && previousEdgeVisits && policyNode.moves) {
+    // The children the node already has keep their place under their move, so
+    // re-expanding a root that was searched as a child keeps its subtree.
+    const previousByMove = new Map<number, number>();
+    for (let i = 0; i < previousChildren.length; i++) {
+      if (previousChildren[i]) previousByMove.set(previousMoves[i]!, i);
+    }
+    const moves = policyNode.moves;
+    for (let j = 0; j < moves.length; j++) {
+      const i = previousByMove.get(moves[j]!);
+      if (i === undefined) continue;
+      setChild(policyNode, j, previousChildren[i]!, previousEdgeVisits[i]!);
     }
   }
 
@@ -1119,26 +1206,57 @@ function buildSubtreeBiasKey(args: {
   pla: StoneColor;
 }): string {
   const { stones, libertyMap, move, parentMove, koPoint, pla } = args;
-  let key = `${pla}|${parentMove}|${move}|${koPoint}`;
-  if (move === PASS_MOVE) return key;
-
-  const x = move % BOARD_SIZE;
-  const y = (move / BOARD_SIZE) | 0;
-  const r = SUBTREE_BIAS_PATTERN_RADIUS;
-  const dxMin = Math.max(-r, -x);
-  const dxMax = Math.min(r, BOARD_SIZE - 1 - x);
-  const dyMin = Math.max(-r, -y);
-  const dyMax = Math.min(r, BOARD_SIZE - 1 - y);
-  key += '|';
-  for (let dy = dyMin; dy <= dyMax; dy++) {
-    for (let dx = dxMin; dx <= dxMax; dx++) {
-      const pos = (y + dy) * BOARD_SIZE + (x + dx);
-      const color = stones[pos] as StoneColor;
-      key += color === EMPTY ? '.' : color === BLACK ? (libertyMap[pos] === 1 ? 'b' : 'B') : libertyMap[pos] === 1 ? 'w' : 'W';
+  // Built as character codes and turned into one flat string at the end. Built
+  // with `+=`, every key was a chain of some thirty cons strings, and the table
+  // kept the whole chain alive: about 0.9 KB per node.
+  const codes = biasKeyCodes;
+  codes.length = 0;
+  pushDecimal(codes, pla);
+  codes.push(CHAR_PIPE);
+  pushDecimal(codes, parentMove);
+  codes.push(CHAR_PIPE);
+  pushDecimal(codes, move);
+  codes.push(CHAR_PIPE);
+  pushDecimal(codes, koPoint);
+  if (move !== PASS_MOVE) {
+    const x = move % BOARD_SIZE;
+    const y = (move / BOARD_SIZE) | 0;
+    const r = SUBTREE_BIAS_PATTERN_RADIUS;
+    const dxMin = Math.max(-r, -x);
+    const dxMax = Math.min(r, BOARD_SIZE - 1 - x);
+    const dyMin = Math.max(-r, -y);
+    const dyMax = Math.min(r, BOARD_SIZE - 1 - y);
+    codes.push(CHAR_PIPE);
+    for (let dy = dyMin; dy <= dyMax; dy++) {
+      for (let dx = dxMin; dx <= dxMax; dx++) {
+        const pos = (y + dy) * BOARD_SIZE + (x + dx);
+        const color = stones[pos] as StoneColor;
+        codes.push(
+          color === EMPTY
+            ? CHAR_EMPTY
+            : color === BLACK
+              ? libertyMap[pos] === 1 ? CHAR_BLACK_ATARI : CHAR_BLACK
+              : libertyMap[pos] === 1 ? CHAR_WHITE_ATARI : CHAR_WHITE
+        );
+      }
+      codes.push(CHAR_SLASH);
     }
-    key += '/';
   }
-  return key;
+  return String.fromCharCode.apply(null, codes);
+}
+
+const biasKeyCodes: number[] = [];
+const CHAR_PIPE = 0x7c; // |
+const CHAR_SLASH = 0x2f; // /
+const CHAR_EMPTY = 0x2e; // .
+const CHAR_BLACK = 0x42; // B
+const CHAR_BLACK_ATARI = 0x62; // b
+const CHAR_WHITE = 0x57; // W
+const CHAR_WHITE_ATARI = 0x77; // w
+
+function pushDecimal(codes: number[], value: number): void {
+  const text = String(value);
+  for (let i = 0; i < text.length; i++) codes.push(text.charCodeAt(i));
 }
 
 // KataGo useUncertainty defaults (cpp/program/setup.cpp): on, coeff 0.25, exponent 1,
@@ -1209,16 +1327,19 @@ const recomputeStatsPool: ChildWeightStats[] = [];
 const recomputeStatsWork: ChildWeightStats[] = [];
 
 function recomputeNodeStats(node: Node): void {
-  const edges = node.edges;
+  const children = node.children;
+  const edgeVisits = node.edgeVisits;
+  const priors = node.priors;
   const stats = recomputeStatsWork;
   stats.length = 0;
   let origTotalChildWeight = 0;
 
-  if (edges) {
-    for (const e of edges) {
-      const child = e.child;
-      if (!child || child.visits <= 0 || child.weightSum <= 0 || e.visits <= 0) continue;
-      const edgeWeight = edgeChildWeight(e);
+  if (children && edgeVisits && priors) {
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i]!;
+      const visits = edgeVisits[i]!;
+      if (!child || child.visits <= 0 || child.weightSum <= 0 || visits <= 0) continue;
+      const edgeWeight = edgeChildWeight(child, visits);
       const childUtility = child.utilityAvg;
       const idx = stats.length;
       let entry = recomputeStatsPool[idx];
@@ -1243,7 +1364,7 @@ function recomputeNodeStats(node: Node): void {
       entry.rawWeight = child.weightSum;
       entry.weightSqSum = child.weightSqSum;
       entry.selfUtility = node.playerToMove === BLACK ? childUtility : -childUtility;
-      entry.policy = e.prior;
+      entry.policy = priors[i]!;
       entry.value = child.valueAvg;
       entry.noResult = child.noResultAvg;
       entry.scoreLead = child.scoreLeadAvg;
@@ -1452,14 +1573,6 @@ function rootNodeStats(rootNode: Node): {
   };
 }
 
-function hasLadderCandidates(libertyMap: Uint8Array): boolean {
-  for (let i = 0; i < libertyMap.length; i++) {
-    const v = libertyMap[i]!;
-    if (v === 1 || v === 2) return true;
-  }
-  return false;
-}
-
 function buildLibertySeeds(args: {
   move: number;
   captureStack: number[];
@@ -1512,8 +1625,7 @@ function averageTreeOwnership(node: Node): { ownership: Float32Array; ownershipS
       return true;
     }
 
-    const edges = n.edges;
-    if (!edges || edges.length === 0) {
+    if (candidateCount(n) === 0) {
       accumulate(n.ownership, desiredProp);
       return true;
     }
@@ -1529,10 +1641,11 @@ function averageTreeOwnership(node: Node): { ownership: Float32Array; ownershipS
     const childWeights: number[] = [];
     const childNodes: Node[] = [];
 
-    for (const e of edges) {
-      const child = e.child;
+    const tried = triedCount(n);
+    for (let i = 0; i < tried; i++) {
+      const child = n.children![i]!;
       if (!child || child.visits <= 0) continue;
-      const w = edgeChildWeight(e);
+      const w = edgeChildWeight(child, n.edgeVisits![i]!);
       if (w <= 0) continue;
       childWeights.push(w);
       childNodes.push(child);
@@ -1685,6 +1798,18 @@ export function exploreScalingHuman(totalChildWeight: number): number {
   );
 }
 
+/** KataGo humanSLRootExploreProbWeightless / Weightful, as `create` was given them. */
+type HumanExploreProbs = { weightless: number; weightful: number };
+
+/** The root's human exploration for `policy`, or null when there is none to do. */
+function humanExploreFor(
+  policy: ArrayLike<number> | null | undefined,
+  probs: HumanExploreProbs
+): HumanExploreParams | null {
+  if (!policy || probs.weightless + probs.weightful <= 0) return null;
+  return { policy: Float32Array.from(policy), weightlessProb: probs.weightless, weightfulProb: probs.weightful };
+}
+
 /** How often a playout should explore from the human policy instead of the net's. */
 type HumanExploreParams = {
   policy: ArrayLike<number>; // len BOARD_AREA + 1, illegal = -1, pass last
@@ -1767,19 +1892,23 @@ function computeParentSelectionStats(
    */
   countEdgeVisit = true
 ): ParentSelectionStats {
-  const edges = node.edges;
+  const children = node.children;
   const pla = node.playerToMove;
 
   let totalChildWeight = 0;
   let policyProbMassVisited = 0;
-  if (edges) {
-    for (const e of edges) {
-      const child = e.child;
+  if (children) {
+    // Only the candidates that have been tried can have a child.
+    const moves = node.moves!;
+    const priors = node.priors!;
+    const edgeVisits = node.edgeVisits!;
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i]!;
       if (!child) continue;
-      const prior = humanPolicy ? (humanPolicy[e.move] ?? -1) : e.prior;
+      const prior = humanPolicy ? (humanPolicy[moves[i]!] ?? -1) : priors[i]!;
       if (prior < 0) continue;
       const w =
-        (countEdgeVisit ? edgeChildWeight(e) : child.weightSum) +
+        (countEdgeVisit ? edgeChildWeight(child, edgeVisits[i]!) : child.weightSum) +
         (includeInFlight ? child.inFlight * NUM_VIRTUAL_LOSSES_PER_THREAD : 0);
       if (w <= 0) continue;
       totalChildWeight += w;
@@ -1844,10 +1973,13 @@ function computeParentSelectionStats(
   return out;
 }
 
-/** What a descent step chose, and whether the node is being charged for it. */
-type EdgeSelection = { edge: Edge | null; countEdgeVisit: boolean };
+/**
+ * What a descent step chose -- a candidate index, or -1 for none -- and whether
+ * the node is being charged for it.
+ */
+type EdgeSelection = { index: number; countEdgeVisit: boolean };
 
-const edgeSelectionScratch: EdgeSelection = { edge: null, countEdgeVisit: true };
+const edgeSelectionScratch: EdgeSelection = { index: -1, countEdgeVisit: true };
 
 function selectEdge(
   node: Node,
@@ -1861,10 +1993,16 @@ function selectEdge(
   /** Plies from the root, for KataGo's avoidMoveUntilByLoc. */
   depth = 0,
   avoidMoveUntil: Int32Array | null = null,
-  out: EdgeSelection = edgeSelectionScratch
+  out: EdgeSelection = edgeSelectionScratch,
+  /** Score every candidate, for tests that check the shortcut below gives the same answer. */
+  fullScan = false
 ): EdgeSelection {
-  const edges = node.edges;
-  if (!edges || edges.length === 0) throw new Error('selectEdge called on unexpanded node');
+  const moves = node.moves;
+  if (!moves || moves.length === 0) throw new Error('selectEdge called on unexpanded node');
+  const priors = node.priors!;
+  const numCandidates = moves.length;
+  const tried = triedCount(node);
+  const children = node.children;
 
   const pla = node.playerToMove;
   const sign = pla === BLACK ? 1 : -1;
@@ -1899,7 +2037,7 @@ function selectEdge(
   const fpuValue = stats.fpuValue;
   const scaling = stats.scaling;
 
-  let bestEdge: Edge | null = null;
+  let bestIndex = -1;
   let bestScore = Number.NEGATIVE_INFINITY;
 
   const applyWideRootNoise = isRoot && wideRootNoise > 0 && countEdgeVisit;
@@ -1907,12 +2045,13 @@ function selectEdge(
 
   if (isRoot && forcedRootMoves) {
     // Give the moves we promised to report their first visits before anything else.
-    for (const e of edges) {
-      if (e.move === PASS_MOVE || forcedRootMoves[e.move] !== 1) continue;
-      const child = e.child;
+    for (let i = 0; i < numCandidates; i++) {
+      const move = moves[i]!;
+      if (move === PASS_MOVE || forcedRootMoves[move] !== 1) continue;
+      const child = i < tried ? children![i]! : null;
       const visits = child ? child.visits + child.inFlight : 0;
       if (visits < HUMAN_MOVE_MIN_VISITS) {
-        out.edge = e;
+        out.index = i;
         return out;
       }
     }
@@ -1921,14 +2060,26 @@ function selectEdge(
   const rootEndingBonus = isRoot ? endingBonus : null;
   const utilityRadiusForVirtualLoss = WIN_LOSS_UTILITY_FACTOR + STATIC_SCORE_UTILITY_FACTOR + DYNAMIC_SCORE_UTILITY_FACTOR;
 
-  for (const e of edges) {
-    const child = e.child;
+  // Below the root, the candidates before the pass are in prior order, and none
+  // from `tried` on has a child: each of those scores scaling * prior plus the
+  // FPU value, so none can beat the first of them that is allowed here (ties go
+  // to the earlier candidate). Only that one and the pass need scoring, which
+  // gives the same choice as scoring them all. The root keeps the full scan: its
+  // forced moves break the order, and noise and the human policy reshape it.
+  const passIndex = numCandidates - 1;
+  const skipUntried =
+    !fullScan && !isRoot && humanPolicy === null && tried < passIndex && moves[passIndex] === PASS_MOVE;
+  const scanEnd = skipUntried ? tried : numCandidates;
+
+  for (let i = 0; i < scanEnd; i++) {
+    const move = moves[i]!;
+    const child = i < tried ? children![i]! : null;
     // KataGo avoidMoveUntilByLoc: off limits until this many plies from the root.
-    if (avoidMoveUntil && avoidMoveUntil[e.move]! > depth) continue;
-    let prior = humanPolicy ? (humanPolicy[e.move] ?? -1) : e.prior;
+    if (avoidMoveUntil && avoidMoveUntil[move]! > depth) continue;
+    let prior = humanPolicy ? (humanPolicy[move] ?? -1) : priors[i]!;
     // KataGo treats a negative policy entry as an illegal move and skips it.
     if (prior < 0) continue;
-    const edgeWeight = child ? (countEdgeVisit ? edgeChildWeight(e) : child.weightSum) : 0;
+    const edgeWeight = child ? (countEdgeVisit ? edgeChildWeight(child, node.edgeVisits![i]!) : child.weightSum) : 0;
     const hasStats = child !== null && child.visits > 0 && edgeWeight > 0;
     let childWeight = hasStats ? edgeWeight : 0;
     let childUtility = hasStats ? child!.utilityAvg : fpuValue;
@@ -1936,7 +2087,7 @@ function selectEdge(
     if (rootEndingBonus && hasStats) {
       // Tiny adjustment that keeps the endgame tidy: settled points and premature
       // passes are worth slightly fewer points than the network thinks.
-      const bonus = rootEndingBonus[e.move]!;
+      const bonus = rootEndingBonus[move]!;
       if (bonus !== 0) {
         childUtility += scoreUtilityDiffBlack(child!.scoreMeanAvg, child!.scoreMeanSqAvg, bonus, recentScoreCenter);
       }
@@ -1967,11 +2118,30 @@ function selectEdge(
     const score = explore + sign * childUtility;
     if (score > bestScore) {
       bestScore = score;
-      bestEdge = e;
+      bestIndex = i;
     }
   }
 
-  out.edge = bestEdge;
+  if (skipUntried) {
+    // Exactly what the loop above computes for a candidate with no child.
+    const untriedScore = (prior: number): number => (scaling * prior) / (1.0 + 0) + sign * fpuValue;
+    for (let i = tried; i < passIndex; i++) {
+      if (avoidMoveUntil && avoidMoveUntil[moves[i]!]! > depth) continue;
+      const prior = priors[i]!;
+      if (prior < 0) continue;
+      const score = untriedScore(prior);
+      if (score > bestScore) {
+        bestScore = score;
+        bestIndex = i;
+      }
+      break;
+    }
+    const passAvoided = avoidMoveUntil !== null && avoidMoveUntil[PASS_MOVE]! > depth;
+    const passPrior = priors[passIndex]!;
+    if (!passAvoided && passPrior >= 0 && untriedScore(passPrior) > bestScore) bestIndex = passIndex;
+  }
+
+  out.index = bestIndex;
   return out;
 }
 
@@ -2190,12 +2360,13 @@ function computePlaySelectionValues(
   /** KataGo's shouldSuppressPass: passing is off the table at this node. */
   suppressPass = false
 ): PlaySelectionValues | null {
-  const edges = node.edges;
-  if (!edges || edges.length === 0) return null;
-  const isSuppressedPass = (i: number): boolean => suppressPass && edges[i]!.move === PASS_MOVE;
+  const moves = node.moves;
+  if (!moves || moves.length === 0) return null;
+  const priors = node.priors!;
+  const isSuppressedPass = (i: number): boolean => suppressPass && moves[i]! === PASS_MOVE;
 
   const pla = node.playerToMove;
-  const n = edges.length;
+  const n = moves.length;
   const values = new Float64Array(n);
   const lcb = new Float64Array(n);
   const radius = new Float64Array(n);
@@ -2215,9 +2386,9 @@ function computePlaySelectionValues(
 
   let anyVisitedChild = false;
   for (let i = 0; i < n; i++) {
-    const child = edges[i]!.child;
+    const child = childAt(node, i);
     const visits = child ? child.visits : 0;
-    values[i] = child && visits > 0 && !isSuppressedPass(i) ? edgeChildWeight(edges[i]!) : 0;
+    values[i] = child && visits > 0 && !isSuppressedPass(i) ? edgeChildWeight(child, edgeVisitsAt(node, i)) : 0;
     if (visits > 0 && values[i]! > 0) anyVisitedChild = true;
     lcb[i] = -zeroVisitRadius;
     radius[i] = zeroVisitRadius;
@@ -2233,8 +2404,8 @@ function computePlaySelectionValues(
     for (let i = 0; i < n; i++) {
       if (isSuppressedPass(i)) continue;
       const weight = values[i]!;
-      const visits = edges[i]!.child?.visits ?? 0;
-      const goodness = (weight * Math.max(0, visits - 1)) / Math.max(1, visits) + 2.0 * edges[i]!.prior;
+      const visits = childAt(node, i)?.visits ?? 0;
+      const goodness = (weight * Math.max(0, visits - 1)) / Math.max(1, visits) + 2.0 * priors[i]!;
       if (goodness > maxGoodness) {
         maxGoodness = goodness;
         nonLcbBestChildWeight = weight;
@@ -2246,37 +2417,38 @@ function computePlaySelectionValues(
   // Root only: take back weight from children that in retrospect got more visits
   // than the final explore selection values justify.
   if (isRoot) {
-    const bestEdge = edges[nonLcbBestIdx]!;
-    const bestChild = bestEdge.child;
-    if (bestChild && bestChild.visits > 0 && bestEdge.visits > 0) {
+    const bestChild = childAt(node, nonLcbBestIdx);
+    const bestEdgeVisits = edgeVisitsAt(node, nonLcbBestIdx);
+    if (bestChild && bestChild.visits > 0 && bestEdgeVisits > 0) {
       // policyProbMassVisited is irrelevant here: it only feeds the FPU value,
       // which is unused because every child considered below has visits.
       const stats = computeParentSelectionStats(node, true, false, 1.0);
       const scaling = stats.scaling;
-      const bestChildUtility = utilityWithBonus(bestChild, bestEdge.move);
+      const bestChildUtility = utilityWithBonus(bestChild, moves[nonLcbBestIdx]!);
       const bestChildExploreSelectionValue = exploreSelectionValue(
         scaling,
-        bestEdge.prior,
-        edgeChildWeight(bestEdge),
+        priors[nonLcbBestIdx]!,
+        edgeChildWeight(bestChild, bestEdgeVisits),
         bestChildUtility,
         pla
       );
       for (let i = 0; i < n; i++) {
         if (i === nonLcbBestIdx) continue;
-        const child = edges[i]!.child;
-        if (!child || child.visits <= 0 || edges[i]!.visits <= 0 || isSuppressedPass(i)) {
+        const child = childAt(node, i);
+        const edgeVisits = edgeVisitsAt(node, i);
+        if (!child || child.visits <= 0 || edgeVisits <= 0 || isSuppressedPass(i)) {
           values[i] = 0;
           continue;
         }
-        const childUtility = utilityWithBonus(child, edges[i]!.move);
+        const childUtility = utilityWithBonus(child, moves[i]!);
         const retrospectivelyWanted = exploreSelectionValueInverse(
           bestChildExploreSelectionValue,
           scaling,
-          edges[i]!.prior,
+          priors[i]!,
           childUtility,
           pla
         );
-        const childWeight = edgeChildWeight(edges[i]!);
+        const childWeight = edgeChildWeight(child, edgeVisits);
         values[i] = Math.ceil(childWeight > retrospectivelyWanted ? retrospectivelyWanted : childWeight);
       }
     }
@@ -2284,11 +2456,12 @@ function computePlaySelectionValues(
 
   // KataGo Search::getSelfUtilityLCBAndRadius.
   for (let i = 0; i < n; i++) {
-    const child = edges[i]!.child;
+    const child = childAt(node, i);
     if (!child || child.visits <= 0) continue;
 
-    let weightSum = edgeChildWeight(edges[i]!);
-    let weightSqSum = edgeChildWeightSq(edges[i]!);
+    const edgeVisits = edgeVisitsAt(node, i);
+    let weightSum = edgeChildWeight(child, edgeVisits);
+    let weightSqSum = edgeChildWeightSq(child, edgeVisits);
     if (weightSum <= 0 || weightSqSum <= 0) continue;
     let ess = (weightSum * weightSum) / weightSqSum;
 
@@ -2306,7 +2479,7 @@ function computePlaySelectionValues(
     weightSqSum += priorWeight * priorWeight;
     ess = (weightSum * weightSum) / weightSqSum;
 
-    const utilityForSelf = utilityWithBonus(child, edges[i]!.move);
+    const utilityForSelf = utilityWithBonus(child, moves[i]!);
     const selfUtility = pla === BLACK ? utilityForSelf : -utilityForSelf;
     const utilityVariance = utilitySqAvg - utilityAvg * utilityAvg;
     const estimateStdev = Math.sqrt(Math.max(0, utilityVariance / ess));
@@ -2355,6 +2528,15 @@ function computePlaySelectionValues(
  */
 const LCB_WINRATE_RADIUS_SCALE =
   0.5 * (WIN_LOSS_UTILITY_FACTOR / (WIN_LOSS_UTILITY_FACTOR + STATIC_SCORE_UTILITY_FACTOR + DYNAMIC_SCORE_UTILITY_FACTOR + 1e-20));
+
+/** Gives a test node one candidate per entry, move `i` for entry `i`, each with its child. */
+function setCandidatesForTest(node: Node, entries: Array<{ prior: number; child: Node; edgeVisits: number }>): void {
+  node.moves = Int16Array.from(entries, (_, i) => i);
+  node.priors = Float64Array.from(entries, (e) => e.prior);
+  node.children = null;
+  node.edgeVisits = null;
+  entries.forEach((e, i) => setChild(node, i, e.child, e.edgeVisits));
+}
 
 /**
  * Test seam: aggregates a parent's stats from plain child numbers through the real
@@ -2406,20 +2588,23 @@ export function recomputeNodeStatsForTest(args: {
   node.nnScoreMeanSq = args.own.scoreMeanSq;
   node.nnUtility = args.own.utility;
   node.nnWeight = args.own.weight ?? 1;
-  node.edges = args.children.map((c, i) => {
-    const child = new Node(pla === BLACK ? WHITE : BLACK);
-    child.visits = c.visits;
-    child.weightSum = c.weightSum ?? c.visits;
-    child.weightSqSum = c.weightSqSum ?? c.visits;
-    child.valueAvg = c.value;
-    child.noResultAvg = c.noResult ?? 0;
-    child.scoreLeadAvg = c.scoreLead;
-    child.scoreMeanAvg = c.scoreMean;
-    child.scoreMeanSqAvg = c.scoreMeanSq;
-    child.utilityAvg = c.utility;
-    child.utilitySqAvg = c.utilitySq ?? c.utility * c.utility;
-    return { move: i, prior: c.prior, child, visits: c.edgeVisits ?? c.visits } as Edge;
-  });
+  setCandidatesForTest(
+    node,
+    args.children.map((c) => {
+      const child = new Node(pla === BLACK ? WHITE : BLACK);
+      child.visits = c.visits;
+      child.weightSum = c.weightSum ?? c.visits;
+      child.weightSqSum = c.weightSqSum ?? c.visits;
+      child.valueAvg = c.value;
+      child.noResultAvg = c.noResult ?? 0;
+      child.scoreLeadAvg = c.scoreLead;
+      child.scoreMeanAvg = c.scoreMean;
+      child.scoreMeanSqAvg = c.scoreMeanSq;
+      child.utilityAvg = c.utility;
+      child.utilitySqAvg = c.utilitySq ?? c.utility * c.utility;
+      return { prior: c.prior, child, edgeVisits: c.edgeVisits ?? c.visits };
+    })
+  );
   node.visits = 1 + args.children.reduce((n, c) => n + c.visits, 0);
   recomputeNodeStats(node);
   return {
@@ -2433,6 +2618,58 @@ export function recomputeNodeStatsForTest(args: {
     utilitySqAvg: node.utilitySqAvg,
     noResultAvg: node.noResultAvg,
   };
+}
+
+/**
+ * Test seam: builds a node below the root from plain numbers and returns the
+ * candidate index selectEdge picks, either with its usual shortcut over untried
+ * candidates or scoring every one.
+ */
+export function selectEdgeForTest(args: {
+  playerToMove: 'black' | 'white';
+  parent: { visits: number; weightSum: number; utilityAvg: number; utilitySqAvg: number; nnUtility: number };
+  /** In expansion order: by prior, best first, the pass last. */
+  candidates: Array<{
+    move: number;
+    prior: number;
+    child?: { visits: number; weightSum: number; utilityAvg: number; inFlight: number; edgeVisits: number };
+  }>;
+  avoidMoveUntil?: Int32Array | null;
+  depth?: number;
+  fullScan: boolean;
+}): number {
+  const pla = args.playerToMove === 'black' ? BLACK : WHITE;
+  const node = new Node(pla);
+  node.visits = args.parent.visits;
+  node.weightSum = args.parent.weightSum;
+  node.utilityAvg = args.parent.utilityAvg;
+  node.utilitySqAvg = args.parent.utilitySqAvg;
+  node.nnUtility = args.parent.nnUtility;
+  node.moves = Int16Array.from(args.candidates, (c) => c.move);
+  node.priors = Float64Array.from(args.candidates, (c) => c.prior);
+  args.candidates.forEach((c, i) => {
+    if (!c.child) return;
+    const child = new Node(pla === BLACK ? WHITE : BLACK);
+    child.visits = c.child.visits;
+    child.weightSum = c.child.weightSum;
+    child.utilityAvg = c.child.utilityAvg;
+    child.inFlight = c.child.inFlight;
+    setChild(node, i, child, c.child.edgeVisits);
+  });
+  return selectEdge(
+    node,
+    false,
+    0,
+    new Rand(),
+    null,
+    0,
+    null,
+    null,
+    args.depth ?? 1,
+    args.avoidMoveUntil ?? null,
+    { index: -1, countEdgeVisit: true },
+    args.fullScan
+  ).index;
 }
 
 /**
@@ -2468,17 +2705,20 @@ export function computePlaySelectionValuesForTest(args: {
   node.utilityAvg = args.parentVisits > 0 ? args.parentUtilitySum / args.parentVisits : 0;
   node.utilitySqAvg = args.parentVisits > 0 ? args.parentUtilitySqSum / args.parentVisits : 0;
   node.nnUtility = args.parentNnUtility ?? null;
-  node.edges = args.children.map((c, i) => {
-    const child = new Node(pla === BLACK ? WHITE : BLACK);
-    child.visits = c.visits;
-    child.weightSum = c.visits;
-    child.weightSqSum = c.visits;
-    child.utilityAvg = c.visits > 0 ? c.utilitySum / c.visits : 0;
-    child.utilitySqAvg = c.visits > 0 ? c.utilitySqSum / c.visits : 0;
-    child.scoreMeanAvg = c.visits > 0 ? (c.scoreMeanSum ?? 0) / c.visits : 0;
-    child.scoreMeanSqAvg = c.visits > 0 ? (c.scoreMeanSqSum ?? 0) / c.visits : 0;
-    return { move: i, prior: c.prior, child, visits: c.edgeVisits ?? c.visits } as Edge;
-  });
+  setCandidatesForTest(
+    node,
+    args.children.map((c) => {
+      const child = new Node(pla === BLACK ? WHITE : BLACK);
+      child.visits = c.visits;
+      child.weightSum = c.visits;
+      child.weightSqSum = c.visits;
+      child.utilityAvg = c.visits > 0 ? c.utilitySum / c.visits : 0;
+      child.utilitySqAvg = c.visits > 0 ? c.utilitySqSum / c.visits : 0;
+      child.scoreMeanAvg = c.visits > 0 ? (c.scoreMeanSum ?? 0) / c.visits : 0;
+      child.scoreMeanSqAvg = c.visits > 0 ? (c.scoreMeanSqSum ?? 0) / c.visits : 0;
+      return { prior: c.prior, child, edgeVisits: c.edgeVisits ?? c.visits };
+    })
+  );
   const result = computePlaySelectionValues(
     node,
     args.isRoot,
@@ -2494,7 +2734,7 @@ export function computePlaySelectionValuesForTest(args: {
 }
 
 type CandidateRow = {
-  edge: Edge;
+  child: Node;
   move: number;
   visits: number;
   winRate: number;
@@ -2565,14 +2805,14 @@ function collectRootCandidateRows(
   recentScoreCenter = 0,
   suppressPass = false
 ): CandidateRow[] {
-  const edges = rootNode.edges ?? [];
   const selection = computePlaySelectionValues(rootNode, true, endingBonus, recentScoreCenter, suppressPass);
   const rows: CandidateRow[] = [];
 
-  for (let i = 0; i < edges.length; i++) {
-    const e = edges[i]!;
-    const child = e.child;
+  const tried = triedCount(rootNode);
+  for (let i = 0; i < tried; i++) {
+    const child = rootNode.children![i]!;
     if (!child || child.visits <= 0) continue;
+    const edgeVisits = rootNode.edgeVisits![i]!;
     const q = child.valueAvg;
     const winRate = (q + 1) * 0.5;
     const scoreLead = child.scoreLeadAvg;
@@ -2580,19 +2820,19 @@ function collectRootCandidateRows(
     const scoreMeanSq = child.scoreMeanSqAvg;
     const scoreStdev = Math.sqrt(Math.max(0, scoreMeanSq - scoreSelfplay * scoreSelfplay));
     rows.push({
-      edge: e,
-      move: e.move,
+      child,
+      move: rootNode.moves![i]!,
       visits: child.visits,
       winRate,
       scoreLead,
       scoreSelfplay,
       scoreStdev,
-      prior: e.prior,
+      prior: rootNode.priors![i]!,
       playSelectionValue: selection ? selection.values[i]! : child.visits,
-      edgeVisits: e.visits,
+      edgeVisits,
       noResultValue: child.noResultAvg,
       weight: child.weightSum,
-      edgeWeight: edgeChildWeight(e),
+      edgeWeight: edgeChildWeight(child, edgeVisits),
       utility: child.utilityAvg,
       lcbSelf: selection ? selection.lcb[i]! : 0,
       radius: selection ? selection.radius[i]! : 0,
@@ -2615,6 +2855,8 @@ function buildAnalysisMoves(args: {
   cloneBuffers: boolean;
   rootSymmetries?: number[];
   roiMask?: Uint8Array | null;
+  /** PVs already built for these root candidates, by child. */
+  pvCache: WeakMap<Node, PvCache>;
 }): AnalysisPayloadMove[] {
   const { rows, rootWinRate, rootScoreLead } = args;
   const topRows = rows.length > args.topK ? rows.slice(0, args.topK) : rows;
@@ -2630,7 +2872,7 @@ function buildAnalysisMoves(args: {
     const x = m.move === PASS_MOVE ? -1 : m.move % BOARD_SIZE;
     const y = m.move === PASS_MOVE ? -1 : (m.move / BOARD_SIZE) | 0;
 
-    const pv = getPvForEdge(m.edge, args.pvDepth);
+    const pv = getPvForEdge(m.child, m.move, m.edgeVisits, args.pvDepth, args.pvCache);
     const pvMoves = pv.moves;
     // KataGo reports lcb on the winrate scale and utilityLcb on the utility scale;
     // both are black-perspective here, like every other number in this payload.
@@ -2664,10 +2906,10 @@ function buildAnalysisMoves(args: {
       playSelectionValue: m.playSelectionValue,
       utility: m.utility,
       ownership:
-        args.includeMovesOwnership && m.edge.child?.ownership
+        args.includeMovesOwnership && m.child.ownership
           ? args.cloneBuffers
-            ? new Float32Array(m.edge.child.ownership)
-            : m.edge.child.ownership
+            ? new Float32Array(m.child.ownership)
+            : m.child.ownership
           : undefined,
     };
   });
@@ -2734,32 +2976,39 @@ function moveToGtp(move: number): string {
  * under graph search can exceed its parent's because other lines reached it too,
  * and the edge visits this line actually paid for, which cannot.
  */
-function buildPv(edge: Edge, maxDepth: number): { moves: number[]; pvVisits: number[]; pvEdgeVisits: number[] } {
-  const pvMoves: number[] = [edge.move];
-  const pvVisits: number[] = [edge.child?.visits ?? 0];
-  const pvEdgeVisits: number[] = [edge.visits];
-  let node = edge.child;
+function buildPv(
+  child: Node,
+  move: number,
+  edgeVisits: number,
+  maxDepth: number
+): { moves: number[]; pvVisits: number[]; pvEdgeVisits: number[] } {
+  const pvMoves: number[] = [move];
+  const pvVisits: number[] = [child.visits];
+  const pvEdgeVisits: number[] = [edgeVisits];
+  let node: Node | null = child;
   let depth = 1;
 
   // KataGo's appendPV walks play selection values, not raw visits, so the PV
   // agrees with the LCB-adjusted move it reports at every depth.
-  while (node && node.edges && node.edges.length > 0 && depth < maxDepth) {
+  while (node && candidateCount(node) > 0 && depth < maxDepth) {
     const selection = computePlaySelectionValues(node, false);
     if (!selection) break;
-    let best: Edge | null = null;
+    let best = -1;
     let bestValue = 0;
-    for (let i = 0; i < node.edges.length; i++) {
+    const count = candidateCount(node);
+    for (let i = 0; i < count; i++) {
       const value = selection.values[i]!;
       if (value > bestValue) {
         bestValue = value;
-        best = node.edges[i]!;
+        best = i;
       }
     }
-    if (!best || bestValue <= 0) break;
-    pvMoves.push(best.move);
-    pvVisits.push(best.child?.visits ?? 0);
-    pvEdgeVisits.push(best.visits);
-    node = best.child;
+    if (best < 0 || bestValue <= 0) break;
+    const bestChild = childAt(node, best);
+    pvMoves.push(node.moves![best]!);
+    pvVisits.push(bestChild?.visits ?? 0);
+    pvEdgeVisits.push(edgeVisitsAt(node, best));
+    node = bestChild;
     depth++;
   }
 
@@ -2767,13 +3016,16 @@ function buildPv(edge: Edge, maxDepth: number): { moves: number[]; pvVisits: num
 }
 
 function getPvForEdge(
-  edge: Edge,
-  maxDepth: number
+  child: Node,
+  move: number,
+  edgeVisits: number,
+  maxDepth: number,
+  cacheByChild: WeakMap<Node, PvCache>
 ): { moves: number[]; pvVisits: number[]; pvEdgeVisits: number[] } {
-  const visits = edge.child?.visits ?? 0;
-  const cache = edge.pvCache;
+  const visits = child.visits;
+  const cache = cacheByChild.get(child);
   if (cache && cache.visits === visits && cache.depth === maxDepth) return cache;
-  const built = buildPv(edge, maxDepth);
+  const built = buildPv(child, move, edgeVisits, maxDepth);
   const cached = {
     visits,
     depth: maxDepth,
@@ -2781,580 +3033,8 @@ function getPvForEdge(
     pvVisits: built.pvVisits,
     pvEdgeVisits: built.pvEdgeVisits,
   };
-  edge.pvCache = cached;
+  cacheByChild.set(child, cached);
   return cached;
-}
-
-const NUM_SYMMETRIES = 8;
-let symPosMapBoardArea = 0;
-let SYM_POS_MAP: Int16Array<ArrayBufferLike> = new Int16Array(0);
-
-const buildSymPosMap = (): Int16Array<ArrayBufferLike> => {
-  const n = BOARD_SIZE;
-  const map = new Int16Array(NUM_SYMMETRIES * BOARD_AREA);
-  for (let sym = 0; sym < NUM_SYMMETRIES; sym++) {
-    const symOff = sym * BOARD_AREA;
-    const mirror = sym >= 4;
-    const rot = sym & 3;
-    for (let y = 0; y < n; y++) {
-      for (let x = 0; x < n; x++) {
-        const sx = mirror ? n - 1 - x : x;
-        const sy = y;
-        let tx: number;
-        let ty: number;
-        if (rot === 0) {
-          tx = sx;
-          ty = sy;
-        } else if (rot === 1) {
-          tx = sy;
-          ty = n - 1 - sx;
-        } else if (rot === 2) {
-          tx = n - 1 - sx;
-          ty = n - 1 - sy;
-        } else {
-          tx = n - 1 - sy;
-          ty = sx;
-        }
-        map[symOff + y * n + x] = ty * n + tx;
-      }
-    }
-  }
-  return map;
-};
-
-const getSymPosMap = (): Int16Array<ArrayBufferLike> => {
-  const expectedSize = NUM_SYMMETRIES * BOARD_AREA;
-  if (symPosMapBoardArea !== BOARD_AREA || SYM_POS_MAP.length !== expectedSize) {
-    SYM_POS_MAP = buildSymPosMap();
-    symPosMapBoardArea = BOARD_AREA;
-  }
-  return SYM_POS_MAP;
-};
-
-function clampRootSymmetrySamples(samples?: number): number {
-  if (typeof samples !== 'number' || !Number.isFinite(samples)) return 1;
-  return Math.max(1, Math.min(NUM_SYMMETRIES, Math.floor(samples)));
-}
-
-/**
- * How many symmetries to average at the root.
- *
- * The net is only approximately symmetry-equivariant, so a single view of a position
- * carries real noise -- on the shipped 6-block net that is worth up to ~0.25 of ownership
- * on a point. Averaging several views cancels most of it. It costs one extra batched
- * evaluation per position, which is small next to the hundreds a search does, so it is
- * only skipped on the pure-JS 'cpu' fallback where a single forward pass already
- * dominates.
- */
-export function rootSymmetrySamplesForBackend(backend: string): number {
-  if (backend === 'webgpu') return NUM_SYMMETRIES;
-  if (backend === 'wasm') return 4;
-  return 1;
-}
-
-function averageRootEvals(evals: NeuralEval[], outputScaleMultiplier: number): NeuralEval {
-  const first = evals[0];
-  if (!first) throw new Error('No root evaluations to average');
-  if (evals.length === 1) return first;
-
-  const inv = 1.0 / evals.length;
-  const symPosMap = getSymPosMap();
-  const policyProbSums = new Float64Array(BOARD_AREA);
-  const ownershipSums = first.ownership ? new Float64Array(BOARD_AREA) : null;
-  let passProbSum = 0;
-  let blackWinProb = 0;
-  let blackScoreLead = 0;
-  let blackScoreMean = 0;
-  let blackScoreMeanSq = 0;
-  let blackNoResultProb = 0;
-  let shorttermWinlossError = 0;
-  let shorttermScoreError = 0;
-  let varTimeLeft = 0;
-
-  for (const ev of evals) {
-    const sym = ev.symmetry;
-    const symOff = sym * BOARD_AREA;
-    let maxLogit = ev.passLogit;
-    for (let p = 0; p < BOARD_AREA; p++) {
-      const logit = ev.policy[p]!;
-      if (logit > maxLogit) maxLogit = logit;
-    }
-
-    let probSum = Math.exp(ev.passLogit - maxLogit);
-    for (let p = 0; p < BOARD_AREA; p++) probSum += Math.exp(ev.policy[p]! - maxLogit);
-    const probScale = inv / probSum;
-    passProbSum += Math.exp(ev.passLogit - maxLogit) * probScale;
-
-    for (let p = 0; p < BOARD_AREA; p++) {
-      const symPos = sym === 0 ? p : symPosMap[symOff + p]!;
-      policyProbSums[p] += Math.exp(ev.policy[symPos]! - maxLogit) * probScale;
-      if (ownershipSums) {
-        if (!ev.ownership) throw new Error('Missing ownership output');
-        // KataGo averages ownership after the tanh, not before, so do the same here.
-        ownershipSums[p] += activatedOwnership(ev, symPos, outputScaleMultiplier) * inv;
-      }
-    }
-
-    blackWinProb += ev.blackWinProb * inv;
-    blackScoreLead += ev.blackScoreLead * inv;
-    blackScoreMean += ev.blackScoreMean * inv;
-    blackScoreMeanSq += (ev.blackScoreStdev * ev.blackScoreStdev + ev.blackScoreMean * ev.blackScoreMean) * inv;
-    blackNoResultProb += ev.blackNoResultProb * inv;
-    if (ev.shorttermWinlossError >= 0) shorttermWinlossError += ev.shorttermWinlossError * inv;
-    if (ev.shorttermScoreError >= 0) shorttermScoreError += ev.shorttermScoreError * inv;
-    varTimeLeft += ev.varTimeLeft * inv;
-  }
-
-  const minPolicyProb = 1e-30;
-  const policy = new Float32Array(BOARD_AREA);
-  for (let p = 0; p < BOARD_AREA; p++) policy[p] = Math.log(Math.max(minPolicyProb, policyProbSums[p]!));
-
-  let ownership: Float32Array | undefined;
-  if (ownershipSums) {
-    ownership = new Float32Array(BOARD_AREA);
-    for (let p = 0; p < BOARD_AREA; p++) ownership[p] = ownershipSums[p]!;
-  }
-
-  return {
-    policy,
-    symmetry: 0,
-    passLogit: Math.log(Math.max(minPolicyProb, passProbSum)),
-    blackWinProb,
-    blackScoreLead,
-    blackScoreMean,
-    blackScoreStdev: Math.sqrt(Math.max(0, blackScoreMeanSq - blackScoreMean * blackScoreMean)),
-    blackNoResultProb,
-    // Averaged over the symmetries that reported them; -1 if the net has no such head.
-    shorttermWinlossError: first.shorttermWinlossError >= 0 ? shorttermWinlossError : -1,
-    shorttermScoreError: first.shorttermScoreError >= 0 ? shorttermScoreError : -1,
-    varTimeLeft,
-    libertyMap: new Uint8Array(first.libertyMap),
-    areaMap: new Uint8Array(first.areaMap),
-    ownership,
-    ownershipIsActivated: ownership ? true : undefined,
-  };
-}
-
-/**
- * Evaluates the root position. Unlike leaf evaluations this never randomizes the
- * symmetry: either one fixed view, or a fixed set of views averaged together. The root
- * is evaluated once and its numbers are what the user reads, so randomizing it would
- * only add noise to the reported win rate, score and ownership map.
- */
-async function evaluateRootEval(args: {
-  model: KataGoModelV8Tf;
-  includeOwnership?: boolean;
-  rules: GameRules;
-  rootSymmetrySamples?: number;
-  policyOptimism: number;
-  komi: number;
-  playoutDoublingAdvantage?: number;
-  playoutDoublingAdvantagePla?: Player;
-  outputScaleMultiplier: number;
-  state: EvalState;
-}): Promise<NeuralEval> {
-  const rootSymmetrySamples = clampRootSymmetrySamples(args.rootSymmetrySamples);
-  if (rootSymmetrySamples <= 1) {
-    return (
-      await evaluateBatch({
-        model: args.model,
-        includeOwnership: args.includeOwnership,
-        rules: args.rules,
-        nnRandomize: false,
-        policyOptimism: args.policyOptimism,
-        komi: args.komi,
-        playoutDoublingAdvantage: args.playoutDoublingAdvantage,
-        playoutDoublingAdvantagePla: args.playoutDoublingAdvantagePla,
-        states: [{ ...args.state, symmetry: args.state.symmetry ?? 0 }],
-      })
-    )[0]!;
-  }
-
-  const states = new Array<EvalState>(rootSymmetrySamples);
-  for (let symmetry = 0; symmetry < rootSymmetrySamples; symmetry++) {
-    states[symmetry] = { ...args.state, symmetry };
-  }
-
-  return averageRootEvals(
-    await evaluateBatch({
-      model: args.model,
-      includeOwnership: args.includeOwnership,
-      rules: args.rules,
-      nnRandomize: false,
-      policyOptimism: args.policyOptimism,
-      komi: args.komi,
-      playoutDoublingAdvantage: args.playoutDoublingAdvantage,
-      playoutDoublingAdvantagePla: args.playoutDoublingAdvantagePla,
-      states,
-    }),
-    args.outputScaleMultiplier
-  );
-}
-
-type EvalBatchScratch = {
-  spatialBatch: Float32Array;
-  globalBatch: Float32Array;
-  libertyMapScratch: Uint8Array;
-  areaMapScratch: Uint8Array | null;
-  ladderedStonesScratch: Uint8Array;
-  ladderWorkingMovesScratch: Uint8Array;
-  prevLadderedStonesScratch: Uint8Array;
-  prevPrevLadderedStonesScratch: Uint8Array;
-  symmetries: Uint8Array;
-  spatialScratch: Float32Array;
-  globalScratch: Float32Array;
-  policyScratch: Float32Array;
-  passScratch: Float32Array;
-};
-
-let EMPTY_AREA_MAP = new Uint8Array(BOARD_AREA);
-
-let evalScratchNoArea: EvalBatchScratch | null = null;
-let evalScratchWithArea: EvalBatchScratch | null = null;
-let evalScratchBoardArea = BOARD_AREA;
-
-function getEvalScratch(args: { batch: number; includeAreaFeature: boolean }): EvalBatchScratch {
-  const { batch, includeAreaFeature } = args;
-  if (evalScratchBoardArea !== BOARD_AREA) {
-    evalScratchNoArea = null;
-    evalScratchWithArea = null;
-    evalScratchBoardArea = BOARD_AREA;
-    EMPTY_AREA_MAP = new Uint8Array(BOARD_AREA);
-  }
-  const neededSpatial = batch * BOARD_AREA * 22;
-  const neededGlobal = batch * 19;
-  const neededMaps = batch * BOARD_AREA;
-  const neededPolicy = batch * BOARD_AREA;
-
-  const existing = includeAreaFeature ? evalScratchWithArea : evalScratchNoArea;
-  if (
-    existing &&
-    existing.spatialBatch.length >= neededSpatial &&
-    existing.globalBatch.length >= neededGlobal &&
-    existing.libertyMapScratch.length >= neededMaps &&
-    existing.symmetries.length >= batch &&
-    existing.policyScratch.length >= neededPolicy &&
-    existing.passScratch.length >= batch &&
-    (!includeAreaFeature || (existing.areaMapScratch && existing.areaMapScratch.length >= neededMaps))
-  ) {
-    return existing;
-  }
-
-  const scratch: EvalBatchScratch = {
-    spatialBatch: new Float32Array(neededSpatial),
-    globalBatch: new Float32Array(neededGlobal),
-    libertyMapScratch: new Uint8Array(neededMaps),
-    areaMapScratch: includeAreaFeature ? new Uint8Array(neededMaps) : null,
-    ladderedStonesScratch: new Uint8Array(BOARD_AREA),
-    ladderWorkingMovesScratch: new Uint8Array(BOARD_AREA),
-    prevLadderedStonesScratch: new Uint8Array(BOARD_AREA),
-    prevPrevLadderedStonesScratch: new Uint8Array(BOARD_AREA),
-    symmetries: new Uint8Array(batch),
-    spatialScratch: new Float32Array(BOARD_AREA * 22),
-    globalScratch: new Float32Array(19),
-    policyScratch: new Float32Array(neededPolicy),
-    passScratch: new Float32Array(batch),
-  };
-
-  if (includeAreaFeature) evalScratchWithArea = scratch;
-  else evalScratchNoArea = scratch;
-  return scratch;
-}
-
-type EvalState = {
-  superkoBanned?: Uint8Array;
-  stones: Uint8Array;
-  koPoint: number;
-  prevStones: Uint8Array;
-  prevKoPoint: number;
-  prevPrevStones: Uint8Array;
-  prevPrevKoPoint: number;
-  currentPlayer: Player;
-  recentMoves: RecentMove[];
-  libertyMap?: Uint8Array;
-  prevLibertyMap?: Uint8Array;
-  prevPrevLibertyMap?: Uint8Array;
-  komi?: number;
-  conservativePassAndIsRoot?: boolean;
-  symmetry?: number;
-  /** KataGo maxHistory: how far back the history planes may look. Defaults to 5. */
-  maxHistory?: number;
-  /** KataGo enablePassingHacks: hide the end of the game from a side that is losing. */
-  enablePassingHacks?: boolean;
-};
-
-type NeuralEval = {
-  policy: Float32Array; // len 361, in symmetry space if symmetry != 0
-  symmetry: number; // 0..7, where 0 is identity
-  passLogit: number;
-  blackWinProb: number;
-  blackScoreLead: number;
-  blackScoreMean: number;
-  blackScoreStdev: number;
-  blackNoResultProb: number;
-  // -1 when the net is older than model version 10 and does not predict them.
-  shorttermWinlossError: number;
-  shorttermScoreError: number;
-  /** KataGo varTimeLeft: how much meaningful game the net thinks is left. */
-  varTimeLeft: number;
-  libertyMap: Uint8Array;
-  areaMap: Uint8Array;
-  ownership?: Float32Array; // len 361, raw logits (player-to-move perspective, symmetry space if symmetry != 0)
-  // Set when `ownership` already holds tanh-activated values rather than raw logits,
-  // which is the case once several symmetries have been averaged together.
-  ownershipIsActivated?: boolean;
-};
-
-/** Ownership as tanh-activated values, whatever form the eval carries it in. */
-function activatedOwnership(ev: NeuralEval, pos: number, outputScaleMultiplier: number): number {
-  const raw = ev.ownership![pos]!;
-  return ev.ownershipIsActivated ? raw : Math.tanh(raw * outputScaleMultiplier);
-}
-
-async function evaluateBatch(args: {
-  model: KataGoModelV8Tf;
-  includeOwnership?: boolean;
-  rules: GameRules;
-  nnRandomize: boolean;
-  policyOptimism: number;
-  komi: number;
-  /** Doublings of search one side is treated as having; 0 disables it. */
-  playoutDoublingAdvantage?: number;
-  /** Which colour that advantage belongs to. */
-  playoutDoublingAdvantagePla?: Player;
-  states: EvalState[];
-}): Promise<NeuralEval[]> {
-  const { model, states } = args;
-  const includeOwnership = args.includeOwnership === true;
-  const rules = args.rules;
-  const nnRandomize = args.nnRandomize;
-  const policyOptimism = Math.max(0, Math.min(args.policyOptimism, 1));
-  const areaMode = areaFeatureModeForRules(rules);
-  const includeAreaFeature = areaMode !== 'none';
-  const multiStoneSuicideLegal = isSuicideLegal(rules);
-  const pda = args.playoutDoublingAdvantage ?? 0;
-  const pdaPla = args.playoutDoublingAdvantagePla ?? 'black';
-  const batch = states.length;
-  const scratch = getEvalScratch({ batch, includeAreaFeature });
-  const spatialBatch = scratch.spatialBatch.subarray(0, batch * BOARD_AREA * 22);
-  const globalBatch = scratch.globalBatch.subarray(0, batch * 19);
-  const libertyMapScratch = scratch.libertyMapScratch.subarray(0, batch * BOARD_AREA);
-  const areaMapScratch = includeAreaFeature ? scratch.areaMapScratch!.subarray(0, batch * BOARD_AREA) : null;
-  const symmetries = scratch.symmetries.subarray(0, batch);
-  const spatialScratch = scratch.spatialScratch;
-  const globalScratch = scratch.globalScratch;
-
-  for (let i = 0; i < batch; i++) {
-    const state = states[i]!;
-    const libertyMap = libertyMapScratch.subarray(i * BOARD_AREA, (i + 1) * BOARD_AREA);
-    if (state.libertyMap) libertyMap.set(state.libertyMap);
-    else computeLibertyMapInto(state.stones, libertyMap);
-    let areaMap: Uint8Array = EMPTY_AREA_MAP;
-    if (includeAreaFeature) {
-      const slot = areaMapScratch!.subarray(i * BOARD_AREA, (i + 1) * BOARD_AREA);
-      if (areaMode === 'independent-life') {
-        computeIndependentLifeAreaInto(state.stones, slot, { keepStones: true, isMultiStoneSuicideLegal: multiStoneSuicideLegal });
-      } else computeAreaMapV7KataGoInto(state.stones, slot, multiStoneSuicideLegal);
-      areaMap = slot;
-    }
-    if (hasLadderCandidates(libertyMap)) {
-      computeLadderFeaturesV7KataGoInto({
-        stones: state.stones,
-        koPoint: state.koPoint,
-        currentPlayer: playerToColor(state.currentPlayer),
-        outLadderedStones: scratch.ladderedStonesScratch,
-        outLadderWorkingMoves: scratch.ladderWorkingMovesScratch,
-      });
-    } else {
-      scratch.ladderedStonesScratch.fill(0);
-      scratch.ladderWorkingMovesScratch.fill(0);
-    }
-
-    const recentMoves = state.recentMoves;
-    const history = historyFeaturesV7({
-      recentMoves, currentPlayer: state.currentPlayer, rules,
-      conservativePassAndIsRoot: state.conservativePassAndIsRoot,
-      enablePassingHacks: state.enablePassingHacks, maxHistory: state.maxHistory,
-      areaMap: includeAreaFeature ? areaMap : undefined,
-      selfKomi: (state.currentPlayer === 'white' ? 1 : -1) * (state.komi ?? args.komi),
-    });
-    const numTurnsOfHistoryIncluded = history.turnsIncluded;
-
-    const prevLadderStones = numTurnsOfHistoryIncluded < 1 ? state.stones : state.prevStones;
-    const prevLadderKoPoint = numTurnsOfHistoryIncluded < 1 ? state.koPoint : state.prevKoPoint;
-    const prevPrevLadderStones = numTurnsOfHistoryIncluded < 2 ? prevLadderStones : state.prevPrevStones;
-    const prevPrevLadderKoPoint = numTurnsOfHistoryIncluded < 2 ? prevLadderKoPoint : state.prevPrevKoPoint;
-
-    const prevLibertyMap = prevLadderStones === state.stones ? libertyMap : state.prevLibertyMap;
-    if (prevLibertyMap && !hasLadderCandidates(prevLibertyMap)) {
-      scratch.prevLadderedStonesScratch.fill(0);
-    } else {
-      computeLadderedStonesV7KataGoInto({
-        stones: prevLadderStones,
-        koPoint: prevLadderKoPoint,
-        outLadderedStones: scratch.prevLadderedStonesScratch,
-      });
-    }
-    const prevPrevLibertyMap =
-      prevPrevLadderStones === prevLadderStones ? prevLibertyMap : state.prevPrevLibertyMap;
-    if (prevPrevLibertyMap && !hasLadderCandidates(prevPrevLibertyMap)) {
-      scratch.prevPrevLadderedStonesScratch.fill(0);
-    } else {
-      computeLadderedStonesV7KataGoInto({
-        stones: prevPrevLadderStones,
-        koPoint: prevPrevLadderKoPoint,
-        outLadderedStones: scratch.prevPrevLadderedStonesScratch,
-      });
-    }
-
-    fillInputsV7Fast({
-      stones: state.stones,
-      koPoint: state.koPoint,
-      superkoBanned: state.superkoBanned,
-      currentPlayer: state.currentPlayer,
-      recentMoves,
-      komi: state.komi ?? args.komi,
-      rules,
-      conservativePassAndIsRoot: state.conservativePassAndIsRoot,
-      historyFeatures: history,
-      enablePassingHacks: state.enablePassingHacks,
-      // KataGo signs the advantage per node: it belongs to one colour, so it
-      // flips whenever the side to move flips.
-      playoutDoublingAdvantage: pda === 0 ? 0 : state.currentPlayer === pdaPla ? pda : -pda,
-      libertyMap,
-      areaMap: includeAreaFeature ? areaMap : undefined,
-      ladderedStones: scratch.ladderedStonesScratch,
-      ladderWorkingMoves: scratch.ladderWorkingMovesScratch,
-      prevLadderedStones: scratch.prevLadderedStonesScratch,
-      prevPrevLadderedStones: scratch.prevPrevLadderedStonesScratch,
-      outSpatial: spatialScratch,
-      outGlobal: globalScratch,
-    });
-
-    const requestedSymmetry = state.symmetry;
-    const sym =
-      typeof requestedSymmetry === 'number' && Number.isFinite(requestedSymmetry)
-        ? Math.max(0, Math.min(NUM_SYMMETRIES - 1, Math.floor(requestedSymmetry)))
-        : nnRandomize
-          ? ((Math.random() * NUM_SYMMETRIES) | 0)
-          : 0;
-    symmetries[i] = sym;
-    const spatialOffset = i * BOARD_AREA * 22;
-    if (sym === 0) {
-      spatialBatch.set(spatialScratch, spatialOffset);
-    } else {
-      const symOff = sym * BOARD_AREA;
-      const symPosMap = getSymPosMap();
-      const src = spatialScratch;
-      for (let pos = 0; pos < BOARD_AREA; pos++) {
-        const dstPos = symPosMap[symOff + pos]!;
-        const srcBase = pos * 22;
-        const dstBase = spatialOffset + dstPos * 22;
-        for (let c = 0; c < 22; c++) {
-          spatialBatch[dstBase + c] = src[srcBase + c]!;
-        }
-      }
-    }
-
-    globalBatch.set(globalScratch, i * 19);
-  }
-
-  const spatialTensor = tf.tensor4d(spatialBatch, [batch, BOARD_SIZE, BOARD_SIZE, 22]);
-  const globalTensor = tf.tensor2d(globalBatch, [batch, 19]);
-  let out: ReturnType<KataGoModelV8Tf['forward']> | ReturnType<KataGoModelV8Tf['forwardPolicyValue']> | null = null;
-  let policyArr: Float32Array | Int32Array | Uint8Array;
-  let passArr: Float32Array | Int32Array | Uint8Array;
-  let valueArr: Float32Array | Int32Array | Uint8Array;
-  let scoreArr: Float32Array | Int32Array | Uint8Array;
-  let ownershipArr: Float32Array | Int32Array | Uint8Array | null;
-  try {
-    out = includeOwnership ? model.forward(spatialTensor, globalTensor) : model.forwardPolicyValue(spatialTensor, globalTensor);
-    const ownershipPromise = includeOwnership && hasOwnership(out) ? out.ownership.data() : Promise.resolve(null);
-    [policyArr, passArr, valueArr, scoreArr, ownershipArr] = await Promise.all([
-      out.policy.data(),
-      out.policyPass.data(),
-      out.value.data(),
-      out.scoreValue.data(),
-      ownershipPromise,
-    ]);
-  } finally {
-    // Without this a forward pass that throws (a lost GPU device, an
-    // out-of-memory read-back) stranded the batch's inputs and outputs.
-    spatialTensor.dispose();
-    globalTensor.dispose();
-    if (out) {
-      out.policy.dispose();
-      out.policyPass.dispose();
-      out.value.dispose();
-      out.scoreValue.dispose();
-      if (hasOwnership(out)) out.ownership.dispose();
-    }
-  }
-
-  const policyChannels = model.policyOutChannels;
-  const usePolicyOptimism = policyChannels === 2 || (policyChannels === 4 && model.modelVersion >= 16);
-  const mix = usePolicyOptimism ? policyOptimism : 0;
-  let policyLogits = policyArr as Float32Array;
-  let passLogits = passArr as Float32Array;
-
-  if (policyChannels > 1) {
-    const mixedPolicy = scratch.policyScratch.subarray(0, batch * BOARD_AREA);
-    const mixedPass = scratch.passScratch.subarray(0, batch);
-    for (let i = 0; i < batch; i++) {
-      const baseOff = i * BOARD_AREA * policyChannels;
-      const outOff = i * BOARD_AREA;
-      for (let p = 0; p < BOARD_AREA; p++) {
-        const src = baseOff + p * policyChannels;
-        const base = policyArr[src]!;
-        const opt = policyArr[src + 1]!;
-        mixedPolicy[outOff + p] = base + (opt - base) * mix;
-      }
-      const passBase = passArr[i * policyChannels]!;
-      const passOpt = passArr[i * policyChannels + 1]!;
-      mixedPass[i] = passBase + (passOpt - passBase) * mix;
-    }
-    policyLogits = mixedPolicy;
-    passLogits = mixedPass;
-  }
-
-  const results: NeuralEval[] = [];
-  for (let i = 0; i < batch; i++) {
-    const pOff = i * BOARD_AREA;
-    const sym = symmetries[i]!;
-    const policy = policyLogits.subarray(pOff, pOff + BOARD_AREA);
-    const ownership = includeOwnership ? (ownershipArr as Float32Array).subarray(pOff, pOff + BOARD_AREA) : undefined;
-
-    const passLogit = passLogits[i]!;
-    const vOff = i * 3;
-    const scoreChannels = model.scoreValueChannels;
-    const sOff = i * scoreChannels;
-    const evaled = postprocessKataGoV8({
-      nextPlayer: states[i]!.currentPlayer,
-      valueLogits: valueArr.subarray(vOff, vOff + 3),
-      scoreValue: scoreArr.subarray(sOff, sOff + scoreChannels),
-      postProcessParams: model.postProcessParams,
-      modelVersion: model.modelVersion,
-    });
-
-    results.push({
-      policy,
-      symmetry: sym,
-      passLogit,
-      shorttermWinlossError: evaled.shorttermWinlossError,
-      shorttermScoreError: evaled.shorttermScoreError,
-      varTimeLeft: evaled.varTimeLeft,
-      blackWinProb: evaled.blackWinProb,
-      blackScoreLead: evaled.blackScoreLead,
-      blackScoreMean: evaled.blackScoreMean,
-      blackScoreStdev: evaled.blackScoreStdev,
-      blackNoResultProb: evaled.blackNoResultProb,
-      libertyMap: libertyMapScratch.subarray(i * BOARD_AREA, (i + 1) * BOARD_AREA),
-      areaMap: includeAreaFeature ? areaMapScratch!.subarray(i * BOARD_AREA, (i + 1) * BOARD_AREA) : EMPTY_AREA_MAP,
-      ownership,
-    });
-  }
-
-  return results;
 }
 
 export class MctsSearch {
@@ -3370,6 +3050,8 @@ export class MctsSearch {
   readonly playoutDoublingAdvantage: number;
   readonly playoutDoublingAdvantagePla: Player;
   readonly rootSymmetrySamples: number;
+  private readonly rootEvalBudgetMs: number | undefined;
+  private readonly nnCache: NnCache | null;
   private readonly outputScaleMultiplier: number;
 
   private rootStones: Uint8Array<ArrayBuffer>;
@@ -3398,6 +3080,8 @@ export class MctsSearch {
   private libertyMapStack: Uint8Array[] = [];
   private libertySeedsScratch = new Int16Array(BOARD_AREA * 5);
   private treeOwnershipCache: { visits: number; ownership: Float32Array; ownershipStdev: Float32Array; timestamp: number } | null = null;
+  /** PVs reported for the current root's candidates, rebuilt when a child's visits change. */
+  private pvCache = new WeakMap<Node, PvCache>();
   private rootSymmetries: number[];
   private roiMask: Uint8Array | null;
   private rootEndingBonus: Float64Array | null;
@@ -3407,6 +3091,9 @@ export class MctsSearch {
    * human policy instead of the net's. Null when the caller asked for neither.
    */
   private humanExplore: HumanExploreParams | null;
+  /** What `create` was given for the human moves, for a re-root to apply again. */
+  private readonly humanMoveCount: number;
+  private readonly humanExploreProbs: HumanExploreProbs;
   /**
    * KataGo ignorePreRootHistory, which its analysis engine turns on by default: the
    * network sees no moves from before the root, only the ones the search itself
@@ -3467,6 +3154,8 @@ export class MctsSearch {
     playoutDoublingAdvantage: number;
     playoutDoublingAdvantagePla: Player;
     rootSymmetrySamples: number;
+    rootEvalBudgetMs: number | undefined;
+    nnCache: NnCache | null;
     rootStones: Uint8Array<ArrayBuffer>;
     rootKoPoint: number;
     rootPrevStones: Uint8Array<ArrayBuffer>;
@@ -3487,6 +3176,8 @@ export class MctsSearch {
     rootEndingBonus: Float64Array | null;
     forcedRootMoves: Uint8Array | null;
     humanExplore: HumanExploreParams | null;
+    humanMoveCount: number;
+    humanExploreProbs: HumanExploreProbs;
     ignorePreRootHistory: boolean;
     enablePassingHacks: boolean;
     useGraphSearch: boolean;
@@ -3518,6 +3209,8 @@ export class MctsSearch {
     this.playoutDoublingAdvantage = args.playoutDoublingAdvantage;
     this.playoutDoublingAdvantagePla = args.playoutDoublingAdvantagePla;
     this.rootSymmetrySamples = args.rootSymmetrySamples;
+    this.rootEvalBudgetMs = args.rootEvalBudgetMs;
+    this.nnCache = args.nnCache;
 
     this.rootStones = args.rootStones;
     this.rootKoPoint = args.rootKoPoint;
@@ -3540,6 +3233,8 @@ export class MctsSearch {
     this.rootEndingBonus = args.rootEndingBonus;
     this.forcedRootMoves = args.forcedRootMoves;
     this.humanExplore = args.humanExplore;
+    this.humanMoveCount = args.humanMoveCount;
+    this.humanExploreProbs = args.humanExploreProbs;
     this.ignorePreRootHistory = args.ignorePreRootHistory;
     this.enablePassingHacks = args.enablePassingHacks;
     this.useGraphSearch = args.useGraphSearch;
@@ -3581,6 +3276,28 @@ export class MctsSearch {
   }
 
   /**
+   * The size of the tree under the current root: distinct nodes (a transposition
+   * counts once), how many of them have been expanded, and how many candidate
+   * moves those expansions hold. For memory measurements and diagnostics.
+   */
+  getTreeStats(): { nodes: number; expandedNodes: number; candidateMoves: number } {
+    const seen = new Set<Node>();
+    const stack: Node[] = [this.rootNode];
+    let expandedNodes = 0;
+    let candidateMoves = 0;
+    while (stack.length > 0) {
+      const node = stack.pop()!;
+      if (seen.has(node)) continue;
+      seen.add(node);
+      if (!node.moves) continue;
+      expandedNodes++;
+      candidateMoves += node.moves.length;
+      for (const child of node.children ?? []) if (child) stack.push(child);
+    }
+    return { nodes: seen.size, expandedNodes, candidateMoves };
+  }
+
+  /**
    * KataGo Search::shouldSuppressPass (cpp/search/searchhelpers.cpp). Under territory
    * scoring, passing is taken off the table while some move that is not deep in the
    * opponent's territory still costs nothing to play, so dame get filled instead of
@@ -3591,41 +3308,47 @@ export class MctsSearch {
     if (this.rules !== 'japanese' && this.rules !== 'korean') return false;
     const ownership = this.ownershipMode === 'none' ? null : this.rootOwnership;
     if (!ownership) return false;
-    const edges = this.rootNode.edges;
-    if (!edges) return false;
+    const root = this.rootNode;
+    if (!root.moves) return false;
+    const moves = root.moves;
+    const tried = triedCount(root);
 
-    const pla = this.rootNode.playerToMove;
+    const pla = root.playerToMove;
     const sign = pla === BLACK ? 1 : -1;
 
-    let passEdge: Edge | null = null;
-    for (const e of edges) {
-      if (e.move === PASS_MOVE && e.child) {
-        passEdge = e;
+    let passChild: Node | null = null;
+    let passEdgeVisits = 0;
+    for (let i = 0; i < tried; i++) {
+      const child = root.children![i]!;
+      if (moves[i] === PASS_MOVE && child) {
+        passChild = child;
+        passEdgeVisits = root.edgeVisits![i]!;
         break;
       }
     }
-    if (!passEdge?.child) return false;
-    const passWeight = edgeChildWeight(passEdge);
-    if (passEdge.child.visits <= 0 || passWeight <= 1e-10) return false;
-    const passUtility = sign * passEdge.child.utilityAvg;
-    const passScoreMean = sign * passEdge.child.scoreMeanAvg;
-    const passLead = sign * passEdge.child.scoreLeadAvg;
+    if (!passChild) return false;
+    const passWeight = edgeChildWeight(passChild, passEdgeVisits);
+    if (passChild.visits <= 0 || passWeight <= 1e-10) return false;
+    const passUtility = sign * passChild.utilityAvg;
+    const passScoreMean = sign * passChild.scoreMeanAvg;
+    const passLead = sign * passChild.scoreLeadAvg;
 
     // Ownership is stored from black's perspective, so flip it for white.
     const extreme = 0.95;
     const ownedByPla = (pos: number): number => sign * ownership[pos]!;
 
-    for (const e of edges) {
-      const child = e.child;
-      if (!child || e.move === PASS_MOVE) continue;
+    for (let ci = 0; ci < tried; ci++) {
+      const child = root.children![ci]!;
+      const move = moves[ci]!;
+      if (!child || move === PASS_MOVE) continue;
 
       // A point the opponent all but owns is not dame, unless it touches something
       // this player owns, in which case it is still worth playing.
-      const oppOwned = ownedByPla(e.move) < -extreme;
+      const oppOwned = ownedByPla(move) < -extreme;
       if (oppOwned) {
         let adjToPlaOwned = false;
-        const nStart = NEIGHBOR_STARTS[e.move]!;
-        const nCount = NEIGHBOR_COUNTS[e.move]!;
+        const nStart = NEIGHBOR_STARTS[move]!;
+        const nCount = NEIGHBOR_COUNTS[move]!;
         for (let i = 0; i < nCount; i++) {
           if (ownedByPla(NEIGHBOR_LIST[nStart + i]!) > extreme) {
             adjToPlaOwned = true;
@@ -3635,9 +3358,10 @@ export class MctsSearch {
         if (!adjToPlaOwned) continue;
       }
 
-      const childWeight = edgeChildWeight(e);
+      const edgeVisits = root.edgeVisits![ci]!;
+      const childWeight = edgeChildWeight(child, edgeVisits);
       // Too little of the search behind it to trust the comparison.
-      if ((e.visits <= 500 && childWeight <= 2 * Math.sqrt(passWeight)) || childWeight <= 1e-10) continue;
+      if ((edgeVisits <= 500 && childWeight <= 2 * Math.sqrt(passWeight)) || childWeight <= 1e-10) continue;
 
       if (
         sign * child.utilityAvg > passUtility - 0.1 &&
@@ -3681,7 +3405,19 @@ export class MctsSearch {
     /** Doublings of search one colour is treated as having; 0 disables it. */
     playoutDoublingAdvantage?: number;
     playoutDoublingAdvantagePla?: Player;
+    /** The most symmetries to average at the root; defaults to one. */
     rootSymmetrySamples?: number;
+    /**
+     * Average only as many of those symmetries as measured network latency says
+     * fit in this many milliseconds (ROOT_EVAL_BUDGET_MS in the worker), on this
+     * search's root and every re-root. Without it all of them are averaged.
+     */
+    rootEvalBudgetMs?: number;
+    /**
+     * Network outputs to reuse and add to, kept across searches of the same
+     * network (nnCacheFor in the worker). Without it every position is evaluated.
+     */
+    nnCache?: NnCache | null;
     regionOfInterest?: RegionOfInterest | null;
     rootSymmetryPruning?: boolean;
     /** Human SL policy for the root position, used to widen the candidate list. */
@@ -3743,7 +3479,8 @@ export class MctsSearch {
       player: m.player,
     }));
 
-    const forcedRootMoves = topHumanMovesMask(args.humanPolicy, args.humanMoveCount ?? DEFAULT_HUMAN_MOVE_COUNT);
+    const humanMoveCount = args.humanMoveCount ?? DEFAULT_HUMAN_MOVE_COUNT;
+    const forcedRootMoves = topHumanMovesMask(args.humanPolicy, humanMoveCount);
     const ignorePreRootHistory = args.ignorePreRootHistory !== false;
     const enablePassingHacks = args.enablePassingHacks ?? ENABLE_PASSING_HACKS;
     const useGraphSearch = args.useGraphSearch ?? USE_GRAPH_SEARCH;
@@ -3764,12 +3501,11 @@ export class MctsSearch {
             boardWidth: BOARD_SIZE,
             boardHeight: BOARD_SIZE,
           });
-    const weightlessProb = Math.max(0, Math.min(1, args.humanSlRootExploreProbWeightless ?? 0));
-    const weightfulProb = Math.max(0, Math.min(1, args.humanSlRootExploreProbWeightful ?? 0));
-    const humanExplore: HumanExploreParams | null =
-      args.humanPolicy && weightlessProb + weightfulProb > 0
-        ? { policy: Float32Array.from(args.humanPolicy), weightlessProb, weightfulProb }
-        : null;
+    const humanExploreProbs: HumanExploreProbs = {
+      weightless: Math.max(0, Math.min(1, args.humanSlRootExploreProbWeightless ?? 0)),
+      weightful: Math.max(0, Math.min(1, args.humanSlRootExploreProbWeightful ?? 0)),
+    };
+    const humanExplore = humanExploreFor(args.humanPolicy, humanExploreProbs);
     const rootNode = new Node(playerToColor(args.currentPlayer));
     const {
       rootSymmetries,
@@ -3797,6 +3533,8 @@ export class MctsSearch {
       ownershipMode: args.ownershipMode,
       rules: args.rules,
       rootSymmetrySamples,
+      rootEvalBudgetMs: args.rootEvalBudgetMs,
+      nnCache: args.nnCache ?? null,
       komi: args.komi,
       currentPlayer: args.currentPlayer,
       conservativePass: args.conservativePass,
@@ -3859,6 +3597,8 @@ export class MctsSearch {
       playoutDoublingAdvantage: args.playoutDoublingAdvantage ?? 0,
       playoutDoublingAdvantagePla: args.playoutDoublingAdvantagePla ?? 'black',
       rootSymmetrySamples,
+      rootEvalBudgetMs: args.rootEvalBudgetMs,
+      nnCache: args.nnCache ?? null,
       rootStones,
       rootKoPoint,
       rootPrevStones,
@@ -3879,6 +3619,8 @@ export class MctsSearch {
       rootEndingBonus,
       forcedRootMoves,
       humanExplore,
+      humanMoveCount,
+      humanExploreProbs,
       ignorePreRootHistory,
       enablePassingHacks,
       useGraphSearch,
@@ -3911,27 +3653,21 @@ export class MctsSearch {
     komi: number;
     rules: GameRules;
     regionOfInterest?: RegionOfInterest | null;
-    /** The human policy and exploration for the new root, as `create` takes them. */
+    /**
+     * The human SL policy for the new root, as `create` takes it. With it the new
+     * root gets the human moves and human exploration the search was created
+     * with (same move count and probabilities), worked out for this position;
+     * without it the search goes on without them, since the old ones belonged
+     * to the old root.
+     */
     humanPolicy?: ArrayLike<number> | null;
-    humanMoveCount?: number;
-    humanSlRootExploreProbWeightless?: number;
-    humanSlRootExploreProbWeightful?: number;
   }): Promise<boolean> {
     if (args.rules !== this.rules || args.komi !== this.komi) return false;
-    // The old root's human moves are not the new root's: recompute them, as
-    // create does, so tree reuse keeps the human moves' guaranteed visits.
-    const forcedRootMoves = topHumanMovesMask(args.humanPolicy, args.humanMoveCount ?? DEFAULT_HUMAN_MOVE_COUNT);
-    const humanWeightless = Math.max(0, Math.min(1, args.humanSlRootExploreProbWeightless ?? 0));
-    const humanWeightful = Math.max(0, Math.min(1, args.humanSlRootExploreProbWeightful ?? 0));
-    const humanExplore: HumanExploreParams | null =
-      args.humanPolicy && humanWeightless + humanWeightful > 0
-        ? { policy: Float32Array.from(args.humanPolicy), weightlessProb: humanWeightless, weightfulProb: humanWeightful }
-        : null;
-    const edges = this.rootNode.edges;
-    if (!edges || edges.length === 0) return false;
-    const target = edges.find((edge) => edge.move === args.move);
-    if (!target?.child) return false;
-    const child = target.child;
+    const rootMovesList = this.rootNode.moves;
+    if (!rootMovesList || rootMovesList.length === 0) return false;
+    const targetIndex = rootMovesList.indexOf(args.move);
+    const child = targetIndex >= 0 ? childAt(this.rootNode, targetIndex) : null;
+    if (!child) return false;
     if (child.playerToMove !== playerToColor(args.currentPlayer)) return false;
 
     const rootStones = boardStateToStones(args.board);
@@ -3955,7 +3691,8 @@ export class MctsSearch {
       player: m.player,
     }));
 
-    const shouldExpandRoot = !child.edges || child.edges.length === 0;
+    const shouldExpandRoot = candidateCount(child) === 0;
+    const forcedRootMoves = topHumanMovesMask(args.humanPolicy, this.humanMoveCount);
     const {
       rootSymmetries,
       roiMask,
@@ -3983,6 +3720,8 @@ export class MctsSearch {
       rules: args.rules,
       rootSymmetryPruning: this.rootSymmetryPruning,
       rootSymmetrySamples: this.rootSymmetrySamples,
+      rootEvalBudgetMs: this.rootEvalBudgetMs,
+      nnCache: this.nnCache,
       komi: args.komi,
       currentPlayer: args.currentPlayer,
       conservativePass: this.conservativePass,
@@ -4039,7 +3778,7 @@ export class MctsSearch {
     this.rootSymmetries = rootSymmetries;
     this.roiMask = roiMask;
     this.forcedRootMoves = forcedRootMoves;
-    this.humanExplore = humanExplore;
+    this.humanExplore = humanExploreFor(args.humanPolicy, this.humanExploreProbs);
     this.rootRaw = {
       winRate: rawWinRate,
       scoreLead: rawScoreLead,
@@ -4063,6 +3802,7 @@ export class MctsSearch {
       rules: args.rules,
     });
     this.treeOwnershipCache = null;
+    this.pvCache = new WeakMap();
 
     return true;
   }
@@ -4148,7 +3888,8 @@ export class MctsSearch {
       const jobs: Array<{
         leaf: Node;
         path: Node[];
-        edgePath: Edge[];
+        /** The candidate index taken at each node of `path` but the last. */
+        edgePath: number[];
         weightlessFrom: number;
         stones: Uint8Array;
         koPoint: number;
@@ -4192,7 +3933,7 @@ export class MctsSearch {
         let depth = 0;
 
         const path: Node[] = [this.rootNode];
-        const edgePath: Edge[] = [];
+        const edgePath: number[] = [];
         let parentGraphH0 = this.rootGraphHash[0]!;
         let parentGraphH1 = this.rootGraphHash[1]!;
         let consecutivePasses = this.rootConsecutivePasses;
@@ -4204,7 +3945,7 @@ export class MctsSearch {
         let node = this.rootNode;
         let player = this.rootNode.playerToMove;
 
-        while (node.edges && node.edges.length > 0 && depth < MAX_DESCENT_DEPTH) {
+        while (candidateCount(node) > 0 && depth < MAX_DESCENT_DEPTH) {
           const isRootNode = node === this.rootNode;
           const selection = selectEdge(
             node,
@@ -4218,8 +3959,8 @@ export class MctsSearch {
             depth,
             player === BLACK ? this.avoidMoveUntilBlack : this.avoidMoveUntilWhite
           );
-          if (!selection.edge) break;
-          let e = selection.edge;
+          if (selection.index < 0) break;
+          let ei = selection.index;
           let countEdgeVisit = selection.countEdgeVisit;
 
           // KataGo enableMorePassingHacks: once a pass would end the game, make sure
@@ -4241,29 +3982,32 @@ export class MctsSearch {
                   ? this.rootMoves[this.rootMoves.length - 1]!.move
                   : null;
             if (lastMove === PASS_MOVE) {
+              const nodeMoves = node.moves!;
+              const nodePriors = node.priors!;
               let totalChildEdgeVisits = 0;
-              let passEdge: Edge | null = null;
+              let passIndex = -1;
               let hasPassChild = false;
               let hasNonPassChild = false;
-              let bestNewNonPass: Edge | null = null;
-              for (const x of node.edges) {
-                if (x.move === PASS_MOVE) passEdge = x;
-                if (!x.child) {
-                  if (x.move !== PASS_MOVE && (!bestNewNonPass || x.prior > bestNewNonPass.prior)) {
-                    bestNewNonPass = x;
+              let bestNewNonPass = -1;
+              for (let i = 0; i < nodeMoves.length; i++) {
+                const move = nodeMoves[i]!;
+                if (move === PASS_MOVE) passIndex = i;
+                if (!childAt(node, i)) {
+                  if (move !== PASS_MOVE && (bestNewNonPass < 0 || nodePriors[i]! > nodePriors[bestNewNonPass]!)) {
+                    bestNewNonPass = i;
                   }
                   continue;
                 }
-                totalChildEdgeVisits += x.visits;
-                if (x.move === PASS_MOVE) hasPassChild = true;
+                totalChildEdgeVisits += edgeVisitsAt(node, i);
+                if (move === PASS_MOVE) hasPassChild = true;
                 else hasNonPassChild = true;
               }
               if (totalChildEdgeVisits >= 2) {
-                if (!hasPassChild && passEdge && e.move !== PASS_MOVE) {
-                  e = passEdge;
+                if (!hasPassChild && passIndex >= 0 && nodeMoves[ei] !== PASS_MOVE) {
+                  ei = passIndex;
                   countEdgeVisit = false;
-                } else if (!hasNonPassChild && e.move === PASS_MOVE && bestNewNonPass) {
-                  e = bestNewNonPass;
+                } else if (!hasNonPassChild && nodeMoves[ei] === PASS_MOVE && bestNewNonPass >= 0) {
+                  ei = bestNewNonPass;
                   countEdgeVisit = false;
                 }
               }
@@ -4273,15 +4017,16 @@ export class MctsSearch {
           // KataGo maybeCatchUpEdgeVisits: an edge whose child has been visited more
           // often than the edge was paid for can simply pay one back, which is a
           // whole playout without a network call.
-          if (countEdgeVisit && e.child && e.visits < e.child.visits) {
+          const existingChild = childAt(node, ei);
+          if (countEdgeVisit && existingChild && edgeVisitsAt(node, ei) < existingChild.visits) {
             // KataGo adds the edge visit and only then recomputes the node above
             // it, so the parent sees the visit it just paid for. Recomputing first
             // would leave every node's view of its newest child one visit stale.
-            e.visits += 1;
+            addEdgeVisit(node, ei);
             for (let i = path.length - 1; i >= 0; i--) {
               const n = path[i]!;
               n.visits += 1;
-              if (i < edgePath.length) edgePath[i]!.visits += 1;
+              if (i < edgePath.length) addEdgeVisit(n, edgePath[i]!);
               recomputeNodeStats(n);
             }
             caughtUpEdgeVisits = true;
@@ -4289,12 +4034,11 @@ export class MctsSearch {
           }
 
           if (!countEdgeVisit) weightlessFrom = path.length - 1;
-          edgePath.push(e);
-          const move = e.move;
+          edgePath.push(ei);
+          const move = node.moves![ei]!;
 
           // The bias key describes the position BEFORE the move, so build it while
           // the simulated board still shows that position.
-          const existingChild = e.child;
           const needsBiasKey =
             SUBTREE_VALUE_BIAS_FACTOR !== 0 &&
             (!existingChild || existingChild.biasEpoch !== this.subtreeBiasTable.epoch);
@@ -4376,7 +4120,8 @@ export class MctsSearch {
             childGraphH1 = scratch[1]!;
           }
 
-          if (!e.child) {
+          let child = existingChild;
+          if (!child) {
             let attached: Node | null = null;
             if (this.useGraphSearch) {
               const key = packHashKey(childGraphH0, childGraphH1);
@@ -4394,21 +4139,22 @@ export class MctsSearch {
             } else {
               attached = new Node(childPlayer);
             }
-            e.child = attached;
+            setChild(node, ei, attached);
+            child = attached;
           }
-          if (biasKey !== null && e.child.biasEpoch !== this.subtreeBiasTable.epoch) {
-            e.child.biasEntry = this.subtreeBiasTable.get(biasKey);
-            e.child.biasEpoch = this.subtreeBiasTable.epoch;
-            e.child.lastBiasDeltaSum = 0;
-            e.child.lastBiasWeight = 0;
+          if (biasKey !== null && child.biasEpoch !== this.subtreeBiasTable.epoch) {
+            child.biasEntry = this.subtreeBiasTable.get(biasKey);
+            child.biasEpoch = this.subtreeBiasTable.epoch;
+            child.lastBiasDeltaSum = 0;
+            child.lastBiasWeight = 0;
           }
           parentGraphH0 = childGraphH0;
           parentGraphH1 = childGraphH1;
-          node = e.child;
+          node = child;
           player = node.playerToMove;
           path.push(node);
 
-          if (endsGame && !node.isTerminal && !node.edges) {
+          if (endsGame && !node.isTerminal && !node.moves) {
             setNodeTerminalEval(node, {
               stones: sim.stones,
               komi: this.komi,
@@ -4417,7 +4163,7 @@ export class MctsSearch {
             });
           }
 
-          if (!node.edges) break;
+          if (!node.moves) break;
         }
 
         // The playout was spent paying an edge back its visits, so nothing else
@@ -4433,7 +4179,7 @@ export class MctsSearch {
         // The descent ran into its depth floor without reaching a leaf. Nothing
         // should get here; abandoning the playout beats re-evaluating a node that
         // already has children.
-        if (node.edges && node.edges.length > 0) {
+        if (candidateCount(node) > 0) {
           for (let i = undoMoves.length - 1; i >= 0; i--) {
             undoMove(sim, undoMoves[i]!, undoPlayers[i]!, undoSnapshots[i]!, captureStack);
           }
@@ -4447,7 +4193,7 @@ export class MctsSearch {
             if (i <= weightlessFrom) break;
             const n = path[i]!;
             n.visits += 1;
-            if (i < edgePath.length) edgePath[i]!.visits += 1;
+            if (i < edgePath.length) addEdgeVisit(n, edgePath[i]!);
             recomputeNodeStats(n);
           }
           for (let i = undoMoves.length - 1; i >= 0; i--) {
@@ -4580,6 +4326,7 @@ export class MctsSearch {
 
       const includeOwnership = this.ownershipMode === 'tree';
       const batchStartedAt = latencyTracker ? getAnimationNow() : 0;
+      const hitsBefore = this.nnCache ? this.nnCache.stats().hits : 0;
       const evals = await evaluateBatch({
         model: this.model,
         includeOwnership,
@@ -4590,8 +4337,11 @@ export class MctsSearch {
         playoutDoublingAdvantage: this.playoutDoublingAdvantage,
         playoutDoublingAdvantagePla: this.playoutDoublingAdvantagePla,
         states: jobs,
+        cache: this.nnCache,
       });
-      latencyTracker?.record(jobs.length, getAnimationNow() - batchStartedAt);
+      // Only what went to the network says how fast the network is.
+      const networkJobs = jobs.length - (this.nnCache ? this.nnCache.stats().hits - hitsBefore : 0);
+      if (networkJobs > 0) latencyTracker?.record(networkJobs, getAnimationNow() - batchStartedAt);
       timeCheckCounter = 0;
 
       for (let i = 0; i < jobs.length; i++) {
@@ -4637,7 +4387,7 @@ export class MctsSearch {
           n.visits += 1;
           // The edge this node took has to be paid for before the node is rebuilt
           // from its children, or the node undercounts the child it just visited.
-          if (i < job.edgePath.length) job.edgePath[i]!.visits += 1;
+          if (i < job.edgePath.length) addEdgeVisit(n, job.edgePath[i]!);
           if (n !== job.leaf) recomputeNodeStats(n);
         }
         job.leaf.pendingEval = false;
@@ -4707,6 +4457,7 @@ export class MctsSearch {
       cloneBuffers,
       rootSymmetries: this.rootSymmetries,
       roiMask: this.roiMask,
+      pvCache: this.pvCache,
     });
 
     let ownership: Float32Array;
