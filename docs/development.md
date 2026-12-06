@@ -31,6 +31,7 @@ small test network into `public/models/`.
 | `npm run test:offline` | First-ever offline analysis and recovery with networking cut, served like GitHub Pages. Build first. |
 | `npm run test:webgpu` | The built engine on WebGPU must pass its self-check against WASM at 9x9 and 19x19 and stay on WebGPU. Skips without an adapter unless `WEBGPU_REQUIRED=1`. Build first. |
 | `npm run bench` | Time the MCTS search on WASM: 9x9 and 19x19 through the bundled network, and 19x19 through a stub network that answers instantly (the search's own cost per visit). `BENCH_OUT=f.json` records, `BENCH_BASELINE=f.json` compares, `BENCH_BACKEND=cpu` uses the pure-JS backend. Needs a model. |
+| `npm run bench:runtimes` | TensorFlow.js WASM against ONNX Runtime WASM in Chrome at equal threads, on the network exported to ONNX. Minutes; see [Runtime decision](runtime-decision.md). |
 | `npm run fetch:model` | Ensure the small test network exists. `FETCH_KATRAIN_MODEL=1` also fetches the b18. |
 | `npm run copy:tfjs-wasm` | Copy the TensorFlow.js WASM builds into `public/tfjs/`. |
 | `npm run models:tiers` | Fetch, verify and halve the Balanced and Strong networks into `public/` so dev offers them (`MODEL_TIERS=balanced` skips the 98 MB source). |
