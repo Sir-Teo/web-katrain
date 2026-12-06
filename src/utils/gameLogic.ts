@@ -22,11 +22,16 @@ export const getLiberties = (board: BoardState, x: number, y: number): { liberti
 
   const size = board.length;
   const group: {x: number, y: number}[] = [];
-  const visited = new Set<string>();
-  const liberties = new Set<string>();
+  // One mark per point, indexed by y * size + x: the group's stones and the
+  // liberties already counted. String keys in two Sets made this the bulk of
+  // replaying a long game.
+  const GROUP = 1;
+  const LIBERTY = 2;
+  const marks = new Uint8Array(size * size);
+  let liberties = 0;
   const stack = [{x, y}];
 
-  visited.add(`${x},${y}`);
+  marks[y * size + x] = GROUP;
   group.push({x, y});
 
   while (stack.length > 0) {
@@ -41,20 +46,23 @@ export const getLiberties = (board: BoardState, x: number, y: number): { liberti
     for (const n of neighbors) {
       if (n.x < 0 || n.x >= size || n.y < 0 || n.y >= size) continue;
 
-      const key = `${n.x},${n.y}`;
+      const key = n.y * size + n.x;
       const content = board[n.y][n.x];
 
       if (content === null) {
-        liberties.add(key);
-      } else if (content === player && !visited.has(key)) {
-        visited.add(key);
+        if (marks[key] !== LIBERTY) {
+          marks[key] = LIBERTY;
+          liberties++;
+        }
+      } else if (content === player && marks[key] !== GROUP) {
+        marks[key] = GROUP;
         group.push(n);
         stack.push(n);
       }
     }
   }
 
-  return { liberties: liberties.size, group };
+  return { liberties, group };
 };
 
 export const applyCapturesInPlace = (board: BoardState, x: number, y: number, player: Player): { x: number; y: number }[] => {
