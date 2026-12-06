@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { getWebGpuUnavailableReason } from '../src/engine/katago/webgpuAvailability';
 
 /**
  * `tf.setBackend` resolves `false` when a backend fails to initialise; it does
@@ -22,5 +23,19 @@ describe('worker backend initialisation', () => {
     expect(source).toContain('WASM backend failed (');
     expect(source).toContain('Model warm-up failed on ');
     expect(source).toContain("post({ type: 'katago:notice', level: 'warn', message: backendNote });");
+  });
+
+  it('asks for a WebGPU adapter before TF.js does, so no adapter is a note, not a TypeError', async () => {
+    // TF.js reads `adapter.features` off a null adapter and logs the TypeError
+    // as a warning on every engine start.
+    expect(source).toContain('const unavailable = await getWebGpuUnavailableReason(');
+    expect(source.indexOf('getWebGpuUnavailableReason(')).toBeLessThan(source.indexOf("tf.setBackend('webgpu')"));
+    expect(source).toContain('WebGPU unavailable (${unavailable}); trying WASM');
+
+    expect(await getWebGpuUnavailableReason(undefined)).toBe('this browser has no WebGPU');
+    expect(await getWebGpuUnavailableReason({})).toBe('this browser has no WebGPU');
+    expect(await getWebGpuUnavailableReason({ requestAdapter: async () => null })).toBe('no WebGPU adapter is available');
+    expect(await getWebGpuUnavailableReason({ requestAdapter: async () => { throw new Error('GPU process crashed'); } })).toBe('GPU process crashed');
+    expect(await getWebGpuUnavailableReason({ requestAdapter: async () => ({ features: new Set() }) })).toBeNull();
   });
 });
