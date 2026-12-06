@@ -469,6 +469,12 @@ interface GameStore extends GameState {
   startFastGameAnalysis: (opts?: { moveRange?: [number, number] | null }) => void;
   /** "Review game": a shallow pass over every move, then the key moves deeper (utils/progressiveReview). */
   startGameReview: () => void;
+  /**
+   * Fills the open line from stored evaluations without searching, as Batch
+   * review left them. With `reviewed`, a line it fills completely counts as
+   * reviewed, and "Review game" is not offered for it again.
+   */
+  restorePersistedReview: (opts?: { reviewed?: boolean }) => Promise<number>;
   startFullGameAnalysis: (opts: { visits: number; moveRange?: [number, number] | null; mistakesOnly?: boolean }) => void;
   stopGameAnalysis: () => void;
   updateSettings: (newSettings: Partial<GameSettings>) => void;
@@ -3080,6 +3086,28 @@ export const useGameStore = create<GameStore>((set, get) => ({
         ...gameAnalysisFailureUpdate('review', failed, total + keyNodes.length, deep.lastFailure ?? pass.lastFailure),
       }));
     })();
+  },
+
+  restorePersistedReview: async (opts) => {
+    const start = get();
+    const rootId = start.rootNode.id;
+    const nodes = getCurrentLineNodes(start.rootNode, start.activeBranchChildIds);
+    if (nodes.length <= 1) return 0;
+    const restored = await restorePersistedEvaluations(get, nodes);
+    const state = get();
+    if (state.rootNode.id !== rootId) return restored;
+    const passVisits = reviewPassBudget(state.settings, reviewEngineOf(state)).visits;
+    const reviewed = opts?.reviewed === true && nodes.every((node) => reviewPassSatisfied(node, passVisits));
+    if (reviewed) for (const node of nodes) reviewedLineNodes.add(node);
+    if (restored > 0 || reviewed) {
+      set((cur) => ({
+        treeVersion: cur.treeVersion + 1,
+        analysisCacheSize: getAnalysisCacheSize(cur.rootNode),
+        analysisData: cur.currentNode.analysis ?? cur.analysisData,
+        ...(cur.reviewOffer === rootId && !gameReviewHasWork(cur) ? { reviewOffer: null } : {}),
+      }));
+    }
+    return restored;
   },
 
   startFullGameAnalysis: (opts) => {
