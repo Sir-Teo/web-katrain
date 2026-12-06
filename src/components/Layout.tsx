@@ -77,7 +77,7 @@ import {
   savePersistedUploadedModel,
   validateModelUploadFile,
 } from '../utils/modelUpload';
-import { cancelAnimationFrameSafe, getAnimationNow, requestAnimationFrameSafe, type AnimationFrameHandle } from '../utils/animationFrame';
+import { cancelAnimationFrameSafe, createFrameThrottle, getAnimationNow, requestAnimationFrameSafe, type AnimationFrameHandle } from '../utils/animationFrame';
 import { getAppLocaleHtmlLang } from '../utils/locales';
 import { useT } from '../i18n/useT';
 import {
@@ -1732,8 +1732,14 @@ export const Layout: React.FC = () => {
       setViewportHeight(window.innerHeight);
     };
     handleResize();
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    // A window drag fires resize faster than frames are drawn, and each one
+    // re-rendered the shell; once a frame is all the panels can show anyway.
+    const throttle = createFrameThrottle(handleResize);
+    window.addEventListener('resize', throttle.schedule);
+    return () => {
+      window.removeEventListener('resize', throttle.schedule);
+      throttle.cancel();
+    };
   }, []);
 
   const getPanelLimits = useCallback(() => {

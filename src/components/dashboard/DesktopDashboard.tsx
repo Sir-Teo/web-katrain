@@ -42,6 +42,7 @@ import {
 } from '../../store/derivedSelectors';
 import { readLocalStorage, writeLocalStorage } from '../../utils/storage';
 import { getResizeObserverConstructor } from '../../utils/resizeObserver';
+import { createFrameThrottle } from '../../utils/animationFrame';
 import { useDocumentFlag } from '../../hooks/useDocumentFlag';
 import { getLayoutSurfaces } from '../../utils/layoutPreset';
 
@@ -446,8 +447,13 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
       }
       setLibraryOpen(nextMode === 'wide' ? wideLibraryOpenRef.current : false);
     };
-    window.addEventListener('resize', apply);
-    return () => window.removeEventListener('resize', apply);
+    // Once a frame: a window drag fires resize faster than that.
+    const throttle = createFrameThrottle(apply);
+    window.addEventListener('resize', throttle.schedule);
+    return () => {
+      window.removeEventListener('resize', throttle.schedule);
+      throttle.cancel();
+    };
   }, [setLibraryOpen]);
 
   const libDrawer = layoutMode !== 'wide';
@@ -622,14 +628,18 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
       root.style.setProperty('--dashboard-stage-bottom-inset', `${Math.ceil(inset)}px`);
     };
     update();
+    // Each update reads layout and then writes a style; once a frame, rather
+    // than for every resize event and observer callback in it.
+    const throttle = createFrameThrottle(update);
     const ResizeObserverConstructor = getResizeObserverConstructor();
-    const observer = ResizeObserverConstructor && stage ? new ResizeObserverConstructor(update) : null;
+    const observer = ResizeObserverConstructor && stage ? new ResizeObserverConstructor(throttle.schedule) : null;
     if (observer && stage) observer.observe(stage);
     if (observer && navbarRef.current) observer.observe(navbarRef.current);
-    window.addEventListener('resize', update);
+    window.addEventListener('resize', throttle.schedule);
     return () => {
       observer?.disconnect();
-      window.removeEventListener('resize', update);
+      throttle.cancel();
+      window.removeEventListener('resize', throttle.schedule);
       root.style.removeProperty('--dashboard-stage-bottom-inset');
     };
   }, []);

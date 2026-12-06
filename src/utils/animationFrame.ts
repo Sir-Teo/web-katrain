@@ -72,3 +72,26 @@ export function afterAnimationFrames(count = 1): Promise<void> {
     requestAnimationFrameSafe(step);
   });
 }
+
+/**
+ * Runs `callback` at most once per animation frame, however often `schedule`
+ * is called in between, for handlers of events that fire faster than the
+ * screen updates (resize during a window drag). The callback sees the state of
+ * the latest event, since it reads the window when it runs.
+ */
+export function createFrameThrottle(callback: () => void): { schedule: () => void; cancel: () => void } {
+  let handle: AnimationFrameHandle | null = null;
+  return {
+    schedule: () => {
+      if (handle) return;
+      handle = requestAnimationFrameSafe(() => {
+        handle = null;
+        callback();
+      });
+    },
+    cancel: () => {
+      cancelAnimationFrameSafe(handle);
+      handle = null;
+    },
+  };
+}
