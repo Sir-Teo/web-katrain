@@ -184,6 +184,10 @@ const ko: Catalog = {
   'review.analyzing.keyMoves': '중요한 수를 깊이 분석하는 중 — {total}개 국면 중 {done}개',
   'review.preliminary': '잠정 결과: 일부 중요한 수는 첫 번째 빠른 분석만 거쳤습니다.',
   'review.finishKeyMoves': '깊이 분석',
+  'review.offer.title': '이 대국을 복기할까요?',
+  'review.offer.body': '모든 수를 빠르게 분석해 그래프와 보고서를 채운 뒤, 핵심 수를 더 깊이 읽어 안내 복기를 시작합니다.',
+  'review.offer.start': '대국 복기',
+  'review.offer.dismiss': '나중에',
 
   'drill.verdict.best': '{guess} — 엔진의 최선수입니다. 정답!',
   'drill.verdict.goodNothing': '{guess} — 손해가 없습니다. 엔진의 수는 {best}입니다.',

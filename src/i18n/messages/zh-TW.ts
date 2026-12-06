@@ -178,6 +178,10 @@ const zhTW: Catalog = {
   'review.analyzing.keyMoves': '正在深入分析關鍵手 — 已完成 {total} 個局面中的 {done} 個',
   'review.preliminary': '初步結果：部分關鍵手只經過第一遍的快速搜尋。',
   'review.finishKeyMoves': '深入分析',
+  'review.offer.title': '要覆盤這局棋嗎？',
+  'review.offer.body': '先快速分析每一手，填好圖表與報告，再深入計算關鍵手，開始引導覆盤。',
+  'review.offer.start': '覆盤本局',
+  'review.offer.dismiss': '暫時不要',
 
   'drill.verdict.best': '{guess} 正是引擎的首選。答對了！',
   'drill.verdict.goodNothing': '{guess} 沒有任何損失。引擎的選擇是 {best}。',

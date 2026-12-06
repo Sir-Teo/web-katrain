@@ -49,6 +49,7 @@ import { useShortcutLabels } from '../../hooks/useShortcutLabels';
 import { useBackGestureToClose } from '../../hooks/useEscapeToClose';
 import { isFullscreenActive, subscribeFullscreenChange, toggleAppFullscreen } from '../../utils/fullscreen';
 import { getQuickNewGameWarning } from '../../utils/quickNewGame';
+import { getLayoutSurfaces } from '../../utils/layoutPreset';
 import type { InsertProgress } from '../../utils/insertMode';
 
 const TOP_CONTROL_SHORTCUT_IDS = [
@@ -227,6 +228,8 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
   const withShortcut = (label: string, id: TopControlShortcutId) => `${label} (${shortcutLabels[id]})`;
   const saveControlTitle = withShortcut(stripShortcutSuffix(saveTitle), 'save-sgf');
   const quickNewGameTitle = getQuickNewGameWarning(settings.defaultBoardSize, settings.defaultHandicap);
+  // Simple leaves "Review game" (on the Review tab) the one way into analysis.
+  const analysisShortcuts = getLayoutSurfaces(settings.layoutPreset).analysisShortcuts;
   const boardThemeIndex = BOARD_THEME_OPTIONS.findIndex((theme) => theme.value === settings.boardTheme);
   const activeBoardThemeIndex = boardThemeIndex >= 0 ? boardThemeIndex : 0;
   const activeBoardThemeOption = BOARD_THEME_OPTIONS[activeBoardThemeIndex] ?? BOARD_THEME_OPTIONS[0]!;
@@ -717,19 +720,23 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
       <div className="border-t border-[var(--ui-border)]">
         <div className={mobileToolsSectionLabel}>Reports</div>
         <div className={mobileToolsActionGrid} data-mobile-tools-action-grid="true" data-mobile-tools-section="reports">
-          <button type="button" className={mobileToolsGridBtn} onClick={() => { if (isGameAnalysisRunning && gameAnalysisType === 'quick') stopGameAnalysis(); else startQuickGameAnalysis(); closeMobileToolsAfterAction(); }}>
-            <FaChartLine size={18} className="text-[var(--ui-text-muted)]" />
-            <span className="text-sm font-medium">{isGameAnalysisRunning && gameAnalysisType === 'quick' ? 'Stop' : 'Quick graph'}</span>
-          </button>
-          <button type="button" className={mobileToolsGridBtn} onClick={() => { if (isGameAnalysisRunning && gameAnalysisType === 'fast') stopGameAnalysis(); else startFastGameAnalysis(); closeMobileToolsAfterAction(); }}>
-            <FaFastForward size={18} className="text-[var(--ui-text-muted)]" />
-            <span className="text-sm font-medium">{isGameAnalysisRunning && gameAnalysisType === 'fast' ? 'Stop' : 'Fast review'}</span>
-          </button>
-          <button type="button" className={mobileToolsGridBtn} onClick={() => { setIsGameAnalysisOpen(true); closeViewMenu(); }}>
-            <FaRedoAlt size={18} className="text-[var(--ui-text-muted)]" />
-            <span className="text-sm font-medium">Re-analyze</span>
-            <span className="text-[0.6875rem] ui-text-faint">{shortcutLabels['game-analysis-modal']}</span>
-          </button>
+          {analysisShortcuts && (
+            <>
+              <button type="button" className={mobileToolsGridBtn} onClick={() => { if (isGameAnalysisRunning && gameAnalysisType === 'quick') stopGameAnalysis(); else startQuickGameAnalysis(); closeMobileToolsAfterAction(); }}>
+                <FaChartLine size={18} className="text-[var(--ui-text-muted)]" />
+                <span className="text-sm font-medium">{isGameAnalysisRunning && gameAnalysisType === 'quick' ? 'Stop' : 'Quick graph'}</span>
+              </button>
+              <button type="button" className={mobileToolsGridBtn} onClick={() => { if (isGameAnalysisRunning && gameAnalysisType === 'fast') stopGameAnalysis(); else startFastGameAnalysis(); closeMobileToolsAfterAction(); }}>
+                <FaFastForward size={18} className="text-[var(--ui-text-muted)]" />
+                <span className="text-sm font-medium">{isGameAnalysisRunning && gameAnalysisType === 'fast' ? 'Stop' : 'Fast review'}</span>
+              </button>
+              <button type="button" className={mobileToolsGridBtn} onClick={() => { setIsGameAnalysisOpen(true); closeViewMenu(); }}>
+                <FaRedoAlt size={18} className="text-[var(--ui-text-muted)]" />
+                <span className="text-sm font-medium">Re-analyze</span>
+                <span className="text-[0.6875rem] ui-text-faint">{shortcutLabels['game-analysis-modal']}</span>
+              </button>
+            </>
+          )}
           <button type="button" className={mobileToolsGridBtn} onClick={() => { setIsGameReportOpen(true); closeViewMenu(); }}>
             <FaFileAlt size={18} className="text-[var(--ui-text-muted)]" />
             <span className="text-sm font-medium">Game report</span>
@@ -884,7 +891,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
       </div>
 
       <div className="flex items-center gap-1.5" style={{ marginLeft: "auto" }}>
-        {isMobile && (
+        {isMobile && analysisShortcuts && (
           <button
             type="button"
             className={[

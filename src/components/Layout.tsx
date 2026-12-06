@@ -3709,6 +3709,7 @@ export const Layout: React.FC = () => {
                   deadStones={manualDeadStones}
                   onToggleDeadStone={toggleManualDeadStone}
                   onOpenGameReport={() => setIsGameReportOpen(true)}
+                  onReviewGame={openGuidedReview}
                 />
               </div>
             }
@@ -4161,6 +4162,7 @@ export const Layout: React.FC = () => {
                 deadStones={manualDeadStones}
                 onToggleDeadStone={toggleManualDeadStone}
                 onOpenGameReport={() => setIsGameReportOpen(true)}
+                onReviewGame={openGuidedReview}
               />
             </div>
           </div>

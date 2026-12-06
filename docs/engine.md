@@ -257,6 +257,15 @@ with one evaluation (1.3 s for the first move, which loads the network). A
 Stopping keeps what is done. When some key moves are left with only the first
 pass, the review card says so and offers "Search them deeper".
 
+When a game of 20 moves or more is loaded from an SGF, the board offers
+"Review game" with a "Not now" beside it. It starts nothing by itself, since a
+review takes a minute or more of the engine. In the Simple layout, "Review
+game" is the one way into analysis (`analysisShortcuts` in
+`src/utils/layoutPreset.ts`). The top bar's Analyze switch, the live-analysis
+card's "Turn on", Quick graph, Fast review, Re-analyze and the report under
+More belong to Pro, the default, and stay in the command palette. The empty
+graph's button reads "Review game" in Simple and "Analyze game" in Pro.
+
 The first pass searches rather than reading the network's value alone, because
 it has to rank the moves. On the bundled network and a 231-move pro game, the
 points lost by each move correlated with a 100-visit search's like this:

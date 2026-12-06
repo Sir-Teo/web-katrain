@@ -14,7 +14,8 @@ analysis server. It installs as an offline PWA.
   a Candidates list (rank, quality, points lost, visits) beside the board.
 - "Review game": a shallow pass over every move fills the graph and the report,
   then the key moves are searched deeper and the guided review opens on them
-  ([Review game](docs/engine.md#review-game)).
+  ([Review game](docs/engine.md#review-game)). The board offers it when a game
+  is loaded from an SGF. In the Simple layout it is the one way into analysis.
 - Quick, fast and full-game analysis; KaTrain-style move quality, with "Only
   move" and "Miss" labels judged at your level; game reports with printable
   diagrams ([how accuracy is computed](docs/engine.md#game-report-accuracy));

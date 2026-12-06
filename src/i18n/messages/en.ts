@@ -199,6 +199,10 @@ export const en = {
   'review.analyzing.keyMoves': 'Searching the key moves deeper — {done} of {total} positions',
   'review.preliminary': 'Preliminary: some key moves have only the first pass’s quick search.',
   'review.finishKeyMoves': 'Search them deeper',
+  'review.offer.title': 'Review this game?',
+  'review.offer.body': 'A quick pass over every move fills the graph and the report, then the key moves are searched deeper for a guided review.',
+  'review.offer.start': 'Review game',
+  'review.offer.dismiss': 'Not now',
 
   // One sentence per case rather than a "(quick search)" fragment spliced in,
   // so a translation can put the note wherever its grammar wants it.

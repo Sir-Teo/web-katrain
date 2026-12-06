@@ -178,6 +178,10 @@ const zh: Catalog = {
   'review.analyzing.keyMoves': '正在深入分析关键手 — 已完成 {total} 个局面中的 {done} 个',
   'review.preliminary': '初步结果：部分关键手只经过第一遍的快速搜索。',
   'review.finishKeyMoves': '深入分析',
+  'review.offer.title': '要复盘这局棋吗？',
+  'review.offer.body': '先快速分析每一手，填好图表与报告，再深入计算关键手，开始引导复盘。',
+  'review.offer.start': '复盘本局',
+  'review.offer.dismiss': '暂时不要',
 
   'drill.verdict.best': '{guess} 正是引擎的首选。答对了！',
   'drill.verdict.goodNothing': '{guess} 没有任何损失。引擎的选择是 {best}。',

@@ -298,6 +298,12 @@ interface GameStore extends GameState {
    * See `utils/guidedReview.ts` for the flow.
    */
   guidedReview: GuidedReviewSession | null;
+  /**
+   * The root id of a game just loaded from an SGF that the board offers to
+   * review; the offer shows only while that game is open. See `loadGame`.
+   */
+  reviewOffer: string | null;
+  dismissReviewOffer: () => void;
   /** Open the guided review, running a fast review first when the line lacks analysis. */
   startGuidedReview: (opts?: { player?: KeyMomentPlayerFilter; count?: number }) => void;
   /** Called when the fast review the guided review started has stopped. */
@@ -1165,6 +1171,21 @@ export const gameReviewHasWork = (state: GameStore): boolean => {
   return reviewKeyNodes(state, lineNodes).some((node) => !reviewKeySatisfied(node, keyVisits) && !reviewedLineNodes.has(node));
 };
 
+/** Moves a loaded line needs before the board offers to review it: a game, not a problem or a joseki. */
+export const REVIEW_OFFER_MIN_MOVES = 20;
+
+/**
+ * Whether the board offers "Review game" for the game just loaded: one long
+ * enough to be a game, that a review would still add to, with no review or
+ * drill already running.
+ */
+const shouldOfferGameReview = (state: GameStore): boolean => {
+  if (state.guidedReview || state.mistakeDrill) return false;
+  const lineNodes = getCurrentLineNodes(state.rootNode, state.activeBranchChildIds);
+  const moves = lineNodes.filter((node) => node.move && node.move.x >= 0).length;
+  return moves >= REVIEW_OFFER_MIN_MOVES && gameReviewHasWork(state);
+};
+
 /** Black-positive score lead as "B+3.5" / "W+3.5" / "even". */
 const formatScoreLead = (score: number): string => {
   if (Math.abs(score) < 0.05) return 'even';
@@ -1473,6 +1494,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
   punishQuizArmedNodeId: null,
   readFirst: null,
   guidedReview: null,
+  reviewOffer: null,
+  dismissReviewOffer: () => {
+    if (get().reviewOffer !== null) set({ reviewOffer: null });
+  },
   setPunishQuizArmedNodeId: (nodeId) => {
     if (useGameStore.getState().punishQuizArmedNodeId !== nodeId) useGameStore.setState({ punishQuizArmedNodeId: nodeId });
   },
@@ -5857,6 +5882,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   }),
 
   startGuidedReview: (opts) => {
+    if (get().reviewOffer !== null) set({ reviewOffer: null });
     const state = get();
     // Two quizzes cannot both own the board's next click; the review is the
     // one just asked for. Quietly: the drill's closing tally would read as a
@@ -6564,6 +6590,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
 		    if (typeof window !== 'undefined' && typeof Worker !== 'undefined' && get().settings.loadSgfFastAnalysis) {
 		      setTimeout(() => get().startFastGameAnalysis(), 0);
 		    }
+		    // Offer "Review game" on the board for a whole game that has not had one.
+		    const loaded = get();
+		    set({ reviewOffer: shouldOfferGameReview(loaded) ? loaded.rootNode.id : null });
 		  },
 
   passTurn: () => {

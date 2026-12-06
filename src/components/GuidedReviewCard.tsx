@@ -539,6 +539,45 @@ const AnalyzingView: React.FC<Pick<GuidedReviewCardProps, 'progress' | 'actions'
   );
 };
 
+/**
+ * The board's offer to review a game just loaded from an SGF, a strip like a
+ * moment's: one action, the same "Review game" as everywhere else, and a way
+ * to say no. It starts nothing by itself; a review is a minute or more of the
+ * engine's time.
+ */
+export const GameReviewOffer: React.FC<{ onReview: () => void; onDismiss: () => void; placement?: 'top' | 'bottom' }> = ({
+  onReview,
+  onDismiss,
+  placement = 'bottom',
+}) => {
+  const t = useT();
+  return (
+    <section
+      className={`guided-review ui-panel border rounded-lg shadow-xl flex flex-col gap-2 p-3 guided-review--strip guided-review--${placement}`}
+      aria-label={t('review.offer.title')}
+      data-review-offer="true"
+    >
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-semibold text-[var(--ui-text)]">{t('review.offer.title')}</h2>
+          <p className="text-xs text-[var(--ui-text-muted)]">{t('review.offer.body')}</p>
+        </div>
+        <button type="button" className={CLOSE_CLASS} onClick={onDismiss} aria-label={t('review.offer.dismiss')} title={t('review.offer.dismiss')}>
+          <FaTimes aria-hidden="true" />
+        </button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={PRIMARY_CLASS} onClick={onReview} data-review-offer-start="true">
+          {t('review.offer.start')}
+        </button>
+        <button type="button" className={ACTION_CLASS} onClick={onDismiss}>
+          {t('review.offer.dismiss')}
+        </button>
+      </div>
+    </section>
+  );
+};
+
 export const GuidedReviewCard: React.FC<GuidedReviewCardProps> = (props) => {
   const { session, placement = 'bottom' } = props;
   const t = useT();

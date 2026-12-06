@@ -180,6 +180,10 @@ const ja: Catalog = {
   'review.analyzing.keyMoves': '重要な手を深く読んでいます — {total} 局面中 {done} 局面',
   'review.preliminary': '暫定: 一部の重要な手は最初の簡易解析のみです。',
   'review.finishKeyMoves': '深く読む',
+  'review.offer.title': 'この対局を検討しますか？',
+  'review.offer.body': '全手を素早く解析してグラフとレポートを作り、続けて要所の手を深く読んでガイド付き検討を始めます。',
+  'review.offer.start': '対局を検討',
+  'review.offer.dismiss': '今はしない',
 
   'drill.verdict.best': '{guess} はエンジンの最善手そのものです。正解！',
   'drill.verdict.goodNothing': '{guess} は損がありません。エンジンの手は {best} です。',
