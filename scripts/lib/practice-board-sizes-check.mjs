@@ -10,6 +10,9 @@ export async function assertPracticeBoardSizes(devtoolsPort, appUrl, runDir, scr
   const browser = connectDevtools(version.webSocketDebuggerUrl);
   await browser.ready;
   const reports = [];
+  // Odd and even sizes both: 6x6 through 18x18 were added alongside the odd
+  // ones. The last one is the live game when a default is changed below.
+  const sizes = [5, 6, 11, 15, 18];
   try {
     for (const [width, height] of [[1280, 800], [390, 844], [320, 568]]) {
       const context = (await browser.send('Target.createBrowserContext')).result.browserContextId;
@@ -58,8 +61,7 @@ export async function assertPracticeBoardSizes(devtoolsPort, appUrl, runDir, scr
         await navigate(cdp, appUrl);
         await wait('!!document.querySelector("[data-board-snapshot=true]")');
         await evaluate(cdp, `(async()=>{const url=${loadedModuleUrl.toString()};window.practiceSizeStore=(await import(url('/src/store/gameStore.ts'))).useGameStore;return true})()`);
-        // Odd and even sizes both: 6x6 through 18x18 were added alongside the odd ones.
-        for (size of [5, 6, 11, 15, 18]) {
+        for (size of sizes) {
           await key('n', 78, 2);
           await wait('!!document.querySelector("#new-game-board-size")');
           const options = await evaluate(cdp, '[...document.querySelector("#new-game-board-size").options].map(o=>Number(o.value))');
@@ -122,7 +124,7 @@ export async function assertPracticeBoardSizes(devtoolsPort, appUrl, runDir, scr
         await wait('document.activeElement?.id==="settings-default-board-size"');
         await evaluate(cdp, `(()=>{const s=document.querySelector('#settings-default-board-size');s.value='5';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
         await wait('practiceSizeStore.getState().settings.defaultBoardSize===5');
-        assert.equal(await evaluate(cdp, 'practiceSizeStore.getState().board.length'), 17, 'Changing a default replaced the live game');
+        assert.equal(await evaluate(cdp, 'practiceSizeStore.getState().board.length'), sizes.at(-1), 'Changing a default replaced the live game');
         if (width === 320) {
           // Keep the last overlay's asynchronous history cleanup in flight
           // long enough to exercise the reload barrier, even on a fast host.
@@ -150,7 +152,7 @@ export async function assertPracticeBoardSizes(devtoolsPort, appUrl, runDir, scr
       }
     }
     fs.writeFileSync(path.join(screenshotDir, 'practice-board-sizes.json'), JSON.stringify(reports, null, 2));
-    console.log('Practice boards: 5, 7, 11, 15 and 17 lines support create, corner play, real WASM analysis, SGF download and file re-import on desktop and phones.');
+    console.log(`Practice boards: ${sizes.join(', ')} lines support create, corner play, real WASM analysis, SGF download and file re-import on desktop and phones.`);
   } finally {
     browser.close();
   }
