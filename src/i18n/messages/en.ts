@@ -251,6 +251,82 @@ export const en = {
   // the stored language has no catalog.
   'language.untranslated': '{name} has no translation yet, so the app is shown in English.',
   'language.untranslatedShort': '{name} is not translated yet',
+
+  // Why a key moment mattered (utils/momentExplanation), one whole sentence per
+  // case: who plays the line (black/white), what it does (capture/atari), and
+  // whether it is the first move (reply/best) or a later one (replyLine/
+  // bestLine). {move} is the move played, {best} the engine's choice, {reply}
+  // the move of the line that does it, {at} a stone of the group, {count} how
+  // many stones and {nth} which move of the line -- words in English, numerals
+  // elsewhere, so a translation writes its own counter (3颗, 3子, 3개) and
+  // ordinal (第3手). `territory.<color>` is the color the points moved toward.
+  'moment.reply.capture.black.one': "After {move}, Black's best reply {reply} captures the white stone at {at}.",
+  'moment.reply.capture.black.other': "After {move}, Black's best reply {reply} captures {count} white stones at {at}.",
+  'moment.replyLine.capture.black.one':
+    "After {move}, Black's best line captures the white stone at {at} on its {nth} move, {reply}.",
+  'moment.replyLine.capture.black.other':
+    "After {move}, Black's best line captures {count} white stones at {at} on its {nth} move, {reply}.",
+  'moment.best.capture.black.one': '{best} captures the white stone at {at} at once.',
+  'moment.best.capture.black.other': '{best} captures {count} white stones at {at} at once.',
+  'moment.bestLine.capture.black.one':
+    "The engine's line from {best} captures the white stone at {at} on its {nth} move, {reply}.",
+  'moment.bestLine.capture.black.other':
+    "The engine's line from {best} captures {count} white stones at {at} on its {nth} move, {reply}.",
+  'moment.reply.atari.black.one': "After {move}, Black's best reply {reply} puts the white stone at {at} in atari.",
+  'moment.reply.atari.black.other':
+    "After {move}, Black's best reply {reply} puts {count} white stones at {at} in atari.",
+  'moment.replyLine.atari.black.one':
+    "After {move}, Black's best line puts the white stone at {at} in atari on its {nth} move, {reply}.",
+  'moment.replyLine.atari.black.other':
+    "After {move}, Black's best line puts {count} white stones at {at} in atari on its {nth} move, {reply}.",
+  'moment.best.atari.black.one': '{best} puts the white stone at {at} in atari at once.',
+  'moment.best.atari.black.other': '{best} puts {count} white stones at {at} in atari at once.',
+  'moment.bestLine.atari.black.one':
+    "The engine's line from {best} puts the white stone at {at} in atari on its {nth} move, {reply}.",
+  'moment.bestLine.atari.black.other':
+    "The engine's line from {best} puts {count} white stones at {at} in atari on its {nth} move, {reply}.",
+  'moment.reply.capture.white.one': "After {move}, White's best reply {reply} captures the black stone at {at}.",
+  'moment.reply.capture.white.other': "After {move}, White's best reply {reply} captures {count} black stones at {at}.",
+  'moment.replyLine.capture.white.one':
+    "After {move}, White's best line captures the black stone at {at} on its {nth} move, {reply}.",
+  'moment.replyLine.capture.white.other':
+    "After {move}, White's best line captures {count} black stones at {at} on its {nth} move, {reply}.",
+  'moment.best.capture.white.one': '{best} captures the black stone at {at} at once.',
+  'moment.best.capture.white.other': '{best} captures {count} black stones at {at} at once.',
+  'moment.bestLine.capture.white.one':
+    "The engine's line from {best} captures the black stone at {at} on its {nth} move, {reply}.",
+  'moment.bestLine.capture.white.other':
+    "The engine's line from {best} captures {count} black stones at {at} on its {nth} move, {reply}.",
+  'moment.reply.atari.white.one': "After {move}, White's best reply {reply} puts the black stone at {at} in atari.",
+  'moment.reply.atari.white.other':
+    "After {move}, White's best reply {reply} puts {count} black stones at {at} in atari.",
+  'moment.replyLine.atari.white.one':
+    "After {move}, White's best line puts the black stone at {at} in atari on its {nth} move, {reply}.",
+  'moment.replyLine.atari.white.other':
+    "After {move}, White's best line puts {count} black stones at {at} in atari on its {nth} move, {reply}.",
+  'moment.best.atari.white.one': '{best} puts the black stone at {at} in atari at once.',
+  'moment.best.atari.white.other': '{best} puts {count} black stones at {at} in atari at once.',
+  'moment.bestLine.atari.white.one':
+    "The engine's line from {best} puts the black stone at {at} in atari on its {nth} move, {reply}.",
+  'moment.bestLine.atari.white.other':
+    "The engine's line from {best} puts {count} black stones at {at} in atari on its {nth} move, {reply}.",
+  'moment.territory.black.one':
+    "The engine's territory estimate moved most in the {region}: about {points} point toward Black.",
+  'moment.territory.black.other':
+    "The engine's territory estimate moved most in the {region}: about {points} points toward Black.",
+  'moment.territory.white.one':
+    "The engine's territory estimate moved most in the {region}: about {points} point toward White.",
+  'moment.territory.white.other':
+    "The engine's territory estimate moved most in the {region}: about {points} points toward White.",
+  'moment.region.upperLeft': 'upper left',
+  'moment.region.top': 'top',
+  'moment.region.upperRight': 'upper right',
+  'moment.region.leftSide': 'left side',
+  'moment.region.center': 'center',
+  'moment.region.rightSide': 'right side',
+  'moment.region.lowerLeft': 'lower left',
+  'moment.region.bottom': 'bottom',
+  'moment.region.lowerRight': 'lower right',
 } as const;
 
 export type MessageKey = keyof typeof en;

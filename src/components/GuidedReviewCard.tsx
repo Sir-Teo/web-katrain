@@ -414,12 +414,10 @@ const MomentView: React.FC<Omit<GuidedReviewCardProps, 'summary' | 'playerNames'
             </p>
           )}
           {merged && <p className="text-[var(--ui-text-muted)]">{merged}</p>}
-          {/* Still English in every language: the sentences are assembled
-              from phrase fragments (utils/momentExplanation), and translating
-              them means rebuilding that assembly per language. Marked as
-              English so a screen reader does not read them in the page's voice. */}
+          {/* Whole-sentence templates per case (moment.* in the catalogs), so
+              they read in the reader's language like the rest of the card. */}
           {explanation?.map((sentence) => (
-            <p key={sentence} className="text-[var(--ui-text-muted)]" data-guided-review-explanation="true" lang={t.locale === 'en' ? undefined : 'en'}>
+            <p key={sentence} className="text-[var(--ui-text-muted)]" data-guided-review-explanation="true">
               {sentence}
             </p>
           ))}
@@ -702,8 +700,8 @@ export const GuidedReviewOverlay: React.FC<{
       reply: (played?.analysis?.moves.find((m) => m.order === 0) ?? played?.analysis?.moves[0])?.pv,
       territoryBefore: parent.analysis?.territory,
       territoryAfter: played?.analysis?.territory,
-    });
-  }, [activeBranchChildIds, moment, rootNode, treeVersion]);
+    }, 2, t.locale);
+  }, [activeBranchChildIds, moment, rootNode, t.locale, treeVersion]);
 
   if (!session) return null;
   return (

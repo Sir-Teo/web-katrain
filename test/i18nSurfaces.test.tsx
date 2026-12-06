@@ -7,7 +7,7 @@ import { MobileHome } from '../src/components/MobileHome';
 import { SettingsModal } from '../src/components/SettingsModal';
 import { LanguageSwitcher } from '../src/components/layout/LanguageSwitcher';
 import { MenuDrawer } from '../src/components/layout/MenuDrawer';
-import { loadLocaleCatalog, resolveRenderedLocale } from '../src/i18n/translate';
+import { loadLocaleCatalog, resolveRenderedLocale, translatePlural } from '../src/i18n/translate';
 import { useGameStore } from '../src/store/gameStore';
 import { normalizeStoredSettings } from '../src/store/settingsPersistence';
 import type { AppLocaleId } from '../src/types';
@@ -276,12 +276,15 @@ describe('translated surfaces', () => {
     const moment = currentGuidedReviewMoment(asking)!;
     const verdict = gradeDrillGuess(nodes[3]!, { x: 15, y: 3 }, moment.pointsLost, moment.played);
     const answered = recordGuidedReviewAnswer(asking, { verdict, guess: { x: 15, y: 3 } });
-    const explanation = ["After K10, White's best reply R5 captures the black stone at R4."];
+    const explanation = [
+      translatePlural('ko', 'moment.reply.capture.white', 1, { move: 'K10', reply: 'R5', at: 'R4', count: '1', nth: '1' }),
+    ];
     const html = renderReview(answered, null, explanation);
     expect(text(html)).toContain('찾았습니다. Q16 — 엔진의 최선수입니다. 정답!');
     expect(text(html)).toContain('흑이 K10에 두었습니다(실착). 5.0집과 승률 26% 손해입니다.');
-    // Still English, and marked so a screen reader switches voice for it.
-    expect(html).toContain('lang="en">After K10');
+    // A whole sentence in the card's language, so no English island around it.
+    expect(text(html)).toContain('K10 이후, 백은 최선의 응수인 R5 착점으로 R4의 흑돌 1개를 따냅니다.');
+    expect(html).not.toMatch(/lang="en"[^>]*data-guided-review-explanation|data-guided-review-explanation[^>]*lang="en"/);
     expect(html).toContain('data-guided-review-cost="true"');
   });
 
