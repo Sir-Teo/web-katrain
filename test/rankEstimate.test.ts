@@ -70,10 +70,23 @@ describe('estimating from a curve', () => {
   it('says "or stronger" at the strong end, and "or weaker" at the weak end', () => {
     const strong = estimateRank(parabola(-5, 4))!;
     expect(strong.atStrongEdge).toBe(true);
-    expect(describeRankEstimate(strong)).toBe('9d or stronger');
+    expect(describeRankEstimate(strong)).toMatch(/^at least \dd, best fit 9d or stronger$/);
     const weak = estimateRank(parabola(35, 4))!;
     expect(weak.atWeakEdge).toBe(true);
-    expect(describeRankEstimate(weak)).toBe('20k or weaker');
+    expect(describeRankEstimate(weak)).toMatch(/^at most \d+k, best fit 20k or weaker$/);
+    // A curve so sharp that the next rank falls off at once.
+    expect(describeRankEstimate(estimateRank(parabola(-5, 0.5))!)).toBe('9d or stronger');
+  });
+
+  it('keeps the far end of the range when the best fit is at an edge', () => {
+    // An OGS 8k's 24 moves: best at 20k, but 4k within two of it.
+    const weak: RankCurve = { grid: RANK_ESTIMATE_GRID, logLikelihood: [-54.251, -44.861, -38.051, -31.361, -28.089, -26.917, -26.713, -26.609, -26.542, -26.511], moves: 24 };
+    expect(describeRankEstimate(estimateRank(weak)!)).toBe('at most 4k, best fit 20k or weaker');
+    // Reversed, it crosses between 8k and 11k: the grid is not evenly spaced.
+    const strong: RankCurve = { ...weak, logLikelihood: [...weak.logLikelihood].reverse() };
+    expect(describeRankEstimate(estimateRank(strong)!)).toBe('at least 8k, best fit 9d or stronger');
+    const flat: RankCurve = { ...weak, logLikelihood: RANK_ESTIMATE_GRID.map((_, i) => -i * 0.1) };
+    expect(describeRankEstimate(estimateRank(flat)!)).toMatch(/^no clear level/);
   });
 
   it('leaves an open end of the range open', () => {

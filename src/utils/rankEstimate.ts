@@ -148,10 +148,20 @@ export function estimateRank(curve: RankCurve, minMoves = MIN_MOVES_FOR_ESTIMATE
 /** The human-style bot's profile for a reading: the nearest rank the net knows. */
 export const botProfileFor = (estimate: RankEstimate): string => rankProfileFor(estimate.inverseRank);
 
-/** A short phrase for the estimate, e.g. "about 5k (8k to 3k)". */
+/**
+ * A short phrase for the estimate, e.g. "about 5k (8k to 3k)". When the best
+ * fit is the grid's strongest or weakest rank, the range's other end still
+ * says something -- an 8k whose few moves fit 20k best may well fit 4k nearly
+ * as well -- so it is kept: "at most 4k, best fit 20k or weaker".
+ */
 export function describeRankEstimate(estimate: RankEstimate): string {
-  if (estimate.atStrongEdge) return `${estimate.rank} or stronger`;
-  if (estimate.atWeakEdge) return `${estimate.rank} or weaker`;
+  if (estimate.atStrongEdge || estimate.atWeakEdge) {
+    const edge = `${estimate.rank} or ${estimate.atStrongEdge ? 'stronger' : 'weaker'}`;
+    const otherEnd = estimate.atStrongEdge ? estimate.weakest : estimate.strongest;
+    if (otherEnd === null) return `no clear level: every rank from ${rankLabelOf(WEAKEST_INVERSE_RANK)} to ${rankLabelOf(STRONGEST_INVERSE_RANK)} fits about as well`;
+    if (otherEnd === estimate.rank) return edge;
+    return `${estimate.atStrongEdge ? 'at least' : 'at most'} ${otherEnd}, best fit ${edge}`;
+  }
   const weak = estimate.weakest ?? `${rankLabelOf(WEAKEST_INVERSE_RANK)} or weaker`;
   const strong = estimate.strongest ?? `${rankLabelOf(STRONGEST_INVERSE_RANK)} or stronger`;
   if (weak === estimate.rank && strong === estimate.rank) return `about ${estimate.rank}`;
