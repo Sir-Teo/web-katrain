@@ -23,6 +23,14 @@ export interface NotificationLike {
 }
 
 /**
+ * The operation every attempt to open a game reports under, so each attempt's
+ * message replaces the last one's. A failed open's error held the slot, and
+ * the next attempt -- failed or not -- waited behind it, leaving the first
+ * file's error on screen while the reader tried the second.
+ */
+export const OPEN_GAME_NOTIFICATION = 'open-game';
+
+/**
  * How long a toast stays up on its own. Errors are null: they are the ones
  * worth acting on, so they wait for the reader rather than the clock.
  */

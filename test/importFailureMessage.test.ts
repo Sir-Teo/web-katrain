@@ -43,7 +43,7 @@ describe('a failure toast says why', () => {
     // failed, which cannot tell a corrupt file from a broken app, or a full
     // disk from a bug.
     const layout = readFileSync('src/components/Layout.tsx', 'utf8');
-    const bare = [...layout.matchAll(/\} catch \{\s*\n\s*([^\n]*toast\([^\n]*)/g)]
+    const bare = [...layout.matchAll(/\} catch \{\s*\n\s*([^\n]*toast(?:Open)?\([^\n]*)/g)]
       .map((match) => match[1]!.trim())
       .filter((line) => !line.includes('withFailureReason') && !line.includes('error instanceof Error'));
 

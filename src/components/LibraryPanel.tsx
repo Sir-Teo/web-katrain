@@ -69,6 +69,7 @@ import {
   compareLibraryNames,
 } from '../utils/library';
 import { applyLibraryChanges, getLibraryChanges, type LibraryEditBatch } from '../utils/libraryEdits';
+import { OPEN_GAME_NOTIFICATION } from '../utils/notificationQueue';
 import { tagsFromResult } from '../utils/narrativeTags';
 
 /**
@@ -1458,10 +1459,10 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       const loaded = await onLoadSgf(game.sgf, libraryFileId ?? undefined);
       if (!loaded) return;
       onLoadedFileChange?.(libraryFileId, libraryFileId ? name : null);
-      onToast(`Loaded "${name}".`, 'success');
+      onToast(`Loaded "${name}".`, 'success', undefined, OPEN_GAME_NOTIFICATION);
       if (isMobileLayoutViewport()) onClose();
     } catch {
-      onToast('Could not open that recent game.', 'error');
+      onToast('Could not open that recent game.', 'error', undefined, OPEN_GAME_NOTIFICATION);
     }
   };
 
@@ -1472,12 +1473,12 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       if (!loaded) return;
       onLoadedFileChange?.(item.id, item.name);
       setCurrentFolderId(item.parentId ?? null);
-      onToast(`Loaded "${item.name}".`, 'success');
+      onToast(`Loaded "${item.name}".`, 'success', undefined, OPEN_GAME_NOTIFICATION);
       if (isMobileLayoutViewport()) {
         onClose();
       }
     } catch {
-      onToast('Failed to load SGF from Library.', 'error');
+      onToast('Failed to load SGF from Library.', 'error', undefined, OPEN_GAME_NOTIFICATION);
     }
   };
 
