@@ -15,6 +15,7 @@ use a native KataGo instead ([Local KataGo](#local-katago)).
 | `featuresV7Fast.ts`, `positionInputsV7.ts` | Board to v7 input planes: history, ko, liberties, ladders, area features. |
 | `fastBoard.ts` | Compact board: legality, ko, captures, ladders, board size. |
 | `analyzeMcts.ts` | The search: PUCT, play selection, PVs, ownership. |
+| `evaluator.ts` | Network evaluation for the search: input planes, batches, read-back, root symmetries. |
 | `evalV8.ts` | Post-processing of value and score outputs. |
 | `backendFallback.ts`, `backendSelfCheck.ts` | Backend order, and the WebGPU-against-CPU check. |
 | `humanSlProfile.ts` | Profiles for KataGo's human network. |

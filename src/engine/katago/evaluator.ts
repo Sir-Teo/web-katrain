@@ -1,0 +1,537 @@
+import * as tf from '@tensorflow/tfjs-core';
+import type { GameRules, Player } from '../../types';
+import { areaFeatureModeForRules, isSuicideLegal } from '../../utils/goRules';
+import { postprocessKataGoV8 } from './evalV8';
+import { fillInputsV7Fast, type RecentMove } from './featuresV7Fast';
+import {
+  BLACK,
+  BOARD_AREA,
+  BOARD_SIZE,
+  WHITE,
+  computeAreaMapV7KataGoInto,
+  computeIndependentLifeAreaInto,
+  computeLadderFeaturesV7KataGoInto,
+  computeLadderedStonesV7KataGoInto,
+  computeLibertyMapInto,
+} from './fastBoard';
+import { historyFeaturesV7 } from './historyV7';
+import type { KataGoModelV8Tf } from './modelV8';
+import { NUM_SYMMETRIES, getSymPosMap } from './symmetry';
+
+/*
+ * The network side of the search: turning positions into v7 input planes,
+ * running them through the model in batches, and reading the outputs back.
+ *
+ * Every array an evaluation returns belongs to that evaluation (or, for the
+ * liberty map, to the state the caller passed in). Nothing points into scratch
+ * that the next batch reuses, so two batches may be in flight at once and a
+ * caller may keep an evaluation across an await. The input scratch below is
+ * shared, but it is only touched synchronously, before the batch is handed to
+ * the network.
+ */
+
+type PolicyValueOutput = ReturnType<KataGoModelV8Tf['forwardPolicyValue']>;
+type PolicyValueOwnershipOutput = ReturnType<KataGoModelV8Tf['forward']>;
+
+const hasOwnership = (out: PolicyValueOutput | PolicyValueOwnershipOutput): out is PolicyValueOwnershipOutput => {
+  return 'ownership' in out;
+};
+
+/** A position to evaluate, with everything its input planes encode. */
+export type EvalState = {
+  superkoBanned?: Uint8Array;
+  stones: Uint8Array;
+  koPoint: number;
+  prevStones: Uint8Array;
+  prevKoPoint: number;
+  prevPrevStones: Uint8Array;
+  prevPrevKoPoint: number;
+  currentPlayer: Player;
+  recentMoves: RecentMove[];
+  libertyMap?: Uint8Array;
+  prevLibertyMap?: Uint8Array;
+  prevPrevLibertyMap?: Uint8Array;
+  komi?: number;
+  conservativePassAndIsRoot?: boolean;
+  symmetry?: number;
+  /** KataGo maxHistory: how far back the history planes may look. Defaults to 5. */
+  maxHistory?: number;
+  /** KataGo enablePassingHacks: hide the end of the game from a side that is losing. */
+  enablePassingHacks?: boolean;
+};
+
+export type NeuralEval = {
+  policy: Float32Array; // len 361, in symmetry space if symmetry != 0
+  symmetry: number; // 0..7, where 0 is identity
+  passLogit: number;
+  blackWinProb: number;
+  blackScoreLead: number;
+  blackScoreMean: number;
+  blackScoreStdev: number;
+  blackNoResultProb: number;
+  // -1 when the net is older than model version 10 and does not predict them.
+  shorttermWinlossError: number;
+  shorttermScoreError: number;
+  /** KataGo varTimeLeft: how much meaningful game the net thinks is left. */
+  varTimeLeft: number;
+  libertyMap: Uint8Array;
+  ownership?: Float32Array; // len 361, raw logits (player-to-move perspective, symmetry space if symmetry != 0)
+  // Set when `ownership` already holds tanh-activated values rather than raw logits,
+  // which is the case once several symmetries have been averaged together.
+  ownershipIsActivated?: boolean;
+};
+
+/** Ownership as tanh-activated values, whatever form the eval carries it in. */
+export function activatedOwnership(ev: NeuralEval, pos: number, outputScaleMultiplier: number): number {
+  const raw = ev.ownership![pos]!;
+  return ev.ownershipIsActivated ? raw : Math.tanh(raw * outputScaleMultiplier);
+}
+
+function hasLadderCandidates(libertyMap: Uint8Array): boolean {
+  for (let i = 0; i < libertyMap.length; i++) {
+    const v = libertyMap[i]!;
+    if (v === 1 || v === 2) return true;
+  }
+  return false;
+}
+
+/** Input scratch: filled and handed to the network synchronously, never returned. */
+type InputScratch = {
+  spatialBatch: Float32Array;
+  globalBatch: Float32Array;
+  areaMapScratch: Uint8Array;
+  ladderedStonesScratch: Uint8Array;
+  ladderWorkingMovesScratch: Uint8Array;
+  prevLadderedStonesScratch: Uint8Array;
+  prevPrevLadderedStonesScratch: Uint8Array;
+  spatialScratch: Float32Array;
+  globalScratch: Float32Array;
+};
+
+let inputScratch: InputScratch | null = null;
+let inputScratchBoardArea = 0;
+
+function getInputScratch(batch: number): InputScratch {
+  const neededSpatial = batch * BOARD_AREA * 22;
+  const neededGlobal = batch * 19;
+  if (inputScratch && inputScratchBoardArea === BOARD_AREA && inputScratch.spatialBatch.length >= neededSpatial) {
+    return inputScratch;
+  }
+  inputScratch = {
+    spatialBatch: new Float32Array(neededSpatial),
+    globalBatch: new Float32Array(neededGlobal),
+    areaMapScratch: new Uint8Array(BOARD_AREA),
+    ladderedStonesScratch: new Uint8Array(BOARD_AREA),
+    ladderWorkingMovesScratch: new Uint8Array(BOARD_AREA),
+    prevLadderedStonesScratch: new Uint8Array(BOARD_AREA),
+    prevPrevLadderedStonesScratch: new Uint8Array(BOARD_AREA),
+    spatialScratch: new Float32Array(BOARD_AREA * 22),
+    globalScratch: new Float32Array(19),
+  };
+  inputScratchBoardArea = BOARD_AREA;
+  return inputScratch;
+}
+
+export async function evaluateBatch(args: {
+  model: KataGoModelV8Tf;
+  includeOwnership?: boolean;
+  rules: GameRules;
+  nnRandomize: boolean;
+  policyOptimism: number;
+  komi: number;
+  /** Doublings of search one side is treated as having; 0 disables it. */
+  playoutDoublingAdvantage?: number;
+  /** Which colour that advantage belongs to. */
+  playoutDoublingAdvantagePla?: Player;
+  states: EvalState[];
+}): Promise<NeuralEval[]> {
+  const { model, states } = args;
+  const includeOwnership = args.includeOwnership === true;
+  const rules = args.rules;
+  const nnRandomize = args.nnRandomize;
+  const policyOptimism = Math.max(0, Math.min(args.policyOptimism, 1));
+  const areaMode = areaFeatureModeForRules(rules);
+  const includeAreaFeature = areaMode !== 'none';
+  const multiStoneSuicideLegal = isSuicideLegal(rules);
+  const pda = args.playoutDoublingAdvantage ?? 0;
+  const pdaPla = args.playoutDoublingAdvantagePla ?? 'black';
+  const batch = states.length;
+  const scratch = getInputScratch(batch);
+  const spatialBatch = scratch.spatialBatch.subarray(0, batch * BOARD_AREA * 22);
+  const globalBatch = scratch.globalBatch.subarray(0, batch * 19);
+  const spatialScratch = scratch.spatialScratch;
+  const globalScratch = scratch.globalScratch;
+  const symmetries = new Uint8Array(batch);
+  const libertyMaps = new Array<Uint8Array>(batch);
+
+  for (let i = 0; i < batch; i++) {
+    const state = states[i]!;
+    // The caller's own liberty map when it has one; otherwise one this
+    // evaluation owns, since it is returned with the result.
+    const libertyMap = state.libertyMap ?? computeLibertyMapInto(state.stones, new Uint8Array(BOARD_AREA));
+    libertyMaps[i] = libertyMap;
+    let areaMap: Uint8Array | undefined;
+    if (includeAreaFeature) {
+      const slot = scratch.areaMapScratch;
+      if (areaMode === 'independent-life') {
+        computeIndependentLifeAreaInto(state.stones, slot, { keepStones: true, isMultiStoneSuicideLegal: multiStoneSuicideLegal });
+      } else computeAreaMapV7KataGoInto(state.stones, slot, multiStoneSuicideLegal);
+      areaMap = slot;
+    }
+    if (hasLadderCandidates(libertyMap)) {
+      computeLadderFeaturesV7KataGoInto({
+        stones: state.stones,
+        koPoint: state.koPoint,
+        currentPlayer: state.currentPlayer === 'black' ? BLACK : WHITE,
+        outLadderedStones: scratch.ladderedStonesScratch,
+        outLadderWorkingMoves: scratch.ladderWorkingMovesScratch,
+      });
+    } else {
+      scratch.ladderedStonesScratch.fill(0);
+      scratch.ladderWorkingMovesScratch.fill(0);
+    }
+
+    const recentMoves = state.recentMoves;
+    const history = historyFeaturesV7({
+      recentMoves, currentPlayer: state.currentPlayer, rules,
+      conservativePassAndIsRoot: state.conservativePassAndIsRoot,
+      enablePassingHacks: state.enablePassingHacks, maxHistory: state.maxHistory,
+      areaMap,
+      selfKomi: (state.currentPlayer === 'white' ? 1 : -1) * (state.komi ?? args.komi),
+    });
+    const numTurnsOfHistoryIncluded = history.turnsIncluded;
+
+    const prevLadderStones = numTurnsOfHistoryIncluded < 1 ? state.stones : state.prevStones;
+    const prevLadderKoPoint = numTurnsOfHistoryIncluded < 1 ? state.koPoint : state.prevKoPoint;
+    const prevPrevLadderStones = numTurnsOfHistoryIncluded < 2 ? prevLadderStones : state.prevPrevStones;
+    const prevPrevLadderKoPoint = numTurnsOfHistoryIncluded < 2 ? prevLadderKoPoint : state.prevPrevKoPoint;
+
+    const prevLibertyMap = prevLadderStones === state.stones ? libertyMap : state.prevLibertyMap;
+    if (prevLibertyMap && !hasLadderCandidates(prevLibertyMap)) {
+      scratch.prevLadderedStonesScratch.fill(0);
+    } else {
+      computeLadderedStonesV7KataGoInto({
+        stones: prevLadderStones,
+        koPoint: prevLadderKoPoint,
+        outLadderedStones: scratch.prevLadderedStonesScratch,
+      });
+    }
+    const prevPrevLibertyMap =
+      prevPrevLadderStones === prevLadderStones ? prevLibertyMap : state.prevPrevLibertyMap;
+    if (prevPrevLibertyMap && !hasLadderCandidates(prevPrevLibertyMap)) {
+      scratch.prevPrevLadderedStonesScratch.fill(0);
+    } else {
+      computeLadderedStonesV7KataGoInto({
+        stones: prevPrevLadderStones,
+        koPoint: prevPrevLadderKoPoint,
+        outLadderedStones: scratch.prevPrevLadderedStonesScratch,
+      });
+    }
+
+    fillInputsV7Fast({
+      stones: state.stones,
+      koPoint: state.koPoint,
+      superkoBanned: state.superkoBanned,
+      currentPlayer: state.currentPlayer,
+      recentMoves,
+      komi: state.komi ?? args.komi,
+      rules,
+      conservativePassAndIsRoot: state.conservativePassAndIsRoot,
+      historyFeatures: history,
+      enablePassingHacks: state.enablePassingHacks,
+      // KataGo signs the advantage per node: it belongs to one colour, so it
+      // flips whenever the side to move flips.
+      playoutDoublingAdvantage: pda === 0 ? 0 : state.currentPlayer === pdaPla ? pda : -pda,
+      libertyMap,
+      areaMap,
+      ladderedStones: scratch.ladderedStonesScratch,
+      ladderWorkingMoves: scratch.ladderWorkingMovesScratch,
+      prevLadderedStones: scratch.prevLadderedStonesScratch,
+      prevPrevLadderedStones: scratch.prevPrevLadderedStonesScratch,
+      outSpatial: spatialScratch,
+      outGlobal: globalScratch,
+    });
+
+    const requestedSymmetry = state.symmetry;
+    const sym =
+      typeof requestedSymmetry === 'number' && Number.isFinite(requestedSymmetry)
+        ? Math.max(0, Math.min(NUM_SYMMETRIES - 1, Math.floor(requestedSymmetry)))
+        : nnRandomize
+          ? ((Math.random() * NUM_SYMMETRIES) | 0)
+          : 0;
+    symmetries[i] = sym;
+    const spatialOffset = i * BOARD_AREA * 22;
+    if (sym === 0) {
+      spatialBatch.set(spatialScratch, spatialOffset);
+    } else {
+      const symOff = sym * BOARD_AREA;
+      const symPosMap = getSymPosMap();
+      const src = spatialScratch;
+      for (let pos = 0; pos < BOARD_AREA; pos++) {
+        const dstPos = symPosMap[symOff + pos]!;
+        const srcBase = pos * 22;
+        const dstBase = spatialOffset + dstPos * 22;
+        for (let c = 0; c < 22; c++) {
+          spatialBatch[dstBase + c] = src[srcBase + c]!;
+        }
+      }
+    }
+
+    globalBatch.set(globalScratch, i * 19);
+  }
+
+  const spatialTensor = tf.tensor4d(spatialBatch, [batch, BOARD_SIZE, BOARD_SIZE, 22]);
+  const globalTensor = tf.tensor2d(globalBatch, [batch, 19]);
+  let out: PolicyValueOwnershipOutput | PolicyValueOutput | null = null;
+  let policyArr: Float32Array | Int32Array | Uint8Array;
+  let passArr: Float32Array | Int32Array | Uint8Array;
+  let valueArr: Float32Array | Int32Array | Uint8Array;
+  let scoreArr: Float32Array | Int32Array | Uint8Array;
+  let ownershipArr: Float32Array | Int32Array | Uint8Array | null;
+  try {
+    out = includeOwnership ? model.forward(spatialTensor, globalTensor) : model.forwardPolicyValue(spatialTensor, globalTensor);
+    const ownershipPromise = includeOwnership && hasOwnership(out) ? out.ownership.data() : Promise.resolve(null);
+    [policyArr, passArr, valueArr, scoreArr, ownershipArr] = await Promise.all([
+      out.policy.data(),
+      out.policyPass.data(),
+      out.value.data(),
+      out.scoreValue.data(),
+      ownershipPromise,
+    ]);
+  } finally {
+    // Without this a forward pass that throws (a lost GPU device, an
+    // out-of-memory read-back) stranded the batch's inputs and outputs.
+    spatialTensor.dispose();
+    globalTensor.dispose();
+    if (out) {
+      out.policy.dispose();
+      out.policyPass.dispose();
+      out.value.dispose();
+      out.scoreValue.dispose();
+      if (hasOwnership(out)) out.ownership.dispose();
+    }
+  }
+
+  const policyChannels = model.policyOutChannels;
+  const usePolicyOptimism = policyChannels === 2 || (policyChannels === 4 && model.modelVersion >= 16);
+  const mix = usePolicyOptimism ? policyOptimism : 0;
+  let policyLogits = policyArr as Float32Array;
+  let passLogits = passArr as Float32Array;
+
+  if (policyChannels > 1) {
+    const mixedPolicy = new Float32Array(batch * BOARD_AREA);
+    const mixedPass = new Float32Array(batch);
+    for (let i = 0; i < batch; i++) {
+      const baseOff = i * BOARD_AREA * policyChannels;
+      const outOff = i * BOARD_AREA;
+      for (let p = 0; p < BOARD_AREA; p++) {
+        const src = baseOff + p * policyChannels;
+        const base = policyArr[src]!;
+        const opt = policyArr[src + 1]!;
+        mixedPolicy[outOff + p] = base + (opt - base) * mix;
+      }
+      const passBase = passArr[i * policyChannels]!;
+      const passOpt = passArr[i * policyChannels + 1]!;
+      mixedPass[i] = passBase + (passOpt - passBase) * mix;
+    }
+    policyLogits = mixedPolicy;
+    passLogits = mixedPass;
+  }
+
+  const results: NeuralEval[] = [];
+  for (let i = 0; i < batch; i++) {
+    const pOff = i * BOARD_AREA;
+    const sym = symmetries[i]!;
+    const policy = policyLogits.subarray(pOff, pOff + BOARD_AREA);
+    const ownership = includeOwnership ? (ownershipArr as Float32Array).subarray(pOff, pOff + BOARD_AREA) : undefined;
+
+    const passLogit = passLogits[i]!;
+    const vOff = i * 3;
+    const scoreChannels = model.scoreValueChannels;
+    const sOff = i * scoreChannels;
+    const evaled = postprocessKataGoV8({
+      nextPlayer: states[i]!.currentPlayer,
+      valueLogits: valueArr.subarray(vOff, vOff + 3),
+      scoreValue: scoreArr.subarray(sOff, sOff + scoreChannels),
+      postProcessParams: model.postProcessParams,
+      modelVersion: model.modelVersion,
+    });
+
+    results.push({
+      policy,
+      symmetry: sym,
+      passLogit,
+      shorttermWinlossError: evaled.shorttermWinlossError,
+      shorttermScoreError: evaled.shorttermScoreError,
+      varTimeLeft: evaled.varTimeLeft,
+      blackWinProb: evaled.blackWinProb,
+      blackScoreLead: evaled.blackScoreLead,
+      blackScoreMean: evaled.blackScoreMean,
+      blackScoreStdev: evaled.blackScoreStdev,
+      blackNoResultProb: evaled.blackNoResultProb,
+      libertyMap: libertyMaps[i]!,
+      ownership,
+    });
+  }
+
+  return results;
+}
+
+export function clampRootSymmetrySamples(samples?: number): number {
+  if (typeof samples !== 'number' || !Number.isFinite(samples)) return 1;
+  return Math.max(1, Math.min(NUM_SYMMETRIES, Math.floor(samples)));
+}
+
+/**
+ * How many symmetries to average at the root.
+ *
+ * The net is only approximately symmetry-equivariant, so a single view of a position
+ * carries real noise -- on the shipped 6-block net that is worth up to ~0.25 of ownership
+ * on a point. Averaging several views cancels most of it. It costs one extra batched
+ * evaluation per position, which is small next to the hundreds a search does, so it is
+ * only skipped on the pure-JS 'cpu' fallback where a single forward pass already
+ * dominates.
+ */
+export function rootSymmetrySamplesForBackend(backend: string): number {
+  if (backend === 'webgpu') return NUM_SYMMETRIES;
+  if (backend === 'wasm') return 4;
+  return 1;
+}
+
+function averageRootEvals(evals: NeuralEval[], outputScaleMultiplier: number): NeuralEval {
+  const first = evals[0];
+  if (!first) throw new Error('No root evaluations to average');
+  if (evals.length === 1) return first;
+
+  const inv = 1.0 / evals.length;
+  const symPosMap = getSymPosMap();
+  const policyProbSums = new Float64Array(BOARD_AREA);
+  const ownershipSums = first.ownership ? new Float64Array(BOARD_AREA) : null;
+  let passProbSum = 0;
+  let blackWinProb = 0;
+  let blackScoreLead = 0;
+  let blackScoreMean = 0;
+  let blackScoreMeanSq = 0;
+  let blackNoResultProb = 0;
+  let shorttermWinlossError = 0;
+  let shorttermScoreError = 0;
+  let varTimeLeft = 0;
+
+  for (const ev of evals) {
+    const sym = ev.symmetry;
+    const symOff = sym * BOARD_AREA;
+    let maxLogit = ev.passLogit;
+    for (let p = 0; p < BOARD_AREA; p++) {
+      const logit = ev.policy[p]!;
+      if (logit > maxLogit) maxLogit = logit;
+    }
+
+    let probSum = Math.exp(ev.passLogit - maxLogit);
+    for (let p = 0; p < BOARD_AREA; p++) probSum += Math.exp(ev.policy[p]! - maxLogit);
+    const probScale = inv / probSum;
+    passProbSum += Math.exp(ev.passLogit - maxLogit) * probScale;
+
+    for (let p = 0; p < BOARD_AREA; p++) {
+      const symPos = sym === 0 ? p : symPosMap[symOff + p]!;
+      policyProbSums[p] += Math.exp(ev.policy[symPos]! - maxLogit) * probScale;
+      if (ownershipSums) {
+        if (!ev.ownership) throw new Error('Missing ownership output');
+        // KataGo averages ownership after the tanh, not before, so do the same here.
+        ownershipSums[p] += activatedOwnership(ev, symPos, outputScaleMultiplier) * inv;
+      }
+    }
+
+    blackWinProb += ev.blackWinProb * inv;
+    blackScoreLead += ev.blackScoreLead * inv;
+    blackScoreMean += ev.blackScoreMean * inv;
+    blackScoreMeanSq += (ev.blackScoreStdev * ev.blackScoreStdev + ev.blackScoreMean * ev.blackScoreMean) * inv;
+    blackNoResultProb += ev.blackNoResultProb * inv;
+    if (ev.shorttermWinlossError >= 0) shorttermWinlossError += ev.shorttermWinlossError * inv;
+    if (ev.shorttermScoreError >= 0) shorttermScoreError += ev.shorttermScoreError * inv;
+    varTimeLeft += ev.varTimeLeft * inv;
+  }
+
+  const minPolicyProb = 1e-30;
+  const policy = new Float32Array(BOARD_AREA);
+  for (let p = 0; p < BOARD_AREA; p++) policy[p] = Math.log(Math.max(minPolicyProb, policyProbSums[p]!));
+
+  let ownership: Float32Array | undefined;
+  if (ownershipSums) {
+    ownership = new Float32Array(BOARD_AREA);
+    for (let p = 0; p < BOARD_AREA; p++) ownership[p] = ownershipSums[p]!;
+  }
+
+  return {
+    policy,
+    symmetry: 0,
+    passLogit: Math.log(Math.max(minPolicyProb, passProbSum)),
+    blackWinProb,
+    blackScoreLead,
+    blackScoreMean,
+    blackScoreStdev: Math.sqrt(Math.max(0, blackScoreMeanSq - blackScoreMean * blackScoreMean)),
+    blackNoResultProb,
+    // Averaged over the symmetries that reported them; -1 if the net has no such head.
+    shorttermWinlossError: first.shorttermWinlossError >= 0 ? shorttermWinlossError : -1,
+    shorttermScoreError: first.shorttermScoreError >= 0 ? shorttermScoreError : -1,
+    varTimeLeft,
+    libertyMap: first.libertyMap,
+    ownership,
+    ownershipIsActivated: ownership ? true : undefined,
+  };
+}
+
+/**
+ * Evaluates the root position. Unlike leaf evaluations this never randomizes the
+ * symmetry: either one fixed view, or a fixed set of views averaged together. The root
+ * is evaluated once and its numbers are what the user reads, so randomizing it would
+ * only add noise to the reported win rate, score and ownership map.
+ */
+export async function evaluateRootEval(args: {
+  model: KataGoModelV8Tf;
+  includeOwnership?: boolean;
+  rules: GameRules;
+  rootSymmetrySamples?: number;
+  policyOptimism: number;
+  komi: number;
+  playoutDoublingAdvantage?: number;
+  playoutDoublingAdvantagePla?: Player;
+  outputScaleMultiplier: number;
+  state: EvalState;
+}): Promise<NeuralEval> {
+  const rootSymmetrySamples = clampRootSymmetrySamples(args.rootSymmetrySamples);
+  if (rootSymmetrySamples <= 1) {
+    return (
+      await evaluateBatch({
+        model: args.model,
+        includeOwnership: args.includeOwnership,
+        rules: args.rules,
+        nnRandomize: false,
+        policyOptimism: args.policyOptimism,
+        komi: args.komi,
+        playoutDoublingAdvantage: args.playoutDoublingAdvantage,
+        playoutDoublingAdvantagePla: args.playoutDoublingAdvantagePla,
+        states: [{ ...args.state, symmetry: args.state.symmetry ?? 0 }],
+      })
+    )[0]!;
+  }
+
+  const states = new Array<EvalState>(rootSymmetrySamples);
+  for (let symmetry = 0; symmetry < rootSymmetrySamples; symmetry++) {
+    states[symmetry] = { ...args.state, symmetry };
+  }
+
+  return averageRootEvals(
+    await evaluateBatch({
+      model: args.model,
+      includeOwnership: args.includeOwnership,
+      rules: args.rules,
+      nnRandomize: false,
+      policyOptimism: args.policyOptimism,
+      komi: args.komi,
+      playoutDoublingAdvantage: args.playoutDoublingAdvantage,
+      playoutDoublingAdvantagePla: args.playoutDoublingAdvantagePla,
+      states,
+    }),
+    args.outputScaleMultiplier
+  );
+}
