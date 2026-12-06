@@ -74,6 +74,11 @@ export interface KataGoAnalyzeRequest {
   avoidMoves?: Array<{ x: number; y: number; player?: Player; untilDepth?: number }>;
   /** KataGo allowMoves: the complement, at most one entry per player. */
   allowMoves?: Array<{ moves: Array<{ x: number; y: number }>; player?: Player; untilDepth?: number }>;
+  /**
+   * KataGo ignorePreRootHistory. Defaults to true, as for its analysis engine;
+   * AI moves send false, as its genmove does, so the net sees the moves played.
+   */
+  ignorePreRootHistory?: boolean;
 }
 
 export interface KataGoAnalysisPayload {

@@ -359,6 +359,7 @@ class KataGoEngineClient {
     fillDameBeforePass?: boolean;
     avoidMoves?: Array<{ x: number; y: number; player?: Player; untilDepth?: number }>;
     allowMoves?: Array<{ moves: Array<{ x: number; y: number }>; player?: Player; untilDepth?: number }>;
+    ignorePreRootHistory?: boolean;
     onProgress?: (analysis: Analysis) => void;
   }): Promise<Analysis> {
     this.rejectIfCrashed();
@@ -408,6 +409,7 @@ class KataGoEngineClient {
       fillDameBeforePass: args.fillDameBeforePass,
       avoidMoves: args.avoidMoves,
       allowMoves: args.allowMoves,
+      ignorePreRootHistory: args.ignorePreRootHistory,
     };
     const promise = new Promise<Analysis>((resolve, reject) => {
       this.pending.set(id, { resolve, reject, onProgress: args.onProgress });

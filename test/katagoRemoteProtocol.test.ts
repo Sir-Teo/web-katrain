@@ -357,6 +357,16 @@ describe('building KataGo analysis queries', () => {
     });
   });
 
+  it('lets an AI move read the moves played, as KataGo genmove does', () => {
+    const options = { id: 'q', humanModelAvailable: false, reportProgress: false };
+    expect(buildKataGoAnalyzeQuery(base({ ignorePreRootHistory: false }), options).overrideSettings).toMatchObject({
+      ignorePreRootHistory: false,
+    });
+    // Analysis keeps KataGo's own default, which is to ignore them.
+    expect(buildKataGoAnalyzeQuery(base({}), options).overrideSettings).not.toHaveProperty('ignorePreRootHistory');
+    expect(buildKataGoAnalyzeQuery(base({ ignorePreRootHistory: true }), options).overrideSettings).not.toHaveProperty('ignorePreRootHistory');
+  });
+
   it('turns the region of interest into allowMoves for the side to move', () => {
     expect(kataGoMoveRestrictions({ boardSize: 9, currentPlayer: 'black', regionOfInterest: { xMin: 1, xMax: 0, yMin: 0, yMax: 1 } })).toEqual({
       allowMoves: [{ player: 'B', moves: ['pass', 'A9', 'B9', 'A8', 'B8'], untilDepth: 1 }],

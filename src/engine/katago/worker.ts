@@ -112,6 +112,7 @@ let searchKey: {
   roiKey: string | null;
   humanKey: string | null;
   avoidKey: string | null;
+  ignorePreRootHistory: boolean;
 } | null = null;
 const latestAnalyzeByGroup = new Map<string, number>();
 let interactiveToken = 0;
@@ -814,6 +815,8 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
     const nnRandomize = msg.nnRandomize !== false;
     const rootSymmetrySamples = rootSymmetrySamplesForBackend(tf.getBackend());
     const conservativePass = msg.conservativePass !== false;
+    // KataGo's analysis default; AI moves turn it off, as genmove does.
+    const ignorePreRootHistory = msg.ignorePreRootHistory !== false;
     const roiKey = regionKey(msg.regionOfInterest);
     const reportEveryMsRaw = msg.reportDuringSearchEveryMs;
     const reportEveryMs =
@@ -922,7 +925,8 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
       searchKey.conservativePass === conservativePass &&
       searchKey.roiKey === roiKey &&
       searchKey.humanKey === humanKey &&
-      searchKey.avoidKey === avoidKey;
+      searchKey.avoidKey === avoidKey &&
+      searchKey.ignorePreRootHistory === ignorePreRootHistory;
 
     let reusedSearch = canReuse;
 
@@ -953,7 +957,8 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
         searchKey.conservativePass === conservativePass &&
         searchKey.roiKey === roiKey &&
         searchKey.humanKey === humanKey &&
-        searchKey.avoidKey === avoidKey;
+        searchKey.avoidKey === avoidKey &&
+        searchKey.ignorePreRootHistory === ignorePreRootHistory;
 
       if (canReRoot) {
         const lastMove = msg.moveHistory[msg.moveHistory.length - 1] ?? null;
@@ -1000,6 +1005,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
               roiKey,
               humanKey,
               avoidKey,
+              ignorePreRootHistory,
             };
           }
         }
@@ -1032,6 +1038,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
         humanSlRootExploreProbWeightless: humanSlRootExploreProb,
         avoidMoveUntilBlack,
         avoidMoveUntilWhite,
+        ignorePreRootHistory,
       });
       if (typeof msg.positionId === 'string') {
         searchKey = {
@@ -1056,6 +1063,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
           roiKey,
           humanKey,
           avoidKey,
+          ignorePreRootHistory,
         };
       } else {
         searchKey = null;
