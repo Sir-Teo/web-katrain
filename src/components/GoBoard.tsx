@@ -3046,6 +3046,12 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     return moves;
   }, [boardSize, hoveredMove, pvOverlayEnabled, pvUpToMove, currentPlayer, toDisplay]);
 
+  // Where the hovered line's stones sit, for the tooltip to keep off them.
+  const pvMovePoints = useMemo(
+    () => pvMoves.map((move) => ({ x: originX + move.x * cellSize, y: originY + move.y * cellSize })),
+    [cellSize, originX, originY, pvMoves]
+  );
+
   useEffect(() => {
     const canvas = pvCanvasRef.current;
     const container = boardSnapshotRef.current ?? containerRef.current;
@@ -3880,7 +3886,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
       </div>
       {hasAnalysisOverlay && hoverFromHoveringPointer && hoveredMove && hoveredMove.x >= 0 && hoveredMove.y >= 0 && (() => {
         const point = toDisplay(hoveredMove.x, hoveredMove.y);
-        return <CandidateMoveTooltip boardRef={boardSnapshotRef} anchorX={originX + point.x * cellSize} anchorY={originY + point.y * cellSize} cellSize={cellSize} boardSize={boardSize} move={hoveredMove} pvScrollHint={pvScrollHint} />;
+        return <CandidateMoveTooltip boardRef={boardSnapshotRef} anchorX={originX + point.x * cellSize} anchorY={originY + point.y * cellSize} cellSize={cellSize} boardSize={boardSize} move={hoveredMove} pvScrollHint={pvScrollHint} pvPoints={pvMovePoints} />;
       })()}
     </div>
   );

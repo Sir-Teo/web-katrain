@@ -4,6 +4,8 @@ import path from 'node:path';
 import { connectDevtools, evaluate, loadedModuleUrl, navigate, setViewport, waitForExpression } from './browser.mjs';
 import { auditTextContrast } from './text-contrast.mjs';
 
+const LOCAL_PV = ['Q5', 'R6', 'R5', 'Q6', 'P6', 'S7', 'O5'];
+
 const DEFAULT_VIEWPORTS = [
   { width: 1280, height: 800, mobile: false },
   { width: 1024, height: 500, mobile: false },
@@ -42,13 +44,17 @@ export async function assertCandidateTooltips(devtoolsPort, appUrl, screenshotDi
         await evaluate(cdp, `(async()=>{
           const url=${loadedModuleUrl.toString()};window.tooltipAuditStore=(await import(url('/src/store/gameStore.ts'))).useGameStore;
           const s=tooltipAuditStore.getState();const a={rootWinRate:0.55,rootScoreLead:1,rootVisits:100,moves:
-            [[9,9,'K10'],[18,18,'T1'],[0,0,'A19']].map(([x,y,label],order)=>({x,y,order,winRate:0.55,scoreLead:1,scoreStdev:5,pointsLost:0,relativePointsLost:0,winRateLost:0.05,lcb:0.45,prior:0.1,humanPrior:0.2,visits:70,pv:[label,...Array.from({length:79},(_,i)=>'ABCDEFGHJKLMNOPQRST'[i%19]+(19-Math.floor(i/19)))]})),
+            [...[[9,9,'K10'],[18,18,'T1'],[0,0,'A19']].map(([x,y,label],order)=>({x,y,order,winRate:0.55,scoreLead:1,scoreStdev:5,pointsLost:0,relativePointsLost:0,winRateLost:0.05,lcb:0.45,prior:0.1,humanPrior:0.2,visits:70,pv:[label,...Array.from({length:79},(_,i)=>'ABCDEFGHJKLMNOPQRST'[i%19]+(19-Math.floor(i/19)))]})),
+            // A short local line, the shape that was covered: at 1024x768 the
+            // card sat on five of these seven stones.
+            {x:15,y:14,order:3,winRate:0.55,scoreLead:1,scoreStdev:5,pointsLost:0.2,relativePointsLost:0.2,winRateLost:0.01,lcb:0.45,prior:0.05,humanPrior:0.1,visits:40,pv:${JSON.stringify(LOCAL_PV)}}],
             territory:Array.from({length:19},()=>Array(19).fill(0))};
           s.currentNode.analysis=a;tooltipAuditStore.setState({settings:{...s.settings,analysisShowHints:true},analysisData:a,treeVersion:s.treeVersion+1,isAnalysisMode:true,runAnalysis:async()=>{}});return true;
         })()`);
         await evaluate(cdp, 'new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(r,250))))');
-        await wait('Number(document.querySelector("[data-board-snapshot=true]").dataset.analysisHintCount)===3');
+        await wait('Number(document.querySelector("[data-board-snapshot=true]").dataset.analysisHintCount)===4');
         const cards = [];
+        let pvCovered = null;
         for (const [x, y, label] of [[9, 9, 'K10'], [18, 18, 'T1'], [0, 0, 'A19']]) {
           const point = await wait(`(()=>{
             const b=document.querySelector('[data-board-snapshot=true]'),r=b.getBoundingClientRect(),cell=Number(b.dataset.boardCellSize);
@@ -85,6 +91,37 @@ export async function assertCandidateTooltips(devtoolsPort, appUrl, screenshotDi
         }
         const screenshot = await cdp.send('Page.captureScreenshot', { format: 'png' });
         fs.writeFileSync(path.join(screenshotDir, `${width}x${height}${suffix}-candidate-tooltip.png`), Buffer.from(screenshot.result.data, 'base64'));
+        // Bounds are not enough: a card inside them can still sit on the very
+        // line it describes. Every stone of a short line stays visible.
+        const localPoint = await wait(`(()=>{
+          const b=document.querySelector('[data-board-snapshot=true]'),r=b.getBoundingClientRect(),cell=Number(b.dataset.boardCellSize);
+          const x=r.x+Number(b.dataset.boardOriginX)+15*cell,y=r.y+Number(b.dataset.boardOriginY)+14*cell;
+          return b.contains(document.elementFromPoint(x,y))?{x,y}:false;
+        })()`);
+        await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...localPoint });
+        await wait(`(()=>{const t=document.querySelector('[data-candidate-tooltip="Q5"]');return t&&getComputedStyle(t).visibility==='visible'})()`);
+        const covered = await evaluate(cdp, `(()=>{
+          const t=document.querySelector('[data-candidate-tooltip="Q5"]').getBoundingClientRect(),b=document.querySelector('[data-board-snapshot=true]'),r=b.getBoundingClientRect(),cell=Number(b.dataset.boardCellSize);
+          const cols='ABCDEFGHJKLMNOPQRST',radius=cell*0.45;
+          return ${JSON.stringify(LOCAL_PV)}.filter(label=>{
+            const x=r.x+Number(b.dataset.boardOriginX)+cols.indexOf(label[0])*cell,y=r.y+Number(b.dataset.boardOriginY)+(19-Number(label.slice(1)))*cell;
+            const nx=Math.max(t.left,Math.min(x,t.right)),ny=Math.max(t.top,Math.min(y,t.bottom));
+            return (x-nx)**2+(y-ny)**2<radius**2;
+          });
+        })()`);
+        if (covered.length) {
+          const pvShot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+          fs.writeFileSync(path.join(screenshotDir, `${width}x${height}${suffix}-candidate-tooltip-pv-covered.png`), Buffer.from(pvShot.result.data, 'base64'));
+        }
+        if (viewport.fontSize) {
+          // Enlarged text on the smallest landscape phone makes a two-column
+          // card wider than half the board: the best spot still clips one
+          // stone, but never the candidate it describes.
+          assert.ok(covered.length <= 1 && !covered.includes('Q5'), `Enlarged candidate tooltip covers its continuation at ${width}x${height}${suffix}: ${covered.join(' ')}`);
+        } else {
+          assert.deepEqual(covered, [], `Candidate tooltip covers its own continuation at ${width}x${height}${suffix}`);
+        }
+        pvCovered = covered;
         if (width === 1280 && height === 800) {
           for (const uiTheme of ['light', 'noir', 'kaya', 'studio']) {
             await evaluate(cdp, `(()=>{tooltipAuditStore.getState().updateSettings({uiTheme:${JSON.stringify(uiTheme)}});return new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(r,250))))})()`);
@@ -108,7 +145,7 @@ export async function assertCandidateTooltips(devtoolsPort, appUrl, screenshotDi
           await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
         }
         assert.equal(await evaluate(cdp, 'tooltipAuditStore.getState().moveHistory.length'), 0, 'Inspecting a tooltip played a move');
-        reports.push({ width, height, fontSize: viewport.fontSize, cards, rotated: true });
+        reports.push({ width, height, fontSize: viewport.fontSize, cards, pvCovered, rotated: true });
       } catch (error) {
         const screenshot = await cdp.send('Page.captureScreenshot', { format: 'png' });
         fs.writeFileSync(path.join(screenshotDir, `${width}x${height}${suffix}-candidate-tooltip-failed.png`), Buffer.from(screenshot.result.data, 'base64'));
@@ -119,7 +156,7 @@ export async function assertCandidateTooltips(devtoolsPort, appUrl, screenshotDi
       }
     }
     fs.writeFileSync(path.join(screenshotDir, 'candidate-tooltips.json'), JSON.stringify(reports, null, 2));
-    console.log('Candidate tooltips: side margins, constrained previews, complete metrics and touch ownership passed across desktop and phone layouts.');
+    console.log('Candidate tooltips: side margins, constrained previews, complete metrics, uncovered continuations and touch ownership passed across desktop and phone layouts.');
   } finally {
     browser.close();
   }
