@@ -77,7 +77,7 @@ import { claimTapConfirmHint, getTapConfirmAction, TAP_CONFIRM_TIMEOUT_MS, type 
 import { getLocalStorage } from '../utils/storage';
 import { playNavigationHaptic, playStoneHaptic } from '../utils/haptics';
 import { getResizeObserverConstructor } from '../utils/resizeObserver';
-import { getBoardTooltipPlacement } from '../utils/boardTooltipPlacement';
+import { PlayedStoneTooltip } from './PlayedStoneTooltip';
 import { CandidateMoveTooltip } from './CandidateMoveTooltip';
 import { useResolvedUiTheme } from '../hooks/useResolvedUiTheme';
 import {
@@ -3819,23 +3819,15 @@ export const GoBoard: React.FC<GoBoardProps> = ({
         {hoveredStoneMoveNumber !== null && !(hasAnalysisOverlay && hoveredMove) && cursorPt && (
           (() => {
             const d = toDisplay(cursorPt.x, cursorPt.y);
-            const placement = getBoardTooltipPlacement({
-              anchorX: originX + d.x * cellSize,
-              anchorY: originY + d.y * cellSize,
-              boardWidth,
-              boardHeight,
-              cellSize,
-            });
             return (
-              <div
-                className="absolute z-20 bg-[var(--ui-panel)] text-[var(--ui-text)] text-xs px-2 py-1 rounded-lg shadow-xl pointer-events-none border border-[var(--ui-border-strong)] w-max"
-                style={{
-                  left: placement.left,
-                  top: placement.top,
-                  transform: placement.transform,
-                  maxWidth: placement.maxWidth,
-                }}
-                data-stone-move-tooltip={hoveredStoneMoveNumber}
+              <PlayedStoneTooltip
+                boardRef={boardSnapshotRef}
+                anchorX={originX + d.x * cellSize}
+                anchorY={originY + d.y * cellSize}
+                cellSize={cellSize}
+                boardWidth={boardWidth}
+                boardHeight={boardHeight}
+                moveNumber={hoveredStoneMoveNumber}
               >
                 <span className="font-semibold whitespace-nowrap">Move {hoveredStoneMoveNumber}</span>
                 {/* Spaces between the parts stay outside the nowrap spans: they
@@ -3854,7 +3846,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
                 )}
                 {' '}
                 <span className="ui-text-faint whitespace-nowrap">· Alt-click to jump</span>
-              </div>
+              </PlayedStoneTooltip>
             );
           })()
         )}
