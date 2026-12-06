@@ -17,7 +17,7 @@ small test network into `public/models/`.
 | --- | --- |
 | `npm run dev` | Start Vite. |
 | `npm run verify` | **Run before pushing.** typecheck → test:typecheck → lint → test → build; the first failure stops it. This is CI's code gate. |
-| `npm test` | Vitest. Typechecks nothing. With `CI` set, tests that run a real search are skipped; `ENGINE_TESTS=1` runs them anyway. |
+| `npm test` | Vitest. Typechecks nothing. With `CI` set, tests that run a real search are skipped; `ENGINE_TESTS=1` runs them anyway, and then a search the machine cut short fails instead of skipping. `nightly-engine.yml` runs them every night. |
 | `npm run typecheck` | `tsc -b` over the app and node projects. A bare `tsc --noEmit` checks nothing here: the root config is a solution file. |
 | `npm run test:typecheck` | Type-check `test/`, which `tsc -b` does not include. |
 | `npm run lint` | ESLint. |

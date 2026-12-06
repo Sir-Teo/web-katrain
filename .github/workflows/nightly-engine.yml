@@ -1,0 +1,72 @@
+name: Nightly engine tests
+
+# The suites that drive a real MCTS search, every night.
+#
+# ci.yml runs with CI set, which skips them (runsEngineSuites in
+# test/helpers/engineHarness.ts): each pushes hundreds of visits through the net
+# on the CPU backend, minutes on a shared runner, and a pull request should not
+# wait for that. Skipped everywhere, though, they never ran at all, so a change
+# that broke the search itself stayed green. Here ENGINE_TESTS=1 runs them, and
+# a search the runner cut short fails instead of skipping itself.
+#
+# Every file that calls runsEngineSuites must match one of the paths given to
+# vitest below; test/nightlyEngineWorkflow.test.ts checks that.
+on:
+  schedule:
+    # 04:17 UTC, off the hour.
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A slow night must not be cancelled by the next one.
+concurrency:
+  group: nightly-engine
+  cancel-in-progress: false
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Fetch the test network
+        run: npm run fetch:model
+
+      # Per-test timeouts in the suites still apply; the generous defaults are
+      # for the tests and hooks that set none.
+      - name: Engine suites
+        env:
+          ENGINE_TESTS: "1"
+        run: >-
+          npx vitest run test/engine test/handicap.test.ts
+          --maxWorkers=2 --testTimeout=900000 --hookTimeout=900000 --reporter=verbose
+
+      # A timing record per night, to compare by hand; there is no threshold.
+      - name: Search benchmark
+        if: always()
+        env:
+          BENCH_OUT: bench/nightly.json
+        run: npm run bench
+
+      - name: Keep the benchmark record
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: engine-bench
+          path: bench/nightly.json
+          if-no-files-found: ignore
+          retention-days: 30
