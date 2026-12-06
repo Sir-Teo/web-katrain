@@ -15,7 +15,8 @@ import {
   type GuidedReviewSession,
   type GuidedReviewSummary,
 } from '../utils/guidedReview';
-import { drillVerdictText, isDrillSolved } from '../utils/mistakeDrill';
+import { drillVerdictText, findNodeOnLine, isDrillSolved } from '../utils/mistakeDrill';
+import { explainKeyMoment } from '../utils/momentExplanation';
 import { KEY_MOMENT_COUNT_OPTIONS, type KeyMomentPlayerFilter } from '../utils/keyMoments';
 import { MOVE_QUALITY_BAND_INFO, MOVE_QUALITY_BANDS } from '../utils/moveQuality';
 import {
@@ -66,6 +67,11 @@ export interface GuidedReviewCardProps {
   /** Where a moment strip sits: on the half of the board away from the move. */
   placement?: 'top' | 'bottom';
   actions: GuidedReviewCardActions;
+  /**
+   * Why the current moment mattered, from engine facts (utils/momentExplanation),
+   * shown once it is answered.
+   */
+  explanation?: readonly string[];
 }
 
 const ACTION_CLASS =
@@ -261,6 +267,7 @@ const MomentView: React.FC<Omit<GuidedReviewCardProps, 'summary' | 'playerNames'
   session,
   onPosition,
   actions,
+  explanation,
 }) => {
   const moment = currentGuidedReviewMoment(session);
   if (!moment) return null;
@@ -344,6 +351,9 @@ const MomentView: React.FC<Omit<GuidedReviewCardProps, 'summary' | 'playerNames'
             <span>{guidedReviewCostText(moment)}</span>
           </p>
           {merged && <p className="text-[var(--ui-text-muted)]">{merged}</p>}
+          {explanation?.map((sentence) => (
+            <p key={sentence} className="text-[var(--ui-text-muted)]" data-guided-review-explanation="true">{sentence}</p>
+          ))}
         </div>
       )}
       <div className="flex flex-wrap items-center justify-end gap-1.5">
@@ -461,7 +471,7 @@ export const GuidedReviewCard: React.FC<GuidedReviewCardProps> = (props) => {
     >
       {session.phase === 'analyzing' && <AnalyzingView progress={props.progress} actions={props.actions} />}
       {session.phase === 'summary' && <SummaryView {...props} />}
-      {session.phase === 'moment' && <MomentView session={session} onPosition={props.onPosition} actions={props.actions} />}
+      {session.phase === 'moment' && <MomentView session={session} onPosition={props.onPosition} actions={props.actions} explanation={props.explanation} />}
       {session.phase === 'done' && <FinishView session={session} actions={props.actions} />}
     </section>
   );
@@ -538,8 +548,24 @@ export const GuidedReviewOverlay: React.FC<{
     };
   }, [onOpenGameReport]);
 
+  const moment = session ? currentGuidedReviewMoment(session) : null;
+  const explanation = React.useMemo(() => {
+    void treeVersion;
+    if (!moment) return [];
+    const parent = findNodeOnLine(rootNode, activeBranchChildIds, moment.parentNodeId);
+    if (!parent) return [];
+    const played = findNodeOnLine(rootNode, activeBranchChildIds, moment.nodeId);
+    return explainKeyMoment({
+      moment,
+      boardBefore: parent.gameState.board,
+      boardAfter: played?.gameState.board,
+      reply: (played?.analysis?.moves.find((m) => m.order === 0) ?? played?.analysis?.moves[0])?.pv,
+      territoryBefore: parent.analysis?.territory,
+      territoryAfter: played?.analysis?.territory,
+    });
+  }, [activeBranchChildIds, moment, rootNode, treeVersion]);
+
   if (!session) return null;
-  const moment = currentGuidedReviewMoment(session);
   return (
     <GuidedReviewCard
       session={session}
@@ -550,6 +576,7 @@ export const GuidedReviewOverlay: React.FC<{
       onPosition={!!moment && moment.parentNodeId === state.currentNodeId}
       placement={placement}
       actions={actions}
+      explanation={explanation}
     />
   );
 };

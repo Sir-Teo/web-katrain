@@ -57,7 +57,10 @@ const setUp = () => {
   return { nodes, summary, session };
 };
 
-const render = (session: GuidedReviewSession, extra: { onPosition?: boolean; summary?: ReturnType<typeof setUp>['summary'] | null } = {}) =>
+const render = (
+  session: GuidedReviewSession,
+  extra: { onPosition?: boolean; summary?: ReturnType<typeof setUp>['summary'] | null; explanation?: string[] } = {},
+) =>
   renderToStaticMarkup(
     <GuidedReviewCard
       session={session}
@@ -66,6 +69,7 @@ const render = (session: GuidedReviewSession, extra: { onPosition?: boolean; sum
       studentLevel="1d"
       progress={{ done: 4, total: 13 }}
       onPosition={extra.onPosition ?? true}
+      explanation={extra.explanation}
       actions={actions}
     />
   );
@@ -107,6 +111,19 @@ describe('the guided review card, from summary to finish', () => {
     // Neither the engine's move nor the cost is on screen yet.
     expect(html).not.toContain('data-guided-review-cost');
     expect(visible).not.toContain('Q16');
+  });
+
+  it('explains the moment from engine facts only once it is answered', () => {
+    const { nodes, session: summary } = setUp();
+    const asking = goToGuidedReviewMoment(summary, 0);
+    const explanation = ["After K10, White's best reply R5 captures the black stone at R4."];
+    expect(render(asking, { explanation })).not.toContain('data-guided-review-explanation');
+    const moment = currentGuidedReviewMoment(asking)!;
+    const verdict = gradeDrillGuess(nodes[3]!, { x: 15, y: 3 }, moment.pointsLost, moment.played);
+    const answered = recordGuidedReviewAnswer(asking, { verdict, guess: { x: 15, y: 3 } });
+    const html = render(answered, { explanation });
+    expect(html).toContain('data-guided-review-explanation="true"');
+    expect(text(html)).toContain(normalise(explanation[0]!));
   });
 
   it('grades a guess with the drill’s grader, then shows the verdict and the cost', () => {

@@ -3708,7 +3708,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
               batchSize,
               maxChildren,
               reuseTree: false,
-              ownershipMode: 'none',
+              // Root ownership is the network's own output for the position, so
+              // it costs nothing extra -- and a review's explanations read
+              // where the territory went from it (utils/momentExplanation).
+              ownershipMode: 'root',
               analysisGroup: 'background',
               }),
             });
@@ -3747,10 +3750,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
               rawStScoreError: analysis.rawStScoreError,
               rawVarTimeLeft: analysis.rawVarTimeLeft,
               moves: analysis.moves,
-              territory: createEmptyTerritory(getBoardSizeFromBoard(node.gameState.board)),
+              territory: analysis.ownership?.length
+                ? ownershipToTerritoryGrid(analysis.ownership, getBoardSizeFromBoard(node.gameState.board))
+                : createEmptyTerritory(getBoardSizeFromBoard(node.gameState.board)),
               policy: undefined,
               ownershipStdev: undefined,
-              ownershipMode: 'none',
+              ownershipMode: analysis.ownership?.length ? 'root' : 'none',
             };
             node.analysisVisitsRequested = Math.max(node.analysisVisitsRequested ?? 0, fastVisits);
           } catch (err) {
