@@ -708,8 +708,11 @@ function expandNode(args: {
     }
   }
   const count = order.length + forcedCount + 1;
-  const moves = new Int16Array(count);
-  const priors = new Float64Array(count);
+  // One buffer for both: a typed array and its buffer cost some 180 bytes of
+  // their own, which is more than a small node's candidates.
+  const buffer = new ArrayBuffer(count * (Float64Array.BYTES_PER_ELEMENT + Int16Array.BYTES_PER_ELEMENT));
+  const priors = new Float64Array(buffer, 0, count);
+  const moves = new Int16Array(buffer, count * Float64Array.BYTES_PER_ELEMENT, count);
   let k = 0;
   for (let i = 0; i < order.length; i++) {
     const idx = order[i]!;
@@ -1196,26 +1199,57 @@ function buildSubtreeBiasKey(args: {
   pla: StoneColor;
 }): string {
   const { stones, libertyMap, move, parentMove, koPoint, pla } = args;
-  let key = `${pla}|${parentMove}|${move}|${koPoint}`;
-  if (move === PASS_MOVE) return key;
-
-  const x = move % BOARD_SIZE;
-  const y = (move / BOARD_SIZE) | 0;
-  const r = SUBTREE_BIAS_PATTERN_RADIUS;
-  const dxMin = Math.max(-r, -x);
-  const dxMax = Math.min(r, BOARD_SIZE - 1 - x);
-  const dyMin = Math.max(-r, -y);
-  const dyMax = Math.min(r, BOARD_SIZE - 1 - y);
-  key += '|';
-  for (let dy = dyMin; dy <= dyMax; dy++) {
-    for (let dx = dxMin; dx <= dxMax; dx++) {
-      const pos = (y + dy) * BOARD_SIZE + (x + dx);
-      const color = stones[pos] as StoneColor;
-      key += color === EMPTY ? '.' : color === BLACK ? (libertyMap[pos] === 1 ? 'b' : 'B') : libertyMap[pos] === 1 ? 'w' : 'W';
+  // Built as character codes and turned into one flat string at the end. Built
+  // with `+=`, every key was a chain of some thirty cons strings, and the table
+  // kept the whole chain alive: about 0.9 KB per node.
+  const codes = biasKeyCodes;
+  codes.length = 0;
+  pushDecimal(codes, pla);
+  codes.push(CHAR_PIPE);
+  pushDecimal(codes, parentMove);
+  codes.push(CHAR_PIPE);
+  pushDecimal(codes, move);
+  codes.push(CHAR_PIPE);
+  pushDecimal(codes, koPoint);
+  if (move !== PASS_MOVE) {
+    const x = move % BOARD_SIZE;
+    const y = (move / BOARD_SIZE) | 0;
+    const r = SUBTREE_BIAS_PATTERN_RADIUS;
+    const dxMin = Math.max(-r, -x);
+    const dxMax = Math.min(r, BOARD_SIZE - 1 - x);
+    const dyMin = Math.max(-r, -y);
+    const dyMax = Math.min(r, BOARD_SIZE - 1 - y);
+    codes.push(CHAR_PIPE);
+    for (let dy = dyMin; dy <= dyMax; dy++) {
+      for (let dx = dxMin; dx <= dxMax; dx++) {
+        const pos = (y + dy) * BOARD_SIZE + (x + dx);
+        const color = stones[pos] as StoneColor;
+        codes.push(
+          color === EMPTY
+            ? CHAR_EMPTY
+            : color === BLACK
+              ? libertyMap[pos] === 1 ? CHAR_BLACK_ATARI : CHAR_BLACK
+              : libertyMap[pos] === 1 ? CHAR_WHITE_ATARI : CHAR_WHITE
+        );
+      }
+      codes.push(CHAR_SLASH);
     }
-    key += '/';
   }
-  return key;
+  return String.fromCharCode.apply(null, codes);
+}
+
+const biasKeyCodes: number[] = [];
+const CHAR_PIPE = 0x7c; // |
+const CHAR_SLASH = 0x2f; // /
+const CHAR_EMPTY = 0x2e; // .
+const CHAR_BLACK = 0x42; // B
+const CHAR_BLACK_ATARI = 0x62; // b
+const CHAR_WHITE = 0x57; // W
+const CHAR_WHITE_ATARI = 0x77; // w
+
+function pushDecimal(codes: number[], value: number): void {
+  const text = String(value);
+  for (let i = 0; i < text.length; i++) codes.push(text.charCodeAt(i));
 }
 
 // KataGo useUncertainty defaults (cpp/program/setup.cpp): on, coeff 0.25, exponent 1,
