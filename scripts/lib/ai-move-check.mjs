@@ -30,13 +30,13 @@ export async function assertAiMoveCancellation(cdp, outputDir, gameRules) {
     fs.writeFileSync(path.join(outputDir, `${name}.png`), Buffer.from(response.result.data, 'base64'));
   };
   const boardMoves = `Number(document.querySelector('[data-board-snapshot=true]')?.dataset.boardMoveCount)`;
-  // The preceding live-analysis check leaves analysis mode enabled. Disable it
-  // through its shortcut so playing a warm-up AI move does not also request a
-  // separate evaluation 500 ms later.
-  if (await evaluate(cdp, `document.querySelector('#wk-engine-pill-label')?.textContent==='Analysis mode'`)) {
-    await key('Tab', 9);
-    await wait(`document.querySelector('#wk-engine-pill-label')?.textContent!=='Analysis mode'`);
-  }
+  // The preceding live-analysis check leaves analysis mode enabled, and the
+  // unsaved-game check's reload restores it. Disable it through its shortcut
+  // at each size, so playing a warm-up AI move does not also request a
+  // separate evaluation 500 ms later: a live search started then cancels a
+  // searching bot's move (the desktop pill and the phone's Analyze switch).
+  const analysisOn = `document.querySelector('#wk-engine-pill-label')?.textContent==='Analysis mode'
+    || document.querySelector('button[title^="Toggle analysis mode"]')?.getAttribute('aria-pressed')==='true'`;
   for (const [width, height] of [[1280, 800], [390, 844]]) {
     const mobile = width < 1000;
     const click = async (elementExpression) => {
@@ -70,6 +70,10 @@ export async function assertAiMoveCancellation(cdp, outputDir, gameRules) {
     try {
       await setViewport(cdp, { width, height, mobile });
       await wait(`!!document.querySelector('[data-board-snapshot=true]')`);
+      if (await evaluate(cdp, analysisOn)) {
+        await key('Tab', 9);
+        await wait(`!(${analysisOn})`);
+      }
       const initialMoves = await evaluate(cdp, boardMoves);
       const initialRequests = await evaluate(cdp, 'auditRequests.length');
       const lastId = await evaluate(cdp, 'auditRequests.at(-1)?.id ?? 0');
