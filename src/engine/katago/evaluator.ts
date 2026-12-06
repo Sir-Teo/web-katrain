@@ -282,24 +282,14 @@ export async function evaluateBatch(args: {
     globalBatch.set(globalScratch, i * 19);
   }
 
+  const layout = outputLayout(model, includeOwnership);
   const spatialTensor = tf.tensor4d(spatialBatch, [batch, BOARD_SIZE, BOARD_SIZE, 22]);
   const globalTensor = tf.tensor2d(globalBatch, [batch, 19]);
   let out: PolicyValueOwnershipOutput | PolicyValueOutput | null = null;
-  let policyArr: Float32Array | Int32Array | Uint8Array;
-  let passArr: Float32Array | Int32Array | Uint8Array;
-  let valueArr: Float32Array | Int32Array | Uint8Array;
-  let scoreArr: Float32Array | Int32Array | Uint8Array;
-  let ownershipArr: Float32Array | Int32Array | Uint8Array | null;
+  let packed: Float32Array;
   try {
     out = includeOwnership ? model.forward(spatialTensor, globalTensor) : model.forwardPolicyValue(spatialTensor, globalTensor);
-    const ownershipPromise = includeOwnership && hasOwnership(out) ? out.ownership.data() : Promise.resolve(null);
-    [policyArr, passArr, valueArr, scoreArr, ownershipArr] = await Promise.all([
-      out.policy.data(),
-      out.policyPass.data(),
-      out.value.data(),
-      out.scoreValue.data(),
-      ownershipPromise,
-    ]);
+    packed = await readOutputs(out, batch, includeOwnership, layout);
   } finally {
     // Without this a forward pass that throws (a lost GPU device, an
     // out-of-memory read-back) stranded the batch's inputs and outputs.
@@ -314,70 +304,153 @@ export async function evaluateBatch(args: {
     }
   }
 
-  const policyChannels = model.policyOutChannels;
-  const usePolicyOptimism = policyChannels === 2 || (policyChannels === 4 && model.modelVersion >= 16);
-  const mix = usePolicyOptimism ? policyOptimism : 0;
-  let policyLogits = policyArr as Float32Array;
-  let passLogits = passArr as Float32Array;
-
-  if (policyChannels > 1) {
-    const mixedPolicy = new Float32Array(batch * BOARD_AREA);
-    const mixedPass = new Float32Array(batch);
-    for (let i = 0; i < batch; i++) {
-      const baseOff = i * BOARD_AREA * policyChannels;
-      const outOff = i * BOARD_AREA;
-      for (let p = 0; p < BOARD_AREA; p++) {
-        const src = baseOff + p * policyChannels;
-        const base = policyArr[src]!;
-        const opt = policyArr[src + 1]!;
-        mixedPolicy[outOff + p] = base + (opt - base) * mix;
-      }
-      const passBase = passArr[i * policyChannels]!;
-      const passOpt = passArr[i * policyChannels + 1]!;
-      mixedPass[i] = passBase + (passOpt - passBase) * mix;
-    }
-    policyLogits = mixedPolicy;
-    passLogits = mixedPass;
-  }
-
   const results: NeuralEval[] = [];
   for (let i = 0; i < batch; i++) {
-    const pOff = i * BOARD_AREA;
-    const sym = symmetries[i]!;
-    const policy = policyLogits.subarray(pOff, pOff + BOARD_AREA);
-    const ownership = includeOwnership ? (ownershipArr as Float32Array).subarray(pOff, pOff + BOARD_AREA) : undefined;
-
-    const passLogit = passLogits[i]!;
-    const vOff = i * 3;
-    const scoreChannels = model.scoreValueChannels;
-    const sOff = i * scoreChannels;
-    const evaled = postprocessKataGoV8({
-      nextPlayer: states[i]!.currentPlayer,
-      valueLogits: valueArr.subarray(vOff, vOff + 3),
-      scoreValue: scoreArr.subarray(sOff, sOff + scoreChannels),
-      postProcessParams: model.postProcessParams,
-      modelVersion: model.modelVersion,
-    });
-
-    results.push({
-      policy,
-      symmetry: sym,
-      passLogit,
-      shorttermWinlossError: evaled.shorttermWinlossError,
-      shorttermScoreError: evaled.shorttermScoreError,
-      varTimeLeft: evaled.varTimeLeft,
-      blackWinProb: evaled.blackWinProb,
-      blackScoreLead: evaled.blackScoreLead,
-      blackScoreMean: evaled.blackScoreMean,
-      blackScoreStdev: evaled.blackScoreStdev,
-      blackNoResultProb: evaled.blackNoResultProb,
-      libertyMap: libertyMaps[i]!,
-      ownership,
-    });
+    results.push(
+      decodeOutputs({
+        model,
+        layout,
+        row: packed,
+        rowStart: i * layout.rowLength,
+        policyOptimism,
+        includeOwnership,
+        state: states[i]!,
+        symmetry: symmetries[i]!,
+        libertyMap: libertyMaps[i]!,
+      })
+    );
   }
 
   return results;
 }
+
+/**
+ * Where each output sits in one position's row of the batch's read-back: the
+ * policy (every point, all its channels), the pass policy, the three value
+ * logits, the score values, then the ownership when it was asked for.
+ */
+type OutputLayout = {
+  policyChannels: number;
+  scoreChannels: number;
+  pass: number;
+  value: number;
+  score: number;
+  ownership: number;
+  rowLength: number;
+};
+
+function outputLayout(model: KataGoModelV8Tf, includeOwnership: boolean): OutputLayout {
+  const policyChannels = model.policyOutChannels;
+  const scoreChannels = model.scoreValueChannels;
+  const pass = BOARD_AREA * policyChannels;
+  const value = pass + policyChannels;
+  const score = value + 3;
+  const ownership = score + scoreChannels;
+  return {
+    policyChannels,
+    scoreChannels,
+    pass,
+    value,
+    score,
+    ownership,
+    rowLength: ownership + (includeOwnership ? BOARD_AREA : 0),
+  };
+}
+
+/**
+ * Reads every output of the batch back in one go. On a GPU each read-back is a
+ * round trip that waits for the device, and there were four or five per batch;
+ * joining the outputs first makes it one.
+ */
+async function readOutputs(
+  out: PolicyValueOwnershipOutput | PolicyValueOutput,
+  batch: number,
+  includeOwnership: boolean,
+  layout: OutputLayout
+): Promise<Float32Array> {
+  if (includeOwnership && !hasOwnership(out)) throw new Error('Missing ownership output');
+  const joined = tf.tidy(() => {
+    const parts: tf.Tensor[] = [out.policy, out.policyPass, out.value, out.scoreValue];
+    if (includeOwnership && hasOwnership(out)) parts.push(out.ownership);
+    return tf.concat(
+      parts.map((part) => tf.reshape(part, [batch, -1])),
+      1
+    );
+  });
+  try {
+    const packed = (await joined.data()) as Float32Array;
+    if (packed.length !== batch * layout.rowLength) {
+      throw new Error(`Network outputs have ${packed.length / batch} values a position, expected ${layout.rowLength}`);
+    }
+    return packed;
+  } finally {
+    joined.dispose();
+  }
+}
+
+/** One position's evaluation from its row of network outputs. */
+function decodeOutputs(args: {
+  model: KataGoModelV8Tf;
+  layout: OutputLayout;
+  row: Float32Array;
+  rowStart: number;
+  policyOptimism: number;
+  includeOwnership: boolean;
+  state: EvalState;
+  symmetry: number;
+  libertyMap: Uint8Array;
+}): NeuralEval {
+  const { model, layout, row, rowStart } = args;
+  const policyChannels = layout.policyChannels;
+  const usePolicyOptimism = policyChannels === 2 || (policyChannels === 4 && model.modelVersion >= 16);
+  const mix = usePolicyOptimism ? args.policyOptimism : 0;
+
+  let policy: Float32Array;
+  let passLogit: number;
+  if (policyChannels > 1) {
+    policy = new Float32Array(BOARD_AREA);
+    for (let p = 0; p < BOARD_AREA; p++) {
+      const src = rowStart + p * policyChannels;
+      const base = row[src]!;
+      const opt = row[src + 1]!;
+      policy[p] = base + (opt - base) * mix;
+    }
+    const passBase = row[rowStart + layout.pass]!;
+    const passOpt = row[rowStart + layout.pass + 1]!;
+    passLogit = Math.fround(passBase + (passOpt - passBase) * mix);
+  } else {
+    policy = row.subarray(rowStart, rowStart + BOARD_AREA);
+    passLogit = row[rowStart + layout.pass]!;
+  }
+
+  const valueStart = rowStart + layout.value;
+  const scoreStart = rowStart + layout.score;
+  const evaled = postprocessKataGoV8({
+    nextPlayer: args.state.currentPlayer,
+    valueLogits: row.subarray(valueStart, valueStart + 3),
+    scoreValue: row.subarray(scoreStart, scoreStart + layout.scoreChannels),
+    postProcessParams: model.postProcessParams,
+    modelVersion: model.modelVersion,
+  });
+  const ownershipStart = rowStart + layout.ownership;
+
+  return {
+    policy,
+    symmetry: args.symmetry,
+    passLogit,
+    shorttermWinlossError: evaled.shorttermWinlossError,
+    shorttermScoreError: evaled.shorttermScoreError,
+    varTimeLeft: evaled.varTimeLeft,
+    blackWinProb: evaled.blackWinProb,
+    blackScoreLead: evaled.blackScoreLead,
+    blackScoreMean: evaled.blackScoreMean,
+    blackScoreStdev: evaled.blackScoreStdev,
+    blackNoResultProb: evaled.blackNoResultProb,
+    libertyMap: args.libertyMap,
+    ownership: args.includeOwnership ? row.subarray(ownershipStart, ownershipStart + BOARD_AREA) : undefined,
+  };
+}
+
 
 export function clampRootSymmetrySamples(samples?: number): number {
   if (typeof samples !== 'number' || !Number.isFinite(samples)) return 1;

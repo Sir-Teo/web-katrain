@@ -45,22 +45,28 @@ type ModelShape = Pick<KataGoModelV8Tf, 'modelVersion' | 'postProcessParams' | '
  * A network that costs almost nothing. Its outputs depend on the stones, so the
  * tree it produces is a plausible shape: a policy that prefers some points over
  * others, values that differ between positions, ownership on every point.
+ * With `policyChannels` above one, the extra policy channels (KataGo's
+ * optimistic policy) differ from the first.
  */
-export function createStubModel(shape: ModelShape): KataGoModelV8Tf & { evaluations: number } {
+export function createStubModel(
+  shape: ModelShape,
+  options: { policyChannels?: number } = {}
+): KataGoModelV8Tf & { evaluations: number } {
   const scoreChannels = shape.scoreValueChannels;
+  const policyChannels = options.policyChannels ?? 1;
   const stub = {
     modelName: 'stub',
     modelVersion: shape.modelVersion,
     postProcessParams: shape.postProcessParams,
-    policyOutChannels: 1,
+    policyOutChannels: policyChannels,
     scoreValueChannels: scoreChannels,
     metaEncoderVersion: 0,
     evaluations: 0,
     run(spatial: tf.Tensor4D, includeOwnership: boolean) {
       const batch = spatial.shape[0];
       const input = spatial.dataSync() as Float32Array;
-      const policy = new Float32Array(batch * BOARD_AREA);
-      const pass = new Float32Array(batch);
+      const policy = new Float32Array(batch * BOARD_AREA * policyChannels);
+      const pass = new Float32Array(batch * policyChannels);
       const value = new Float32Array(batch * 3);
       const score = new Float32Array(batch * scoreChannels);
       const ownership = includeOwnership ? new Float32Array(batch * BOARD_AREA) : null;
@@ -77,10 +83,13 @@ export function createStubModel(shape: ModelShape): KataGoModelV8Tf & { evaluati
           const x = p % BOARD_SIZE;
           const y = (p / BOARD_SIZE) | 0;
           const dist = Math.abs(x - center) + Math.abs(y - center);
-          policy[b * BOARD_AREA + p] = 3 * unit(mix(h, p)) - 0.15 * dist;
+          const logit = 3 * unit(mix(h, p)) - 0.15 * dist;
+          const at = (b * BOARD_AREA + p) * policyChannels;
+          policy[at] = logit;
+          for (let c = 1; c < policyChannels; c++) policy[at + c] = logit + unit(mix(h, p + 104729 * c)) - 0.5;
           if (ownership) ownership[b * BOARD_AREA + p] = 2 * unit(mix(h, p + 7919)) - 1;
         }
-        pass[b] = -4;
+        for (let c = 0; c < policyChannels; c++) pass[b * policyChannels + c] = -4 + 0.3 * c;
         const v = 2 * unit(mix(h, 1)) - 1;
         value[b * 3] = v;
         value[b * 3 + 1] = -v;
@@ -92,8 +101,8 @@ export function createStubModel(shape: ModelShape): KataGoModelV8Tf & { evaluati
       }
       stub.evaluations += batch;
       return {
-        policy: tf.tensor4d(policy, [batch, BOARD_SIZE, BOARD_SIZE, 1]),
-        policyPass: tf.tensor2d(pass, [batch, 1]),
+        policy: tf.tensor4d(policy, [batch, BOARD_SIZE, BOARD_SIZE, policyChannels]),
+        policyPass: tf.tensor2d(pass, [batch, policyChannels]),
         value: tf.tensor2d(value, [batch, 3]),
         scoreValue: tf.tensor2d(score, [batch, scoreChannels]),
         ...(ownership ? { ownership: tf.tensor4d(ownership, [batch, BOARD_SIZE, BOARD_SIZE, 1]) } : {}),
