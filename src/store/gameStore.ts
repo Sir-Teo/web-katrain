@@ -1381,8 +1381,12 @@ const ANALYSIS_QUEUE_PRIORITY = {
   // are not being asked about. Preempting it costs that search a restart; it
   // resumes as soon as the check is done (see `enqueue`'s preempt rule).
   guessCheck: 110,
+  // Above live analysis too, as in KaTrain: the AI owes the player a move. Below
+  // it, every live request cancelled the AI's search, and continuous analysis
+  // asks again 50 ms after each search ends, so a searching bot never moved
+  // while analysis was on. Live analysis waits, then resumes on the new position.
+  aiMove: 105,
   interactive: 100,
-  aiMove: 70,
   // Asked for explicitly, so it should feel responsive -- but not at the cost
   // of stalling a move the AI owes the user in a live game.
   tenuki: 60,

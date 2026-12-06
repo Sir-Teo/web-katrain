@@ -48,8 +48,9 @@ newer interactive work supersedes older, and background work is tracked by
 group. With Local KataGo chosen, the same interface is served by
 `remoteClient.ts` over a WebSocket. See [Engine](engine.md).
 
-`src/utils/analysisQueue.ts` sits above the client: priority (interactive, AI
-move, guess check, game analysis), cancellation by group, stale-result
+`src/utils/analysisQueue.ts` sits above the client: priority (guess check, AI
+move, live analysis, then game analysis; the AI's move preempts live analysis,
+which resumes on the new position), cancellation by group, stale-result
 detection, and a bounded result cache.
 
 ## Storage
