@@ -280,7 +280,8 @@ points lost by each move correlated with a 100-visit search's like this:
 
 Searches of consecutive positions reuse the tree. The worker keeps the
 previous search's tree when a request names its position as the parent, and
-re-roots it at the move played. Game analysis and AI moves both ask for this.
+re-roots it at the move played. Game analysis and play-to-end playouts ask for
+this.
 
 What game analysis finds is also kept across sessions, in its own IndexedDB
 database, `web-katrain-analysis` (`src/utils/analysisPersistence.ts`). Each
