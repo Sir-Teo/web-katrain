@@ -26,16 +26,17 @@ export const TenukiRow: React.FC<{
 }> = ({ className, trailing }) => {
   const tenukiDescriptionId = React.useId();
   const currentNode = useGameStore((state) => state.currentNode);
-  const treeVersion = useGameStore((state) => state.treeVersion);
+  // Node analysis mutates in place, so whether there is any is read through the
+  // store: a flag, which flips once, rather than every analysis update.
+  const hasAnalysis = useGameStore(
+    (state) => !!state.currentNode.analysis && Number.isFinite(state.currentNode.analysis.rootScoreLead)
+  );
   const tenukiAnalysis = useGameStore((state) => state.tenukiAnalysis);
   const analyzeTenuki = useGameStore((state) => state.analyzeTenuki);
 
-  // Node analysis mutates in place; treeVersion bumps whenever it changes.
-  void treeVersion;
-
   const row = summarizeTenukiRow({
     tenuki: tenukiAnalysis?.nodeId === currentNode.id ? tenukiAnalysis : null,
-    hasAnalysis: !!currentNode.analysis && Number.isFinite(currentNode.analysis.rootScoreLead),
+    hasAnalysis,
     formatPoint: (x, y) => formatMoveLabel(x, y, currentNode.gameState.board.length),
   });
 

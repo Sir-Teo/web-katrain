@@ -15,13 +15,10 @@ export const REMEMBER_POSITION_NEEDS_ANALYSIS = 'Analyze this position first to 
  * engine's candidates, and one without them could only say "wrong".
  */
 export const RememberPositionButton: React.FC<{ variant: 'dashboard' | 'panel' }> = ({ variant }) => {
-  const currentNode = useGameStore((state) => state.currentNode);
-  const treeVersion = useGameStore((state) => state.treeVersion);
+  // Node analysis mutates in place, so readiness is read through the store: a
+  // flag, which flips once, rather than every analysis update.
+  const ready = useGameStore((state) => (state.currentNode.analysis?.moves?.length ?? 0) > 0);
   const rememberPosition = useGameStore((state) => state.rememberPosition);
-
-  // Node analysis mutates in place; treeVersion bumps whenever it changes.
-  void treeVersion;
-  const ready = (currentNode.analysis?.moves?.length ?? 0) > 0;
   const title = ready ? `${REMEMBER_POSITION_LABEL} — save it to Practice` : REMEMBER_POSITION_NEEDS_ANALYSIS;
 
   return (

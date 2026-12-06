@@ -19,21 +19,24 @@ function useRunResultWatcher(args: {
   record: (result: GameResult) => void;
 }): void {
   const { awaitingResult, userColor, record } = args;
-  const rootNode = useGameStore((s) => s.rootNode);
-  const treeVersion = useGameStore((s) => s.treeVersion);
+  // The two things the reading depends on, rather than the tree's version:
+  // that bumps for every analysis update, and this hook runs inside the app
+  // shell, which re-rendered with it.
+  const rootId = useGameStore((s) => s.rootNode.id);
+  const result = useGameStore((s) => s.rootNode.properties?.RE?.[0] ?? null);
   const watchedRootIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     const reading = readRunResult({
       awaitingResult: awaitingResult && userColor !== null,
-      rootId: rootNode.id,
-      result: rootNode.properties?.RE?.[0] ?? null,
+      rootId,
+      result,
       watchedRootId: watchedRootIdRef.current,
     });
     watchedRootIdRef.current = reading.watchedRootId;
     if (!reading.winner || !userColor) return;
     record(reading.winner === userColor ? 'win' : 'loss');
-  }, [awaitingResult, userColor, record, rootNode, treeVersion]);
+  }, [awaitingResult, userColor, record, rootId, result]);
 }
 
 export function useTournamentWatcher(): void {
