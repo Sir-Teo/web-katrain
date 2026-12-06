@@ -95,7 +95,8 @@ describe('DesktopDashboard', () => {
   });
 
   it('tells the Swing chip what it is measuring against, and why not', () => {
-    const source = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
+    // The dashboard subscribes to the summary; the store module words it.
+    const source = readFileSync('src/store/derivedSelectors.ts', 'utf8');
     const swing = readFileSync('src/utils/territorySwing.ts', 'utf8');
 
     // Turning a toggle on and seeing no change reads as broken, and each reason

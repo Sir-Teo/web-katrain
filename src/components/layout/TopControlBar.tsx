@@ -51,6 +51,39 @@ import { isFullscreenActive, subscribeFullscreenChange, toggleAppFullscreen } fr
 import { getQuickNewGameWarning } from '../../utils/quickNewGame';
 import { getLayoutSurfaces } from '../../utils/layoutPreset';
 import type { InsertProgress } from '../../utils/insertMode';
+import { useLiveEvaluation } from '../../store/derivedSelectors';
+import { formatResultScoreLead } from '../../utils/manualScore';
+import { summarizePointsLost } from '../../utils/analysisSummary';
+
+/**
+ * The evaluation badges. They follow live analysis, so they read the store
+ * themselves: the bar around them stays put while the figures refine.
+ */
+const EvaluationBadges: React.FC = () => {
+  const { winRate, scoreLead, pointsLost } = useLiveEvaluation();
+  const winRateLabel = typeof winRate === 'number' ? `${(winRate * 100).toFixed(1)}%` : null;
+  const scoreLeadLabel = typeof scoreLead === 'number' ? formatResultScoreLead(scoreLead) : null;
+  const pointsLostLabel = typeof pointsLost === 'number' ? summarizePointsLost(pointsLost).label : null;
+  return (
+    <div className="hidden 2xl:flex items-center gap-1.5 text-xs shrink-0">
+      {winRateLabel && (
+        <div className="px-2 py-0.5 rounded-md ui-success-soft border text-[var(--ui-success)] font-medium">
+          B win {winRateLabel}
+        </div>
+      )}
+      {scoreLeadLabel && (
+        <div className="px-2 py-0.5 rounded-md bg-[var(--ui-warning-soft)] border border-[var(--ui-warning)] text-[var(--ui-warning)] font-medium">
+          Score {scoreLeadLabel}
+        </div>
+      )}
+      {pointsLostLabel && (
+        <div className="px-2 py-0.5 rounded-md ui-danger-soft border text-[var(--ui-danger)] font-medium">
+          Δ {pointsLostLabel}
+        </div>
+      )}
+    </div>
+  );
+};
 
 const TOP_CONTROL_SHORTCUT_IDS = [
   'settings-modal',
@@ -151,9 +184,6 @@ interface TopControlBarProps {
   onCommandPalette: () => void;
   onKeyboardHelp: () => void;
   onAbout: () => void;
-  winRateLabel?: string | null;
-  scoreLeadLabel?: string | null;
-  pointsLostLabel?: string | null;
   engineMeta?: string | null;
   engineMetaTitle?: string;
   engineError?: string | null;
@@ -214,9 +244,6 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
   onCommandPalette,
   onKeyboardHelp,
   onAbout,
-  winRateLabel,
-  scoreLeadLabel,
-  pointsLostLabel,
   engineMeta = null,
   engineMetaTitle,
   engineError,
@@ -837,23 +864,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
       )}
 
       {/* Analysis badges */}
-      <div className="hidden 2xl:flex items-center gap-1.5 text-xs shrink-0">
-        {winRateLabel && (
-          <div className="px-2 py-0.5 rounded-md ui-success-soft border text-[var(--ui-success)] font-medium">
-            B win {winRateLabel}
-          </div>
-        )}
-        {scoreLeadLabel && (
-          <div className="px-2 py-0.5 rounded-md bg-[var(--ui-warning-soft)] border border-[var(--ui-warning)] text-[var(--ui-warning)] font-medium">
-            Score {scoreLeadLabel}
-          </div>
-        )}
-        {pointsLostLabel && (
-          <div className="px-2 py-0.5 rounded-md ui-danger-soft border text-[var(--ui-danger)] font-medium">
-            Δ {pointsLostLabel}
-          </div>
-        )}
-      </div>
+      <EvaluationBadges />
 
       {/* Mode badges */}
       <div className="hidden 2xl:flex items-center gap-1.5 shrink-0">

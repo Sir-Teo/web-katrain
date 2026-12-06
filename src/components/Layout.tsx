@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo
 import { shallow } from 'zustand/shallow';
 import { setNotificationHeld, useGameStore } from '../store/gameStore';
 import { GoBoard } from './GoBoard';
-import { AnalysisCommandBar } from './AnalysisCommandBar';
+import { LiveAnalysisCommandBar } from './AnalysisCommandBar';
 import { CandidatePvTiles } from './CandidatePvTiles';
 import { EditToolbar } from './EditToolbar';
 import { ManualScorePanel } from './ManualScorePanel';
@@ -38,15 +38,13 @@ import {
 import { noteBoardReplaced, pickRecentGameToRestore, recentGameFromLibraryFile, type RecentGame } from '../utils/recentGames';
 import { useRecentGameRecorder, useRecentGames } from '../hooks/useRecentGames';
 import { loadSgfOrOgs } from '../utils/ogs';
-import type { BoardSize, CandidateMove, EditTool, GameNode, Player } from '../types';
+import type { BoardSize, CandidateMove, EditTool, Player } from '../types';
 import { DEFAULT_BOARD_SIZE } from '../types';
 import { parseGtpMove } from '../lib/gtp';
-import { computeJapaneseManualScoreFromOwnership, formatResultScoreLead, readRecordedResult, roundToHalf } from '../utils/manualScore';
+import { readRecordedResult } from '../utils/manualScore';
 import { computeManualScoreEstimate, estimateDeadStonesByPlayout, estimateDeadStonesFromOwnership, NO_MANUAL_SCORE_ESTIMATE, toggleDeadStoneChain } from '../utils/scoring';
 import { areEngineHintsHidden } from '../utils/readFirst';
 import { currentGuidedReviewMoment, isGuidedReviewAnswered } from '../utils/guidedReview';
-import { getEffectiveMistakeThreshold } from '../utils/studentLevel';
-import { summarizePointsLost } from '../utils/analysisSummary';
 import { getKaTrainEvalColors } from '../utils/katrainTheme';
 import { getEngineModelLabel } from '../utils/engineLabel';
 import { getEngineActivityPresentation, getEngineStatusSummary } from '../utils/engineStatusSummary';
@@ -131,14 +129,19 @@ import { formatKyuRank, type LadderState } from '../utils/tournament';
 import { currentGauntletOpponentKyu, type GauntletState } from '../utils/gauntlet';
 import { UnsavedChangesModal, type UnsavedChangesChoice } from './UnsavedChangesModal';
 import {
-  getActiveChild,
-  getBranchInfo,
-  getCurrentLineMoveCount,
-  getCurrentLineMoveNumber,
-  getCurrentLineNodes,
-} from '../utils/branchNavigation';
-import { computeMoveTimes, hasMoveTimeData } from '../utils/moveTimes';
-import { getMistakeNavigationAvailability } from '../utils/mistakeNavigation';
+  selectCandidateMoves,
+  selectEndResult,
+  selectHasAnyAnalysis,
+  selectHasEvaluation,
+  selectHasMoveTimes,
+  selectHasScoringOwnership,
+  selectNoteCount,
+  selectScoringOwnership,
+  useBranchInfo,
+  useLinePosition,
+  useLiveEvaluation,
+  useMistakeNavigation,
+} from '../store/derivedSelectors';
 import { ResignConfirmModal } from './ResignConfirmModal';
 import { AnalysisCacheClearConfirmModal } from './AnalysisCacheClearConfirmModal';
 import { getResignResult } from '../utils/resign';
@@ -297,22 +300,23 @@ type SaveToLibraryDialogState = {
 };
 
 
-function computePointsLost(args: { currentNode: GameNode }): number | null {
-  const node = args.currentNode;
-  const move = node.move;
-  const parent = node.parent;
-  if (!move || !parent) return null;
-
-  const parentScore = parent.analysis?.rootScoreLead;
-  const childScore = node.analysis?.rootScoreLead;
-  if (typeof parentScore === 'number' && typeof childScore === 'number') {
-    const sign = move.player === 'black' ? 1 : -1;
-    return sign * (parentScore - childScore);
-  }
-
-  const candidate = parent.analysis?.moves.find((m) => m.x === move.x && m.y === move.y);
-  return candidate?.pointsLost ?? null;
-}
+/**
+ * The screen-reader line for the position. It reads the evaluation, which live
+ * analysis refines twice a second, so it subscribes on its own rather than
+ * re-rendering the whole shell; the announcement is rounded coarser than the
+ * display, so most refinements leave the text (and the live region) alone.
+ */
+const BoardAnnouncer = React.memo(function BoardAnnouncer({ boardSize }: { boardSize: number }) {
+  const move = useGameStore((state) => state.currentNode.move);
+  const { moveNumber, totalMoves } = useLinePosition();
+  const { winRate, scoreLead } = useLiveEvaluation();
+  const announcement = formatBoardAnnouncement({ move, moveNumber, totalMoves, boardSize, winRate, scoreLead });
+  return (
+    <div className="sr-only" aria-live="polite" aria-atomic="true" data-board-announcer="true">
+      {announcement}
+    </div>
+  );
+});
 
 const UNREADABLE_SHARE_LINK_MESSAGE =
   'Could not open this share link: it is incomplete, damaged or too large. Ask for the SGF file instead.';
@@ -411,11 +415,8 @@ export const Layout: React.FC = () => {
     selfplayToEnd,
     notification,
     clearNotification,
-    analysisData,
     board,
     currentNode,
-    activeBranchChildIds,
-    treeVersion,
     runAnalysis,
     settings,
     updateSettings,
@@ -502,11 +503,8 @@ export const Layout: React.FC = () => {
       selfplayToEnd: state.selfplayToEnd,
       notification: state.notification,
       clearNotification: state.clearNotification,
-      analysisData: state.analysisData,
       board: state.board,
       currentNode: state.currentNode,
-      activeBranchChildIds: state.activeBranchChildIds,
-      treeVersion: state.treeVersion,
       runAnalysis: state.runAnalysis,
       settings: state.settings,
       updateSettings: state.updateSettings,
@@ -790,30 +788,45 @@ export const Layout: React.FC = () => {
   });
 
   const mode = uiState.mode;
-  const candidates = analysisData?.moves ?? currentNode.analysis?.moves;
   // The report can preview an earlier position. Board and candidate-panel
   // hovers instead select a coordinate in the current position's live search.
   // A guided review shows the engine's line for a moment the student has
   // answered through this same explicit preview, stepped by the review card
   // rather than by hover or the wheel.
-  const guidedLine = useMemo(() => {
-    void treeVersion;
+  //
+  // Each of these resolves a coordinate against the live candidates inside a
+  // store selector, so Layout re-renders on an analysis update only while one
+  // of them is actually showing a line -- not on every update, as it did when
+  // it subscribed to the analysis itself.
+  const guidedMoment = useMemo(() => {
     const moment = currentGuidedReviewMoment(guidedReview);
     if (!guidedReview || !moment || guidedReview.lineStep === null || moment.pv.length === 0) return null;
     if (moment.parentNodeId !== currentNode.id || !isGuidedReviewAnswered(guidedReview, moment)) return null;
-    const candidate = currentNode.analysis?.moves.find((move) => move.x === moment.best.x && move.y === moment.best.y);
-    if (!candidate) return null;
-    return { move: { ...candidate, pv: [...moment.pv] }, step: Math.min(guidedReview.lineStep, moment.pv.length - 1) };
-  }, [currentNode, guidedReview, treeVersion]);
+    return moment;
+  }, [currentNode.id, guidedReview]);
+  const guidedCandidate = useGameStore((state) => (
+    guidedMoment
+      ? state.currentNode.analysis?.moves.find((move) => move.x === guidedMoment.best.x && move.y === guidedMoment.best.y) ?? null
+      : null
+  ));
+  const guidedLine = useMemo(() => {
+    if (!guidedMoment || !guidedCandidate || guidedReview?.lineStep == null) return null;
+    return {
+      move: { ...guidedCandidate, pv: [...guidedMoment.pv] },
+      step: Math.min(guidedReview.lineStep, guidedMoment.pv.length - 1),
+    };
+  }, [guidedCandidate, guidedMoment, guidedReview?.lineStep]);
+  const liveReportHoverMove = useGameStore((state) => (
+    isGameReportOpen ? null : resolveCandidatePreview(reportHoverMove, selectCandidateMoves(state))
+  ));
   const activeReportHoverMove = guidedLine?.move
-    ?? (isGameReportOpen ? reportHoverMove : resolveCandidatePreview(reportHoverMove, candidates));
+    ?? (isGameReportOpen ? reportHoverMove : liveReportHoverMove);
   const boardUiMode = activeReportHoverMove ? 'analyze' : mode;
   const shapeCoachEnabled = uiState.shapeCoachEnabled;
   const modeControls = uiState.analysisControls[mode];
   const modePanels = uiState.panels[mode];
   const lastAppliedModeControlsRef = useRef<UiMode | null>(null);
   const lockAiDetails = mode === 'play' && settings.trainerLockAi;
-  void treeVersion;
 
   const sgfExportOptions = useMemo<KaTrainSgfExportOptions>(() => {
     const saveCommentsPlayer =
@@ -842,43 +855,9 @@ export const Layout: React.FC = () => {
     settings.trainerSaveMarks,
   ]);
 
-  const endResult = (() => {
-    const nodeEnd = readRecordedResult(currentNode.endState);
-    if (nodeEnd) return nodeEnd;
-    const rootEnd = readRecordedResult(rootNode.properties?.RE?.[0]);
-    if (rootEnd) return rootEnd;
-    const pass = (n: GameNode | null | undefined) => !!n?.move && (n.move.x < 0 || n.move.y < 0);
-    if (pass(currentNode) && pass(currentNode.parent)) {
-      if (settings.gameRules === 'japanese') {
-        const currentOwnership =
-          currentNode.analysis && (currentNode.analysis.ownershipMode ?? 'root') !== 'none'
-            ? currentNode.analysis.territory
-            : null;
-        const previousOwnership =
-          currentNode.parent?.analysis && (currentNode.parent.analysis.ownershipMode ?? 'root') !== 'none'
-            ? currentNode.parent.analysis.territory
-            : null;
-        if (currentOwnership && previousOwnership) {
-          const manual = computeJapaneseManualScoreFromOwnership({
-            board,
-            komi,
-            capturedBlack,
-            capturedWhite,
-            currentOwnership,
-            previousOwnership,
-          });
-          if (manual) return manual;
-        }
-      }
-
-      const scoreLead = currentNode.analysis?.rootScoreLead;
-      if (Number.isFinite(scoreLead)) {
-        return `${formatResultScoreLead(roundToHalf(scoreLead as number))}?`;
-      }
-      return 'Game ended';
-    }
-    return null;
-  })();
+  // A string, so the analysis updates that refine a counted result re-render
+  // Layout only when what the strip prints changes.
+  const endResult = useGameStore(selectEndResult);
 
   useEffect(() => {
     // Keep the same empty set when there is nothing to clear: a new one on
@@ -907,19 +886,14 @@ export const Layout: React.FC = () => {
         : NO_MANUAL_SCORE_ESTIMATE,
     [board, capturedBlack, capturedWhite, handicap, komi, manualDeadStones, scoringMode, settings.gameRules]
   );
-  const manualScoreOwnership = useMemo(() => {
-    if (!currentNode.analysis || (currentNode.analysis.ownershipMode ?? 'root') === 'none') return null;
-    const ownership = currentNode.analysis.territory;
-    if (ownership.length !== board.length) return null;
-    const width = board[0]?.length ?? 0;
-    if (!ownership.every((row) => row.length === width)) return null;
-    return ownership;
-  }, [board, currentNode.analysis]);
+  // Whether the engine's ownership can mark dead stones, as a boolean: the map
+  // itself changes with every analysis update, and is read when it is used.
+  const hasScoringOwnership = useGameStore(selectHasScoringOwnership);
   const canEstimateFromBoardShape = useMemo(
     () => board.some((row) => row.some((stone) => stone !== null)),
     [board]
   );
-  const scoreEstimateSource = manualScoreOwnership
+  const scoreEstimateSource = hasScoringOwnership
     ? 'ownership'
     : canEstimateFromBoardShape
       ? 'playout'
@@ -1132,6 +1106,7 @@ export const Layout: React.FC = () => {
   }, []);
 
   const autoEstimateDeadStones = useCallback(() => {
+    const manualScoreOwnership = selectScoringOwnership(useGameStore.getState());
     if (!manualScoreOwnership && !canEstimateFromBoardShape) {
       toast('Score a position with stones before auto-estimating dead stones.', 'info');
       return;
@@ -1149,7 +1124,7 @@ export const Layout: React.FC = () => {
         : `No dead stones found from ${sourceLabel}.`,
       'info'
     );
-  }, [board, canEstimateFromBoardShape, currentPlayer, manualScoreOwnership, toast]);
+  }, [board, canEstimateFromBoardShape, currentPlayer, toast]);
 
   const toggleManualDeadStone = useCallback((x: number, y: number) => {
     setManualScoreMode('manual');
@@ -1313,22 +1288,38 @@ export const Layout: React.FC = () => {
   }, [generateCurrentContentSgf]);
 
   const lastDirtyCheckRef = useRef(0);
+  // Driven by a store subscription rather than by rendering on `treeVersion`:
+  // Layout no longer re-renders when the tree changes in place, so the tree
+  // changing has to be listened for.
   useEffect(() => {
+    let timer: number | null = null;
     const check = () => {
+      timer = null;
       lastDirtyCheckRef.current = Date.now();
       setCurrentGameDirty(hasUnsavedChanges());
     };
-    // A clean game is checked every time: turning dirty is the change the
-    // player waits to see. Only a game already dirty -- one whose analysis
-    // is streaming in -- waits its turn.
-    const wait = DIRTY_CHECK_INTERVAL_MS - (Date.now() - lastDirtyCheckRef.current);
-    if (wait <= 0 || !currentGameDirtyRef.current) {
-      check();
-      return;
-    }
-    const timer = window.setTimeout(check, wait);
-    return () => window.clearTimeout(timer);
-  }, [hasUnsavedChanges, treeVersion]);
+    const schedule = () => {
+      // A trailing check is already due; it will read the latest tree.
+      if (timer !== null) return;
+      // A clean game is checked every time: turning dirty is the change the
+      // player waits to see. Only a game already dirty -- one whose analysis
+      // is streaming in -- waits its turn.
+      const wait = DIRTY_CHECK_INTERVAL_MS - (Date.now() - lastDirtyCheckRef.current);
+      if (wait <= 0 || !currentGameDirtyRef.current) {
+        check();
+        return;
+      }
+      timer = window.setTimeout(check, wait);
+    };
+    schedule();
+    const unsubscribe = useGameStore.subscribe((state, previous) => {
+      if (state.treeVersion !== previous.treeVersion) schedule();
+    });
+    return () => {
+      unsubscribe();
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [hasUnsavedChanges]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -1465,12 +1456,11 @@ export const Layout: React.FC = () => {
 
   // Whether there is anything to write is decided when the write is due, not
   // on every tree change: asking serializes the tree, and during analysis the
-  // tree changes twice a second.
+  // tree changes twice a second. Each change restarts a half-second debounce;
+  // the changes are listened for on the store, since Layout does not re-render
+  // for a tree edited in place.
   useEffect(() => {
     if (!autoSaveRecoveryChecked || autoSaveRecovery) return;
-    if (currentGameDirtyRef.current) {
-      setAutoSaveStatus((current) => (current?.state === 'pending' ? current : { state: 'pending' }));
-    }
     let writtenTreeVersion: number | null = null;
     const writeNow = () => {
       // Page-exit capture listeners may commit a note after this version's
@@ -1505,7 +1495,18 @@ export const Layout: React.FC = () => {
         }
       }
     };
-    const timeout = window.setTimeout(writeNow, 500);
+    let timeout = 0;
+    const scheduleWrite = () => {
+      if (currentGameDirtyRef.current) {
+        setAutoSaveStatus((current) => (current?.state === 'pending' ? current : { state: 'pending' }));
+      }
+      window.clearTimeout(timeout);
+      timeout = window.setTimeout(writeNow, 500);
+    };
+    scheduleWrite();
+    const unsubscribe = useGameStore.subscribe((state, previous) => {
+      if (state.treeVersion !== previous.treeVersion) scheduleWrite();
+    });
     // A phone or installed app can be put away, and then killed, inside that
     // half second; the edit made just before would never reach recovery.
     // Leaving the page writes it at once.
@@ -1516,12 +1517,13 @@ export const Layout: React.FC = () => {
     window.addEventListener(GAME_DRAFT_COMMITTED_EVENT, writeNow);
     document.addEventListener('visibilitychange', writeOnHide);
     return () => {
+      unsubscribe();
       window.clearTimeout(timeout);
       window.removeEventListener('pagehide', writeNow);
       window.removeEventListener(GAME_DRAFT_COMMITTED_EVENT, writeNow);
       document.removeEventListener('visibilitychange', writeOnHide);
     };
-  }, [autoSaveRecovery, autoSaveRecoveryChecked, generateCurrentSgf, hasUnsavedChanges, toast, treeVersion]);
+  }, [autoSaveRecovery, autoSaveRecoveryChecked, generateCurrentSgf, hasUnsavedChanges, toast]);
 
   useRecentGameRecorder({
     enabled: autoSaveRecoveryChecked && !autoSaveRecovery,
@@ -1803,7 +1805,11 @@ export const Layout: React.FC = () => {
   }, [currentNode.id, isAnalysisMode, runAnalysis]);
 
   // PV animation
-  const activeHoverMove = activeReportHoverMove ?? resolveCandidatePreview(hoveredSelection?.context === previewContext ? hoveredSelection : null, candidates);
+  const liveBoardHoverMove = useGameStore((state) => resolveCandidatePreview(
+    hoveredSelection?.context === previewContext ? hoveredSelection : null,
+    selectCandidateMoves(state),
+  ));
+  const activeHoverMove = activeReportHoverMove ?? liveBoardHoverMove;
   // Candidate tiles follow the same ownership rule as the board canvases: a
   // temporary board tool gets a quiet targeting surface without switching the
   // user's analysis preference off.
@@ -1901,17 +1907,7 @@ export const Layout: React.FC = () => {
     return last;
   }, [boardSize, currentPlayer, activeHoverMove, pvOverlayEnabled, pvUpToMove]);
 
-  const noteCount = useMemo(() => {
-    void treeVersion;
-    let count = 0;
-    const stack: GameNode[] = [rootNode];
-    while (stack.length > 0) {
-      const node = stack.pop()!;
-      if (node.note && node.note.trim()) count += 1;
-      for (let i = node.children.length - 1; i >= 0; i--) stack.push(node.children[i]!);
-    }
-    return count;
-  }, [rootNode, treeVersion]);
+  const noteCount = useGameStore(selectNoteCount);
 
   // Close popovers on outside clicks
   useEffect(() => {
@@ -1980,20 +1976,19 @@ export const Layout: React.FC = () => {
                   // when this is blank.
                   : '';
 
-  const pointsLost = computePointsLost({ currentNode });
-  const winRate = analysisData?.rootWinRate ?? currentNode.analysis?.rootWinRate;
-  const scoreLead = analysisData?.rootScoreLead ?? currentNode.analysis?.rootScoreLead;
+  // The figures themselves are read where they are shown (the command bars,
+  // the panels): here only whether there are any, which changes far less often.
+  const hasEvaluation = useGameStore(selectHasEvaluation);
   const canStopAnalysis =
     isAnalysisMode || isContinuousAnalysis || isSelfplayToEnd || isGameAnalysisRunning || isAiThinking;
-  const canResetAnalysis = analysisData !== null || currentNode.analysis !== null;
+  const canResetAnalysis = useGameStore(selectHasAnyAnalysis);
   const canClearAnalysisCache = analysisCacheSize > 0 && !isGameAnalysisRunning;
   const showAnalysisCommandBar =
     settings.showAnalysisBar &&
     (mode === 'analyze' ||
       isAnalysisMode ||
       isGameAnalysisRunning ||
-      typeof winRate === 'number' ||
-      typeof scoreLead === 'number');
+      hasEvaluation);
   const mobileContextToolActive = isMobile && (isEditMode || scoringMode);
   // Phone portrait centres a width-limited board inside a much taller shell.
   // Fill the top of that spare band with the player facts the bottom bar has
@@ -2066,51 +2061,21 @@ export const Layout: React.FC = () => {
       window.removeEventListener('resize', updateOffset);
     };
   }, [showBoardAnalysisCommandBar]);
-  const totalMovesInCurrentLine = useMemo(() => {
-    void treeVersion;
-    return getCurrentLineMoveCount(currentNode, activeBranchChildIds);
-  }, [activeBranchChildIds, currentNode, treeVersion]);
-  const currentMoveNumber = useMemo(() => {
-    void treeVersion;
-    return getCurrentLineMoveNumber(currentNode);
-  }, [currentNode, treeVersion]);
-  const boardAnnouncement = useMemo(() => {
-    void treeVersion;
-    return formatBoardAnnouncement({
-      move: currentNode.move,
-      moveNumber: currentMoveNumber,
-      totalMoves: totalMovesInCurrentLine,
-      boardSize,
-      winRate,
-      scoreLead,
-    });
-  }, [boardSize, currentMoveNumber, currentNode, scoreLead, totalMovesInCurrentLine, treeVersion, winRate]);
-
-  const branchInfo = useMemo(() => {
-    void treeVersion;
-    return getBranchInfo(currentNode);
-  }, [currentNode, treeVersion]);
-  const historyNavigation = useMemo(() => {
-    void treeVersion;
-    return {
-      back: currentNode.parent !== null,
-      forward: getActiveChild(currentNode, activeBranchChildIds) !== null,
-    };
-  }, [activeBranchChildIds, currentNode, treeVersion]);
-  const mistakeNavigation = useMemo(() => {
-    void treeVersion;
-    return getMistakeNavigationAvailability({
-      currentNode,
-      activeBranchChildIds,
-      // The store's mistake search scales with the student's level; the
-      // buttons that trigger it have to agree about whether there is one.
-      threshold: getEffectiveMistakeThreshold(settings),
-    });
-  }, [activeBranchChildIds, currentNode, settings, treeVersion]);
-  const passPolicyColor = useMemo(() => {
+  const linePosition = useLinePosition();
+  const totalMovesInCurrentLine = linePosition.totalMoves;
+  const currentMoveNumber = linePosition.moveNumber;
+  const branchInfo = useBranchInfo();
+  const historyNavigation = useMemo(
+    () => ({ back: linePosition.canNavigateBack, forward: linePosition.canNavigateForward }),
+    [linePosition.canNavigateBack, linePosition.canNavigateForward]
+  );
+  const mistakeNavigation = useMistakeNavigation();
+  // Read through a selector that returns the colour, so the pass button follows
+  // the policy without Layout re-rendering for every analysis update.
+  const passPolicyColor = useGameStore(useCallback((state: ReturnType<typeof useGameStore.getState>) => {
     if (!boardAnalysisOverlaysActive) return null;
     if (!settings.analysisShowPolicy) return null;
-    const policy = (analysisData ?? currentNode.analysis)?.policy;
+    const policy = (state.analysisData ?? state.currentNode.analysis)?.policy;
     if (!policy) return null;
     const passPolicy = policy[boardSize * boardSize];
     if (!Number.isFinite(passPolicy)) return null;
@@ -2118,11 +2083,7 @@ export const Layout: React.FC = () => {
     if (polOrder < 0) return null;
     const col = evalColors[Math.min(evalColors.length - 1, Math.max(0, polOrder))]!;
     return rgba(col, GHOST_ALPHA);
-  }, [analysisData, boardAnalysisOverlaysActive, boardSize, currentNode.analysis, evalColors, settings.analysisShowPolicy]);
-
-  const winRateLabel = typeof winRate === 'number' ? `${(winRate * 100).toFixed(1)}%` : null;
-  const scoreLeadLabel = typeof scoreLead === 'number' ? formatResultScoreLead(scoreLead) : null;
-  const pointsLostLabel = typeof pointsLost === 'number' ? summarizePointsLost(pointsLost).label : null;
+  }, [boardAnalysisOverlaysActive, boardSize, evalColors, settings.analysisShowPolicy]));
 
   const setMode = (next: UiMode) => {
     setUiState((prev) => ({ ...prev, mode: next }));
@@ -3242,17 +3203,7 @@ export const Layout: React.FC = () => {
     // Read off as strings rather than through getRootProp, which is rebuilt
     // every render and would re-run this on all of them.
   }, [currentGameDirty, titleBlackName, titleFileName, titleWhiteName]);
-  /**
-   * Whether the loaded SGF carries a usable clock. Games played locally have
-   * none, so the graph's Time toggle is only offered when it can actually draw
-   * something.
-   */
-  const hasMoveTimes = useMemo(() => {
-    void treeVersion;
-    return hasMoveTimeData(
-      computeMoveTimes(getCurrentLineNodes(currentNode, activeBranchChildIds), rootNode.properties)
-    );
-  }, [activeBranchChildIds, currentNode, rootNode.properties, treeVersion]);
+  const hasMoveTimes = useGameStore(selectHasMoveTimes);
   const desktopBottomControlsHeight =
     !isMobile && settings.showBoardControls && bottomBarOpen ? 'var(--ui-bar-height)' : '0px';
   const mobileBottomControlsHeight =
@@ -3384,9 +3335,7 @@ export const Layout: React.FC = () => {
       onDragOver={handleAppDragOver}
       onDrop={handleAppDrop}
     >
-      <div className="sr-only" aria-live="polite" aria-atomic="true" data-board-announcer="true">
-        {boardAnnouncement}
-      </div>
+      <BoardAnnouncer boardSize={boardSize} />
       <LazyModalBoundary
         onError={(error) => {
           const message = error instanceof Error ? error.message : String(error);
@@ -3892,17 +3841,11 @@ export const Layout: React.FC = () => {
             loadedFileName={loadedLibraryFileName ?? loadedExternalFile?.name ?? null}
             gameTitle={gameSubject({ fileName: titleFileName, blackName: titleBlackName, whiteName: titleWhiteName })}
             dirty={currentGameDirty}
-            currentNode={currentNode}
-            treeVersion={treeVersion}
             drillHidesAnswer={drillHidesAnswer}
             hoveredCandidateKey={activeReportHoverMove ? `${activeReportHoverMove.x},${activeReportHoverMove.y}` : null}
             onHoverCandidate={setCandidateHoverMove}
             branchInfo={branchInfo}
             showAnalysis={isAnalysisMode || mode === 'analyze'}
-            winRate={winRate ?? null}
-            scoreLead={scoreLead ?? null}
-            pointsLost={pointsLost}
-            pointsLostLabel={pointsLostLabel}
             engineState={engineActivity.state}
             enginePillLabel={engineActivity.label}
             engineMetaTitle={engineMetaTitle}
@@ -4153,9 +4096,6 @@ export const Layout: React.FC = () => {
               onCommandPalette={() => setIsCommandPaletteOpen(true)}
               onKeyboardHelp={openKeyboardHelp}
               onAbout={openAbout}
-              winRateLabel={winRateLabel}
-              scoreLeadLabel={scoreLeadLabel}
-              pointsLostLabel={pointsLostLabel}
               engineMeta={engineMeta}
               engineMetaTitle={engineMetaTitle}
               engineError={engineError}
@@ -4213,7 +4153,7 @@ export const Layout: React.FC = () => {
               ref={analysisCommandBarRef}
               className={analysisCommandBarSlotClass}
             >
-              {!mobileContextToolActive && <AnalysisCommandBar
+              {!mobileContextToolActive && <LiveAnalysisCommandBar
                 mode={mode}
                 isAnalysisMode={isAnalysisMode}
                 showLiveToggle={!topBarOpen}
@@ -4225,9 +4165,6 @@ export const Layout: React.FC = () => {
                 engineModelLabel={engineModelLabel}
                 requestedBackend={settings.katagoBackend}
                 modelUrl={settings.katagoModelUrl}
-                winRate={winRate ?? null}
-                scoreLead={scoreLead ?? null}
-                pointsLost={pointsLost}
                 analysisControls={modeControls}
                 updateControls={updateControls}
                 toggleAnalysisMode={toggleAnalysisMode}
@@ -4339,7 +4276,6 @@ export const Layout: React.FC = () => {
           updatePanels={updatePanels}
           updateControls={updateControls}
           rootNode={rootNode}
-          treeVersion={treeVersion}
           isGameAnalysisRunning={isGameAnalysisRunning}
           gameAnalysisType={gameAnalysisType}
           gameAnalysisDone={gameAnalysisDone}
@@ -4363,9 +4299,6 @@ export const Layout: React.FC = () => {
           makeCurrentNodeMainBranch={makeCurrentNodeMainBranch}
           isInsertMode={isInsertMode}
           toast={toast}
-          winRate={winRate ?? null}
-          scoreLead={scoreLead ?? null}
-          pointsLost={pointsLost}
           engineDot={engineDot}
           engineMeta={engineMeta}
           engineMetaTitle={engineMetaTitle}

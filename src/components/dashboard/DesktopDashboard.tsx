@@ -2,8 +2,8 @@ import type { InsertProgress } from '../../utils/insertMode';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './dashboard.css';
 import { Icon, type IconName } from './icons';
-import type { CandidateMove, GameNode, GameRules, GameSettings, Player } from '../../types';
-import { isOnMainLine, type BranchInfo } from '../../utils/branchNavigation';
+import type { CandidateMove, GameRules, GameSettings, Player } from '../../types';
+import type { BranchInfo } from '../../utils/branchNavigation';
 import type { AnalysisControlsState } from '../layout/types';
 import { formatMoveLabel } from '../layout/ui-utils';
 import { MoveTree } from '../MoveTree';
@@ -18,7 +18,6 @@ import { NotesPanel } from '../NotesPanel';
 import { Timer } from '../Timer';
 import { LanguageSwitcher } from '../layout/LanguageSwitcher';
 import { getDashboardLayoutMode, type DashboardLayoutMode } from '../../utils/dashboardLayout';
-import { computeTerritorySwing, describeTerritorySwing, resolveSwingBaseline } from '../../utils/territorySwing';
 import { LIBRARY_OPEN_STORAGE_KEY } from '../../utils/layoutPreferences';
 import { APP_BUILD_LABEL, APP_COMMIT_URL, APP_ISSUE_REPORT_URL } from '../../utils/appInfo';
 import { formatEngineBackendLabel, getEngineModelSource } from '../../utils/engineStatusSummary';
@@ -33,7 +32,14 @@ import { evalColorToCss, getKaTrainEvalColors } from '../../utils/katrainTheme';
 import { ANALYSIS_VISIT_PRESETS, clampAnalysisVisits, visitPresetLabel } from '../../utils/visitPresets';
 import { formatRulesLabel } from '../../utils/gameInfoDisplay';
 import { GameInfoPanel } from '../GameInfoPanel';
-import { formatReadableScoreLead, formatWinRateFavorLabel, POINTS_LOST_EXPLANATION } from '../../utils/analysisSummary';
+import { formatReadableScoreLead, formatWinRateFavorLabel, POINTS_LOST_EXPLANATION, summarizePointsLost } from '../../utils/analysisSummary';
+import { useGameStore } from '../../store/gameStore';
+import {
+  selectHasAnalysisMetrics,
+  selectIsOnMainLine,
+  selectSwingSummary,
+  useLiveEvaluation,
+} from '../../store/derivedSelectors';
 import { readLocalStorage, writeLocalStorage } from '../../utils/storage';
 import { getResizeObserverConstructor } from '../../utils/resizeObserver';
 import { useDocumentFlag } from '../../hooks/useDocumentFlag';
@@ -65,9 +71,6 @@ interface DesktopDashboardProps {
   /** The players, or the file when nobody is named (see gameSubject). */
   gameTitle?: string;
   dirty: boolean;
-  currentNode: GameNode;
-  /** Bumps when the tree changes in place, analysis landing on a node included. */
-  treeVersion: number;
   /** True while a mistake drill is asking about this position; see `mistakeDrill`. */
   drillHidesAnswer: boolean;
   /** `${x},${y}` of the candidate whose variation is on the board, or null. */
@@ -77,10 +80,6 @@ interface DesktopDashboardProps {
 
   // ---- analysis ----
   showAnalysis: boolean;
-  winRate: number | null;
-  scoreLead: number | null;
-  pointsLost: number | null;
-  pointsLostLabel: string | null;
 
   // ---- engine ----
   engineState: EngineState;
@@ -267,15 +266,75 @@ const DASHBOARD_OVERLAY_NAMES: Record<DashboardOverlayKey, string> = {
   analysisShowSwing: 'what this move changed',
 };
 
+/**
+ * The metric strip under the board. It follows live analysis, so it reads its
+ * figures from the store itself: the dashboard around it, with the tree, the
+ * graph and the panels, does not re-render for every refinement.
+ */
+const DashboardMetrics = React.memo(function DashboardMetrics({
+  boardSize,
+  drillHidesAnswer,
+  settings,
+}: {
+  boardSize: number;
+  drillHidesAnswer: boolean;
+  settings: GameSettings;
+}) {
+  const { winRate, scoreLead, pointsLost } = useLiveEvaluation();
+  // A drill asking about this position is asking for exactly this move, so the
+  // metric strip has to withhold it too -- hiding the board hints and then
+  // printing "BEST MOVE G4" under the board answers the question anyway.
+  const bestMove = useGameStore((state) => (drillHidesAnswer ? null : state.currentNode.analysis?.moves?.[0] ?? null));
+  // The student-scaled ladder, like the board's dots: the readout, its icon
+  // and the legend must not grade one move two ways.
+  const evalThresholds = getEffectiveEvalThresholds(settings);
+  // Analysis lands on the node in place, so this is read from the store, not
+  // memoized on the node.
+  const playedBand = useGameStore((state) => classifyNodeMoveQuality(state.currentNode, evalThresholds));
+  const isProDetail = settings.analysisExperience === 'pro';
+  const pointsLostLabel = typeof pointsLost === 'number' ? summarizePointsLost(pointsLost).label : null;
+  return (
+    <>
+      <div className="cb-metric">
+        <div className="k">Black win</div>
+        <div className="v win">{winRate != null ? `${(winRate * 100).toFixed(1)}%` : '—'}</div>
+        <div className="sub">{formatWinRateFavorLabel(winRate)}</div>
+      </div>
+      <div className="cb-metric">
+        <div className="k">Score</div>
+        <div className="v score">{formatReadableScoreLead(scoreLead)}</div>
+      </div>
+      <div className="cb-metric">
+        <div className="k">Best move</div>
+        <div className="v best">{bestMove ? formatMoveLabel(bestMove.x, bestMove.y, boardSize) : '—'}</div>
+        <div className="sub" title={bestMove && isProDetail ? `${(bestMove.winRate * 100).toFixed(1)}% Black win rate · ${bestMove.visits} visits` : undefined}>
+          {bestMove ? (isProDetail ? `${(bestMove.winRate * 100).toFixed(0)}% Black win · ${formatVisitCount(bestMove.visits)} visits` : "Engine's pick") : ''}
+        </div>
+      </div>
+      <div className="cb-metric">
+        <div className="k">Played</div>
+        <div className="v">
+          {pointsLost != null ? (
+            <><span className="cb-quality-dot" aria-hidden="true" style={{ background: evalColorForPointsLost(pointsLost, evalThresholds, settings.trainerTheme) }} />{playedBand && <MoveQualityIcon band={playedBand} size={13} label={MOVE_QUALITY_BAND_INFO[playedBand].label} className="cb-quality-icon" />}{pointsLostLabel}</>
+          ) : '—'}
+        </div>
+        <div className={`sub ${pointsLost != null && pointsLost > 1.5 ? 'delta-bad' : 'delta-good'}`}>
+          {pointsLost != null ? (pointsLost > 0.05 ? `−${pointsLost.toFixed(1)} pts` : 'optimal') : ''}
+        </div>
+      </div>
+    </>
+  );
+});
+
 export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
   const {
     board,
     boardControls,
     blackName, whiteName, blackRank, whiteRank,
     capturedBlack, capturedWhite, komi, boardSize, handicap, rules, result,
-    currentPlayer, moveCount, totalMoves, loadedFileName, gameTitle, dirty, currentNode, treeVersion, drillHidesAnswer,
+    currentPlayer, moveCount, totalMoves, loadedFileName, gameTitle, dirty, drillHidesAnswer,
     hoveredCandidateKey, onHoverCandidate, branchInfo,
-    showAnalysis, winRate, scoreLead, pointsLost, pointsLostLabel,
+    showAnalysis,
     engineState, enginePillLabel, engineMetaTitle, engineBackend, engineModelLabel, analysisCacheSize,
     mode, setMode, isContinuousAnalysis, toggleContinuousAnalysis,
     settings, updateControls, updateSettings,
@@ -326,11 +385,9 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
   // The command bar only holds live analysis metrics, so it stays out of the way
   // entirely while analysis is off — engine state, captures and the "analysis is
   // off" prompt already live in the header pill, the gamestrip and the sidebar.
-  const hasAnalysisMetrics =
-    winRate != null ||
-    scoreLead != null ||
-    pointsLost != null ||
-    !!currentNode.analysis?.moves?.[0];
+  // A flag rather than the figures, so the dashboard re-renders when the strip
+  // appears or goes, not for every refinement of what it shows.
+  const hasAnalysisMetrics = useGameStore(selectHasAnalysisMetrics);
   const commandbarHasContent = hasAnalysisMetrics || isContinuousAnalysis || isGameAnalysisRunning;
   const commandbarVisible = commandbarOpen && showAnalysis && commandbarHasContent;
   // Three states, not two, because the stage reads this to decide whether to
@@ -462,18 +519,16 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
   }, [pop, closePopWithFocus]);
 
   // ---- command bar metrics ----
-  // A drill asking about this position is asking for exactly this move, so the
-  // metric strip has to withhold it too -- hiding the board hints and then
-  // printing "BEST MOVE G4" under the board answers the question anyway.
-  const bestMove = drillHidesAnswer ? null : currentNode.analysis?.moves?.[0] ?? null;
+  // The point Play best would play, named; the strip under the board reads the
+  // rest. Withheld during a drill for the same reason the strip withholds it.
+  const bestMove = useGameStore((state) => {
+    if (drillHidesAnswer) return null;
+    const move = state.currentNode.analysis?.moves?.[0];
+    return move ? formatMoveLabel(move.x, move.y, boardSize) : null;
+  });
   // The student-scaled ladder, like the board's dots: the readout, its icon
   // and the legend must not grade one move two ways.
   const evalThresholds = getEffectiveEvalThresholds(settings);
-  const playedBand = useMemo(() => {
-    void treeVersion;
-    return classifyNodeMoveQuality(currentNode, evalThresholds);
-  }, [currentNode, evalThresholds, treeVersion]);
-  const isProDetail = settings.analysisExperience === 'pro';
   // "Fast review" matches the command bar's name for the same operation;
   // avoid exposing MCTS jargon in one surface and not the other.
   const dashboardFastMctsTitle = isGameAnalysisRunning
@@ -505,31 +560,9 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
   );
 
   // ---- overlay toggle helper ----
-  /**
-   * What the move that reached this position changed, for the Swing chip's
-   * tooltip. Counted in intersections rather than points on purpose -- see
-   * `territorySwing.ts` on why an ownership total must not be quoted as a score.
-   */
-  // Analysis is written onto nodes in place, so the node keeps its identity
-  // when this position (or the one before) is analysed; the tooltip went on
-  // saying "needs this move and the one before it analyzed" until a move away
-  // and back.
-  const swingSummary = useMemo(() => {
-    void treeVersion;
-    const after = currentNode.analysis?.territory;
-    const baseline = resolveSwingBaseline(currentNode, settings.analysisSwingCompare, (x, y) =>
-      formatMoveLabel(x, y, boardSize)
-    );
-    // Say why there is nothing rather than nothing at all: turning the chip on
-    // and seeing the board unchanged reads as a broken toggle, and each reason
-    // wants something different from the reader -- wait, play a move, or "that
-    // is the answer".
-    if (baseline.kind === 'unavailable') return baseline.reason;
-    if (!after) return 'needs this move analyzed';
-    const against = baseline.kind === 'best' ? `vs ${baseline.label}` : 'vs the move before';
-    const summary = describeTerritorySwing(computeTerritorySwing(baseline.territory, after));
-    return summary ? `${against}: ${summary}` : `${against}: nothing moved`;
-  }, [boardSize, currentNode, settings.analysisSwingCompare, treeVersion]);
+  // The Swing chip's tooltip; see selectSwingSummary.
+  const swingSummary = useGameStore((state) => selectSwingSummary(state, boardSize));
+  const onMainLine = useGameStore(selectIsOnMainLine);
 
   const overlayBtn = (
     keyName: DashboardOverlayKey,
@@ -948,35 +981,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           <div className="commandbar">
             <div className="cb-metrics">
               {showAnalysis ? (
-                <>
-                  <div className="cb-metric">
-                    <div className="k">Black win</div>
-                    <div className="v win">{winRate != null ? `${(winRate * 100).toFixed(1)}%` : '—'}</div>
-                    <div className="sub">{formatWinRateFavorLabel(winRate)}</div>
-                  </div>
-                  <div className="cb-metric">
-                    <div className="k">Score</div>
-                    <div className="v score">{formatReadableScoreLead(scoreLead)}</div>
-                  </div>
-                  <div className="cb-metric">
-                    <div className="k">Best move</div>
-                    <div className="v best">{bestMove ? formatMoveLabel(bestMove.x, bestMove.y, boardSize) : '—'}</div>
-                    <div className="sub" title={bestMove && isProDetail ? `${(bestMove.winRate * 100).toFixed(1)}% Black win rate · ${bestMove.visits} visits` : undefined}>
-                      {bestMove ? (isProDetail ? `${(bestMove.winRate * 100).toFixed(0)}% Black win · ${formatVisitCount(bestMove.visits)} visits` : "Engine's pick") : ''}
-                    </div>
-                  </div>
-                  <div className="cb-metric">
-                    <div className="k">Played</div>
-                    <div className="v">
-                      {pointsLost != null ? (
-                        <><span className="cb-quality-dot" aria-hidden="true" style={{ background: evalColorForPointsLost(pointsLost, evalThresholds, settings.trainerTheme) }} />{playedBand && <MoveQualityIcon band={playedBand} size={13} label={MOVE_QUALITY_BAND_INFO[playedBand].label} className="cb-quality-icon" />}{pointsLostLabel}</>
-                      ) : '—'}
-                    </div>
-                    <div className={`sub ${pointsLost != null && pointsLost > 1.5 ? 'delta-bad' : 'delta-good'}`}>
-                      {pointsLost != null ? (pointsLost > 0.05 ? `−${pointsLost.toFixed(1)} pts` : 'optimal') : ''}
-                    </div>
-                  </div>
-                </>
+                <DashboardMetrics boardSize={boardSize} drillHidesAnswer={drillHidesAnswer} settings={settings} />
               ) : (
                 <>
                   <div className="cb-metric"><div className="k">Analysis</div><div className="v">Off</div><div className="sub">enable to evaluate</div></div>
@@ -1131,7 +1136,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                     className="tbtn primary"
                     disabled={!bestMove}
                     title={bestMove
-                      ? `Play ${formatMoveLabel(bestMove.x, bestMove.y, boardSize)}, the move the engine ranked first`
+                      ? `Play ${bestMove}, the move the engine ranked first`
                       : 'Analyze this position first, so there is a best move to play'}
                     onClick={onPlayBest}
                   >
@@ -1216,7 +1221,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                       </span>
                     </span>
                     <button type="button" className="pbtn pico" title="Back to branch point" aria-label="Back to branch point" onClick={undoToBranchPoint}><Icon name="levelUp" size={12} /></button>
-                    {!isOnMainLine(currentNode) ? (
+                    {!onMainLine ? (
                       <button type="button" className="pbtn pico" title="Make main branch" aria-label="Make current move the main branch" onClick={() => { makeCurrentNodeMainBranch(); if (!isInsertMode) toast('Set as main branch.', 'success'); }}><Icon name="star" size={12} /></button>
                     ) : null}
                   </div>

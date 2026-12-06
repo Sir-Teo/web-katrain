@@ -19,6 +19,7 @@ import {
 import type { AnalysisControlsState, UiMode } from './layout/types';
 import { formatAnalysisScoreLead, formatAnalysisWinRate, summarizePointsLost } from '../utils/analysisSummary';
 import { useGameStore } from '../store/gameStore';
+import { useLiveEvaluation } from '../store/derivedSelectors';
 import {
   getPolicyHeatmapMetricLabel,
   getTopMoveMetricLabel,
@@ -910,4 +911,13 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
       )}
     </div>
   );
+};
+
+/**
+ * The bar with its figures read from the store, so the shell that places it
+ * does not re-render for every analysis update to pass them down.
+ */
+export const LiveAnalysisCommandBar: React.FC<Omit<AnalysisCommandBarProps, 'winRate' | 'scoreLead' | 'pointsLost'>> = (props) => {
+  const evaluation = useLiveEvaluation();
+  return <AnalysisCommandBar {...props} {...evaluation} />;
 };

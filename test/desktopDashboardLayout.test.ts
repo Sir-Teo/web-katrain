@@ -309,7 +309,7 @@ describe('desktop dashboard layout', () => {
     // too — otherwise a straight-line game showed an empty 30px band with a
     // rule under it above the tree.
     expect(gameTreeBlock).toContain('{branchInfo.hasBranches && (\n                  <div className="panel-toolbar">');
-    expect(gameTreeBlock).toContain('!isOnMainLine(currentNode) ? (');
+    expect(gameTreeBlock).toContain('!onMainLine ? (');
     expect(gameTreeBlock).not.toContain("className={branchInfo.hasBranches ? 'pbtn pico' : 'hidden'}");
     // Graph toggles are named by their visible text ("Win rate", "Score") and
     // carry their state in aria-pressed; a "Hide …" name said it twice.

@@ -8,7 +8,7 @@ describe('recovery auto-save', () => {
 
     // The half-second debounce alone lost an edit made just before a phone
     // or installed app was put away and killed.
-    expect(effect).toContain('const timeout = window.setTimeout(writeNow, 500);');
+    expect(effect).toContain('timeout = window.setTimeout(writeNow, 500);');
     expect(effect).toContain("window.addEventListener('pagehide', writeNow);");
     expect(effect).toContain("document.addEventListener('visibilitychange', writeOnHide);");
     expect(effect).toContain("window.removeEventListener('pagehide', writeNow);");
