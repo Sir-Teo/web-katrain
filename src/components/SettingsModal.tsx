@@ -174,6 +174,8 @@ function clampSettingsVisits(value: number): number {
 interface SettingsModalProps {
     onClose: () => void;
     focusModel?: boolean;
+    /** Asks the welcome question again: level, analysis detail and layout in one answer. */
+    onChooseLevel?: () => void;
 }
 
 const ANALYSIS_OVERLAY_SHORTCUT_IDS = [
@@ -199,7 +201,7 @@ const ADVANCED_ENGINE_SETTING_IDS = new Set([
     'settings-katago-fill-dame-before-pass',
 ]);
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusModel = false }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusModel = false, onChooseLevel }) => {
     useEscapeToClose(onClose);
     const dialogRef = useInitialDialogFocus<HTMLDivElement>();
     const { settings, updateSettings, engineBackend, engineModelName, komi, handicapStoneCount } = useGameStore(
@@ -714,6 +716,39 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                 aria-labelledby="tab-general"
                                 tabIndex={0}
                             >  
+                                {/* Layout: Simple or Pro, and the welcome question that sets it */}
+                                <div className={sectionClass} data-settings-layout-preset="true">
+                                    <h3 className={sectionTitleClass}>Experience</h3>
+                                    <div className="mt-4 space-y-2">
+                                        <div className={rowClass}>
+                                            <label htmlFor="settings-layout-preset" className={labelClass}>Layout</label>
+                                            <select
+                                                id="settings-layout-preset"
+                                                value={settings.layoutPreset}
+                                                onChange={(e) => updateSettings({ layoutPreset: e.target.value === 'simple' ? 'simple' : 'pro' })}
+                                                className="ui-input text-[var(--ui-text)] rounded px-2 py-1 text-sm border"
+                                            >
+                                                <option value="simple">Simple</option>
+                                                <option value="pro">Pro</option>
+                                            </select>
+                                        </div>
+                                        <p className={subtextClass}>
+                                            Simple starts the game tree, candidate moves and comments collapsed, and moves the
+                                            rarer board tools out of the way. Pro shows every panel and button. How much the
+                                            analysis says is the separate Coach / Pro choice on the Analysis tab.
+                                        </p>
+                                        {onChooseLevel && (
+                                            <button
+                                                type="button"
+                                                onClick={onChooseLevel}
+                                                className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
+                                            >
+                                                Choose your level again…
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+
                                 {/* Appearance Section */}
                                 <div className={sectionClass}>
                                     <h3 className={sectionTitleClass}>Appearance</h3>

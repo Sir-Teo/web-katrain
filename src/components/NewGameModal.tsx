@@ -113,6 +113,8 @@ interface NewGameModalProps {
   defaultAiConfig: AiConfigValues;
   defaultTimerConfig: TimerConfigValues;
   defaultSetupPosition: SetupPositionValues;
+  /** A bot already picked, when New Game opens with a game set up for someone. */
+  defaultPersonaId?: string | null;
 }
 
 const AI_DEFAULT_NAME = 'KataGo';
@@ -129,6 +131,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   defaultTimerConfig,
   defaultSetupPosition,
   teachModeOn,
+  defaultPersonaId = null,
 }) => {
   useEscapeToClose(onClose);
   const dialogRef = useInitialDialogFocus<HTMLDivElement>();
@@ -151,7 +154,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   // The AI panel only edits the ai* fields; a handful of table lookups is far
   // cheaper than memoising it.
   const aiStrength = estimateAiRank(aiConfig.aiStrategy, aiConfig as unknown as GameSettings);
-  const [personaId, setPersonaId] = React.useState<string | null>(null);
+  const [personaId, setPersonaId] = React.useState<string | null>(() => defaultPersonaId);
   const [showAdvancedAi, setShowAdvancedAi] = React.useState(false);
   const updateAiConfig = (patch: Partial<AiConfigValues>) =>
     setAiConfig((prev) => ({ ...prev, ...patch }));

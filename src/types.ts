@@ -1,5 +1,6 @@
 import type { LegacyGameEncoding } from './utils/gameRecordImport';
 import type { StudentLevel } from './utils/studentLevel';
+import type { LayoutPreset } from './utils/layoutPreset';
 
 export type BoardSize = 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19;
 export const DEFAULT_BOARD_SIZE: BoardSize = 19;
@@ -165,6 +166,13 @@ export interface GameSettings {
   uiTheme: UiThemeId;
   uiDensity: UiDensityId;
   analysisExperience: AnalysisExperience; // Coach explains decisions; Pro exposes full engine detail.
+  /**
+   * How much of the app's expert surface is on screen: Simple collapses or
+   * tucks away the densest panels and buttons, Pro is the full layout (see
+   * utils/layoutPreset.ts). Separate from analysisExperience, which decides
+   * what the analysis says rather than which panels are out.
+   */
+  layoutPreset: LayoutPreset;
   gamepadNavigation: boolean;
   hapticFeedback: boolean;
   defaultBoardSize: BoardSize;

@@ -1,0 +1,101 @@
+/**
+ * Two ways to lay out the same app: Simple for someone still learning the
+ * game, Pro for someone who wants every engine surface at hand.
+ *
+ * Pro is the app as it has always been laid out, and it is the default, so an
+ * existing player never finds a panel gone after an update. Simple only takes
+ * away, and only the densest surfaces -- each of them stays one click away
+ * (a collapsed section opens, a moved button sits in the More sheet), so a
+ * beginner is never stranded without a tool, just not shown all of them at
+ * once.
+ *
+ * Every shell reads the same table below, so "what does Simple hide?" has one
+ * answer, and the Pro row is the place to check that nothing changed for
+ * everyone else.
+ */
+
+export const LAYOUT_PRESETS = ['simple', 'pro'] as const;
+
+export type LayoutPreset = (typeof LAYOUT_PRESETS)[number];
+
+export const DEFAULT_LAYOUT_PRESET: LayoutPreset = 'pro';
+
+export function isLayoutPreset(value: unknown): value is LayoutPreset {
+  return value === 'simple' || value === 'pro';
+}
+
+export interface DashboardSectionState {
+  gameinfo: boolean;
+  tree: boolean;
+  analysis: boolean;
+  candidates: boolean;
+  notes: boolean;
+}
+
+export interface LayoutSurfaces {
+  /** Which desktop sidebar sections start open. */
+  dashboardSections: Readonly<DashboardSectionState>;
+  /** Desktop navigation bar: the Back 10 and Forward 10 jumps. */
+  navSkipButtons: boolean;
+  /** Desktop navigation bar: Rotate board. */
+  navRotate: boolean;
+  /** Desktop navigation bar: the Region and Insert board-mode chips. */
+  boardToolChips: boolean;
+  /**
+   * Phone bottom bar: Edit position and Score position as icons of their own.
+   * When false they live in the More sheet, where narrow phones already put
+   * them, so the bar keeps Pass, the move counter and its arrows.
+   */
+  inlineModeActions: boolean;
+  /**
+   * Phone Review tab: Candidates and Comment open as last left. When false
+   * they start collapsed under their headers until opened.
+   */
+  reviewDetailSections: boolean;
+}
+
+const PRO_SURFACES: LayoutSurfaces = Object.freeze({
+  dashboardSections: Object.freeze({
+    gameinfo: false,
+    tree: true,
+    analysis: true,
+    candidates: true,
+    notes: true,
+  }),
+  navSkipButtons: true,
+  navRotate: true,
+  boardToolChips: true,
+  inlineModeActions: true,
+  reviewDetailSections: true,
+});
+
+/**
+ * Analysis stays open: it is where the coach speaks and where "Review game"
+ * lives, which is the one analysis action a beginner most needs to find. The
+ * tree, the candidate table and the comment pane are the expert's reading
+ * surfaces, and together they pushed the coach's own card below the fold.
+ */
+const SIMPLE_SURFACES: LayoutSurfaces = Object.freeze({
+  dashboardSections: Object.freeze({
+    gameinfo: false,
+    tree: false,
+    analysis: true,
+    candidates: false,
+    notes: false,
+  }),
+  navSkipButtons: false,
+  navRotate: false,
+  boardToolChips: false,
+  inlineModeActions: false,
+  reviewDetailSections: false,
+});
+
+/**
+ * The surfaces a preset shows. Returns one frozen object per preset, so a
+ * component can call this on every render (or from a store selector) without
+ * handing React a new value each time. Anything unrecognised is Pro: a corrupt
+ * setting must not quietly take tools away.
+ */
+export function getLayoutSurfaces(preset: unknown): LayoutSurfaces {
+  return preset === 'simple' ? SIMPLE_SURFACES : PRO_SURFACES;
+}

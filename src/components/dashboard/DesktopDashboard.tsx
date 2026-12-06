@@ -36,6 +36,7 @@ import { formatReadableScoreLead, formatWinRateFavorLabel, POINTS_LOST_EXPLANATI
 import { readLocalStorage, removeLocalStorage, writeLocalStorage } from '../../utils/storage';
 import { getResizeObserverConstructor } from '../../utils/resizeObserver';
 import { useDocumentFlag } from '../../hooks/useDocumentFlag';
+import { getLayoutSurfaces } from '../../utils/layoutPreset';
 
 type EngineState = 'ready' | 'running' | 'loading' | 'error';
 
@@ -287,14 +288,17 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
 
   // Game info starts closed: the gamestrip already carries the summary, so this
   // section is here for the fields it does not show and for editing them, and
-  // opening it by default would push the game tree down for everyone.
-  const [sections, setSections] = useState({
-    gameinfo: false,
-    tree: true,
-    analysis: true,
-    candidates: true,
-    notes: true,
-  });
+  // opening it by default would push the game tree down for everyone. The rest
+  // start as the layout preset has them -- all open in Pro, the analysis alone
+  // in Simple -- and switching preset puts them back to its defaults, so the
+  // switch visibly does something rather than waiting for the next visit.
+  const surfaces = getLayoutSurfaces(settings.layoutPreset);
+  const [sections, setSections] = useState(() => ({ ...surfaces.dashboardSections }));
+  const [sectionsPreset, setSectionsPreset] = useState(settings.layoutPreset);
+  if (sectionsPreset !== settings.layoutPreset) {
+    setSectionsPreset(settings.layoutPreset);
+    setSections({ ...surfaces.dashboardSections });
+  }
   // Top game-info strip and bottom metrics bar collapse like the side panels so
   // the board can take the full column; reopen handles mirror the edge toggles.
   const [gamestripOpen, setGamestripOpen] = useState(() => {
@@ -967,7 +971,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
             <span className="nav-divider" />
             <div className="navgroup">
               <button type="button" className="navbtn" title="To start" aria-label="To start" onClick={navigateStart} disabled={!canNavigateBack}><Icon name="skipBack" size={15} /></button>
-              <button type="button" className="navbtn navbtn-skip" title="Back 10" aria-label="Back 10" onClick={jumpBack} disabled={!canNavigateBack}><Icon name="fastBack" size={15} /></button>
+              {surfaces.navSkipButtons && <button type="button" className="navbtn navbtn-skip" title="Back 10" aria-label="Back 10" onClick={jumpBack} disabled={!canNavigateBack}><Icon name="fastBack" size={15} /></button>}
               <button type="button" className="navbtn" title="Back" aria-label="Back" onClick={navigateBack} disabled={!canNavigateBack}><Icon name="chevL" size={15} /></button>
             </div>
             <div className="move-counter">
@@ -1006,17 +1010,20 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
             </div>
             <div className="navgroup">
               <button type="button" className="navbtn" title="Forward" aria-label="Forward" onClick={navigateForward} disabled={!canNavigateForward}><Icon name="chevR" size={15} /></button>
-              <button type="button" className="navbtn navbtn-skip" title="Forward 10" aria-label="Forward 10" onClick={jumpForward} disabled={!canNavigateForward}><Icon name="fastFwd" size={15} /></button>
+              {surfaces.navSkipButtons && <button type="button" className="navbtn navbtn-skip" title="Forward 10" aria-label="Forward 10" onClick={jumpForward} disabled={!canNavigateForward}><Icon name="fastFwd" size={15} /></button>}
               <button type="button" className="navbtn" title="To end" aria-label="To end" onClick={navigateEnd} disabled={!canNavigateForward}><Icon name="skipFwd" size={15} /></button>
             </div>
             <span className="nav-divider" />
             <div className="navgroup">
               <button type="button" className="navbtn navbtn-pair" title={canFindNextMistake ? 'Next mistake' : 'No next analyzed mistake'} aria-label="Next mistake" onClick={() => findMistake(1)} disabled={!canFindNextMistake}><span className="mistake-dot" /><Icon name="chevR" size={11} /></button>
-              <button type="button" className="navbtn" title="Rotate board" aria-label="Rotate board" onClick={rotateBoard}><Icon name="rotate" size={15} /></button>
+              {surfaces.navRotate && <button type="button" className="navbtn" title="Rotate board" aria-label="Rotate board" onClick={rotateBoard}><Icon name="rotate" size={15} /></button>}
             </div>
             <span className="nav-divider" />
             <div className="board-tools">
-              <button
+              {/* Simple leaves these two out until one is on -- a shortcut or
+                  the palette can still start either, and a mode with no chip
+                  showing it would have no visible way back out. */}
+              {(surfaces.boardToolChips || isSelectingRegionOfInterest) && <button
                 type="button"
                 className={`board-chip${isSelectingRegionOfInterest ? ' on' : ''}`}
                 // Both of these switch the board into a different interaction
@@ -1028,13 +1035,13 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                 onClick={startSelectRegionOfInterest}
               >
                 <Icon name="target" size={13} /><span className="bc-label">Region</span>
-              </button>
+              </button>}
               {/* While inserting, this carries the count and warns on an odd
                   one: the continuation can only follow an even number of
                   inserted moves, and the store only said so on the way out,
                   when nothing could be done about it. The classic shell's own
                   status chip carries the same wording. */}
-              <button
+              {(surfaces.boardToolChips || isInsertMode) && <button
                 type="button"
                 className={`board-chip${isInsertMode ? ' on' : ''}`}
                 aria-pressed={isInsertMode}
@@ -1048,7 +1055,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
               >
                 <Icon name="layers" size={13} />
                 <span className="bc-label">{isInsertMode ? insertProgress.label : 'Insert'}</span>
-              </button>
+              </button>}
               {/* Teach mode had exactly one control in the whole app, in the
                   mobile tools sheet, so on this shell it could be configured in
                   Settings and never switched on. It is a board interaction mode

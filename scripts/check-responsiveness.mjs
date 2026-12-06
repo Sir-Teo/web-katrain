@@ -9,6 +9,7 @@ import {
   freePort,
   navigate,
   setViewport,
+  skipFirstRunQuestion,
   sleep,
   waitForHttp,
 } from './lib/browser.mjs';
@@ -88,6 +89,7 @@ async function main() {
       await cdp.send('Emulation.setCPUThrottlingRate', { rate });
       console.log(`CPU throttled ${rate}x`);
     }
+    await skipFirstRunQuestion(cdp);
     await setViewport(cdp, { width: 1280, height: 800, mobile: false });
     await navigate(cdp, `http://127.0.0.1:${appPort}/`);
     await sleep(2000);

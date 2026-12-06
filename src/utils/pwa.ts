@@ -308,6 +308,71 @@ export function setPwaInstallDismissed(dismissed: boolean, storage?: PwaStorage 
 }
 
 /**
+ * The install invitation waits until the app has been used for something.
+ *
+ * It used to appear on the very first load, and on a phone that meant the
+ * "Install on iPhone or iPad" card covering half the home menu before the
+ * visitor had seen what the app was. Asking someone to keep an app lands better
+ * once they have a reason to: a game saved or opened, a review run to the end,
+ * or a game's worth of moves played. Remembered, so a later visit can offer it
+ * straight away; dismissal is separate and still final.
+ */
+export const PWA_INSTALL_ENGAGED_KEY = 'web-katrain:pwa-install-engaged:v1';
+export const PWA_INSTALL_ENGAGED_EVENT = 'web-katrain:pwa-install-engaged';
+/**
+ * Moves added to the board in one visit, the player's and the engine's
+ * together, before playing counts as using the app: a 9x9 game is about 40 to
+ * 60, so this is a third of a short game, well past trying out a few clicks.
+ */
+export const PWA_INSTALL_ENGAGEMENT_MOVES = 20;
+
+export function getPwaInstallEngaged(storage?: PwaStorage | null): boolean {
+  try {
+    return getStorage(storage)?.getItem(PWA_INSTALL_ENGAGED_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Record that the app has been used, and tell a listening install card. Safe
+ * to call as often as convenient: after the first time it does nothing.
+ * Returns whether this call was the one that recorded it.
+ *
+ * Without storage nothing is recorded and the card is not told. A dismissal
+ * could not be kept either, so offering the card then would mean offering it
+ * again after every save.
+ */
+export function markPwaInstallEngaged(
+  storage?: PwaStorage | null,
+  target?: Pick<Window, 'dispatchEvent'> | null,
+): boolean {
+  if (getPwaInstallEngaged(storage)) return false;
+  const store = getStorage(storage);
+  if (!store) return false;
+  try {
+    store.setItem(PWA_INSTALL_ENGAGED_KEY, 'true');
+  } catch {
+    return false;
+  }
+  try {
+    const eventTarget = target ?? (typeof window === 'undefined' ? null : window);
+    eventTarget?.dispatchEvent(new Event(PWA_INSTALL_ENGAGED_EVENT));
+  } catch {
+    // Nothing is listening outside a browser.
+  }
+  return true;
+}
+
+/**
+ * Whether an install invitation (the browser's or the iOS instructions) may be
+ * shown now. Update and offline notices are not invitations and do not ask.
+ */
+export function shouldOfferPwaInstall(state: { engaged: boolean; dismissed: boolean; standalone: boolean }): boolean {
+  return state.engaged && !state.dismissed && !state.standalone;
+}
+
+/**
  * Tell the worker which bundles this page actually loaded.
  *
  * The worker precaches what `index.html` names, but the app imports the rest

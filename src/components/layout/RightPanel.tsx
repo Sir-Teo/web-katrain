@@ -52,6 +52,7 @@ import { parseIntegerDraft } from '../../utils/numberDraft';
 import { readLocalStorage, writeLocalStorage } from '../../utils/storage';
 import { restoreFocusIfUnclaimed } from '../../utils/focusRestore';
 import { getEffectiveEvalThresholds, getEffectiveMistakeThreshold } from '../../utils/studentLevel';
+import { getLayoutSurfaces } from '../../utils/layoutPreset';
 import { classifyNodeMoveQuality, MOVE_QUALITY_BAND_INFO } from '../../utils/moveQuality';
 import { MoveQualityIcon } from '../MoveQualityIcon';
 
@@ -239,6 +240,22 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   const mistakeThreshold = useGameStore((state) => getEffectiveMistakeThreshold(state.settings));
   // And the ladder the board's dots use, for the band icon beside each move.
   const evalThresholds = useGameStore((state) => getEffectiveEvalThresholds(state.settings));
+  // In the Simple layout the candidate table and the comment pane start
+  // collapsed, and opening one lasts until the page is reloaded. The open state
+  // that is remembered between visits is Pro's, and Simple leaves it alone, so
+  // switching back to Pro finds the panels as they were left.
+  const surfaces = useGameStore((state) => getLayoutSurfaces(state.settings.layoutPreset));
+  const [simpleDetailOpen, setSimpleDetailOpen] = React.useState({ candidates: false, notes: false });
+  const candidatesOpen = surfaces.reviewDetailSections ? modePanels.candidatesOpen : simpleDetailOpen.candidates;
+  const notesOpen = surfaces.reviewDetailSections ? modePanels.notesOpen : simpleDetailOpen.notes;
+  const toggleReviewDetail = (key: 'candidates' | 'notes') => {
+    if (!surfaces.reviewDetailSections) {
+      setSimpleDetailOpen((current) => ({ ...current, [key]: !current[key] }));
+      return;
+    }
+    if (key === 'candidates') updatePanels((current) => ({ candidatesOpen: !current.candidatesOpen }));
+    else updatePanels((current) => ({ notesOpen: !current.notesOpen }));
+  };
   const treeListNodes = React.useMemo(() => {
     void treeVersion;
     return getCurrentLineNodes(currentNode, activeBranchChildIds);
@@ -940,8 +957,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               show: showAnalysis && showAnalysisSection,
               title: 'Candidates',
               icon: <FaListOl size={12} />,
-              open: modePanels.candidatesOpen,
-              onToggle: () => updatePanels((current) => ({ candidatesOpen: !current.candidatesOpen })),
+              open: candidatesOpen,
+              onToggle: () => toggleReviewDetail('candidates'),
               wrapperClassName: 'flex flex-col min-h-0',
               contentClassName: 'panel-section-content p-0',
               children: <CandidateMoveList hoveredKey={hoveredCandidateKey} onHover={onHoverCandidate} />,
@@ -957,8 +974,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 </button>
               ),
               icon: <FaCommentDots size={12} />,
-              open: modePanels.notesOpen,
-              onToggle: () => updatePanels((current) => ({ notesOpen: !current.notesOpen })),
+              open: notesOpen,
+              onToggle: () => toggleReviewDetail('notes'),
               wrapperClassName: 'flex flex-col min-h-0',
               contentClassName: 'panel-section-content p-0',
               children: (
