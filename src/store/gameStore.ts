@@ -3991,6 +3991,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
           reuseTree: state.settings.katagoReuseTree,
           ownershipMode: aiOwnershipMode,
           analysisGroup: 'background',
+          // As KataGo's genmove: the net sees the moves that led here.
+          ignorePreRootHistory: false,
           }),
         })
         .then((analysis) => {

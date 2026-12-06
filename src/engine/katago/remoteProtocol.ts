@@ -136,6 +136,7 @@ export interface KataGoAnalyzeInput extends KataGoPositionInput {
   fillDameBeforePass?: boolean;
   avoidMoves?: Array<{ x: number; y: number; player?: Player; untilDepth?: number }>;
   allowMoves?: Array<{ moves: Array<{ x: number; y: number }>; player?: Player; untilDepth?: number }>;
+  ignorePreRootHistory?: boolean;
 }
 
 export type KataGoEvalResult = {
@@ -409,6 +410,8 @@ export function buildKataGoAnalyzeQuery(
     settings.wideRootNoise = clamp(input.wideRootNoise, 0, 5);
   }
   if (input.fillDameBeforePass !== undefined) settings.fillDameBeforePass = input.fillDameBeforePass !== false;
+  // AI moves: KataGo's genmove reads the moves played; its analysis default does not.
+  if (input.ignorePreRootHistory === false) settings.ignorePreRootHistory = false;
   const pda = clamp(finite(input.playoutDoublingAdvantage, 0), -3, 3);
   if (pda !== 0) {
     settings.playoutDoublingAdvantage = pda;

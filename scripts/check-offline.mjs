@@ -285,6 +285,14 @@ async function main({ coldStart }) {
     })()`);
     assert.equal(workers.length, 1, 'The build must identify its offline engine worker');
     assert.ok(workers.every(worker => worker.cached), 'The engine worker is missing from the first-visit cache');
+    // The worker imports its TensorFlow.js backends and pako on demand.
+    const chunks = await evaluate(cdp, `(async()=>{
+      const urls=[...document.querySelectorAll('meta[name=web-katrain-offline-engine-chunk]')].map(e=>new URL(e.content,location.href).href);
+      return Promise.all(urls.map(async url=>({url,cached:!!await caches.match(url)})));
+    })()`);
+    assert.ok(chunks.length > 0, 'The build must identify the chunks its engine worker imports');
+    const uncached = chunks.filter(chunk => !chunk.cached).map(chunk => chunk.url);
+    assert.deepEqual(uncached, [], 'Engine chunks are missing from the first-visit cache');
     if (coldStart) {
       assert.deepEqual(await evaluate(cdp, 'offlineCheckTrace.workers'), [], 'The cold fixture already started a worker');
       assert.deepEqual(await evaluate(cdp, 'offlineCheckTrace.requests'), []);

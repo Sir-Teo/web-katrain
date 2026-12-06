@@ -1,13 +1,14 @@
 /**
  * Runs the built engine on WebGPU in headless Chrome and checks that its
- * network agrees with the CPU backend's.
+ * network agrees with the same network on WASM.
  *
  * The worker does the comparison itself before it uses a WebGPU network
- * (src/engine/katago/backendSelfCheck.ts) and falls back to WASM on a
- * mismatch. This drives that path end to end: the check must run, pass, and
- * leave the engine on WebGPU; a second worker must reuse the stored pass
- * instead of paying for the CPU reference again; and a search on WebGPU must
- * land near one on WASM.
+ * (src/engine/katago/backendSelfCheck.ts), at the board size and batch the
+ * search uses, and falls back to WASM on a mismatch. This drives that path end
+ * to end: the check must run at the request's shapes, pass, and leave the
+ * engine on WebGPU; a second worker must reuse the stored pass instead of
+ * paying for the WASM reference again; a 19x19 board must be checked on its
+ * own; and a search on WebGPU must land near one on WASM.
  *
  * Headless Chrome has no GPU here. With --enable-unsafe-webgpu it exposes
  * SwiftShader, a CPU implementation of the GPU API that still compiles and
@@ -126,16 +127,26 @@ async function main() {
     const first = await run({ backend: 'webgpu', ...position });
     assert.deepEqual(first.notices, [], `The engine left WebGPU: ${first.notices.join(' / ')}`);
     assert.equal(first.backend, 'webgpu');
-    assert.equal(first.checks.length, 1, 'The worker did not compare WebGPU with the CPU');
+    assert.equal(first.checks.length, 1, 'The worker did not compare WebGPU with WASM');
     const [check] = first.checks;
     assert.equal(check.cached, false);
-    assert.equal(check.passed, true, `WebGPU failed the self-check: ${JSON.stringify(check.report)}`);
+    assert.equal(check.passed, true, `WebGPU failed the self-check: ${check.failure} ${JSON.stringify(check.report)}`);
+    // The request's own board and its search's largest batch (RUN_ENGINE sends 4).
+    assert.deepEqual([check.size, check.batches, check.reference], [9, [1, 4], 'wasm']);
     const r = check.report;
-    console.log(`Self-check passed: policy ${r.policy.toExponential(1)}, value ${r.value.toExponential(1)}, ownership ${r.ownership.toExponential(1)}, score ${r.score.toExponential(1)}`);
+    console.log(`Self-check passed at 9x9: policy ${r.policy.toExponential(1)}, value ${r.value.toExponential(1)}, ownership ${r.ownership.toExponential(1)}, score ${r.score.toExponential(1)}`);
 
     const second = await run({ backend: 'webgpu', ...position });
     assert.deepEqual(second.checks.map((c) => [c.passed, c.cached]), [[true, true]], 'A second worker did not reuse the stored pass');
     console.log('A second worker reused the stored pass');
+
+    // The full board runs shader variants 9x9 never reaches, so it is checked
+    // on its own.
+    const full = await run({ backend: 'webgpu', size: 19, moves: [[3, 3], [15, 15], [15, 3], [3, 15]].map(([x, y]) => ({ x, y })) });
+    assert.deepEqual(full.notices, [], `The engine left WebGPU at 19x19: ${full.notices.join(' / ')}`);
+    assert.deepEqual(full.checks.map((c) => [c.size, c.passed, c.cached]), [[19, true, false]], 'The 19x19 board was not checked on its own');
+    const f = full.checks[0].report;
+    console.log(`Self-check passed at 19x19: policy ${f.policy.toExponential(1)}, value ${f.value.toExponential(1)}, ownership ${f.ownership.toExponential(1)}, score ${f.score.toExponential(1)}`);
 
     const wasm = await run({ backend: 'wasm', ...position });
     assert.equal(wasm.backend, 'wasm');

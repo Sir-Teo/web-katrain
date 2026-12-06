@@ -3911,8 +3911,22 @@ export class MctsSearch {
     komi: number;
     rules: GameRules;
     regionOfInterest?: RegionOfInterest | null;
+    /** The human policy and exploration for the new root, as `create` takes them. */
+    humanPolicy?: ArrayLike<number> | null;
+    humanMoveCount?: number;
+    humanSlRootExploreProbWeightless?: number;
+    humanSlRootExploreProbWeightful?: number;
   }): Promise<boolean> {
     if (args.rules !== this.rules || args.komi !== this.komi) return false;
+    // The old root's human moves are not the new root's: recompute them, as
+    // create does, so tree reuse keeps the human moves' guaranteed visits.
+    const forcedRootMoves = topHumanMovesMask(args.humanPolicy, args.humanMoveCount ?? DEFAULT_HUMAN_MOVE_COUNT);
+    const humanWeightless = Math.max(0, Math.min(1, args.humanSlRootExploreProbWeightless ?? 0));
+    const humanWeightful = Math.max(0, Math.min(1, args.humanSlRootExploreProbWeightful ?? 0));
+    const humanExplore: HumanExploreParams | null =
+      args.humanPolicy && humanWeightless + humanWeightful > 0
+        ? { policy: Float32Array.from(args.humanPolicy), weightlessProb: humanWeightless, weightfulProb: humanWeightful }
+        : null;
     const edges = this.rootNode.edges;
     if (!edges || edges.length === 0) return false;
     const target = edges.find((edge) => edge.move === args.move);
@@ -3982,6 +3996,7 @@ export class MctsSearch {
       rootHistory,
       maxChildren: this.maxChildren,
       regionOfInterest: args.regionOfInterest,
+      forcedRootMoves,
       playoutDoublingAdvantage: this.playoutDoublingAdvantage,
       playoutDoublingAdvantagePla: this.playoutDoublingAdvantagePla,
       outputScaleMultiplier: this.outputScaleMultiplier,
@@ -4023,10 +4038,8 @@ export class MctsSearch {
     this.currentPlayer = args.currentPlayer;
     this.rootSymmetries = rootSymmetries;
     this.roiMask = roiMask;
-    // The human moves belonged to the old root; the caller starts a new search when
-    // it wants them for the new position.
-    this.forcedRootMoves = null;
-    this.humanExplore = null;
+    this.forcedRootMoves = forcedRootMoves;
+    this.humanExplore = humanExplore;
     this.rootRaw = {
       winRate: rawWinRate,
       scoreLead: rawScoreLead,

@@ -1,16 +1,11 @@
 /// <reference lib="webworker" />
 
-// tfjs-core plus the three backends this engine can select. The umbrella
-// '@tensorflow/tfjs' package also bundled layers, the graph-model converter,
-// the data API and the WebGL backend -- none of which the engine touches --
-// and they made up a large share of the worker's download.
+// tfjs-core alone; each backend is loaded when it is selected (see
+// backendModules.ts). The umbrella '@tensorflow/tfjs' package also bundled
+// layers, the graph-model converter, the data API and the WebGL backend --
+// none of which the engine touches.
 import * as tf from '@tensorflow/tfjs-core';
-import '@tensorflow/tfjs-backend-cpu';
 import { isGameRules } from '../../utils/goRules';
-import '@tensorflow/tfjs-backend-webgpu';
-import '@tensorflow/tfjs-backend-wasm';
-import { setThreadsCount, setWasmPaths } from '@tensorflow/tfjs-backend-wasm';
-import pako from 'pako';
 
 import type { KataGoAnalyzeRequest, KataGoWorkerRequest, KataGoWorkerResponse } from './types';
 import { looksLikeMarkup, modelResponseError } from './modelResponse';
@@ -32,16 +27,22 @@ import {
 import { BOARD_AREA, BOARD_SIZE, PASS_MOVE, setBoardSize } from './fastBoard';
 import { batchLatencyTrackerFor } from './adaptiveBatch';
 import {
-  SELF_CHECK_BATCH,
-  SELF_CHECK_SIZE,
-  compareNetOutputs,
-  describeSelfCheckFailure,
   evaluateForSelfCheck,
+  runBackendSelfCheck,
+  selfCheckCacheKey,
+  selfCheckPlan,
+  type NetOutputs,
+  type SelfCheckPlan,
+  type SelfCheckReference,
+  type SelfCheckRole,
+  type SelfCheckStore,
 } from './backendSelfCheck';
 import { postprocessKataGoV8 } from './evalV8';
 import { humanSlMetadataRow } from './humanSlProfile';
 import { humanMoveLogLikelihoods } from './humanLikelihood';
 import { detectSearchThreadCount } from '../../utils/workerThreads';
+import { activateBackend, loadBackendModule, releaseBackend } from './backendModules';
+import { maybeGunzip } from './gunzip';
 
 let model: KataGoModelV8Tf | null = null;
 let loadedModelName: string | undefined;
@@ -112,6 +113,7 @@ let searchKey: {
   roiKey: string | null;
   humanKey: string | null;
   avoidKey: string | null;
+  ignorePreRootHistory: boolean;
 } | null = null;
 const latestAnalyzeByGroup = new Map<string, number>();
 let interactiveToken = 0;
@@ -157,8 +159,15 @@ function describeError(err: unknown): string {
   return String(err);
 }
 
-async function initWasmBackend(): Promise<void> {
-  try {
+let wasmConfigured: Promise<void> | null = null;
+
+/**
+ * Loads the WASM backend's code and points it at its binaries, once. Both must
+ * happen before the backend first starts: tfjs reads the paths and the thread
+ * count when it initialises, and refuses new paths afterwards.
+ */
+function configureWasmBackend(): Promise<void> {
+  wasmConfigured ??= loadBackendModule('wasm').then(({ setThreadsCount, setWasmPaths }) => {
     // Vite serves `public/` at the site root.
     setWasmPaths(publicUrl('tfjs/'));
     // Use a reasonable thread count for XNNPACK when cross-origin isolated (SharedArrayBuffer).
@@ -170,6 +179,22 @@ async function initWasmBackend(): Promise<void> {
       // below 4GB.
       setThreadsCount(detectSearchThreadCount());
     }
+  });
+  // A chunk that failed to load (offline, say) gets another try next time.
+  wasmConfigured.catch(() => {
+    wasmConfigured = null;
+  });
+  return wasmConfigured;
+}
+
+async function startCpuBackend(): Promise<void> {
+  if (!(await activateBackend('cpu'))) throw new Error('tf.setBackend(\'cpu\') returned false');
+  await tf.ready();
+}
+
+async function initWasmBackend(): Promise<void> {
+  try {
+    await configureWasmBackend();
     // setBackend resolves false, without throwing, when the backend fails to
     // initialise; the old bare await treated that as success.
     if (!(await tf.setBackend('wasm'))) throw new Error('tf.setBackend(\'wasm\') returned false');
@@ -181,8 +206,7 @@ async function initWasmBackend(): Promise<void> {
       .join('. ');
   }
 
-  await tf.setBackend('cpu');
-  await tf.ready();
+  await startCpuBackend();
 }
 
 /**
@@ -212,14 +236,13 @@ function watchWebGpuDeviceLoss(): void {
 
 async function initBackend(preferredBackend: KataGoBackendPreference): Promise<void> {
   if (preferredBackend === 'cpu') {
-    await tf.setBackend('cpu');
-    await tf.ready();
+    await startCpuBackend();
     return;
   }
 
   if (preferredBackend === 'webgpu') {
     try {
-      if (!(await tf.setBackend('webgpu'))) throw new Error('tf.setBackend(\'webgpu\') returned false');
+      if (!(await activateBackend('webgpu'))) throw new Error('tf.setBackend(\'webgpu\') returned false');
       await tf.ready();
       watchWebGpuDeviceLoss();
       return;
@@ -230,12 +253,6 @@ async function initBackend(preferredBackend: KataGoBackendPreference): Promise<v
   }
 
   await initWasmBackend();
-}
-
-function maybeUngzip(data: Uint8Array): Uint8Array {
-  // gzip magic bytes 0x1f8b
-  if (data.length >= 2 && data[0] === 0x1f && data[1] === 0x8b) return pako.ungzip(data);
-  return data;
 }
 
 
@@ -256,6 +273,8 @@ async function ensureBackend(backend?: KataGoBackendPreference): Promise<void> {
   humanModel?.dispose();
   humanModel = null;
   loadedHumanModelUrl = null;
+  checkedShapes.main.clear();
+  checkedShapes.human.clear();
   search = null;
   searchKey = null;
 
@@ -275,30 +294,58 @@ async function ensureBackend(backend?: KataGoBackendPreference): Promise<void> {
   await backendPromise;
 }
 
-async function warmupModel(candidate: KataGoModelV8Tf): Promise<void> {
-  const spatial = tf.zeros([1, 19, 19, 22], 'float32') as tf.Tensor4D;
-  const global = tf.zeros([1, 19], 'float32') as tf.Tensor2D;
-  let out: ReturnType<KataGoModelV8Tf['forwardValueOnly']> | null = null;
-  try {
-    out = candidate.forwardValueOnly(spatial, global);
-    const results = await Promise.allSettled([out.value.data(), out.scoreValue.data()]);
-    for (const result of results) {
-      if (result.status === 'rejected') throw result.reason;
-    }
-  } finally {
-    spatial.dispose();
-    global.dispose();
-    out?.value.dispose();
-    out?.scoreValue.dispose();
-  }
+/**
+ * What a request needs the GPU checked for: the board it is for (null when
+ * unknown) and the largest batch its search sends. See backendSelfCheck.ts.
+ */
+interface CheckNeed {
+  boardSize: number | null;
+  maxBatch: number;
+}
+
+/** The largest batch a search sends; the analyze handler clamps the same way. */
+function searchBatchLimit(requested: number | undefined, backend: string): number {
+  // `??` catches a missing batch size but not a broken one; NaN is a number.
+  const raw = Number.isFinite(requested) ? requested! : backend === 'webgpu' ? 16 : 4;
+  return Math.max(1, Math.min(raw, 64));
+}
+
+/** The last search's largest batch, for requests that run no search of their own. */
+let lastSearchBatchLimit = searchBatchLimit(undefined, 'webgpu');
+
+/** The Playing Level card asks the human net for ten ranks at once (humanLikelihood.ts). */
+const HUMAN_CHECK_MAX_BATCH = 10;
+
+function checkNeed(boardSize: number | null, maxBatch = lastSearchBatchLimit): CheckNeed {
+  return { boardSize, maxBatch };
+}
+
+/** Shapes each loaded network has passed on WebGPU in this worker. */
+const checkedShapes: Record<SelfCheckRole, Set<string>> = { main: new Set(), human: new Set() };
+
+function shapeKey(need: CheckNeed): string {
+  const plan = selfCheckPlan({ ...need, reference: 'wasm' });
+  return `${plan.size}|${plan.batches.join(',')}`;
+}
+
+function needsCheck(role: SelfCheckRole, need: CheckNeed): boolean {
+  return tf.getBackend() === 'webgpu' && !checkedShapes[role].has(shapeKey(need));
+}
+
+/** One forward pass at the board size about to be used, so failures show here. */
+async function warmupModel(candidate: KataGoModelV8Tf, need: CheckNeed): Promise<void> {
+  const size = selfCheckPlan({ ...need, reference: 'wasm' }).size;
+  await evaluateForSelfCheck(candidate, { size, batch: 1 });
 }
 
 /**
  * Where a GPU's verdict is kept. The service worker deletes `web-katrain-*`
- * caches it does not own when an update activates, so every release of the
- * app checks each GPU once more -- the engine code it checks may have changed.
+ * caches it does not own when an update activates, and the key carries the
+ * build too, so every release of the app checks each GPU once more -- the
+ * engine code it checks may have changed.
  */
 const BACKEND_CHECK_CACHE = 'web-katrain-engine-checks';
+const APP_BUILD = `${__APP_VERSION__}+${__APP_COMMIT__}`;
 
 /** The adapter tfjs asked for: it requests high-performance, so do the same. */
 async function gpuAdapterKey(): Promise<string> {
@@ -318,67 +365,126 @@ function backendCheckRequest(key: string): Request {
   return new Request(new URL(`__engine-check/${encodeURIComponent(key)}`, self.location.href).href);
 }
 
-async function hasPassedBackendCheck(key: string): Promise<boolean> {
-  try {
-    if (typeof caches === 'undefined') return false;
-    return Boolean(await (await caches.open(BACKEND_CHECK_CACHE)).match(backendCheckRequest(key)));
-  } catch {
-    return false;
-  }
-}
-
-async function rememberPassedBackendCheck(key: string): Promise<void> {
-  try {
+/** Verdicts in the Cache API; private mode or a full quota just means checking again. */
+const backendCheckStore: SelfCheckStore = {
+  async get(key) {
+    if (typeof caches === 'undefined') return null;
+    const response = await (await caches.open(BACKEND_CHECK_CACHE)).match(backendCheckRequest(key));
+    return response ? response.text() : null;
+  },
+  async put(key, value) {
     if (typeof caches === 'undefined') return;
-    await (await caches.open(BACKEND_CHECK_CACHE)).put(backendCheckRequest(key), new Response('passed'));
-  } catch {
-    // Storage refused (private mode, quota): the check just runs again next time.
-  }
-}
+    await (await caches.open(BACKEND_CHECK_CACHE)).put(backendCheckRequest(key), new Response(value));
+  },
+};
 
 /**
- * Compares a WebGPU network with the same network on the CPU backend (see
- * backendSelfCheck.ts), and throws on a mismatch so the caller falls back to
- * WASM exactly as it does when warm-up fails. A pass is remembered per network
- * and GPU; a failure is not, so a fixed driver gets another chance.
+ * Which backend can be the self-check's reference: WASM, or the CPU where WASM
+ * cannot start. Leaves `active` selected.
  */
-async function verifyBackendAgainstCpu(candidate: KataGoModelV8Tf, parsed: ParsedKataGoModelV8): Promise<void> {
-  const active = tf.getBackend();
-  if (active !== 'webgpu') return;
-  const key = `v1|${parsed.modelName}|${await gpuAdapterKey()}`;
-  if (await hasPassedBackendCheck(key)) {
-    post({ type: 'katago:backend_check', backend: active, modelName: parsed.modelName, passed: true, cached: true });
-    return;
-  }
-  const observed = await evaluateForSelfCheck(candidate);
-  let expected: Awaited<ReturnType<typeof evaluateForSelfCheck>>;
-  if (!(await tf.setBackend('cpu'))) throw new Error('the CPU backend for the self-check did not start');
+async function startReferenceBackend(active: string): Promise<SelfCheckReference> {
+  let reference: SelfCheckReference = 'cpu';
   try {
+    await configureWasmBackend();
+    if (await tf.setBackend('wasm')) reference = 'wasm';
+  } catch {
+    // The CPU, then, on a smaller board.
+  }
+  await tf.setBackend(active);
+  return reference;
+}
+
+/** The check positions through a copy of the network built on the reference backend. */
+async function evaluateOnReference(parsed: ParsedKataGoModelV8, plan: SelfCheckPlan): Promise<NetOutputs> {
+  const active = tf.getBackend();
+  const started = plan.reference === 'wasm' ? await tf.setBackend('wasm') : await activateBackend('cpu');
+  try {
+    if (!started) throw new Error(`the ${plan.reference} backend for the self-check did not start`);
     const reference = new KataGoModelV8Tf(parsed);
     try {
-      expected = await evaluateForSelfCheck(reference);
+      return await evaluateForSelfCheck(reference, { size: plan.size, batch: plan.distinct, distinct: plan.distinct });
     } finally {
       reference.dispose();
     }
   } finally {
     await tf.setBackend(active);
+    // WASM never hands back memory it grew into: drop the instance that held
+    // the reference weights. A later fallback starts a fresh one.
+    if (plan.reference === 'wasm') releaseBackend('wasm');
   }
-  const report = compareNetOutputs(expected, observed, { batch: SELF_CHECK_BATCH, area: SELF_CHECK_SIZE * SELF_CHECK_SIZE });
-  post({ type: 'katago:backend_check', backend: active, modelName: parsed.modelName, passed: report.passed, cached: false, report });
-  if (!report.passed) {
-    throw new Error(`WebGPU gave different results from the CPU on a test position: ${describeSelfCheckFailure(report)}`);
-  }
-  await rememberPassedBackendCheck(key);
 }
 
-async function createWarmedModel(parsed: ParsedKataGoModelV8): Promise<KataGoModelV8Tf> {
-  const candidate = new KataGoModelV8Tf(parsed);
-  try {
-    await warmupModel(candidate);
-    await verifyBackendAgainstCpu(candidate, parsed);
+/**
+ * Compares a WebGPU network with the same network on WASM (see
+ * backendSelfCheck.ts) at the shapes `need` asks for, and throws on a mismatch
+ * so the caller falls back to WASM exactly as it does when warm-up fails. Both
+ * verdicts are remembered per build, GPU, network and shape: a pass skips the
+ * comparison next time, and a failure skips building the network on WebGPU at
+ * all. `candidate` is only built when a comparison has to run.
+ */
+async function verifyBackend(args: {
+  role: SelfCheckRole;
+  modelName: string;
+  candidate: () => Promise<KataGoModelV8Tf>;
+  parsed: () => Promise<ParsedKataGoModelV8>;
+  need: CheckNeed;
+}): Promise<void> {
+  const active = tf.getBackend();
+  if (active !== 'webgpu') return;
+  const shape = shapeKey(args.need);
+  if (checkedShapes[args.role].has(shape)) return;
+  const gpu = await gpuAdapterKey();
+  const outcome = await runBackendSelfCheck({
+    boardSize: args.need.boardSize,
+    maxBatch: args.need.maxBatch,
+    store: backendCheckStore,
+    keyFor: (plan) => selfCheckCacheKey({ appVersion: APP_BUILD, gpu, modelName: args.modelName, role: args.role, plan }),
+    startReference: () => startReferenceBackend(active),
+    evaluateCandidate: async (plan, batch) =>
+      evaluateForSelfCheck(await args.candidate(), { size: plan.size, batch, distinct: plan.distinct }),
+    evaluateReference: async (plan) => evaluateOnReference(await args.parsed(), plan),
+  });
+  const { plan } = outcome;
+  post({
+    type: 'katago:backend_check',
+    backend: active,
+    modelName: args.modelName,
+    network: args.role,
+    passed: outcome.passed,
+    cached: outcome.cached,
+    size: plan.size,
+    batches: plan.batches,
+    reference: plan.reference,
+    ...(outcome.report ? { report: outcome.report } : {}),
+    ...(outcome.failure ? { failure: outcome.failure } : {}),
+  });
+  if (!outcome.passed) {
+    const against = plan.reference === 'wasm' ? 'WASM' : 'the CPU';
+    const remembered = outcome.cached ? ' (remembered from an earlier check)' : '';
+    throw new Error(`WebGPU gave different results from ${against} on a test position${remembered}: ${outcome.failure}`);
+  }
+  checkedShapes[args.role].add(shape);
+}
+
+/**
+ * Builds `parsed` on the active backend, warmed up, and on WebGPU checked at
+ * the shapes `need` asks for. A failure stored by an earlier check throws
+ * before the network is built.
+ */
+async function createWarmedModel(parsed: ParsedKataGoModelV8, role: SelfCheckRole, need: CheckNeed): Promise<KataGoModelV8Tf> {
+  let candidate: KataGoModelV8Tf | null = null;
+  const build = async (): Promise<KataGoModelV8Tf> => {
+    if (!candidate) {
+      candidate = new KataGoModelV8Tf(parsed);
+      await warmupModel(candidate, need);
+    }
     return candidate;
+  };
+  try {
+    await verifyBackend({ role, modelName: parsed.modelName, candidate: build, parsed: async () => parsed, need });
+    return await build();
   } catch (err) {
-    candidate.dispose();
+    (candidate as KataGoModelV8Tf | null)?.dispose();
     throw err;
   }
 }
@@ -404,26 +510,53 @@ async function switchToFallbackBackendForRequest(
   }
 }
 
-async function ensureModel(modelUrl: string, backend?: KataGoBackendPreference): Promise<void> {
+async function fetchParsedModel(modelUrl: string, what: 'model' | 'human model'): Promise<ParsedKataGoModelV8> {
+  const res = await fetch(modelUrl);
+  if (!res.ok) throw new Error(`Failed to fetch ${what}: ${res.status} ${res.statusText}`);
+  const buf = new Uint8Array(await res.arrayBuffer());
+  if (looksLikeMarkup(buf)) throw modelResponseError(modelUrl);
+  return parseKataGoModelV8(await maybeGunzip(buf));
+}
+
+/**
+ * The analysis network for `modelUrl` on the requested backend, checked on
+ * WebGPU at the shapes `need` asks for. A board size or batch not yet checked
+ * runs the check for the loaded network, fetching its weights again for the
+ * reference only when no verdict is stored.
+ */
+async function ensureModel(modelUrl: string, backend?: KataGoBackendPreference, need: CheckNeed = checkNeed(null)): Promise<void> {
   const requestedBackend = normalizeKataGoBackendPreference(backend);
   if (!backendPromise || backendPreference !== requestedBackend) backendNote = null;
   await ensureBackend(requestedBackend);
-  if (model && loadedModelUrl === modelUrl) return;
+  if (model && loadedModelUrl === modelUrl && !needsCheck('main', need)) return;
 
-  const res = await fetch(modelUrl);
-  if (!res.ok) throw new Error(`Failed to fetch model: ${res.status} ${res.statusText}`);
-  const buf = new Uint8Array(await res.arrayBuffer());
-  if (looksLikeMarkup(buf)) throw modelResponseError(modelUrl);
-  const data = maybeUngzip(buf);
-
-  const parsed = parseKataGoModelV8(data);
+  let parsed: ParsedKataGoModelV8 | null = null;
+  // A failed download says nothing about the backend: it must not move the
+  // engine off WebGPU.
+  let fetchError: unknown = null;
+  const loadParsed = async (): Promise<ParsedKataGoModelV8> => {
+    try {
+      return (parsed ??= await fetchParsedModel(modelUrl, 'model'));
+    } catch (err) {
+      throw (fetchError = err);
+    }
+  };
+  if (!model || loadedModelUrl !== modelUrl) await loadParsed();
   const attemptedFallbacks = new Set<KataGoBackendPreference>();
   while (true) {
     try {
-      installModel(await createWarmedModel(parsed), parsed, modelUrl);
+      if (model && loadedModelUrl === modelUrl) {
+        const current = model;
+        await verifyBackend({ role: 'main', modelName: current.modelName, candidate: async () => current, parsed: loadParsed, need });
+      } else {
+        const next = await loadParsed();
+        checkedShapes.main.clear();
+        installModel(await createWarmedModel(next, 'main', need), next, modelUrl);
+      }
       postBackendNote();
       return;
     } catch (err) {
+      if (err === fetchError) throw err;
       const fallbackBackend = getKataGoWarmupFallbackBackend({
         requestedBackend,
         activeBackend: tf.getBackend(),
@@ -449,25 +582,64 @@ async function ensureModel(modelUrl: string, backend?: KataGoBackendPreference):
  * Loads KataGo's human SL net, which is a second network used only to predict how a
  * human of a given rank would move. It is kept separate from the main model: the
  * analysis itself always comes from the strong net.
+ *
+ * On WebGPU it is warmed up and checked like the main network. A GPU that
+ * computes it wrongly moves the whole engine to WASM, as a failing main
+ * network does: the two nets share their architecture, and TF.js runs one
+ * backend at a time.
  */
-async function ensureHumanModel(modelUrl: string): Promise<KataGoModelV8Tf> {
-  if (humanModel && loadedHumanModelUrl === modelUrl) return humanModel;
+async function ensureHumanModel(
+  modelUrl: string,
+  main: { modelUrl: string; backend?: KataGoBackendPreference },
+  mainNeed: CheckNeed,
+): Promise<KataGoModelV8Tf> {
+  const need = checkNeed(mainNeed.boardSize, HUMAN_CHECK_MAX_BATCH);
+  if (humanModel && loadedHumanModelUrl === modelUrl && !needsCheck('human', need)) return humanModel;
 
-  const res = await fetch(modelUrl);
-  if (!res.ok) throw new Error(`Failed to fetch human model: ${res.status} ${res.statusText}`);
-  const buf = new Uint8Array(await res.arrayBuffer());
-  if (looksLikeMarkup(buf)) throw modelResponseError(modelUrl);
-  const parsed = parseKataGoModelV8(maybeUngzip(buf));
-  if (parsed.metaEncoderVersion !== 1) {
-    throw new Error('That model is not a human SL net (it has no metadata encoder)');
+  let parsed: ParsedKataGoModelV8 | null = null;
+  let fetchError: unknown = null;
+  const loadParsed = async (): Promise<ParsedKataGoModelV8> => {
+    if (parsed) return parsed;
+    const next = await fetchParsedModel(modelUrl, 'human model').catch((err: unknown) => {
+      throw (fetchError = err);
+    });
+    if (next.metaEncoderVersion !== 1) {
+      throw new Error('That model is not a human SL net (it has no metadata encoder)');
+    }
+    return (parsed = next);
+  };
+  if (!humanModel || loadedHumanModelUrl !== modelUrl) await loadParsed();
+
+  const settle = async (): Promise<KataGoModelV8Tf> => {
+    if (humanModel && loadedHumanModelUrl === modelUrl) {
+      const current = humanModel;
+      await verifyBackend({ role: 'human', modelName: current.modelName, candidate: async () => current, parsed: loadParsed, need });
+      return current;
+    }
+    const nextParsed = await loadParsed();
+    checkedShapes.human.clear();
+    const next = await createWarmedModel(nextParsed, 'human', need);
+    // Replacing the reference without disposing it leaked the previous net's
+    // weights -- about 100 MB of GPU memory for b18 -- on every URL change.
+    humanModel?.dispose();
+    humanModel = next;
+    loadedHumanModelUrl = modelUrl;
+    return next;
+  };
+
+  try {
+    return await settle();
+  } catch (err) {
+    if (tf.getBackend() !== 'webgpu' || err === fetchError) throw err;
+    const requestedBackend = normalizeKataGoBackendPreference(main.backend);
+    backendNote = [backendNote, `Human model warm-up failed on webgpu (${describeError(err)}); switching to wasm`]
+      .filter(Boolean)
+      .join('. ');
+    await switchToFallbackBackendForRequest(requestedBackend, 'wasm');
+    // The switch dropped both networks; bring the analysis net back first.
+    await ensureModel(main.modelUrl, requestedBackend, mainNeed);
+    return await settle();
   }
-  const next = new KataGoModelV8Tf(parsed);
-  // Replacing the reference without disposing it leaked the previous net's
-  // weights -- about 100 MB of GPU memory for b18 -- on every URL change.
-  humanModel?.dispose();
-  humanModel = next;
-  loadedHumanModelUrl = modelUrl;
-  return humanModel;
 }
 
 /** Softmax over the board points of a logit array, ignoring the pass at the end. */
@@ -487,7 +659,7 @@ function softmaxOverBoard(logits: Float32Array): Float32Array {
 
 /** Raw human-net policy logits for one position, including the pass at the end. */
 async function computeHumanPolicyLogits(args: {
-  modelUrl: string;
+  net: KataGoModelV8Tf;
   profile: string;
   board: KataGoAnalyzeRequest['board'];
   previousBoard?: KataGoAnalyzeRequest['previousBoard'];
@@ -499,7 +671,7 @@ async function computeHumanPolicyLogits(args: {
   rules: GameRules;
   conservativePass: boolean;
 }): Promise<Float32Array> {
-  const net = await ensureHumanModel(args.modelUrl);
+  const { net } = args;
   const metaRow = humanSlMetadataRow({
     profile: args.profile,
     nextPlayer: args.currentPlayer,
@@ -595,7 +767,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
   }
 
   if (msg.type === 'katago:eval') {
-    await ensureModel(msg.modelUrl, msg.backend);
+    await ensureModel(msg.modelUrl, msg.backend, checkNeed(msg.board.length));
     if (!model) throw new Error('Model not loaded');
     ensureBoardSizeForWorker(msg.board.length);
     const boardSize = BOARD_SIZE;
@@ -658,7 +830,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
   }
 
   if (msg.type === 'katago:eval_batch') {
-    await ensureModel(msg.modelUrl, msg.backend);
+    await ensureModel(msg.modelUrl, msg.backend, checkNeed(msg.positions[0]?.board.length ?? null));
     if (!model) throw new Error('Model not loaded');
 
     const conservativePass = msg.conservativePass !== false;
@@ -745,8 +917,9 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
   }
 
   if (msg.type === 'katago:human_likelihood') {
-    await ensureModel(msg.modelUrl, msg.backend);
-    const net = await ensureHumanModel(msg.humanModelUrl);
+    const need = checkNeed(msg.positions[0]?.board.length ?? null);
+    await ensureModel(msg.modelUrl, msg.backend, need);
+    const net = await ensureHumanModel(msg.humanModelUrl, { modelUrl: msg.modelUrl, backend: msg.backend }, need);
     if (msg.positions[0]) ensureBoardSizeForWorker(msg.positions[0].board.length);
     const logLikelihoods = await humanMoveLogLikelihoods(net, {
       positions: msg.positions,
@@ -783,7 +956,23 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
       return;
     }
 
-    await ensureModel(msg.modelUrl, msg.backend);
+    // WebGPU is checked at this board size and at the largest batch this search
+    // sends (only WebGPU is checked, so its default batch is the one to use).
+    lastSearchBatchLimit = searchBatchLimit(msg.batchSize, 'webgpu');
+    const need = checkNeed(msg.board.length);
+    await ensureModel(msg.modelUrl, msg.backend, need);
+    // The human net loads before anything reads the backend: a GPU that fails
+    // its check moves the whole engine to WASM.
+    let humanNet: KataGoModelV8Tf | null = null;
+    let humanPolicyError: string | undefined;
+    if (msg.humanModelUrl && msg.humanSlProfile) {
+      try {
+        humanNet = await ensureHumanModel(msg.humanModelUrl, { modelUrl: msg.modelUrl, backend: msg.backend }, need);
+      } catch (err) {
+        // A missing or broken human net must not take the real analysis down with it.
+        humanPolicyError = err instanceof Error ? err.message : String(err);
+      }
+    }
     if (!model) throw new Error('Model not loaded');
     if (shouldAbort()) {
       postCanceled();
@@ -795,9 +984,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
 
     const maxVisits = Math.max(16, Math.min(msg.visits ?? 256, ENGINE_MAX_VISITS));
     const maxTimeMs = Math.max(25, Math.min(msg.maxTimeMs ?? 800, ENGINE_MAX_TIME_MS));
-    // `??` catches a missing batch size but not a broken one; NaN is a number.
-    const requestedBatchSize = Number.isFinite(msg.batchSize) ? msg.batchSize! : (tf.getBackend() === 'webgpu' ? 16 : 4);
-    const batchSize = Math.max(1, Math.min(requestedBatchSize, 64));
+    const batchSize = searchBatchLimit(msg.batchSize, tf.getBackend());
     const maxChildren = Math.max(4, Math.min(msg.maxChildren ?? 64, BOARD_AREA));
     const topK = Math.max(1, Math.min(msg.topK ?? 10, 50));
     const includeMovesOwnership = msg.includeMovesOwnership === true;
@@ -814,6 +1001,8 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
     const nnRandomize = msg.nnRandomize !== false;
     const rootSymmetrySamples = rootSymmetrySamplesForBackend(tf.getBackend());
     const conservativePass = msg.conservativePass !== false;
+    // KataGo's analysis default; AI moves turn it off, as genmove does.
+    const ignorePreRootHistory = msg.ignorePreRootHistory !== false;
     const roiKey = regionKey(msg.regionOfInterest);
     const reportEveryMsRaw = msg.reportDuringSearchEveryMs;
     const reportEveryMs =
@@ -873,11 +1062,10 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
     // front: its favourite moves are added to the root so the report says what they
     // are worth, and the same numbers are reported alongside the analysis.
     let humanLogits: Float32Array | null = null;
-    let humanPolicyError: string | undefined;
-    if (msg.humanModelUrl && msg.humanSlProfile) {
+    if (humanNet && msg.humanSlProfile) {
       try {
         humanLogits = await computeHumanPolicyLogits({
-          modelUrl: msg.humanModelUrl,
+          net: humanNet,
           profile: msg.humanSlProfile,
           board: msg.board,
           previousBoard: msg.previousBoard,
@@ -922,7 +1110,8 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
       searchKey.conservativePass === conservativePass &&
       searchKey.roiKey === roiKey &&
       searchKey.humanKey === humanKey &&
-      searchKey.avoidKey === avoidKey;
+      searchKey.avoidKey === avoidKey &&
+      searchKey.ignorePreRootHistory === ignorePreRootHistory;
 
     let reusedSearch = canReuse;
 
@@ -953,7 +1142,8 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
         searchKey.conservativePass === conservativePass &&
         searchKey.roiKey === roiKey &&
         searchKey.humanKey === humanKey &&
-        searchKey.avoidKey === avoidKey;
+        searchKey.avoidKey === avoidKey &&
+        searchKey.ignorePreRootHistory === ignorePreRootHistory;
 
       if (canReRoot) {
         const lastMove = msg.moveHistory[msg.moveHistory.length - 1] ?? null;
@@ -971,6 +1161,10 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
             komi: msg.komi,
             rules,
             regionOfInterest: msg.regionOfInterest,
+            // Re-rooting used to drop the human moves, so with tree reuse on
+            // they lost their guaranteed visits after the first move.
+            humanPolicy: humanMovePriors,
+            humanSlRootExploreProbWeightless: humanSlRootExploreProb,
           });
           if (reRooted) {
             reusedSearch = true;
@@ -996,6 +1190,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
               roiKey,
               humanKey,
               avoidKey,
+              ignorePreRootHistory,
             };
           }
         }
@@ -1028,6 +1223,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
         humanSlRootExploreProbWeightless: humanSlRootExploreProb,
         avoidMoveUntilBlack,
         avoidMoveUntilWhite,
+        ignorePreRootHistory,
       });
       if (typeof msg.positionId === 'string') {
         searchKey = {
@@ -1052,6 +1248,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
           roiKey,
           humanKey,
           avoidKey,
+          ignorePreRootHistory,
         };
       } else {
         searchKey = null;

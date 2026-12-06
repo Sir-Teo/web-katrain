@@ -18,11 +18,13 @@ Tests live in `src/` and `test/`; `test:typecheck` covers `test/`, which
 
 ## Where each check runs
 
-| check | `verify` | `ci.yml` (pull requests and pushes to `main`) | deploy (push to `main`) |
-| --- | --- | --- | --- |
-| typecheck / lint / unit tests | yes | via `verify` | yes |
-| `audit` | no | yes | yes |
-| browser suite (`test:viewport`) | no | yes | no |
+| check | `verify` | `ci.yml` (pull requests and pushes to `main`) | deploy (push to `main`) | `nightly-engine.yml` (daily) |
+| --- | --- | --- | --- | --- |
+| typecheck / lint / unit tests | yes | via `verify` | yes | no |
+| `audit` | no | yes | yes | no |
+| browser suite (`test:viewport`) | no | yes | no | no |
+| search-driving engine suites (`ENGINE_TESTS=1`) | locally, unless `CI` is set | skipped | skipped | yes |
+| search benchmark (`npm run bench`) | no | no | no | yes, recorded as an artifact |
 
 A failing browser check does not stop the deploy, which runs in its own
 workflow.

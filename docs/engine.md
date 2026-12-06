@@ -16,7 +16,9 @@ use a native KataGo instead ([Local KataGo](#local-katago)).
 | `fastBoard.ts` | Compact board: legality, ko, captures, ladders, board size. |
 | `analyzeMcts.ts` | The search: PUCT, play selection, PVs, ownership. |
 | `evalV8.ts` | Post-processing of value and score outputs. |
-| `backendFallback.ts`, `backendSelfCheck.ts` | Backend order, and the WebGPU-against-CPU check. |
+| `backendModules.ts` | Loads each TensorFlow.js backend when it is first selected. |
+| `backendFallback.ts`, `backendSelfCheck.ts` | Backend order, and the WebGPU-against-WASM check. |
+| `gunzip.ts` | Unpacks `.gz` networks: `DecompressionStream`, or pako loaded on demand. |
 | `humanSlProfile.ts` | Profiles for KataGo's human network. |
 | `remoteClient.ts`, `remoteProtocol.ts`, `engineSource.ts` | Local KataGo: connection, protocol translation, which engine answers. |
 | `scripts/katago-bridge.mjs` | Runs `katago analysis` and relays it over a local WebSocket. |
@@ -30,8 +32,10 @@ offers Balanced and Strong tiers served from the site (see
 [Deployment](deployment.md#model-tiers)), a URL, or an upload (`.bin`, `.gz`,
 `.bin.gz`, up to 128 MB).
 
-The worker fetches the model, gunzips it with `pako` when needed, parses it,
-builds and warms the graph, and keeps it until the URL changes. Unsupported
+The worker fetches the model, gunzips it when needed (with the browser's
+`DecompressionStream`, or pako loaded on demand where that is missing or
+refuses the file), parses it, builds and warms the graph, and keeps it until
+the URL changes. Unsupported
 versions or block kinds fail with a visible engine error.
 
 ### Transformer nets (model version 17)
@@ -64,9 +68,22 @@ that needs measuring on real GPUs before a transformer becomes a tier.
 
 ## Backends
 
-WebGPU first, then WASM, then CPU. Before a network runs on WebGPU it is checked
-against the CPU on two positions; a GPU that computes it wrongly falls back to
-WASM. Threaded WASM needs cross-origin isolation (see
+WebGPU first, then WASM, then CPU. The worker chunk carries tfjs-core and the
+engine; each backend is a chunk of its own, imported the first time it is
+selected (`backendModules.ts`), so a session downloads only the backends it
+tries.
+
+Before a network runs on WebGPU it is checked against the same network on WASM,
+at the board size about to be used (19x19 until one is known) and at batch 1
+and the search's largest batch: TF.js picks WebGPU shaders by tensor shape, so
+a small board proves nothing about a large one. A new board size or batch is
+checked when it first comes up. The CPU is the reference only where WASM cannot
+start, and then on a board of at most 9x9. The human SL net is warmed up and
+checked the same way (at batch 1 and 10); if it fails, the whole engine moves to
+WASM. A GPU that computes a network wrongly falls back to WASM. Verdicts, passes
+and failures alike, are kept in the Cache API per app build, GPU, network and
+shape, so a known-bad GPU falls back without building the network on it again.
+Threaded WASM needs cross-origin isolation (see
 [Deployment](deployment.md#headers)); without it WASM runs single-threaded.
 
 ## Local KataGo
@@ -162,6 +179,11 @@ batch size, child limits, PV length, region of interest, noise, symmetry
 sampling, tree reuse and ownership (`none`, `root`, `tree`). The result carries
 root values, policy, ownership with its spread, and per-candidate visits,
 priors, losses, PVs and LCB. The search batch grows with the tree.
+
+Analysis ignores the moves before the root, as KataGo's analysis engine does
+(`ignorePreRootHistory`); AI moves read them, as its `genmove` does. Tree reuse
+re-roots the search one move down and recomputes the human moves for the new
+root, so they keep their guaranteed visits.
 
 It follows KataGo's own search, with the C++ each piece mirrors:
 
