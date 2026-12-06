@@ -337,6 +337,24 @@ describe('translated surfaces', () => {
     }
   });
 
+  it('opens Settings in Simplified Chinese at the top level, deeper controls marked as English', () => {
+    setStoredLocale('zh');
+    const html = renderToStaticMarkup(<SettingsModal onClose={noop} onChooseLevel={noop} />);
+    const visible = text(html);
+
+    for (const phrase of ['设置', '常规', 'AI/引擎', '快捷键', '使用体验', '外观', '显示坐标', '棋盘主题',
+      '默认棋盘大小', '界面主题', '音效', '重新选择你的水平…']) {
+      expect(visible).toContain(phrase);
+    }
+    expect(html).toContain('aria-label="关闭设置"');
+    expect(html).toContain('placeholder="搜索设置"');
+    for (const english of ['Show Coordinates', 'Appearance', 'Default Board Size', 'Sound Effects']) {
+      expect(visible).not.toContain(english);
+    }
+    // The Input section's controls are not translated yet, and say so.
+    expect(html).toMatch(/>输入<\/h3><div class="mt-4 space-y-4" lang="en">/);
+  });
+
   it('sets up a new game in Japanese, the expert strategy knobs marked as English', () => {
     setStoredLocale('ja');
     const settings = useGameStore.getState().settings;

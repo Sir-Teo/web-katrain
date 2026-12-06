@@ -244,7 +244,7 @@ export const en = {
   'language.name.ja': 'Japanese',
   'language.name.ko': 'Korean',
   'language.coverage':
-    'Translations cover the welcome question, the phone home screen and the guided review so far. Everything else stays in English for now.',
+    'Translations cover the welcome question, the phone home screen, the desktop header and its menus, the New game dialog, the top of Settings, the guided review, the game report, the mistake drill and the engine status so far. Everything else stays in English for now.',
   'language.draftNote': 'These translations are drafts that native speakers have not reviewed yet.',
   'language.draftShort': 'Draft translation',
   // Only ever shown in English: the app falls back to English exactly when
@@ -803,6 +803,57 @@ export const en = {
   'study.rankLadder.title': 'Climb a ladder of bots, one rank at a time',
   'study.proGames': 'Pro game library',
   'study.proGames.title': 'Browse and open professional games',
+
+  // The top of Settings (components/SettingsModal): the title, search, tab
+  // names, section headings and the most-used General and Analysis controls.
+  // Deeper engine, AI, overlay and input settings are still English.
+  'settings.close': 'Close settings',
+  'settings.search': 'Search settings',
+  'settings.tab.general': 'General',
+  'settings.tab.analysis': 'Analysis',
+  'settings.tab.ai': 'AI/Engine',
+  'settings.tab.shortcuts': 'Shortcuts',
+  'settings.tabShort.general': 'General',
+  'settings.tabShort.analysis': 'Analysis',
+  'settings.tabShort.ai': 'Engine',
+  'settings.tabShort.shortcuts': 'Keys',
+  'settings.section.experience': 'Experience',
+  'settings.section.appearance': 'Appearance',
+  'settings.section.timer': 'Timer',
+  'settings.section.input': 'Input',
+  'settings.section.rules': 'Rules',
+  'settings.section.analysisDetail': 'Analysis Detail',
+  'settings.section.overlays': 'Analysis Overlays',
+  'settings.section.mistakes': 'Mistake Highlighting',
+  'settings.section.teach': 'Teach Mode',
+  'settings.section.ai': 'AI',
+  'settings.section.human': 'Human-like moves',
+  'settings.section.katago': 'KataGo',
+  'settings.layout': 'Layout',
+  'settings.layout.simple': 'Simple',
+  'settings.layout.pro': 'Pro',
+  'settings.layout.help':
+    'Simple starts the game tree, candidate moves and comments collapsed, and moves the rarer board tools out of the way. Pro shows every panel and button. How much the analysis says is the separate Coach / Pro choice on the Analysis tab.',
+  'settings.chooseLevel': 'Choose your level again…',
+  'settings.showCoordinates': 'Show Coordinates',
+  'settings.nextMovePreview': 'Next Move Preview',
+  'settings.showMoveNumbers': 'Show Move Numbers',
+  'settings.showBoardControls': 'Show Board Controls',
+  'settings.fuzzyStones': 'Fuzzy Stone Placement',
+  'settings.fuzzyStones.help': 'Sets stones slightly off-center, fixed once played.',
+  'settings.boardTheme': 'Board Theme',
+  'settings.defaultBoardSize': 'Default Board Size',
+  'settings.defaultHandicap': 'Default Handicap',
+  'settings.defaults.help': 'Defaults for the New Game dialog.',
+  'settings.uiTheme': 'UI Theme',
+  'settings.uiDensity': 'UI Density',
+  'settings.sound': 'Sound Effects',
+  'settings.timerSound': 'Timer Sound',
+  'settings.detailLevel': 'Detail level',
+  'settings.detail.coach': 'Coach',
+  'settings.detail.pro': 'Pro',
+  'settings.detail.help':
+    "Coach keeps the review to move quality and plain-language guidance. Pro adds win rate, score, visits, policy and the engine's own detail everywhere. The same switch sits at the top of the Analysis panel.",
 } as const;
 
 export type MessageKey = keyof typeof en;
