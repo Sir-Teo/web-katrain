@@ -13,6 +13,8 @@ import {
   FaThLarge,
   FaTimes,
   FaCopy,
+  FaChevronDown,
+  FaChevronUp,
 } from 'react-icons/fa';
 import type { AnalysisControlsState, UiMode } from './layout/types';
 import { formatAnalysisScoreLead, formatAnalysisWinRate, summarizePointsLost } from '../utils/analysisSummary';
@@ -78,6 +80,16 @@ interface AnalysisCommandBarProps {
   onOpenGameReport: () => void;
   /** Test/embedding override; the application normally uses the persisted setting. */
   analysisExperienceOverride?: AnalysisExperience;
+  /**
+   * Phone portrait: render one 44px row -- win rate, score and `compactSlot`
+   * (the candidate chips) -- instead of the full bar. See
+   * shouldCompactMobileAnalysis.
+   */
+  compact?: boolean;
+  /** Shown beside the readouts in the compact row. */
+  compactSlot?: React.ReactNode;
+  /** When given, the bar offers a control that switches between the two. */
+  onToggleCompact?: () => void;
 }
 
 type HorizontalScrollEdges = { overflow: boolean; atStart: boolean; atEnd: boolean };
@@ -160,6 +172,9 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
   stopGameAnalysis,
   onOpenGameReport,
   analysisExperienceOverride,
+  compact = false,
+  compactSlot = null,
+  onToggleCompact,
 }) => {
   const topMoveMetric = useGameStore((state) => state.settings.trainerTopMovesShow);
   const policyHeatmapMetric = useGameStore((state) => state.settings.analysisPolicyMetric);
@@ -543,6 +558,61 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
 
   if (!shouldShow) return null;
 
+  // An engine error carries a Copy control and needs its words, so it opens
+  // the full bar whatever the row was asked to be.
+  if (compact && !engineError) {
+    const hasReadout = typeof winRate === 'number' || typeof scoreLead === 'number';
+    const summaryLabel = hasReadout
+      ? `Black win ${formatAnalysisWinRate(winRate)}, score ${formatAnalysisScoreLead(scoreLead)}`
+      : `Engine ${engineSummary.compactLabel}`;
+    return (
+      <div
+        className="analysis-command-bar analysis-command-bar--compact"
+        data-analysis-command-bar="true"
+        data-mobile-analysis-row="true"
+      >
+        <button
+          type="button"
+          className="analysis-command-bar__summary"
+          onClick={onToggleCompact}
+          disabled={!onToggleCompact}
+          aria-expanded={false}
+          aria-label={`${summaryLabel}. Show analysis details`}
+          title={[engineStatusTitle, 'Show analysis details'].filter(Boolean).join('\n\n')}
+          data-analysis-expand="true"
+          data-analysis-engine-status={engineStatus}
+        >
+          <span className={['analysis-command-bar__dot', engineDot].join(' ')} aria-hidden="true" />
+          <span className="analysis-command-bar__summary-values" aria-hidden="true">
+            {hasReadout ? (
+              <>
+                <span className="analysis-command-bar__summary-win">{formatAnalysisWinRate(winRate)}</span>
+                <span className="analysis-command-bar__summary-score">{formatAnalysisScoreLead(scoreLead)}</span>
+              </>
+            ) : (
+              <span className="analysis-command-bar__summary-state">{engineSummary.stateLabel}</span>
+            )}
+          </span>
+          <FaChevronDown size={10} aria-hidden="true" />
+        </button>
+        <div className="analysis-command-bar__compact-candidates">{compactSlot}</div>
+        {isGameAnalysisRunning && gameAnalysisTotal > 0 && (
+          <div className="analysis-command-bar__progress" aria-hidden="true">
+            <span
+              className="analysis-command-bar__progress-fill"
+              style={{ width: `${Math.min(100, Math.round((gameAnalysisDone / gameAnalysisTotal) * 100))}%` }}
+            />
+          </div>
+        )}
+        {gameAnalysisType === 'fast' && (
+          <div className="analysis-command-bar__sr" aria-live="polite">
+            Fast review in progress {gameProgress?.captionLabel}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="analysis-command-bar" data-analysis-command-bar="true">
       <div
@@ -638,6 +708,19 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
         aria-label="Analysis controls"
         data-analysis-actions-overflow={horizontalOverflowLabel(actionScrollEdges)}
       >
+        {onToggleCompact && (
+          <button
+            type="button"
+            className="analysis-command-bar__button analysis-command-bar__button--collapse"
+            onClick={onToggleCompact}
+            aria-expanded={true}
+            aria-label="Hide analysis details"
+            title="Hide analysis details"
+            data-analysis-expand="true"
+          >
+            <FaChevronUp size={12} aria-hidden="true" />
+          </button>
+        )}
         {showLiveToggle && (
           <button
             type="button"

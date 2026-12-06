@@ -57,3 +57,28 @@ export function shouldShowMobileMatchStrip(width: number, height: number): boole
   if (isDesktopLayoutSize(width, height)) return false;
   return height - width >= MOBILE_MATCH_STRIP_MIN_SPARE;
 }
+
+/**
+ * Whether a phone in portrait should open live analysis as one compact row.
+ *
+ * The full analysis bar (engine line, four readouts, a row of chips) is about
+ * 120px, and the candidate strip under the board another 52px. On an iPhone 13
+ * with Safari's bars showing (390x664) that, with the player strip, left the
+ * 19x19 board 203px wide -- under 11px a line. The compact row folds the
+ * readouts and candidates into one 44px row, and the rest is a tap away.
+ *
+ * Same spare-band arithmetic as the match strip above: the board takes about
+ * the width, the shell's fixed chrome about 166px, and what is left has to
+ * hold the full bar, the candidate strip and the player strip (about 212px)
+ * before the board would shrink. Landscape keeps its side rail.
+ */
+const MOBILE_FULL_ANALYSIS_CHROME = 212;
+/** The stylesheet's phone tier (max-width: 640px) ends here. */
+const MOBILE_COMPACT_ANALYSIS_MAX_WIDTH = 641;
+
+export function shouldCompactMobileAnalysis(width: number, height: number): boolean {
+  if (isDesktopLayoutSize(width, height)) return false;
+  // Phones only: a tablet in portrait has the room for the full bar.
+  if (width > height || width >= MOBILE_COMPACT_ANALYSIS_MAX_WIDTH) return false;
+  return height - width - 166 < MOBILE_FULL_ANALYSIS_CHROME;
+}

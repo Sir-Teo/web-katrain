@@ -72,7 +72,8 @@ import { getActiveChild, findCurrentLineNodeByPlayedMoves } from '../utils/branc
 import { fuzzyStoneOffset } from '../utils/fuzzyPlacement';
 import { formatBoardMoveLabel, parseGtpMove } from '../lib/gtp';
 import { setTimedNotification, type TimedNotificationType } from '../utils/timedNotification';
-import { getTapConfirmAction, TAP_CONFIRM_TIMEOUT_MS, type TapConfirmPoint } from '../utils/tapConfirm';
+import { claimTapConfirmHint, getTapConfirmAction, TAP_CONFIRM_TIMEOUT_MS, type TapConfirmPoint } from '../utils/tapConfirm';
+import { getLocalStorage } from '../utils/storage';
 import { playNavigationHaptic, playStoneHaptic } from '../utils/haptics';
 import { getResizeObserverConstructor } from '../utils/resizeObserver';
 import { getBoardTooltipPlacement } from '../utils/boardTooltipPlacement';
@@ -620,6 +621,8 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     };
   }, [resolvedUiTheme]);
   const [pendingTap, setPendingTap] = useState<TapConfirmPoint | null>(null);
+  // The ghost stone the one-time "Tap again to place" label belongs to.
+  const [tapHintFor, setTapHintFor] = useState<TapConfirmPoint | null>(null);
   const [isKeyboardCursorActive, setIsKeyboardCursorActive] = useState(false);
   const boardPointerFocusRef = useRef(false);
 
@@ -2125,6 +2128,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
 
     setCursorPt(pt);
     setPendingTap(confirmAction.pending);
+    if (claimTapConfirmHint(getLocalStorage())) setTapHintFor(confirmAction.pending);
     schedulePendingTapClear();
   };
 
@@ -3156,12 +3160,20 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     if (board[pendingTap.y]?.[pendingTap.x]) return null;
     const d = toDisplay(pendingTap.x, pendingTap.y);
     const size = Math.max(22, Math.min(34, cellSize * 0.72));
-    return {
-      left: originX + d.x * cellSize + cellSize * 0.18,
-      top: originY + d.y * cellSize - cellSize * 0.82,
-      size,
-    };
-  }, [board, cellSize, currentPlayer, originX, originY, pendingTap, toDisplay]);
+    const left = originX + d.x * cellSize + cellSize * 0.18;
+    const top = originY + d.y * cellSize - cellSize * 0.82;
+    // The one-time label sits above the check mark, or under the stone when
+    // the point is on the top rows; it hangs off whichever side of the point
+    // has more board.
+    const hint = tapHintFor === pendingTap
+      ? {
+          top: top > 30 ? top - 28 : originY + d.y * cellSize + cellSize * 0.6,
+          left: d.x < boardSize / 2 ? Math.max(4, originX + d.x * cellSize - cellSize * 0.5) : undefined,
+          right: d.x < boardSize / 2 ? undefined : Math.max(4, boardWidth - (left + size)),
+        }
+      : null;
+    return { left, top, size, hint };
+  }, [board, boardSize, boardWidth, cellSize, currentPlayer, originX, originY, pendingTap, tapHintFor, toDisplay]);
 
   const keyboardCursorMarker = useMemo(() => {
     if (!isKeyboardCursorActive || !cursorPt) return null;
@@ -3645,6 +3657,21 @@ export const GoBoard: React.FC<GoBoardProps> = ({
             }}
           >
             <FaCheck size={Math.max(10, pendingTapMarker.size * 0.48)} aria-hidden="true" />
+          </div>
+        )}
+        {pendingTapMarker?.hint && (
+          <div
+            className="absolute pointer-events-none whitespace-nowrap rounded-full bg-[var(--ui-panel)] px-2.5 py-1 text-xs font-semibold text-[var(--ui-text)] shadow-[0_6px_18px_rgba(0,0,0,0.3)] ring-1 ring-[var(--ui-border)]"
+            data-tap-confirm-hint="true"
+            role="status"
+            style={{
+              top: pendingTapMarker.hint.top,
+              left: pendingTapMarker.hint.left,
+              right: pendingTapMarker.hint.right,
+              zIndex: 23,
+            }}
+          >
+            Tap again to place
           </div>
         )}
 

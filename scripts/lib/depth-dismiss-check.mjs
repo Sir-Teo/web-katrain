@@ -68,6 +68,13 @@ export async function assertDepthDismissal(devtoolsPort, appUrl, screenshotDir) 
         await evaluate(cdp, `(async()=>{const url=${loadedModuleUrl.toString()};window.depthDismissStore=(await import(url('/src/store/gameStore.ts'))).useGameStore;return true})()`);
         // Saved Review mode exposes depth configuration before analysis starts.
         await wait('!depthDismissStore.getState().isAnalysisMode');
+        // A short phone folds the bar into one row; its readout opens the
+        // full bar, and the choice is kept.
+        const folded = 'document.querySelector("[data-analysis-expand=true][aria-expanded=false]")';
+        if (await evaluate(cdp, `!!${folded}`)) {
+          await click(folded);
+          await wait(trigger);
+        }
         const rootId = await evaluate(cdp, 'depthDismissStore.getState().rootNode.id');
 
         await edit('37');

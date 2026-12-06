@@ -3807,7 +3807,15 @@ async function main() {
             } else {
               analyzeButton.click();
               await waitForFrames(4);
-              const commandBar = await waitForSelector('[data-analysis-command-bar="true"]');
+              let commandBar = await waitForSelector('[data-analysis-command-bar="true"]');
+              // A short phone folds the bar into one row of readouts and
+              // candidates; its readout opens the full bar.
+              const expandRow = commandBar?.querySelector('[data-analysis-expand="true"][aria-expanded="false"]');
+              if (expandRow) {
+                expandRow.click();
+                await waitForFrames(4);
+                commandBar = await waitForSelector('[data-analysis-command-bar="true"]');
+              }
               const depthButton = commandBar?.querySelector('[data-analysis-live-depth="true"]');
               if (!commandBar || !depthButton) {
                 analysisDepthReachable = false;

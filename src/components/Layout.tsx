@@ -137,7 +137,7 @@ import { getMistakeNavigationAvailability } from '../utils/mistakeNavigation';
 import { ResignConfirmModal } from './ResignConfirmModal';
 import { AnalysisCacheClearConfirmModal } from './AnalysisCacheClearConfirmModal';
 import { getResignResult } from '../utils/resign';
-import { DESKTOP_LAYOUT_MEDIA, isDesktopLayoutSize, isDesktopLayoutViewport, isMobileLayoutViewport, shouldShowMobileMatchStrip } from '../utils/responsiveLayout';
+import { DESKTOP_LAYOUT_MEDIA, isDesktopLayoutSize, isDesktopLayoutViewport, isMobileLayoutViewport, shouldCompactMobileAnalysis, shouldShowMobileMatchStrip } from '../utils/responsiveLayout';
 import { readLocalStorage, writeLocalStorage } from '../utils/storage';
 import { getMediaQueryList, subscribeMediaQueryList } from '../utils/mediaQuery';
 import { PREFERS_DARK_MEDIA_QUERY, getResolvedUiTheme } from '../utils/uiThemes';
@@ -1907,6 +1907,15 @@ export const Layout: React.FC = () => {
     && !mobileContextToolActive
     && shouldShowMobileMatchStrip(viewportWidth, viewportHeight);
   const showBoardAnalysisCommandBar = showAnalysisCommandBar && !mobileContextToolActive;
+  // Phone portrait folds live analysis into one row when the screen has no
+  // room for the full bar (iPhone 13: a 203px board became 364px). The choice
+  // the person makes with the row's toggle is kept.
+  const mobileAnalysisFoldable = isMobile && viewportHeight > viewportWidth;
+  const mobileAnalysisCompact = mobileAnalysisFoldable
+    && !(uiState.mobileAnalysisExpanded ?? !shouldCompactMobileAnalysis(viewportWidth, viewportHeight));
+  const toggleMobileAnalysisCompact = useCallback(() => {
+    setUiState((prev) => ({ ...prev, mobileAnalysisExpanded: mobileAnalysisCompact }));
+  }, [mobileAnalysisCompact]);
   const [boardToolOffsetY, setBoardToolOffsetY] = useState(12);
   const analysisCommandBarSlotClass = mobileContextToolActive
     ? 'analysis-command-bar-slot'
@@ -1917,6 +1926,7 @@ export const Layout: React.FC = () => {
         settings.showAnalysisBar && (!isMobile || showAnalysisCommandBar)
           ? 'analysis-command-bar-slot--reserve'
           : '',
+        mobileAnalysisCompact && showBoardAnalysisCommandBar ? 'analysis-command-bar-slot--compact' : '',
       ].filter(Boolean).join(' ');
 
   useLayoutEffect(() => {
@@ -4095,9 +4105,17 @@ export const Layout: React.FC = () => {
                 startFastGameAnalysis={startFastGameAnalysis}
                 stopGameAnalysis={stopGameAnalysis}
                 onOpenGameReport={() => setIsGameReportOpen(true)}
+                compact={mobileAnalysisCompact}
+                onToggleCompact={mobileAnalysisFoldable ? toggleMobileAnalysisCompact : undefined}
+                compactSlot={isAnalysisMode && !isEditMode && !scoringMode ? (
+                  <CandidatePvTiles
+                    pinnedKey={activeReportHoverMove ? `${activeReportHoverMove.x},${activeReportHoverMove.y}` : null}
+                    onPin={setCandidateHoverMove}
+                  />
+                ) : null}
               />}
             </div>
-            {isMobile && showBoardAnalysisCommandBar && isAnalysisMode && !isEditMode && !scoringMode && (
+            {isMobile && !mobileAnalysisCompact && showBoardAnalysisCommandBar && isAnalysisMode && !isEditMode && !scoringMode && (
               <CandidatePvTiles
                 pinnedKey={activeReportHoverMove ? `${activeReportHoverMove.x},${activeReportHoverMove.y}` : null}
                 onPin={setCandidateHoverMove}
@@ -4144,7 +4162,12 @@ export const Layout: React.FC = () => {
                     ? 'mobile-board-canvas--edit items-center portrait:pt-2 portrait:pb-44'
                     : scoringMode
                       ? 'mobile-board-canvas--scoring items-center portrait:pt-2 portrait:pb-52'
-                      : 'items-center portrait:py-6',
+                      // The folded analysis row exists because this screen is
+                      // short; the 24px bands are for launchers a phone no
+                      // longer shows, so hand them to the board.
+                      : mobileAnalysisCompact && showBoardAnalysisCommandBar
+                        ? 'items-center portrait:py-1'
+                        : 'items-center portrait:py-6',
               ].join(' ')}
             >
               <GoBoard
