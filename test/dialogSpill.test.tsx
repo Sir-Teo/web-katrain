@@ -1,8 +1,24 @@
+// @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { cleanup, render } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { KeyboardHelpModal } from '../src/components/KeyboardHelpModal';
+import { appStylesheet, type Media } from './helpers/appStylesheet';
 
 const sweep = readFileSync('scripts/check-viewports.mjs', 'utf8');
-const help = readFileSync('src/components/KeyboardHelpModal.tsx', 'utf8');
+const sheet = await appStylesheet();
+
+/** The narrowest phone the sweep visits. */
+const NARROW_PHONE: Media = { width: 320, height: 640, hover: 'none', pointer: 'coarse' };
+
+afterEach(cleanup);
+
+const renderHelp = () => {
+  render(<KeyboardHelpModal onClose={() => undefined} />);
+  const rowsOf = (list: string) =>
+    Array.from(document.querySelectorAll(`[data-keyboard-help-${list}] [data-keyboard-help-row]`));
+  return { pointer: rowsOf('pointer'), gamepad: rowsOf('gamepad') };
+};
 
 /**
  * An element can paint outside its own container without widening the
@@ -16,19 +32,32 @@ describe('the help rows can wrap when a chip does not fit', () => {
   it('wraps both lists, not just the one that broke', () => {
     // The pointer and gamepad lists are the same row markup. Only the pointer
     // list has a phrase long enough to overflow today.
-    expect(help.match(/className="flex flex-wrap items-center justify-between gap-3 rounded-md/g) ?? [])
-      .toHaveLength(2);
-    expect(help).not.toContain('className="flex items-center justify-between gap-3 rounded-md');
+    const { pointer, gamepad } = renderHelp();
+    expect(pointer.length).toBeGreaterThan(0);
+    expect(gamepad.length).toBeGreaterThan(0);
+
+    for (const row of [...pointer, ...gamepad]) {
+      expect(sheet.value(row, 'display', NARROW_PHONE), row.textContent!).toBe('flex');
+      expect(sheet.value(row, 'flex-wrap', NARROW_PHONE), row.textContent!).toBe('wrap');
+    }
   });
 
   it('keeps the chip itself unsqueezable', () => {
     // Wrapping is the release valve precisely so shrink-0 can stay: a key name
     // squeezed narrower than its text is worse than one on its own line.
-    expect(help).toContain('<kbd className="shrink-0 rounded bg-[var(--ui-panel)]');
+    const { pointer, gamepad } = renderHelp();
+
+    for (const row of [...pointer, ...gamepad]) {
+      const chip = row.querySelector('kbd');
+      expect(sheet.value(chip!, 'flex-shrink', NARROW_PHONE), row.textContent!).toBe('0');
+    }
   });
 
   it('still has a phrase long enough to need it', () => {
-    expect(help).toContain("control: 'Middle-click a candidate'");
+    const { pointer } = renderHelp();
+
+    expect(pointer.map((row) => row.querySelector('kbd')!.textContent!.trim()))
+      .toContain('Middle-click a candidate');
   });
 });
 

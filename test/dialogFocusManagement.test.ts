@@ -30,12 +30,12 @@ describe('modal dialogs manage focus', () => {
     readFileSync(file, 'utf8').includes('aria-modal="true"')
   );
 
-  it('finds the modal dialogs to check', () => {
+  it('code rule: the sweep finds the modal dialogs to check', () => {
     // If this collapses, the sweep below is silently passing on nothing.
     expect(modalFiles.length).toBeGreaterThanOrEqual(20);
   });
 
-  it('every modal dialog traps Tab and restores focus', () => {
+  it('code rule: every aria-modal dialog uses useInitialDialogFocus or wraps Tab itself', () => {
     const offenders = modalFiles.filter((file) => {
       const source = readFileSync(file, 'utf8');
       const usesHook = source.includes('useInitialDialogFocus');
@@ -50,7 +50,7 @@ describe('modal dialogs manage focus', () => {
     ).toEqual([]);
   });
 
-  it('routes initial focus through the hook rather than a timer', () => {
+  it('code rule: no modal dialog schedules its own initial focus with a timer', () => {
     // The hook's `initialFocusRef` defers by an animation frame on purpose: a
     // menu closing behind the dialog restores focus to its own trigger, and a
     // `setTimeout(..., 0)` runs before that lands. PasteSgfModal had one, with
@@ -97,7 +97,7 @@ describe('modal dialogs answer the back gesture', () => {
    */
   const FORCED_CHOICE = ['src/components/AutoSaveRecoveryModal.tsx'];
 
-  it('every modal dialog registers with the overlay back stack', () => {
+  it('code rule: every aria-modal dialog reaches overlayBackStack through useEscapeToClose or useBackGestureToClose', () => {
     const offenders = modalFiles
       .filter((file) => !FORCED_CHOICE.includes(path.relative('.', file)))
       .filter((file) => {
@@ -111,7 +111,7 @@ describe('modal dialogs answer the back gesture', () => {
     ).toEqual([]);
   });
 
-  it('keeps that exception to the one dialog that is a forced choice', () => {
+  it('code rule: the forced-choice exception is still a modal with no dismissal hook', () => {
     // If the file is renamed or the prompt gains a dismissal, this stops
     // silently excusing something.
     for (const file of FORCED_CHOICE) {
@@ -122,7 +122,7 @@ describe('modal dialogs answer the back gesture', () => {
     }
   });
 
-  it('keeps the back stack reachable from exactly one module', () => {
+  it('code rule: only useEscapeToClose calls overlayBackStack', () => {
     // If a second caller appears, the sweep above stops proving anything.
     const callers = sourceFiles('src')
       .concat(

@@ -1,6 +1,11 @@
+// @vitest-environment happy-dom
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { SettingsModal } from '../src/components/SettingsModal';
+import { useGameStore } from '../src/store/gameStore';
+import { getKaTrainEvalColors } from '../src/utils/katrainTheme';
 
 const collectSourceFiles = (dir: string): string[] => {
   const files: string[] = [];
@@ -35,8 +40,10 @@ const BRITISH = [
 
 const sources = collectSourceFiles('src').map((path) => ({ path, source: readFileSync(path, 'utf8') }));
 
+afterEach(cleanup);
+
 describe('user-facing copy keeps one dialect', () => {
-  it('spells its prose the way the rest of the app does', () => {
+  it('code rule: no prose string literal in src/ uses a British spelling', () => {
     // Measured before the fix: "analyzed" appeared in 22 strings and
     // "analysed" in 4; "Import canceled." shipped alongside "OGS request
     // cancelled."; "Swap traced stone colors" alongside a lesson about "one
@@ -52,7 +59,7 @@ describe('user-facing copy keeps one dialect', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('counts the things it is talking about', () => {
+  it('code rule: no prose string literal in src/ writes a plural as (s)', () => {
     // One string in the app wrote "Moved 3 item(s); skipped 1 invalid move(s)."
     // while the line directly below it wrote "Moved 3 selected items." — the
     // same action, reported two ways, and the only "(s)" anywhere. It also used
@@ -67,7 +74,7 @@ describe('user-facing copy keeps one dialect', () => {
     expect(offenders, 'write the plural out: `${n} item${n === 1 ? \'\' : \'s\'}`').toEqual([]);
   });
 
-  it('reads enough prose to be checking anything', () => {
+  it('code rule: the sweep reads enough prose to be checking anything', () => {
     // Without this the assertion above passes on a literal matcher that broke.
     const total = sources.reduce((count, { source }) => count + prose(source).length, 0);
 
@@ -78,10 +85,16 @@ describe('user-facing copy keeps one dialect', () => {
     // This one is a persisted setting shared with KaTrain, not copy. Only the
     // option's visible text was Americanised; renaming the value would drop
     // the saved preference of anyone already using it.
-    const settings = readFileSync('src/components/SettingsModal.tsx', 'utf8');
+    useGameStore.getState().updateSettings({ trainerTheme: 'theme:normal' });
+    render(<SettingsModal onClose={() => undefined} />);
+    fireEvent.click(screen.getByRole('tab', { name: /analysis/i }));
+    const select = document.querySelector<HTMLSelectElement>('#settings-analysis-evaluation-theme')!;
+    const option = Array.from(select.options).find((item) => item.textContent === 'Red/Green colorblind');
+    expect(option?.value).toBe('theme:red-green-colourblind');
 
-    expect(settings).toContain('<option value="theme:red-green-colourblind">Red/Green colorblind</option>');
-    expect(readFileSync('src/types.ts', 'utf8')).toContain("'theme:red-green-colourblind'");
-    expect(readFileSync('src/utils/katrainTheme.ts', 'utf8')).toContain("'theme:red-green-colourblind'");
+    fireEvent.change(select, { target: { value: option!.value } });
+    expect(useGameStore.getState().settings.trainerTheme).toBe('theme:red-green-colourblind');
+    // And the board reads that stored value as its colour-blind palette.
+    expect(getKaTrainEvalColors('theme:red-green-colourblind')).not.toEqual(getKaTrainEvalColors('theme:normal'));
   });
 });

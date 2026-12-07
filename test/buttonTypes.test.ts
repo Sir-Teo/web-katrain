@@ -21,7 +21,9 @@ const collectTsxFiles = (dir: string): string[] => {
 };
 
 describe('component button semantics', () => {
-  it('uses explicit button types for component buttons', () => {
+  // A <button> with no type submits the nearest form; nothing in
+  // src/components means that, so each one says which it is.
+  it('code rule: every <button> in src/components states its type', () => {
     const offenders = collectTsxFiles('src/components').flatMap((path) => {
       const source = readFileSync(path, 'utf8');
       return (source.match(/<button\b(?![^>]*\btype=)[^>]*>/gs) ?? []).map((tag) => ({ path, tag }));
