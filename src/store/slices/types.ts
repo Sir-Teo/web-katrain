@@ -4,20 +4,9 @@
  * part; every slice creator is typed against the whole store, since actions
  * read and write across slices.
  */
-import type {
-  GameRules,
-  GameState,
-  Player,
-  AnalysisResult,
-  BoardDrawing,
-  GameNode,
-  RegionOfInterest,
-  BoardSize,
-  EditTool,
-} from '../../types';
+import type { GameRules, GameState, Player, BoardDrawing, GameNode, BoardSize, EditTool } from '../../types';
 import type { ParsedSgf } from '../../utils/sgf';
 import type { GameReviewPhase } from '../../utils/progressiveReview';
-import type { TenukiAnalysisState } from '../../utils/tenukiValue';
 import type { DrillGuessEvaluation, DrillSide, MistakeDrillSession } from '../../utils/mistakeDrill';
 import type { EnginePosition } from '../../utils/guessPosition';
 import type { ReadFirstState } from '../../utils/readFirst';
@@ -27,6 +16,7 @@ import type { ActiveBranchMap } from '../../utils/branchNavigation';
 import type { PinnedVariation } from '../../utils/pinnedVariations';
 import type { BranchClipboardNode, SegmentProperty } from '../gameTree';
 import type { UiSlice } from './uiSlice';
+import type { AnalysisSlice } from './analysisSlice';
 
 export type ApplyEditToolOptions = {
   paintOnly?: boolean;
@@ -49,15 +39,13 @@ export type GuessEvaluationRequest = {
   referenceScoreLead: number;
 };
 
-export interface GameStore extends GameState, UiSlice {
+export interface GameStore extends GameState, UiSlice, AnalysisSlice {
   // Tree State
   rootNode: GameNode;
   currentNode: GameNode;
   treeVersion: number;
   activeBranchChildIds: ActiveBranchMap;
 
-  regionOfInterest: RegionOfInterest | null;
-  isSelectingRegionOfInterest: boolean;
   isInsertMode: boolean;
   insertAfterNodeId: string | null; // Main-branch continuation to copy after insert.
   insertAnchorNodeId: string | null; // Where insert mode started.
@@ -77,8 +65,6 @@ export interface GameStore extends GameState, UiSlice {
   gameAnalysisTotal: number;
   isAiPlaying: boolean;
   aiColor: Player | null;
-  isAnalysisMode: boolean;
-  isContinuousAnalysis: boolean;
   isTeachMode: boolean;
   /**
    * Set by `loadGame` when an SGF held a move this ruleset rejects.
@@ -91,15 +77,6 @@ export interface GameStore extends GameState, UiSlice {
    * overwrite a notification set here.
    */
   sgfLoadWarning: string | null;
-  analysisData: AnalysisResult | null;
-  /**
-   * "What do I lose by playing elsewhere?", answered by evaluating the position
-   * again after the side to move passes. Kept off the game tree: it describes a
-   * position that was never played, and attaching it to a node would put it in
-   * exported SGF as if it had been. Carries the node id it belongs to rather
-   * than being cleared on navigation -- consumers check it still matches.
-   */
-  tenukiAnalysis: TenukiAnalysisState | null;
   /**
    * A run through the mistakes on the line being reviewed, one position at a
    * time, with the engine's answer hidden until the player commits to a move.
@@ -149,13 +126,6 @@ export interface GameStore extends GameState, UiSlice {
   /** Step through the engine's line on the board; null hides it. */
   stepGuidedReviewLine: (delta: number | null) => void;
   stopGuidedReview: () => void;
-  analysisCacheSize: number;
-  engineStatus: 'idle' | 'loading' | 'ready' | 'error';
-  engineError: string | null;
-  engineBackend: string | null;
-  /** Why the engine is not on the backend it was asked for, when it is not. */
-  engineBackendNote: string | null;
-  engineModelName: string | null;
   /** True while an AI move request is in flight, so the UI can say so. */
   isAiThinking: boolean;
 
@@ -166,13 +136,6 @@ export interface GameStore extends GameState, UiSlice {
 
   // Actions
   toggleAi: (color: Player) => void;
-  toggleAnalysisMode: () => void;
-  toggleContinuousAnalysis: (quiet?: boolean) => void;
-  stopAnalysis: () => void;
-  /** Evaluate the position after the side to move passes; see `tenukiAnalysis`. */
-  analyzeTenuki: () => void;
-  clearTenukiAnalysis: () => void;
-  clearAnalysisCache: () => void;
   toggleTeachMode: () => void;
   toggleTimerPaused: () => void;
   playMove: (x: number, y: number, isLoad?: boolean) => void;
@@ -246,31 +209,6 @@ export interface GameStore extends GameState, UiSlice {
    * null when nothing changed.
    */
   adaptHumanBotToResult: (result: string, aiColor: Player | null) => string | null;
-  runAnalysis: (opts?: {
-    force?: boolean;
-    /** Automatic triggers may await current work with the same position and search settings,
-     * even when its visit/time budget differs. Explicit deepening/restarts omit this. */
-    ifIdle?: boolean;
-    visits?: number;
-    maxTimeMs?: number;
-    batchSize?: number;
-    maxChildren?: number;
-    topK?: number;
-    analysisPvLen?: number;
-    wideRootNoise?: number;
-    nnRandomize?: boolean;
-    conservativePass?: boolean;
-    reuseTree?: boolean;
-    ownershipRefreshIntervalMs?: number;
-    reportEveryMs?: number;
-    /** Moves the search may not play at the root (KataGo avoidMoves). */
-    avoidMoves?: Array<{ x: number; y: number }>;
-  }) => Promise<void>;
-  analyzeExtra: (mode: 'extra' | 'equalize' | 'sweep' | 'alternative' | 'without-top' | 'stop') => void;
-  resetCurrentAnalysis: () => void;
-  startSelectRegionOfInterest: () => void;
-  cancelSelectRegionOfInterest: () => void;
-  setRegionOfInterest: (roi: RegionOfInterest | null) => void;
   toggleInsertMode: () => void;
   toggleEditMode: () => void;
   setEditTool: (tool: EditTool) => void;
