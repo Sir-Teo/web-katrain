@@ -680,6 +680,14 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') close();
     };
+    // The menu scrolls itself when it is taller than the space below the row
+    // -- a game's menu on a 568px phone -- and scrolling it to reach Duplicate
+    // or Delete closed it before they could be tapped.
+    const closeOnScroll = (event: Event) => {
+      const target = event.target;
+      if (target instanceof Node && contextMenuRef.current?.contains(target)) return;
+      close();
+    };
 
     // Capture, so a scroll inside any of the panel's own scrollers closes the
     // menu too -- scroll does not bubble. Passive because it never prevents
@@ -688,12 +696,12 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     // path for as long as the menu is open.
     const scrollOptions = { capture: true, passive: true } as const;
     window.addEventListener('pointerdown', close);
-    window.addEventListener('scroll', close, scrollOptions);
+    window.addEventListener('scroll', closeOnScroll, scrollOptions);
     window.addEventListener('resize', close);
     window.addEventListener('keydown', closeOnEscape);
     return () => {
       window.removeEventListener('pointerdown', close);
-      window.removeEventListener('scroll', close, { capture: true });
+      window.removeEventListener('scroll', closeOnScroll, { capture: true });
       window.removeEventListener('resize', close);
       window.removeEventListener('keydown', closeOnEscape);
     };

@@ -52,3 +52,14 @@ describe('a saved game keeps its actions on a touch screen', () => {
     );
   });
 });
+
+describe('a menu taller than the screen below the row', () => {
+  it('scrolls without closing, while other scrolling still closes it', () => {
+    // A game's menu outgrew a 568px phone; scrolling it to reach Duplicate or
+    // Delete was a scroll like any other, and closed the menu.
+    expect(panel).toContain('if (target instanceof Node && contextMenuRef.current?.contains(target)) return;');
+    expect(panel).toContain("window.addEventListener('scroll', closeOnScroll, scrollOptions);");
+    expect(panel).toContain("window.removeEventListener('scroll', closeOnScroll, { capture: true });");
+    expect(panel).not.toContain("window.addEventListener('scroll', close, scrollOptions);");
+  });
+});
