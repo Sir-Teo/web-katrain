@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { en } from '../src/i18n/messages/en';
 import { detectBrowserLocale } from '../src/utils/locales';
+import { readEnglishSource } from './helpers/englishSource';
 
 const read = (path: string) => readFileSync(path, 'utf8');
 
@@ -46,7 +47,7 @@ describe('names and ARIA that assistive tech actually reads', () => {
 });
 
 describe('dashboard toggles state their state once', () => {
-  const dashboard = read('src/components/dashboard/DesktopDashboard.tsx');
+  const dashboard = readEnglishSource('src/components/dashboard/DesktopDashboard.tsx');
 
   it('names the panel toggles for the panel and reports open/closed with aria-expanded', () => {
     for (const [name, flag] of [['Library', 'libraryOpen'], ['Game info', 'gamestripOpen'], ['Analysis', 'sidebarOpen'], ['Metrics', 'commandbarOpen']]) {
@@ -59,7 +60,7 @@ describe('dashboard toggles state their state once', () => {
 
 describe('desktop review progress', () => {
   it('is a progressbar with a coarse polite announcement', () => {
-    const dashboard = read('src/components/dashboard/DesktopDashboard.tsx');
+    const dashboard = readEnglishSource('src/components/dashboard/DesktopDashboard.tsx');
     expect(dashboard).toMatch(/className="progress-track"\s*role="progressbar"\s*aria-label="Game review"/);
     expect(dashboard).toContain('<div className="sr-only" role="status" aria-live="polite">');
     expect(dashboard).toContain("'Game review finished'");

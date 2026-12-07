@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { readEnglishSource } from './helpers/englishSource';
 
 describe('analysis-off coach card', () => {
-  const source = () => readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
+  const source = () => readEnglishSource('src/components/dashboard/DesktopDashboard.tsx');
 
   it('does not claim the win-rate graph is paused', () => {
     // "Analyze game" in the graph's own empty state runs a review with live

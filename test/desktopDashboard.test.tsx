@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { en } from '../src/i18n/messages/en';
 import { APP_ISSUE_REPORT_URL } from '../src/utils/appInfo';
 import { layoutSource } from './helpers/sourceFiles';
+import { readEnglishSource } from './helpers/englishSource';
 
 describe('DesktopDashboard', () => {
   it('keeps the primary desktop shell wired to issue reporting', () => {
@@ -44,7 +45,7 @@ describe('DesktopDashboard', () => {
   });
 
   it('gives desktop a game info section, not just the read-only strip', () => {
-    const source = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
+    const source = readEnglishSource('src/components/dashboard/DesktopDashboard.tsx');
 
     // The sidebar used to skip this on the grounds that the gamestrip above the
     // board was "a strict superset" of it. It is not: the strip shows title,
@@ -66,7 +67,7 @@ describe('DesktopDashboard', () => {
   });
 
   it('says how far past the fork the branch chip is', () => {
-    const source = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
+    const source = readEnglishSource('src/components/dashboard/DesktopDashboard.tsx');
 
     // The chip read "Branch 1/3" identically at the fork and four moves down
     // the variation, so it could not say whether "Back to branch point" had
@@ -75,8 +76,9 @@ describe('DesktopDashboard', () => {
     expect(source).toContain('{!branchInfo.isAtFork && (');
     expect(source).toContain('+{branchInfo.depthFromBranchRoot}');
     // Spelled out on hover, because "+2" alone says nothing.
-    expect(source).toContain('move${branchInfo.depthFromBranchRoot === 1 ? \'\' : \'s\'} into this variation');
-    expect(source).toContain('at the branch point');
+    expect(source).toContain("t.plural('tree.branchDepth', branchInfo.depthFromBranchRoot");
+    expect(en['tree.branchDepth.other']).toBe('Branch {index} of {total}, {count} moves into this variation');
+    expect(en['tree.branchAtFork']).toContain('at the branch point');
     // The title has to sit on a wrapper: .pbtn:hover repaints, and the chip is
     // not a button, so the inner span keeps pointer events off.
     expect(source).toContain("style={{ display: 'inline-flex', cursor: 'default' }}");
@@ -109,8 +111,10 @@ describe('DesktopDashboard', () => {
     // And the chip names the baseline, so "13 toward Black" is never ambiguous
     // about what it is 13 more than.
     expect(source).toContain("baseline.kind === 'best' ? `vs ${baseline.label}` : 'vs the move before'");
-    expect(swing).toContain("'needs this move and the one before it analyzed'");
-    expect(swing).toContain('play ${label} from the previous move to compare against it');
+    expect(swing).toContain("unavailable('previousUnanalyzed')");
+    expect(swing).toContain("unavailable('bestNotPlayed', label)");
+    expect(en['swing.reason.previousUnanalyzed']).toBe('needs this move and the one before it analyzed');
+    expect(en['swing.reason.bestNotPlayed']).toBe('play {move} from the previous move to compare against it');
   });
 
   it('makes Play best mean the engine\u2019s pick, not the configured bot\u2019s move', () => {
@@ -210,10 +214,11 @@ describe('DesktopDashboard', () => {
     expect(metricBlock).toContain('padding: 7px 10px;');
     expect(css).not.toContain('.wk-dashboard[data-layout="compact"] .cb-metric {');
     expect(source).not.toContain('<div className="sub">score lead</div>');
-    expect(source).toContain("`${(bestMove.winRate * 100).toFixed(0)}% Black win · ${formatVisitCount(bestMove.visits)} visits`");
-    expect(source).toContain("`${(bestMove.winRate * 100).toFixed(1)}% Black win rate · ${bestMove.visits} visits`");
+    expect(source).toContain("t('metrics.bestDetail', { winRate: (bestMove.winRate * 100).toFixed(0), visits: formatVisitCount(bestMove.visits) })");
+    expect(source).toContain("t('metrics.bestDetailTitle', { winRate: (bestMove.winRate * 100).toFixed(1), visits: bestMove.visits })");
+    expect(en['metrics.bestDetail']).toBe('{winRate}% Black win · {visits} visits');
     // Coach mode keeps the engine's numbers off the best-move tile.
-    expect(source).toContain("isProDetail ? `${(bestMove.winRate * 100).toFixed(0)}% Black win");
+    expect(source).toContain("isProDetail ? t('metrics.bestDetail'");
     expect(css).toMatch(/\.wk-dashboard\[data-layout="compact"\] \.cb-metric \.sub \{\s*display: none;/);
   });
 
@@ -231,7 +236,7 @@ describe('DesktopDashboard', () => {
   });
 
   it('reflects current-line boundaries in the desktop navigation rail', () => {
-    const source = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
+    const source = readEnglishSource('src/components/dashboard/DesktopDashboard.tsx');
 
     for (const control of ['navigateStart', 'jumpBack', 'navigateBack']) {
       expect(source).toMatch(new RegExp(`onClick=\\{${control}\\} disabled=\\{!canNavigateBack\\}`));

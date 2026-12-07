@@ -22,6 +22,9 @@
  * "how much"; this owns "where", and the two never quote each other.
  */
 
+import { translate, translatePlural } from '../i18n/translate';
+import type { AppLocaleId } from '../types';
+
 /**
  * A point has meaningfully changed hands past this much ownership.
  *
@@ -119,7 +122,30 @@ export function computeTerritorySwing(
 type SwingBaseline =
   | { kind: 'previous'; territory: number[][] }
   | { kind: 'best'; territory: number[][]; label: string }
-  | { kind: 'unavailable'; reason: string };
+  | { kind: 'unavailable'; reason: string; why: SwingUnavailableReason; label?: string };
+
+/** Why there is no baseline; each names a catalog sentence under `swing.reason.`. */
+export type SwingUnavailableReason =
+  | 'noParent'
+  | 'previousUnanalyzed'
+  | 'bestUnknown'
+  | 'isBest'
+  | 'bestNotPlayed'
+  | 'bestUnanalyzed';
+
+const unavailable = (why: SwingUnavailableReason, label?: string): SwingBaseline => ({
+  kind: 'unavailable',
+  why,
+  label,
+  reason: swingReasonText(why, label, 'en'),
+});
+
+/** The reason in words, in `locale`. `label` is the engine's move where the reason names it. */
+export function swingReasonText(why: SwingUnavailableReason, label: string | undefined, locale: AppLocaleId): string {
+  return why === 'bestNotPlayed' || why === 'bestUnanalyzed'
+    ? translate(locale, `swing.reason.${why}`, { move: label ?? '' })
+    : translate(locale, `swing.reason.${why}`);
+}
 
 /**
  * Structural, not `GameNode`: the resolver needs four fields and nothing else,
@@ -142,31 +168,31 @@ export function resolveSwingBaseline(
   formatMove: (x: number, y: number) => string
 ): SwingBaseline {
   const parent = node?.parent;
-  if (!node || !parent) return { kind: 'unavailable', reason: 'there is no move before this one' };
+  if (!node || !parent) return unavailable('noParent');
 
   if (compare === 'previous') {
     const territory = parent.analysis?.territory;
     return territory
       ? { kind: 'previous', territory }
-      : { kind: 'unavailable', reason: 'needs this move and the one before it analyzed' };
+      : unavailable('previousUnanalyzed');
   }
 
   const best = parent.analysis?.moves?.find((move) => move.order === 0);
   if (!best || best.x < 0 || best.y < 0) {
-    return { kind: 'unavailable', reason: 'needs the previous position analyzed, so the engine has a move to compare' };
+    return unavailable('bestUnknown');
   }
   if (node.move && node.move.x === best.x && node.move.y === best.y) {
-    return { kind: 'unavailable', reason: 'this is the engine\u2019s move' };
+    return unavailable('isBest');
   }
   const sibling = (parent.children ?? []).find(
     (child) => child !== node && child.move?.x === best.x && child.move?.y === best.y
   );
   const label = formatMove(best.x, best.y);
   if (!sibling) {
-    return { kind: 'unavailable', reason: `play ${label} from the previous move to compare against it` };
+    return unavailable('bestNotPlayed', label);
   }
   const territory = sibling.analysis?.territory;
-  if (!territory) return { kind: 'unavailable', reason: `${label} is not analyzed yet` };
+  if (!territory) return unavailable('bestUnanalyzed', label);
   return { kind: 'best', territory, label };
 }
 
@@ -202,11 +228,33 @@ export function swingAlpha(value: number, peak: number): number {
  * not a score -- "8 points toward Black" beside a score readout saying White
  * leads is the exact confusion the header exists to avoid.
  */
-export function describeTerritorySwing(swing: TerritorySwing | null): string | null {
+export function describeTerritorySwing(swing: TerritorySwing | null, locale: AppLocaleId = 'en'): string | null {
   if (!hasVisibleSwing(swing)) return null;
   const { towardBlack, towardWhite } = swing;
-  const noun = (n: number) => (n === 1 ? 'intersection' : 'intersections');
-  if (towardWhite === 0) return `${towardBlack} ${noun(towardBlack)} toward Black`;
-  if (towardBlack === 0) return `${towardWhite} ${noun(towardWhite)} toward White`;
-  return `${towardBlack} ${noun(towardBlack)} toward Black, ${towardWhite} toward White`;
+  if (towardWhite === 0) return translatePlural(locale, 'swing.towardBlack', towardBlack, { count: towardBlack });
+  if (towardBlack === 0) return translatePlural(locale, 'swing.towardWhite', towardWhite, { count: towardWhite });
+  return translatePlural(locale, 'swing.towardBoth', towardBlack, { count: towardBlack, white: towardWhite });
+}
+
+/**
+ * The Swing chip's tooltip, in `locale`: what the move that reached `node`
+ * changed, or why there is nothing to show. A string, so a store subscriber
+ * re-renders only when the text changes. `selectSwingSummary` in the store is
+ * the English original.
+ */
+export function summarizeSwing(
+  node: SwingNode | null | undefined,
+  compare: 'previous' | 'best',
+  formatMove: (x: number, y: number) => string,
+  locale: AppLocaleId
+): string {
+  const baseline = resolveSwingBaseline(node, compare, formatMove);
+  if (baseline.kind === 'unavailable') return swingReasonText(baseline.why, baseline.label, locale);
+  const after = node?.analysis?.territory;
+  if (!after) return translate(locale, 'swing.reason.currentUnanalyzed');
+  const summary =
+    describeTerritorySwing(computeTerritorySwing(baseline.territory, after), locale) ?? translate(locale, 'swing.nothingMoved');
+  return baseline.kind === 'best'
+    ? translate(locale, 'swing.vsBest', { move: baseline.label, summary })
+    : translate(locale, 'swing.vsPrevious', { summary });
 }

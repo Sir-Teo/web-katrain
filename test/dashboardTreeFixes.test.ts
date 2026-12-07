@@ -61,7 +61,7 @@ describe('desktop dashboard', () => {
 
   it('recomputes the Swing tooltip when analysis lands on the same node', () => {
     const source = read('src/components/dashboard/DesktopDashboard.tsx');
-    expect(source).toContain('useGameStore((state) => selectSwingSummary(state, boardSize))');
+    expect(source).toContain('summarizeSwing(state.currentNode, state.settings.analysisSwingCompare');
 
     useGameStore.getState().loadGame(parseSgf('(;GM[1]SZ[9];B[cc])'));
     useGameStore.getState().updateSettings({ analysisSwingCompare: 'previous' });

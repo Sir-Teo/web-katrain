@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { en } from '../src/i18n/messages/en';
 import { getDashboardLayoutMode } from '../src/utils/dashboardLayout';
+import { readEnglishSource } from './helpers/englishSource';
 
 describe('desktop dashboard layout', () => {
   it('uses the expected visual layout breakpoints', () => {
@@ -64,7 +65,7 @@ describe('desktop dashboard layout', () => {
     // a light mock, brighter on the three dark themes than the --line-strong
     // every neighbour uses, and a wash on the light one. The file already had
     // the shape for this one rule above, on .pbtn.danger.
-    const dashboardSource = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
+    const dashboardSource = readEnglishSource('src/components/dashboard/DesktopDashboard.tsx');
     const css = readFileSync('src/components/dashboard/dashboard.css', 'utf8');
 
     expect(dashboardSource).toContain('<button type="button" className="tbtn danger" title="Resign"');
@@ -82,7 +83,7 @@ describe('desktop dashboard layout', () => {
   });
 
   it('keeps the board-first Library affordance visibly discoverable', () => {
-    const dashboardSource = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
+    const dashboardSource = readEnglishSource('src/components/dashboard/DesktopDashboard.tsx');
     const css = readFileSync('src/components/dashboard/dashboard.css', 'utf8');
 
     expect(dashboardSource).toContain('!libraryOpen && <span className="edge-toggle-label">Library</span>');
@@ -94,7 +95,7 @@ describe('desktop dashboard layout', () => {
     // A collapsed panel leaves a 24px sliver on the edge. Library carried a
     // word on it; analysis, game info and metrics carried only a chevron and a
     // tooltip, so what they brought back was a guess.
-    const dashboardSource = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
+    const dashboardSource = readEnglishSource('src/components/dashboard/DesktopDashboard.tsx');
     const css = readFileSync('src/components/dashboard/dashboard.css', 'utf8');
 
     expect(dashboardSource).toContain('!sidebarOpen && <span className="edge-toggle-label">Analysis</span>');
@@ -111,7 +112,7 @@ describe('desktop dashboard layout', () => {
   });
 
   it('keeps first-run actions in a compact, non-overlapping board rail', () => {
-    const dashboardSource = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
+    const dashboardSource = readEnglishSource('src/components/dashboard/DesktopDashboard.tsx');
     const css = readFileSync('src/components/dashboard/dashboard.css', 'utf8');
 
     expect(dashboardSource).toContain('data-dashboard-hero="true"');
@@ -251,7 +252,7 @@ describe('desktop dashboard layout', () => {
   });
 
   it('keeps desktop move-number editing keyboard-local and bounded', () => {
-    const dashboardSource = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
+    const dashboardSource = readEnglishSource('src/components/dashboard/DesktopDashboard.tsx');
     const moveCounterStart = dashboardSource.indexOf('<div className="move-counter">');
     const moveCounterEnd = dashboardSource.indexOf('<div className="navgroup">', moveCounterStart);
     const moveCounterBlock = dashboardSource.slice(moveCounterStart, moveCounterEnd);
@@ -300,7 +301,7 @@ describe('desktop dashboard layout', () => {
   });
 
   it('labels visible dashboard tree and analysis toolbar controls', () => {
-    const dashboardSource = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
+    const dashboardSource = readEnglishSource('src/components/dashboard/DesktopDashboard.tsx');
     const gameTreeStart = dashboardSource.indexOf('{/* Game tree */}');
     const analysisStart = dashboardSource.indexOf('{/* Analysis */}', gameTreeStart);
     const notesStart = dashboardSource.indexOf('{/* Comment / notes */}', analysisStart);

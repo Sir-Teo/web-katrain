@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ReviewGameEntryView, type ReviewGameEntryViewProps } from '../src/components/ReviewGameEntry';
 import { layoutSource } from './helpers/sourceFiles';
+import { readEnglishSource } from './helpers/englishSource';
 
 const noop = () => undefined;
 const render = (props: Partial<ReviewGameEntryViewProps> = {}) =>
@@ -68,7 +69,7 @@ describe('the Review game entry', () => {
 
 describe('Review game is the single prominent way in', () => {
   it('heads the desktop dashboard’s analysis section, with the old actions under More', () => {
-    const source = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
+    const source = readEnglishSource('src/components/dashboard/DesktopDashboard.tsx');
     const entry = source.indexOf('<ReviewGameEntry');
     const block = source.slice(entry, source.indexOf('{/* Mounted whether or not a review runs', entry));
 

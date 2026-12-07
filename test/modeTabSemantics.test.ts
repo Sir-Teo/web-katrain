@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { readEnglishSource } from './helpers/englishSource';
 
 describe('desktop sidebar mode switcher', () => {
-  const source = () => readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
+  const source = () => readEnglishSource('src/components/dashboard/DesktopDashboard.tsx');
 
   it('says which mode is on, not just which one looks on', () => {
     const text = source();

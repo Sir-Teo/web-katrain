@@ -1,16 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { en } from '../src/i18n/messages/en';
+import { readEnglishSource } from './helpers/englishSource';
 
 const read = (path: string) => readFileSync(path, 'utf8');
 
-/** A surface's source with its catalog lookups, t('key'), read as their English. */
-const readWithEnglish = (path: string) =>
-  read(path).replace(/\bt\('([^']+)'\)/g, (call, key: string) => (en as Record<string, string>)[key] ?? call);
-
-const desktop = read('src/components/dashboard/DesktopDashboard.tsx');
-const mobileTools = readWithEnglish('src/components/layout/TopControlBar.tsx');
-const menuDrawer = readWithEnglish('src/components/layout/MenuDrawer.tsx');
+const desktop = readEnglishSource('src/components/dashboard/DesktopDashboard.tsx');
+const mobileTools = readEnglishSource('src/components/layout/TopControlBar.tsx');
+const menuDrawer = readEnglishSource('src/components/layout/MenuDrawer.tsx');
 
 /**
  * The labels the mobile home prints on its action rows, full and compact. They
