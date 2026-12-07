@@ -6,7 +6,6 @@
  */
 import type { GameRules, GameState, Player, BoardDrawing, GameNode, BoardSize, EditTool } from '../../types';
 import type { ParsedSgf } from '../../utils/sgf';
-import type { GameReviewPhase } from '../../utils/progressiveReview';
 import type { DrillGuessEvaluation, DrillSide, MistakeDrillSession } from '../../utils/mistakeDrill';
 import type { EnginePosition } from '../../utils/guessPosition';
 import type { ReadFirstState } from '../../utils/readFirst';
@@ -17,6 +16,7 @@ import type { PinnedVariation } from '../../utils/pinnedVariations';
 import type { BranchClipboardNode, SegmentProperty } from '../gameTree';
 import type { UiSlice } from './uiSlice';
 import type { AnalysisSlice } from './analysisSlice';
+import type { GameAnalysisSlice } from './gameAnalysisSlice';
 
 export type ApplyEditToolOptions = {
   paintOnly?: boolean;
@@ -39,7 +39,7 @@ export type GuessEvaluationRequest = {
   referenceScoreLead: number;
 };
 
-export interface GameStore extends GameState, UiSlice, AnalysisSlice {
+export interface GameStore extends GameState, UiSlice, AnalysisSlice, GameAnalysisSlice {
   // Tree State
   rootNode: GameNode;
   currentNode: GameNode;
@@ -57,12 +57,6 @@ export interface GameStore extends GameState, UiSlice, AnalysisSlice {
   isSelfplayToEnd: boolean;
   /** Progress of a KaTrain-style "set up position" generation, or null when idle. */
   setupPositionProgress: { move: number; untilMove: number } | null;
-  isGameAnalysisRunning: boolean;
-  gameAnalysisType: 'quick' | 'fast' | 'full' | 'review' | null;
-  /** Which phase of "Review game" is running (utils/progressiveReview); null for any other run. */
-  gameAnalysisPhase: GameReviewPhase | null;
-  gameAnalysisDone: number;
-  gameAnalysisTotal: number;
   isAiPlaying: boolean;
   aiColor: Player | null;
   isTeachMode: boolean;
@@ -225,18 +219,12 @@ export interface GameStore extends GameState, UiSlice, AnalysisSlice {
   stopSelfplayToEnd: () => void;
   generateSetupPosition: (opts: { untilMove: number; targetAdvantage: number }) => void;
   stopSetupPositionGeneration: () => void;
-  startQuickGameAnalysis: () => void;
-  startFastGameAnalysis: (opts?: { moveRange?: [number, number] | null }) => void;
-  /** "Review game": a shallow pass over every move, then the key moves deeper (utils/progressiveReview). */
-  startGameReview: () => void;
   /**
    * Fills the open line from stored evaluations without searching, as Batch
    * review left them. With `reviewed`, a line it fills completely counts as
    * reviewed, and "Review game" is not offered for it again.
    */
   restorePersistedReview: (opts?: { reviewed?: boolean }) => Promise<number>;
-  startFullGameAnalysis: (opts: { visits: number; moveRange?: [number, number] | null; mistakesOnly?: boolean }) => void;
-  stopGameAnalysis: () => void;
   setKomi: (komi: number) => void;
   setHandicap: (handicap: number) => void;
   setRootProperty: (key: string, value: string) => void;
