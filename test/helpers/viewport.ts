@@ -12,3 +12,10 @@ export const setViewport = (width: number, height: number) => {
 
 /** happy-dom's own default, the desktop shell. */
 export const resetViewport = () => setViewport(1024, 768);
+
+type HappyDomSettings = { happyDOM: { settings: { device: { mediaType: string } } } };
+
+/** Which media happy-dom matches `@media print` / `screen` against. */
+export const setMediaType = (mediaType: 'screen' | 'print') => {
+  (window as unknown as HappyDomSettings).happyDOM.settings.device.mediaType = mediaType;
+};

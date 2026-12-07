@@ -1,8 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { createElement } from 'react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { GuessMoveModal } from '../src/components/GuessMoveModal';
 import { useGameStore } from '../src/store/gameStore';
 import { getCurrentLineNodes } from '../src/utils/branchNavigation';
 import { buildKifuDiagrams } from '../src/utils/kifuDiagrams';
+import { reviewedTwelveMoveGame } from './helpers/reviewedGame';
+import { loadReviewedGameIntoStore } from './helpers/storeGame';
 
 describe('a kifu diagram opens on the position before its first move', () => {
   it('keeps an earlier stone that a move in the range captures', () => {
@@ -28,11 +33,32 @@ describe('a kifu diagram opens on the position before its first move', () => {
 });
 
 describe('Guess the Move', () => {
+  afterEach(cleanup);
+
   it('ignores a click on a point that already holds a stone', () => {
-    const source = readFileSync('src/components/GuessMoveModal.tsx', 'utf8');
-    const handler = source.slice(source.indexOf('const handleGuess'), source.indexOf('const handleShowAnswer'));
+    act(() => {
+      useGameStore.getState().resetGame();
+      useGameStore.setState({ isAnalysisMode: false });
+      loadReviewedGameIntoStore();
+    });
+    const { container } = render(
+      createElement(GuessMoveModal, { onClose: () => undefined, onBrowseProGames: () => undefined, onOpenSgf: () => undefined }),
+    );
+    // Past the opening move, so the board holds a stone to slip onto.
+    fireEvent.click(screen.getByRole('button', { name: 'Next move' }));
+    const hits = [...container.querySelectorAll('svg circle[fill="transparent"]')];
+    const size = Math.round(Math.sqrt(hits.length));
+    const first = reviewedTwelveMoveGame().nodes[0]!.move!;
+    const stats = () => container.querySelector('[data-guess-move-stats="true"]')!.textContent;
 
     // Every point is a click target; a tap on a stone was graded and counted.
-    expect(handler).toMatch(/if \(current\.board\[y\]\?\.\[x\]\) return;[\s\S]*scoreGuess/);
+    fireEvent.click(hits[first.y * size + first.x]!);
+    expect(stats()).not.toContain('Correct:');
+    expect(screen.getByRole('button', { name: 'Show answer' })).toBeTruthy();
+
+    // An empty point is a guess.
+    const empty = hits.findIndex((_, i) => i !== first.y * size + first.x);
+    fireEvent.click(hits[empty]!);
+    expect(stats()).toContain('Correct: 0/1');
   });
 });
