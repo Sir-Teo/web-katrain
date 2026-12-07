@@ -17,6 +17,7 @@ import type { BranchClipboardNode, SegmentProperty } from '../gameTree';
 import type { UiSlice } from './uiSlice';
 import type { AnalysisSlice } from './analysisSlice';
 import type { GameAnalysisSlice } from './gameAnalysisSlice';
+import type { AiSlice } from './aiSlice';
 
 export type ApplyEditToolOptions = {
   paintOnly?: boolean;
@@ -39,7 +40,7 @@ export type GuessEvaluationRequest = {
   referenceScoreLead: number;
 };
 
-export interface GameStore extends GameState, UiSlice, AnalysisSlice, GameAnalysisSlice {
+export interface GameStore extends GameState, UiSlice, AnalysisSlice, GameAnalysisSlice, AiSlice {
   // Tree State
   rootNode: GameNode;
   currentNode: GameNode;
@@ -54,11 +55,6 @@ export interface GameStore extends GameState, UiSlice, AnalysisSlice, GameAnalys
   copiedBranch: BranchClipboardNode | null;
   editUndoCount: number;
   editRedoCount: number;
-  isSelfplayToEnd: boolean;
-  /** Progress of a KaTrain-style "set up position" generation, or null when idle. */
-  setupPositionProgress: { move: number; untilMove: number } | null;
-  isAiPlaying: boolean;
-  aiColor: Player | null;
   isTeachMode: boolean;
   /**
    * Set by `loadGame` when an SGF held a move this ruleset rejects.
@@ -120,21 +116,15 @@ export interface GameStore extends GameState, UiSlice, AnalysisSlice, GameAnalys
   /** Step through the engine's line on the board; null hides it. */
   stepGuidedReviewLine: (delta: number | null) => void;
   stopGuidedReview: () => void;
-  /** True while an AI move request is in flight, so the UI can say so. */
-  isAiThinking: boolean;
 
   // Timer (KaTrain-like)
   timerPaused: boolean;
   timerMainTimeUsedSeconds: number; // Shared main time used (KaTrain semantics)
   timerPeriodsUsed: { black: number; white: number }; // Byo-yomi periods used per player
 
-  // Actions
-  toggleAi: (color: Player) => void;
   toggleTeachMode: () => void;
   toggleTimerPaused: () => void;
   playMove: (x: number, y: number, isLoad?: boolean) => void;
-  makeAiMove: (opts?: { force?: boolean }) => void;
-  scheduleAiMove: (delayMs?: number) => void;
   undoMove: () => void; // Go back
   navigateBack: () => void;
   navigateForward: () => void; // Go forward (main branch)
@@ -197,12 +187,6 @@ export interface GameStore extends GameState, UiSlice, AnalysisSlice, GameAnalys
   /** Write the result of a counted game onto the record; see the action. */
   /** True when the result was recorded; false when this was only an estimate. */
   recordCountedResult: (result: string) => boolean;
-  /**
-   * After a finished game against the human-style bot, move it one rank
-   * toward the player when the ladder is on. Returns a sentence saying so, or
-   * null when nothing changed.
-   */
-  adaptHumanBotToResult: (result: string, aiColor: Player | null) => string | null;
   toggleInsertMode: () => void;
   toggleEditMode: () => void;
   setEditTool: (tool: EditTool) => void;
@@ -215,10 +199,6 @@ export interface GameStore extends GameState, UiSlice, AnalysisSlice, GameAnalys
   addSegmentMarkup: (prop: SegmentProperty, sx: number, sy: number, ex: number, ey: number) => void;
   addNodeDrawing: (drawing: BoardDrawing) => void;
   clearNodeDrawings: () => void;
-  selfplayToEnd: () => void;
-  stopSelfplayToEnd: () => void;
-  generateSetupPosition: (opts: { untilMove: number; targetAdvantage: number }) => void;
-  stopSetupPositionGeneration: () => void;
   /**
    * Fills the open line from stored evaluations without searching, as Batch
    * review left them. With `reviewed`, a line it fills completely counts as
