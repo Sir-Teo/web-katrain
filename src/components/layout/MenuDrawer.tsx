@@ -28,7 +28,9 @@ import {
   FaTasks,
   FaChartLine,
 } from 'react-icons/fa';
-import { practiceActionLabel, practiceDueBadgeText } from '../../hooks/usePracticeDue';
+import type { IconType } from 'react-icons';
+import { practiceDueBadgeText } from '../../hooks/usePracticeDue';
+import { buildStudyMenuItems } from '../dashboard/studyMenu';
 import { APP_BUILD_LABEL, APP_COMMIT_URL } from '../../utils/appInfo';
 import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import { useShortcutLabels } from '../../hooks/useShortcutLabels';
@@ -43,6 +45,19 @@ import type { AppLocaleId, BoardSize } from '../../types';
 
 const MENU_DRAWER_SHORTCUT_IDS = ['new-game', 'save-sgf', 'save-library', 'open-sgf', 'copy-sgf', 'paste-sgf', 'command-palette', 'settings-modal', 'keyboard-help'] as const;
 
+const STUDY_ICONS: Record<string, IconType> = {
+  lessons: FaGraduationCap,
+  'score-quiz': FaBalanceScale,
+  'drill-mistakes': FaRedo,
+  practice: FaLayerGroup,
+  'batch-review': FaTasks,
+  progress: FaChartLine,
+  'guess-move': FaBullseye,
+  problems: FaPuzzlePiece,
+  'rank-ladder': FaTrophy,
+  'pro-games': FaBook,
+};
+
 const menuActionGrid = 'grid grid-cols-2 overflow-hidden rounded-lg border border-[var(--ui-border)] bg-[var(--ui-panel)]';
 const menuAction = 'flex min-h-11 min-w-0 w-full items-center gap-2 bg-[var(--ui-panel)] px-3 py-2 text-left hover:bg-[var(--ui-surface-2)]';
 
@@ -54,7 +69,8 @@ interface MenuDrawerProps {
   onQuickNewGame: () => void;
   onNewGame: () => void;
   onSave: () => void;
-  saveLabel?: string;
+  /** Layout's save action: to the Library file the game came from, or a download. */
+  saveLabel?: 'Save to Library' | 'Save SGF';
   onSaveToLibrary: () => void;
   onLoad: () => void;
   onScanBoard: () => void;
@@ -133,8 +149,25 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
   onOpenRecent,
 }) => {
   const shortcutLabels = useShortcutLabels(MENU_DRAWER_SHORTCUT_IDS);
-  const quickNewGameWarning = getQuickNewGameWarning(quickNewGameBoardSize, quickNewGameHandicap);
   const t = useT();
+  const quickNewGameWarning = getQuickNewGameWarning(quickNewGameBoardSize, quickNewGameHandicap, t.locale);
+  const withShortcut = (label: string, id: (typeof MENU_DRAWER_SHORTCUT_IDS)[number]) =>
+    t('shortcut.keyboardLabel', { label, shortcut: shortcutLabels[id] });
+  const saveText = saveLabel === 'Save to Library' ? t('save.toLibrary') : t('dashboard.saveSgf');
+  // The same list, in the same order, as the desktop Study menu.
+  const studyItems = buildStudyMenuItems({
+    onLessons,
+    onScoreQuiz,
+    onDrillMistakes,
+    onPractice,
+    practiceDueCount,
+    onBatchReview,
+    onProgress,
+    onGuessMove,
+    onProblem,
+    onRankLadder,
+    onProGames,
+  }, t.locale);
   // As in LanguageSwitcher: the select shows the language on screen, and a
   // stored language with no translation yet is named underneath instead.
   const renderedLocale = resolveRenderedLocale(appLocale);
@@ -251,7 +284,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
         >
           <div className="min-w-0">
             <h2 className="text-lg font-semibold" id="menu-title">
-              Menu
+              {t('topBar.menu')}
             </h2>
             <div className="mt-1 text-[0.6875rem] ui-text-faint">
               {APP_COMMIT_URL ? (
@@ -260,8 +293,8 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                   target="_blank"
                   rel="noopener noreferrer"
                   className="block max-w-full truncate hover:text-[var(--ui-text)]"
-                  title={`Open build commit: ${APP_BUILD_LABEL}`}
-                  aria-label={`Open build commit ${APP_BUILD_LABEL}`}
+                  title={t('dashboard.view.buildTitle', { build: APP_BUILD_LABEL })}
+                  aria-label={t('dashboard.view.buildLabel', { build: APP_BUILD_LABEL })}
                   data-menu-build-link="true"
                 >
                   {APP_BUILD_LABEL}
@@ -279,15 +312,15 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
               focusInputMode === 'pointer' ? 'menu-drawer-pointer-focus' : '',
             ].join(' ')}
             onClick={onClose}
-            aria-label="Close menu"
+            aria-label={t('menu.close')}
           >
             <FaTimes aria-hidden="true" />
           </button>
         </div>
 
-        <nav className="space-y-4" aria-label="Main menu" data-menu-nav="true">
+        <nav className="space-y-4" aria-label={t('menu.nav')} data-menu-nav="true">
           <div>
-            <div className="px-3 text-xs uppercase tracking-wide ui-text-faint mb-2">Game</div>
+            <div className="px-3 text-xs uppercase tracking-wide ui-text-faint mb-2">{t('menu.group.game')}</div>
             <div className={menuActionGrid} data-menu-action-grid="game">
               {onHome && (
                 <button
@@ -297,10 +330,10 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                     onHome();
                     onClose();
                   }}
-                  aria-label="Open home"
+                  aria-label={t('menu.openHome')}
                 >
                   <span className="flex items-center gap-2">
-                    <FaHome aria-hidden="true" /> Home
+                    <FaHome aria-hidden="true" /> {t('menu.home')}
                   </span>
                 </button>
               )}
@@ -315,9 +348,9 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 title={quickNewGameWarning}
               >
                 <span className="flex min-w-0 items-center gap-2">
-                  <FaBolt className="shrink-0" aria-hidden="true" /> Quick new game
+                  <FaBolt className="shrink-0" aria-hidden="true" /> {t('home.action.quickNewGame')}
                 </span>
-                <span className="mobile-shortcut-hint text-xs ui-text-faint">Defaults</span>
+                <span className="mobile-shortcut-hint text-xs ui-text-faint">{t('menu.defaults')}</span>
               </button>
               <button
                 type="button"
@@ -326,10 +359,10 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                   onNewGame();
                   onClose();
                 }}
-                aria-label={`New game, keyboard shortcut ${shortcutLabels['new-game']}`}
+                aria-label={withShortcut(t('home.action.newGame'), 'new-game')}
               >
                 <span className="flex min-w-0 items-center gap-2">
-                  <FaPlay className="shrink-0" aria-hidden="true" /> New game
+                  <FaPlay className="shrink-0" aria-hidden="true" /> {t('home.action.newGame')}
                 </span>
                 <kbd className="mobile-shortcut-hint text-xs ui-text-faint">{shortcutLabels['new-game']}</kbd>
               </button>
@@ -340,10 +373,10 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                   onSave();
                   onClose();
                 }}
-                aria-label={`${saveLabel}, keyboard shortcut ${shortcutLabels['save-sgf']}`}
+                aria-label={withShortcut(saveText, 'save-sgf')}
               >
                 <span className="flex min-w-0 items-center gap-2">
-                  <FaSave className="shrink-0" aria-hidden="true" /> {saveLabel}
+                  <FaSave className="shrink-0" aria-hidden="true" /> {saveText}
                 </span>
                 <kbd className="mobile-shortcut-hint text-xs ui-text-faint">{shortcutLabels['save-sgf']}</kbd>
               </button>
@@ -354,10 +387,10 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                   onSaveToLibrary();
                   onClose();
                 }}
-                aria-label={`Save a copy to Library, keyboard shortcut ${shortcutLabels['save-library']}`}
+                aria-label={withShortcut(t('menu.saveCopy'), 'save-library')}
               >
                 <span className="flex min-w-0 items-center gap-2">
-                  <FaBook className="shrink-0" aria-hidden="true" /> Save copy to library
+                  <FaBook className="shrink-0" aria-hidden="true" /> {t('home.action.saveCopy')}
                 </span>
                 <kbd className="mobile-shortcut-hint text-xs ui-text-faint">{shortcutLabels['save-library']}</kbd>
               </button>
@@ -368,10 +401,10 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                   onLoad();
                   onClose();
                 }}
-                aria-label={`Open game (SGF, board photo or model weights), keyboard shortcut ${shortcutLabels['open-sgf']}`}
+                aria-label={withShortcut(t('dashboard.openGame'), 'open-sgf')}
               >
                 <span className="flex min-w-0 items-center gap-2">
-                  <FaFolderOpen className="shrink-0" aria-hidden="true" /> Open game
+                  <FaFolderOpen className="shrink-0" aria-hidden="true" /> {t('home.action.openGame')}
                 </span>
                 <kbd className="mobile-shortcut-hint text-xs ui-text-faint">{shortcutLabels['open-sgf']}</kbd>
               </button>
@@ -384,13 +417,13 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 }}
               >
                 <span className="flex min-w-0 items-center gap-2">
-                  <FaCamera className="shrink-0" aria-hidden="true" /> Board from photo
+                  <FaCamera className="shrink-0" aria-hidden="true" /> {t('home.action.photoBoard')}
                 </span>
               </button>
             </div>
           </div>
           <div>
-            <div className="px-3 text-xs uppercase tracking-wide ui-text-faint mb-2">Edit</div>
+            <div className="px-3 text-xs uppercase tracking-wide ui-text-faint mb-2">{t('menu.group.edit')}</div>
             <div className={menuActionGrid} data-menu-action-grid="edit">
               <button
                 type="button"
@@ -399,10 +432,10 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                   onCopy();
                   onClose();
                 }}
-                aria-label={`Copy SGF, keyboard shortcut ${shortcutLabels['copy-sgf']}`}
+                aria-label={withShortcut(t('home.action.copySgf'), 'copy-sgf')}
               >
                 <span className="flex items-center gap-2">
-                  <FaCopy aria-hidden="true" /> Copy SGF
+                  <FaCopy aria-hidden="true" /> {t('home.action.copySgf')}
                 </span>
                 <kbd className="mobile-shortcut-hint text-xs ui-text-faint">{shortcutLabels['copy-sgf']}</kbd>
               </button>
@@ -413,10 +446,10 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                   onPaste();
                   onClose();
                 }}
-                aria-label={`Paste SGF or OGS URL, keyboard shortcut ${shortcutLabels['paste-sgf']}`}
+                aria-label={withShortcut(t('menu.pasteSgf'), 'paste-sgf')}
               >
                 <span className="flex items-center gap-2">
-                  <FaPaste aria-hidden="true" /> Paste SGF / OGS
+                  <FaPaste aria-hidden="true" /> {t('home.action.pasteSgf')}
                 </span>
                 <kbd className="mobile-shortcut-hint text-xs ui-text-faint">{shortcutLabels['paste-sgf']}</kbd>
               </button>
@@ -433,7 +466,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 }}
               >
                 <span className="flex min-w-0 items-center gap-2">
-                  <FaLink className="shrink-0" aria-hidden="true" /> Copy share link
+                  <FaLink className="shrink-0" aria-hidden="true" /> {t('dashboard.file.copyLink')}
                 </span>
               </button>
               <button
@@ -445,7 +478,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 }}
               >
                 <span className="flex min-w-0 items-center gap-2">
-                  <FaImage className="shrink-0" aria-hidden="true" /> Copy board image
+                  <FaImage className="shrink-0" aria-hidden="true" /> {t('dashboard.file.copyImage')}
                 </span>
               </button>
               {/* Spans the row: the label is longer than any above it, and a
@@ -460,149 +493,43 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 }}
               >
                 <span className="flex items-center gap-2">
-                  <FaAlignLeft aria-hidden="true" /> Copy position as text
+                  <FaAlignLeft aria-hidden="true" /> {t('dashboard.file.copyText')}
                 </span>
               </button>
             </div>
           </div>
-          {(onLessons || onScoreQuiz || onRankLadder || onProGames || onGuessMove || onProblem || onDrillMistakes || onPractice || onBatchReview || onProgress) && (
+          {studyItems.length > 0 && (
             <div>
-              <div className="px-3 text-xs uppercase tracking-wide ui-text-faint mb-2">Study &amp; practice</div>
+              <div className="px-3 text-xs uppercase tracking-wide ui-text-faint mb-2">{t('menu.group.study')}</div>
               <div className={menuActionGrid} data-menu-action-grid="study">
-                {onLessons && (
-                  <button
-                    type="button"
-                    className={menuAction}
-                    onClick={() => {
-                      onLessons();
-                      onClose();
-                    }}
-                  >
-                    <FaGraduationCap aria-hidden="true" /> Learn Go
-                  </button>
-                )}
-                {onScoreQuiz && (
-                  <button
-                    type="button"
-                    className={menuAction}
-                    onClick={() => {
-                      onScoreQuiz();
-                      onClose();
-                    }}
-                  >
-                    <FaBalanceScale aria-hidden="true" /> Score quiz
-                  </button>
-                )}
-                {onDrillMistakes && (
-                  <button
-                    type="button"
-                    className={menuAction}
-                    title="Replay your mistakes with the answer hidden and find a better move"
-                    onClick={() => {
-                      onDrillMistakes();
-                      onClose();
-                    }}
-                  >
-                    <FaRedo aria-hidden="true" /> Drill mistakes
-                  </button>
-                )}
-                {onPractice && (
-                  <button
-                    type="button"
-                    className={menuAction}
-                    title="Positions you missed or saved, back on a schedule"
-                    aria-label={practiceActionLabel('Practice', practiceDueCount)}
-                    data-menu-practice="true"
-                    onClick={() => {
-                      onPractice();
-                      onClose();
-                    }}
-                  >
-                    <FaLayerGroup aria-hidden="true" /> Practice
-                    {practiceDueBadgeText(practiceDueCount) && (
-                      <span className="practice-due-badge ml-auto" aria-hidden="true">{practiceDueBadgeText(practiceDueCount)}</span>
-                    )}
-                  </button>
-                )}
-                {onBatchReview && (
-                  <button
-                    type="button"
-                    className={menuAction}
-                    title="Review several games in the background and keep their puzzles"
-                    onClick={() => {
-                      onBatchReview();
-                      onClose();
-                    }}
-                  >
-                    <FaTasks aria-hidden="true" /> Batch review
-                  </button>
-                )}
-                {onProgress && (
-                  <button
-                    type="button"
-                    className={menuAction}
-                    title="Accuracy, mistakes and level across your reviewed games"
-                    onClick={() => {
-                      onProgress();
-                      onClose();
-                    }}
-                  >
-                    <FaChartLine aria-hidden="true" /> Progress
-                  </button>
-                )}
-                {onGuessMove && (
-                  <button
-                    type="button"
-                    className={menuAction}
-                    onClick={() => {
-                      onGuessMove();
-                      onClose();
-                    }}
-                  >
-                    <FaBullseye aria-hidden="true" /> Guess the move
-                  </button>
-                )}
-                {onProblem && (
-                  <button
-                    type="button"
-                    className={menuAction}
-                    onClick={() => {
-                      onProblem();
-                      onClose();
-                    }}
-                  >
-                    <FaPuzzlePiece aria-hidden="true" /> Problem practice
-                  </button>
-                )}
-                {onRankLadder && (
-                  <button
-                    type="button"
-                    className={menuAction}
-                    onClick={() => {
-                      onRankLadder();
-                      onClose();
-                    }}
-                  >
-                    <FaTrophy aria-hidden="true" /> Rank ladder
-                  </button>
-                )}
-                {onProGames && (
-                  <button
-                    type="button"
-                    className={menuAction}
-                    onClick={() => {
-                      onProGames();
-                      onClose();
-                    }}
-                  >
-                    <FaBook aria-hidden="true" /> Pro game library
-                  </button>
-                )}
+                {studyItems.map((item) => {
+                  const Icon = STUDY_ICONS[item.id] ?? FaBook;
+                  const badge = item.id === 'practice' ? practiceDueBadgeText(practiceDueCount, t.locale) : null;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={menuAction}
+                      title={item.title}
+                      aria-label={item.ariaLabel}
+                      data-menu-practice={item.id === 'practice' ? 'true' : undefined}
+                      onClick={() => {
+                        item.run();
+                        onClose();
+                      }}
+                    >
+                      <Icon aria-hidden="true" /> {item.label}
+                      {badge && (
+                        <span className="practice-due-badge ml-auto" aria-hidden="true">{badge}</span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
           <div>
-            <div className="px-3 text-xs uppercase tracking-wide ui-text-faint mb-2">Settings</div>
+            <div className="px-3 text-xs uppercase tracking-wide ui-text-faint mb-2">{t('home.action.settings')}</div>
             <label htmlFor="menu-app-locale" className="w-full flex items-center justify-between gap-3 px-3 py-2 rounded">
               <span className="flex min-w-0 flex-col">
                 <span className="text-sm text-[var(--ui-text)]">{t('language.heading')}</span>
@@ -636,10 +563,10 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                   onCommandPalette();
                   onClose();
                 }}
-                aria-label={`Open command palette, keyboard shortcut ${shortcutLabels['command-palette']}`}
+                aria-label={withShortcut(t('menu.openCommandPalette'), 'command-palette')}
               >
                 <span className="flex items-center gap-2">
-                  <FaSearch aria-hidden="true" /> Command palette
+                  <FaSearch aria-hidden="true" /> {t('dashboard.commandPalette')}
                 </span>
                 <kbd className="mobile-shortcut-hint text-xs ui-text-faint">{shortcutLabels['command-palette']}</kbd>
               </button>
@@ -650,10 +577,10 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                   onSettings();
                   onClose();
                 }}
-                aria-label={`Open settings, keyboard shortcut ${shortcutLabels['settings-modal']}`}
+                aria-label={withShortcut(t('menu.openSettings'), 'settings-modal')}
               >
                 <span className="flex items-center gap-2">
-                  <FaCog aria-hidden="true" /> Settings
+                  <FaCog aria-hidden="true" /> {t('home.action.settings')}
                 </span>
                 <kbd className="mobile-shortcut-hint text-xs ui-text-faint">{shortcutLabels['settings-modal']}</kbd>
               </button>
@@ -664,10 +591,10 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                   onKeyboardHelp();
                   onClose();
                 }}
-                aria-label={`Open keyboard shortcuts, keyboard shortcut ${shortcutLabels['keyboard-help']}`}
+                aria-label={withShortcut(t('menu.openShortcuts'), 'keyboard-help')}
               >
                 <span className="flex items-center gap-2">
-                  <FaKeyboard aria-hidden="true" /> Keyboard shortcuts
+                  <FaKeyboard aria-hidden="true" /> {t('dashboard.help.shortcuts')}
                 </span>
                 <kbd className="mobile-shortcut-hint text-xs ui-text-faint">{shortcutLabels['keyboard-help']}</kbd>
               </button>
@@ -678,12 +605,12 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                   onAbout();
                   onClose();
                 }}
-                aria-label="Open about dialog"
+                aria-label={t('menu.openAbout')}
               >
                 <span className="flex items-center gap-2">
-                  <FaInfoCircle aria-hidden="true" /> About
+                  <FaInfoCircle aria-hidden="true" /> {t('topBar.about')}
                 </span>
-                <span className="text-xs ui-text-faint">Build</span>
+                <span className="text-xs ui-text-faint">{t('topBar.build')}</span>
               </button>
               {/* The install card leaves on its own after a few seconds; this
                   keeps it reachable. Dispatched inside the click, so the
@@ -699,7 +626,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                   data-menu-install-app="true"
                 >
                   <span className="flex items-center gap-2">
-                    <FaDownload aria-hidden="true" /> Install app
+                    <FaDownload aria-hidden="true" /> {t('menu.installApp')}
                   </span>
                 </button>
               )}
@@ -709,7 +636,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
 
         {recentItems.length > 0 && onOpenRecent && (
           <div className="mt-2 border-t border-[var(--ui-border)] pt-2 space-y-2" data-menu-recent="true">
-            <div className="text-xs ui-text-faint px-3 uppercase tracking-wide">{recentKind === 'featured' ? 'Famous games' : 'Recent'}</div>
+            <div className="text-xs ui-text-faint px-3 uppercase tracking-wide">{recentKind === 'featured' ? t('home.heading.featured') : t('home.heading.recent')}</div>
             <div className="space-y-1">
               {recentItems.slice(0, 3).map((item) => (
                 <button
@@ -721,9 +648,9 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                     onClose();
                   }}
                 >
-                  <div className="truncate">{item.name || 'Untitled game'}</div>
+                  <div className="truncate">{item.name || t('home.recent.untitled')}</div>
                   <div className="text-[0.6875rem] ui-text-faint">
-                    {formatRecentLibraryFileDetail(item, recentKind)}
+                    {formatRecentLibraryFileDetail(item, recentKind, t.locale)}
                   </div>
                 </button>
               ))}

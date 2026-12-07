@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { en } from '../src/i18n/messages/en';
 
 // Components that render on both desktop and mobile cannot name a gesture: on a
 // phone "click" is wrong, and on a desktop "tap" is. Device-specific components
@@ -43,8 +44,8 @@ describe('device-specific components use their own device\'s word', () => {
     // dashboard never imports it, so "Tap" is right and "click" was the outlier.
     expect(layout).toContain('<TopControlBar');
     expect(readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8')).not.toContain('TopControlBar');
-    expect(bar).toContain('Region of interest active (tap to clear)');
-    expect(bar).not.toContain('(click to clear)');
+    expect(bar).toContain("t('topBar.roiTitle')");
+    expect(en['topBar.roiTitle']).toBe('Region of interest active (tap to clear)');
   });
 
   it('the library empty state offers a control a phone actually has', () => {

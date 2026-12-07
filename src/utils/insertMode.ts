@@ -1,4 +1,5 @@
-import type { GameNode } from '../types';
+import { translate, translatePlural } from '../i18n/translate';
+import type { AppLocaleId, GameNode } from '../types';
 
 /**
  * How many moves have been inserted since insert mode opened.
@@ -37,30 +38,14 @@ export interface InsertProgress {
  * reports that afterwards; this is the same fact offered while there is still
  * something the reader can do about it, which is one more move.
  */
-export function describeInsertProgress(count: number): InsertProgress {
+export function describeInsertProgress(count: number, locale: AppLocaleId = 'en'): InsertProgress {
   const safe = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
   if (safe === 0) {
-    return {
-      label: 'Insert',
-      warn: false,
-      title: 'Insert mode: play the moves to insert, then leave insert mode to '
-        + 'copy the rest of the game after them.',
-    };
+    return { label: translate(locale, 'insert.chip'), warn: false, title: translate(locale, 'insert.title.none') };
   }
-  const moves = `${safe} move${safe === 1 ? '' : 's'}`;
+  const label = translate(locale, 'insert.chipCount', { count: safe });
   if (safe % 2 === 1) {
-    return {
-      label: `Insert ${safe}`,
-      warn: true,
-      title: `Insert mode: ${moves} inserted. Leaving now puts the rest of the game `
-        + 'on the other color, so none of it will follow. Insert one more to carry '
-        + 'the continuation with you.',
-    };
+    return { label, warn: true, title: translatePlural(locale, 'insert.title.odd', safe, { count: safe }) };
   }
-  return {
-    label: `Insert ${safe}`,
-    warn: false,
-    title: `Insert mode: ${moves} inserted. Leaving now copies the rest of the game `
-      + 'after them.',
-  };
+  return { label, warn: false, title: translate(locale, 'insert.title.even', { count: safe }) };
 }

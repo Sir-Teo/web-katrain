@@ -11,7 +11,7 @@ describe('region select on touch', () => {
     // rendered, and cancelSelectRegionOfInterest had exactly one caller: the
     // Escape key. On touch that made region select enterable but not leavable.
     expect(text).toContain('if (isSelectingRegionOfInterest) cancelSelectRegionOfInterest();');
-    expect(text).toContain("isSelectingRegionOfInterest ? 'Cancel region select' : 'Select region'");
+    expect(text).toContain("isSelectingRegionOfInterest ? t('tools.cancelRegion') : t('tools.selectRegion')");
     expect(text).toContain('aria-pressed={isSelectingRegionOfInterest}');
   });
 
@@ -27,6 +27,6 @@ describe('region select on touch', () => {
     // The two are different actions: cancel abandons the selection, clear drops
     // a region that already exists.
     expect(bar()).toContain('setRegionOfInterest(null)');
-    expect(bar()).toContain('Clear region');
+    expect(bar()).toContain("t('tools.clearRegion')");
   });
 });

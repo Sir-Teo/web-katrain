@@ -18,18 +18,18 @@ describe('mobile analysis actions', () => {
     // caller was the analysis menu, which is guarded by !isMobile inside a
     // component that renders only on mobile — so it never appears.
     expect(toolsSheet()).toContain("analyzeExtra('stop')");
-    expect(toolsSheet()).toContain('Stop analysis');
+    expect(toolsSheet()).toContain("t('tools.stopAnalysis')");
   });
 
   it('offers reset analysis, the other action with no touch route', () => {
     expect(toolsSheet()).toContain('resetCurrentAnalysis()');
-    expect(toolsSheet()).toContain('Reset analysis');
+    expect(toolsSheet()).toContain("t('tools.resetAnalysis')");
   });
 
   it('keeps selfplay next to the control that stops it', () => {
     const sheet = toolsSheet();
 
-    expect(sheet.indexOf('Selfplay to end')).toBeLessThan(sheet.indexOf('Stop analysis'));
+    expect(sheet.indexOf("t('tools.selfplay')")).toBeLessThan(sheet.indexOf("t('tools.stopAnalysis')"));
   });
 });
 
@@ -48,6 +48,6 @@ describe('the analysis popover it replaced', () => {
 
   it('offers clearing the cache, which had no touch route either', () => {
     expect(toolsSheet()).toContain('clearAnalysisCache()');
-    expect(toolsSheet()).toContain('Clear cache');
+    expect(toolsSheet()).toContain("t('tools.clearCache')");
   });
 });

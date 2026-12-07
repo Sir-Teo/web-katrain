@@ -3027,8 +3027,8 @@ export const Layout: React.FC = () => {
   // about it: the continuation can only follow an even number of inserted
   // moves. The store says so on the way out; this says so on the way through.
   const insertProgress = useMemo(
-    () => describeInsertProgress(countInsertedMoves(currentNode, insertAnchorNodeId)),
-    [currentNode, insertAnchorNodeId],
+    () => describeInsertProgress(countInsertedMoves(currentNode, insertAnchorNodeId), t.locale),
+    [currentNode, insertAnchorNodeId, t.locale],
   );
 
   // One description of the board, and of the scoring strip under it, for both
