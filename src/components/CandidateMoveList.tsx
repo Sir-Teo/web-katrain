@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { shallow } from 'zustand/shallow';
 import { useGameStore } from '../store/gameStore';
 import { copyTextToClipboard } from '../utils/clipboard';
+import { currentTranslator } from '../i18n/useT';
 import { areEngineHintsHidden, isReadFirstHiding } from '../utils/readFirst';
 import { getEffectiveEvalThresholds } from '../utils/studentLevel';
 import type { CandidateMove } from '../types';
@@ -333,7 +334,7 @@ const CandidateMoveListView: React.FC<CandidateMoveListProps> = ({ hoveredKey, o
                           className="cl-pv-action"
                           onClick={() => {
                             void copyTextToClipboard(move.pv!.join(' ')).then((ok) =>
-                              useGameStore.setState({ notification: { message: ok ? 'Variation copied.' : 'Could not copy the variation.', type: ok ? 'success' : 'error' } })
+                              useGameStore.setState({ notification: { message: currentTranslator()(ok ? 'toast.variationCopied' : 'toast.variationCopyFailed'), type: ok ? 'success' : 'error' } })
                             );
                           }}
                         >

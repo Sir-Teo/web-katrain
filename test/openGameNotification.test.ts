@@ -75,7 +75,7 @@ describe('every way of opening a game reports under that operation', () => {
       const handler = between(start, end);
       expect(handler).toMatch(/loadGame\(parsed\);\s*const loadWarning = takeSgfLoadWarning\(\);/);
       expect(handler.indexOf('takeSgfLoadWarning()')).toBeLessThan(handler.indexOf('await importCollectionNotice('));
-      expect(handler).toContain('+ collectionNotice + loadWarning,');
+      expect(handler).toContain('collectionNotice, loadWarning),');
     }
   });
 

@@ -17,7 +17,7 @@ describe('share links that cannot be read', () => {
 
   it('are reported at startup and on a same-tab hash change', () => {
     const layout = readFileSync('src/components/Layout.tsx', 'utf8');
-    expect(layout.match(/toast\(UNREADABLE_SHARE_LINK_MESSAGE, 'error'\)/g)).toHaveLength(2);
+    expect(layout.match(/toast\(t\('toast\.shareLinkUnreadable'\), 'error'\)/g)).toHaveLength(2);
     expect(layout).toContain("window.addEventListener('hashchange', onHashChange);");
     // A tab that already holds a game asks before replacing it.
     expect(layout).toMatch(/const onHashChange = \(\) => \{[\s\S]*?await prepareForGameReplacement\(\)/);

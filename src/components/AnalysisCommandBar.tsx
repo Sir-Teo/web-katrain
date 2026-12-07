@@ -49,6 +49,7 @@ import { getNextMoveQuality, getPlayedMoveQuality } from '../utils/playedMoveQua
 import { copyTextToClipboard } from '../utils/clipboard';
 import { formatEngineErrorReport } from '../utils/engineDiagnostics';
 import { setTimedNotification } from '../utils/timedNotification';
+import { currentTranslator } from '../i18n/useT';
 import { getCurrentLineNodes } from '../utils/branchNavigation';
 import { isReportReadyAnalysis, summarizeAnalysisCoverage } from '../utils/analysisCoverage';
 import { getFastReviewButtonState } from '../utils/fastReviewButtonState';
@@ -272,7 +273,7 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
       error: engineError,
     }));
     setEngineErrorCopied(ok);
-    setTimedNotification(ok ? 'Copied engine error details.' : 'Could not copy engine error details.', ok ? 'success' : 'error');
+    setTimedNotification(currentTranslator()(ok ? 'toast.engineErrorCopied' : 'toast.engineErrorCopyFailed'), ok ? 'success' : 'error');
   }, [engineBackend, engineError, engineModelLabel, engineStatus, modelUrl, requestedBackend]);
 
   const toggleOverlay = (key: keyof AnalysisControlsState) => {
