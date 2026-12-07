@@ -2,7 +2,6 @@ import { joinSentences, translate, translatePlural } from '../i18n/translate';
 import type { AppLocaleId } from '../types';
 import { stripUnsafeFilenameControls } from './filename';
 import { withFailureReason } from './importSummary';
-import { PHOTO_BOARD_UNSUPPORTED_IMAGE_MESSAGE } from './photoBoard';
 import { MAX_SGF_IMPORT_LABEL } from './sgfImportLimits';
 
 export interface LibraryImportCounts {
@@ -109,7 +108,7 @@ function describeImportCounts(counts: LibraryImportCounts, locale: AppLocaleId):
     }
     if (openedPhotoBoard) return { message: translate(locale, 'libraryImport.openedPhoto'), tone: 'info' };
     if (skippedUnsupportedPhotoImages > 0) {
-      return { message: PHOTO_BOARD_UNSUPPORTED_IMAGE_MESSAGE, tone: 'error' };
+      return { message: translate(locale, 'photo.unsupportedImage'), tone: 'error' };
     }
     if (skippedOversizedSgfFiles > 0) {
       return {

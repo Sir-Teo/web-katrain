@@ -1,4 +1,5 @@
-import type { BoardSize, BoardState, Player } from '../types';
+import type { AppLocaleId, BoardSize, BoardState, Player } from '../types';
+import { translate } from '../i18n/translate';
 import { coordinateToSgf } from './sgf';
 import { formatGtpMove } from '../lib/gtp';
 import { applyCapturesInPlace } from './gameLogic';
@@ -24,6 +25,7 @@ export const PHOTO_BOARD_IMAGE_ACCEPT = [
   ...PHOTO_BOARD_IMAGE_EXTENSIONS,
   ...Object.keys(PHOTO_BOARD_CLIPBOARD_EXTENSION_BY_MIME),
 ].join(',');
+/** The English sentence; on screen, `photo.unsupportedImage` in the reader's language. */
 export const PHOTO_BOARD_UNSUPPORTED_IMAGE_MESSAGE =
   `Board photos must be ${PHOTO_BOARD_SUPPORTED_IMAGE_LABEL}.`;
 
@@ -181,20 +183,24 @@ export function photoBoardPointLabel(x: number, y: number, boardSize: BoardSize)
   return formatGtpMove(x, y, boardSize);
 }
 
+const DELTA_LABEL_KEYS = {
+  added: { black: 'photo.diff.addedBlack', white: 'photo.diff.addedWhite' },
+  removed: { black: 'photo.diff.removedBlack', white: 'photo.diff.removedWhite' },
+} as const;
+
 export function summarizePhotoBoardDelta(
   delta: PhotoBoardDeltaStone[],
   boardSize: BoardSize,
-  limit = 8
+  limit = 8,
+  locale: AppLocaleId = 'en'
 ): { items: PhotoBoardDeltaSummaryItem[]; hiddenCount: number } {
   const visibleLimit = Math.max(0, Math.floor(limit));
   const items = delta.slice(0, visibleLimit).map((item) => {
     const pointLabel = photoBoardPointLabel(item.x, item.y, boardSize);
-    const sign = item.type === 'added' ? '+' : '-';
-    const playerLabel = item.player === 'black' ? 'B' : 'W';
     return {
       ...item,
       pointLabel,
-      label: `${sign}${playerLabel} ${pointLabel}`,
+      label: translate(locale, DELTA_LABEL_KEYS[item.type][item.player], { point: pointLabel }),
     };
   });
 
