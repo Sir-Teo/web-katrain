@@ -142,7 +142,10 @@ describe('modal accessibility semantics', () => {
 
     expect(dashboard).toContain('onKeyboardHelp(trigger)');
     expect(dashboard).toContain('onAbout(trigger)');
-    expect(layout).toContain('returnFocus={modalReturnFocusRef.current}');
+    // The trigger rides on the dialog's stack entry; that DialogHost hands it
+    // to the dialog is checked in dialogHost.test.tsx.
+    expect(layout).toContain("openDialog('keyboardHelp', { returnFocus: returnFocus ?? null });");
+    expect(layout).toContain("openDialog('about', { returnFocus: returnFocus ?? null });");
   });
 
   it('returns file-action dialogs to their durable desktop trigger', () => {

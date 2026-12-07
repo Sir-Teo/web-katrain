@@ -72,14 +72,16 @@ describe('command palette game actions', () => {
   });
 
   it('builds the list below every handler it is handed', () => {
-    // The list now receives its handlers as values when it is built, so a
-    // handler declared below the call would be read in its temporal dead zone
-    // and throw while the layout renders. handleResign and handlePlayFromHere
-    // are declared late in the layout, which is why the call sits low.
+    // The list receives its handlers as values, gathered into one object on
+    // every render, so a handler declared below that object would be read in
+    // its temporal dead zone and throw while the layout renders. handleResign
+    // and handlePlayFromHere are declared late in the layout, which is why the
+    // object sits low.
     const layout = readFileSync(LAYOUT_PATH, 'utf8');
-    const call = layout.indexOf('buildCommandPaletteCommands({');
+    const call = layout.indexOf('const commandPaletteArgs: Parameters<typeof buildCommandPaletteCommands>[0] = {');
     expect(call).toBeGreaterThan(-1);
-    const passed: string[] = layout.slice(call, layout.indexOf('});', call)).match(/\b\w+(?=,)/g) ?? [];
+    expect(layout).toContain('buildCommandPaletteCommands(commandPaletteArgs)');
+    const passed: string[] = layout.slice(call, layout.indexOf('\n  };', call)).match(/\b\w+(?=,)/g) ?? [];
     expect(passed).toContain('handleResign');
     for (const match of layout.matchAll(/\n {2}const (handle\w+) = /g)) {
       if (passed.includes(match[1]!)) expect(match.index, match[1]).toBeLessThan(call);

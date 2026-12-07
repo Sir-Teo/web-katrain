@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo
 import { shallow } from 'zustand/shallow';
 import { setNotificationHeld, useGameStore } from '../store/gameStore';
 import { GoBoard } from './GoBoard';
-import { AnalysisCommandBar } from './AnalysisCommandBar';
+import { LiveAnalysisCommandBar } from './AnalysisCommandBar';
 import { CandidatePvTiles } from './CandidatePvTiles';
 import { EditToolbar } from './EditToolbar';
 import { ManualScorePanel } from './ManualScorePanel';
@@ -14,7 +14,7 @@ import { readLibraryPosition, writeLibraryPosition } from '../utils/libraryPosit
 import { NOTHING_TO_TAKE_BACK_MESSAGE, getPlayerUndoSteps } from '../utils/playerUndo';
 import { getNodePath, resolveNodePath } from '../utils/pinnedVariations';
 import { pickSharedImportText, readSharedFromQuery } from '../utils/pwaOpen';
-import { AUTO_SAVE_MAX_LABEL, clearAutoSavedGame, findRecoverableAutoSave, readAutoSavedGame, writeAutoSavedGame, type AutoSavedGame } from '../utils/autoSave';
+import { AUTO_SAVE_MAX_LABEL, clearAutoSavedGame, findRecoverableAutoSave, readAutoSavedGame, writeAutoSavedGame } from '../utils/autoSave';
 import type { AutoSaveStatus } from '../utils/saveStatusDisplay';
 import {
   LIBRARY_CURRENT_FOLDER_STORAGE_KEY,
@@ -29,7 +29,6 @@ import {
   suggestLibraryItemNameFromSgf,
   updateLibraryFileSgf,
   type LibraryFile,
-  type LibraryFolderOption,
   nextUntitledGameName,
   selectRecentLibraryFiles,
   subscribeToLibraryChanges,
@@ -38,28 +37,25 @@ import {
 import { noteBoardReplaced, pickRecentGameToRestore, recentGameFromLibraryFile, type RecentGame } from '../utils/recentGames';
 import { useRecentGameRecorder, useRecentGames } from '../hooks/useRecentGames';
 import { loadSgfOrOgs } from '../utils/ogs';
-import type { BoardSize, CandidateMove, EditTool, GameNode, Player } from '../types';
+import type { BoardSize, CandidateMove, EditTool, Player } from '../types';
 import { DEFAULT_BOARD_SIZE } from '../types';
 import { parseGtpMove } from '../lib/gtp';
-import { computeJapaneseManualScoreFromOwnership, formatResultScoreLead, readRecordedResult, roundToHalf } from '../utils/manualScore';
+import { readRecordedResult } from '../utils/manualScore';
 import { computeManualScoreEstimate, estimateDeadStonesByPlayout, estimateDeadStonesFromOwnership, NO_MANUAL_SCORE_ESTIMATE, toggleDeadStoneChain } from '../utils/scoring';
 import { areEngineHintsHidden } from '../utils/readFirst';
 import { currentGuidedReviewMoment, isGuidedReviewAnswered } from '../utils/guidedReview';
-import { getEffectiveMistakeThreshold } from '../utils/studentLevel';
-import { summarizePointsLost } from '../utils/analysisSummary';
 import { getKaTrainEvalColors } from '../utils/katrainTheme';
 import { getEngineModelLabel } from '../utils/engineLabel';
 import { getEngineActivityPresentation, getEngineStatusSummary } from '../utils/engineStatusSummary';
 import { normalizeBoardSize, unsupportedSgfBoardSize } from '../utils/boardSize';
-import { LazyModalBoundary, LazyModalFallback } from './LazyModalBoundary';
 import {
   createIdleScheduler,
   shouldWarmChunks,
   warmChunksWhenIdle,
-  type ChunkWarmer,
 } from '../utils/idleChunkWarming';
-import { createWarmableLazy } from '../utils/warmableLazy';
-import { isStaleBuildError } from '../utils/errorReporting';
+import { WARMED_DIALOG_CHUNKS } from './layout/dialogChunks';
+import { DialogHost, type DialogHostActions } from './layout/DialogHost';
+import { closeDialog, dialogSetter, getDialogProps, openDialog, useAnyDialogOpen, useDialogOpen, useDialogStore } from '../store/dialogStore';
 import {
   PHOTO_BOARD_IMAGE_ACCEPT,
   PHOTO_BOARD_UNSUPPORTED_IMAGE_MESSAGE,
@@ -79,7 +75,7 @@ import {
   savePersistedUploadedModel,
   validateModelUploadFile,
 } from '../utils/modelUpload';
-import { cancelAnimationFrameSafe, getAnimationNow, requestAnimationFrameSafe, type AnimationFrameHandle } from '../utils/animationFrame';
+import { cancelAnimationFrameSafe, createFrameThrottle, getAnimationNow, requestAnimationFrameSafe, type AnimationFrameHandle } from '../utils/animationFrame';
 import { getAppLocaleHtmlLang } from '../utils/locales';
 import { useT } from '../i18n/useT';
 import {
@@ -107,10 +103,6 @@ import { MobileTabBar } from './layout/MobileTabBar';
 import { MOBILE_TAB_PANEL_IDS, mobileTabId, type MobileTab } from './layout/mobileTabs';
 import { NotificationToast } from './layout/NotificationToast';
 import { MobileHome } from './MobileHome';
-import { AutoSaveRecoveryModal } from './AutoSaveRecoveryModal';
-import { AboutDialog } from './AboutDialog';
-import { FirstRunChooser } from './FirstRunChooser';
-import type { CommandPaletteCommand } from './CommandPaletteModal';
 import { buildCommandPaletteCommands } from './layout/commandPaletteCommands';
 import { getDirectGameImportText, type PasteSgfSubmitResult } from '../utils/pasteSgfInput';
 import {
@@ -123,24 +115,28 @@ import {
 } from './layout/types';
 import { formatBoardAnnouncement, rgba } from './layout/ui-utils';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import { useStableCallback } from '../hooks/useStableCallback';
 import { useShortcutLabels } from '../hooks/useShortcutLabels';
 import { useGamepadNavigation } from '../hooks/useGamepadNavigation';
 import { useTournamentWatcher } from '../hooks/useTournamentWatcher';
 import { useTournamentStore } from '../store/tournamentStore';
 import { formatKyuRank, type LadderState } from '../utils/tournament';
 import { currentGauntletOpponentKyu, type GauntletState } from '../utils/gauntlet';
-import { UnsavedChangesModal, type UnsavedChangesChoice } from './UnsavedChangesModal';
+import type { UnsavedChangesChoice } from './UnsavedChangesModal';
 import {
-  getActiveChild,
-  getBranchInfo,
-  getCurrentLineMoveCount,
-  getCurrentLineMoveNumber,
-  getCurrentLineNodes,
-} from '../utils/branchNavigation';
-import { computeMoveTimes, hasMoveTimeData } from '../utils/moveTimes';
-import { getMistakeNavigationAvailability } from '../utils/mistakeNavigation';
-import { ResignConfirmModal } from './ResignConfirmModal';
-import { AnalysisCacheClearConfirmModal } from './AnalysisCacheClearConfirmModal';
+  selectCandidateMoves,
+  selectEndResult,
+  selectHasAnyAnalysis,
+  selectHasEvaluation,
+  selectHasMoveTimes,
+  selectHasScoringOwnership,
+  selectNoteCount,
+  selectScoringOwnership,
+  useBranchInfo,
+  useLinePosition,
+  useLiveEvaluation,
+  useMistakeNavigation,
+} from '../store/derivedSelectors';
 import { getResignResult } from '../utils/resign';
 import { DESKTOP_LAYOUT_MEDIA, isDesktopLayoutSize, isDesktopLayoutViewport, isMobileLayoutViewport, shouldCompactMobileAnalysis, shouldShowMobileMatchStrip } from '../utils/responsiveLayout';
 import { readLocalStorage, writeLocalStorage } from '../utils/storage';
@@ -170,95 +166,36 @@ import { usePracticeDue } from '../hooks/usePracticeDue';
 import { StudyDialogsHost } from './StudyDialogsHost';
 import { useStudyDialogs } from '../store/studyDialogsStore';
 
-const settingsModalChunk = createWarmableLazy(() => import('./SettingsModal'), (module) => module.SettingsModal);
-const SettingsModal = settingsModalChunk.Component;
-const gameAnalysisModalChunk = createWarmableLazy(() => import('./GameAnalysisModal'), (module) => module.GameAnalysisModal);
-const GameAnalysisModal = gameAnalysisModalChunk.Component;
-const tsumegoFrameModalChunk = createWarmableLazy(() => import('./TsumegoFrameModal'), (module) => module.TsumegoFrameModal);
-const TsumegoFrameModal = tsumegoFrameModalChunk.Component;
-const gameReportModalChunk = createWarmableLazy(() => import('./GameReportModal'), (module) => module.GameReportModal);
-const GameReportModal = gameReportModalChunk.Component;
-const commandPaletteModalChunk = createWarmableLazy(() => import('./CommandPaletteModal'), (module) => module.CommandPaletteModal);
-const CommandPaletteModal = commandPaletteModalChunk.Component;
-const gameNotesSearchModalChunk = createWarmableLazy(() => import('./GameNotesSearchModal'), (module) => module.GameNotesSearchModal);
-const GameNotesSearchModal = gameNotesSearchModalChunk.Component;
-const keyboardHelpModalChunk = createWarmableLazy(() => import('./KeyboardHelpModal'), (module) => module.KeyboardHelpModal);
-const KeyboardHelpModal = keyboardHelpModalChunk.Component;
-const newGameModalChunk = createWarmableLazy(() => import('./NewGameModal'), (module) => module.NewGameModal);
-const NewGameModal = newGameModalChunk.Component;
-const photoBoardModalChunk = createWarmableLazy(() => import('./PhotoBoardModal'), (module) => module.PhotoBoardModal);
-const PhotoBoardModal = photoBoardModalChunk.Component;
-const pasteSgfModalChunk = createWarmableLazy(() => import('./PasteSgfModal'), (module) => module.PasteSgfModal);
-const PasteSgfModal = pasteSgfModalChunk.Component;
-const saveToLibraryDialogChunk = createWarmableLazy(() => import('./SaveToLibraryDialog'), (module) => module.SaveToLibraryDialog);
-const SaveToLibraryDialog = saveToLibraryDialogChunk.Component;
-const scoreQuizModalChunk = createWarmableLazy(() => import('./ScoreQuizModal'), (module) => module.ScoreQuizModal);
-const ScoreQuizModal = scoreQuizModalChunk.Component;
-const tournamentModalChunk = createWarmableLazy(() => import('./TournamentModal'), (module) => module.TournamentModal);
-const TournamentModal = tournamentModalChunk.Component;
-const proGamesModalChunk = createWarmableLazy(() => import('./ProGamesModal'), (module) => module.ProGamesModal);
-const ProGamesModal = proGamesModalChunk.Component;
-const lessonsModalChunk = createWarmableLazy(() => import('./LessonsModal'), (module) => module.LessonsModal);
-const LessonsModal = lessonsModalChunk.Component;
-const guessMoveModalChunk = createWarmableLazy(() => import('./GuessMoveModal'), (module) => module.GuessMoveModal);
-const GuessMoveModal = guessMoveModalChunk.Component;
-const practiceModalChunk = createWarmableLazy(() => import('./PracticeModal'), (module) => module.PracticeModal);
-const PracticeModal = practiceModalChunk.Component;
-const problemModalChunk = createWarmableLazy(() => import('./ProblemModal'), (module) => module.ProblemModal);
-const ProblemModal = problemModalChunk.Component;
-const kifuPrintModalChunk = createWarmableLazy(() => import('./KifuPrintModal'), (module) => module.KifuPrintModal);
-const KifuPrintModal = kifuPrintModalChunk.Component;
+// Setter-shaped handles on the dialog stack (store/dialogStore), for the props
+// and hooks that take a `setOpen(boolean)`: the top bar, the keyboard
+// shortcuts, the command list. Each is the same function on every call.
+const setIsSettingsOpen = dialogSetter('settings');
+const setIsGameAnalysisOpen = dialogSetter('gameAnalysis');
+const setIsTsumegoFrameOpen = dialogSetter('tsumegoFrame');
+const setIsGameReportOpen = dialogSetter('gameReport');
+const setIsCommandPaletteOpen = dialogSetter('commandPalette');
+const setIsKeyboardHelpOpen = dialogSetter('keyboardHelp');
+const setIsScoreQuizOpen = dialogSetter('scoreQuiz');
+const setIsTournamentOpen = dialogSetter('tournament');
+const setIsProGamesOpen = dialogSetter('proGames');
+const setIsLessonsOpen = dialogSetter('lessons');
+const setIsGuessMoveOpen = dialogSetter('guessMove');
+const setIsPracticeOpen = dialogSetter('practice');
+const setIsProblemOpen = dialogSetter('problem');
+const setIsKifuPrintOpen = dialogSetter('kifuPrint');
+const setIsNewGameOpen = dialogSetter('newGame');
+const setIsUnsavedChangesOpen = dialogSetter('unsavedChanges');
+const setIsClearAnalysisCacheConfirmOpen = dialogSetter('clearAnalysisCache');
+const setIsAboutOpen = dialogSetter('about');
+/** The command list's handle on the level chooser: 'reopened' opens it, null closes it. */
+const setFirstRunChooser: React.Dispatch<React.SetStateAction<'first-run' | 'reopened' | null>> = (value) => {
+  const next = typeof value === 'function' ? value(getDialogProps('firstRun')?.reason ?? null) : value;
+  if (next) openDialog('firstRun', { reason: next });
+  else closeDialog('firstRun');
+};
+
 const LibraryPanel = lazy(() => import('./LibraryPanel').then((module) => ({ default: module.LibraryPanel })));
 const DesktopDashboard = lazy(() => import('./dashboard/DesktopDashboard').then((module) => ({ default: module.DesktopDashboard })));
-
-/**
- * Every dialog, pulled in while nothing else is happening.
- *
- * A dialog that has to load when it is clicked does not cost what its size
- * suggests. Measured on the production preview, cold: Paste SGF is 4.8KB, its
- * chunk finished downloading 7ms after the click, no long task ran anywhere --
- * and the dialog appeared 319ms after the click. The main thread sat idle for
- * the other 312ms because React was holding a Suspense fallback. A dialog that
- * never suspends skips all of it: the four warmed before this list grew opened
- * in 14-23ms.
- *
- * So the size of a chunk is close to irrelevant to what it costs to open cold,
- * which is why this list is now all of them rather than a chosen few. The
- * whole set is about 106KB gzipped. The service worker already precaches 4.9MB
- * before anyone asks for anything -- the 3.7MB model and 1.1MB of WASM -- so
- * this is roughly 2% on top of what the app already commits to.
- *
- * Ordered cheapest first. Idle time is not guaranteed to last, and stopping
- * partway should leave the most dialogs ready, not the most bytes fetched. The
- * command palette leading is deliberate beyond that: it exists to be quicker
- * than hunting through menus, and a third of a second spent opening it is the
- * whole of what it was meant to save.
- *
- * Not here: LibraryPanel, which already opens in 14.6ms and carries its own
- * loading state, and DesktopDashboard, which the build preloads and which
- * mounts immediately on desktop anyway.
- */
-const WARMED_DIALOG_CHUNKS: readonly ChunkWarmer[] = [
-  { name: 'TsumegoFrameModal', load: tsumegoFrameModalChunk.warm },
-  { name: 'PasteSgfModal', load: pasteSgfModalChunk.warm },
-  { name: 'KeyboardHelpModal', load: keyboardHelpModalChunk.warm },
-  { name: 'GameAnalysisModal', load: gameAnalysisModalChunk.warm },
-  { name: 'GuessMoveModal', load: guessMoveModalChunk.warm },
-  { name: 'PracticeModal', load: practiceModalChunk.warm },
-  { name: 'ProblemModal', load: problemModalChunk.warm },
-  { name: 'KifuPrintModal', load: kifuPrintModalChunk.warm },
-  { name: 'CommandPaletteModal', load: commandPaletteModalChunk.warm },
-  { name: 'GameNotesSearchModal', load: gameNotesSearchModalChunk.warm },
-  { name: 'TournamentModal', load: tournamentModalChunk.warm },
-  { name: 'ScoreQuizModal', load: scoreQuizModalChunk.warm },
-  { name: 'LessonsModal', load: lessonsModalChunk.warm },
-  { name: 'ProGamesModal', load: proGamesModalChunk.warm },
-  { name: 'SaveToLibraryDialog', load: saveToLibraryDialogChunk.warm },
-  { name: 'NewGameModal', load: newGameModalChunk.warm },
-  { name: 'PhotoBoardModal', load: photoBoardModalChunk.warm },
-  { name: 'GameReportModal', load: gameReportModalChunk.warm },
-  { name: 'SettingsModal', load: settingsModalChunk.warm },
-];
 
 const LibraryPanelLoading: React.FC<{ isMobile?: boolean }> = ({ isMobile = false }) => (
   <div
@@ -291,30 +228,25 @@ const LAYOUT_SHORTCUT_IDS = [
   'toggle-focus-mode',
 ] as const;
 type LoadedExternalFile = { name: string; kind: 'file' | 'ogs' | 'pasted' };
-type SaveToLibraryDialogState = {
-  sgf: string;
-  initialName: string;
-  initialFolderId: string | null;
-  folderOptions: LibraryFolderOption[];
-};
 
 
-function computePointsLost(args: { currentNode: GameNode }): number | null {
-  const node = args.currentNode;
-  const move = node.move;
-  const parent = node.parent;
-  if (!move || !parent) return null;
-
-  const parentScore = parent.analysis?.rootScoreLead;
-  const childScore = node.analysis?.rootScoreLead;
-  if (typeof parentScore === 'number' && typeof childScore === 'number') {
-    const sign = move.player === 'black' ? 1 : -1;
-    return sign * (parentScore - childScore);
-  }
-
-  const candidate = parent.analysis?.moves.find((m) => m.x === move.x && m.y === move.y);
-  return candidate?.pointsLost ?? null;
-}
+/**
+ * The screen-reader line for the position. It reads the evaluation, which live
+ * analysis refines twice a second, so it subscribes on its own rather than
+ * re-rendering the whole shell; the announcement is rounded coarser than the
+ * display, so most refinements leave the text (and the live region) alone.
+ */
+const BoardAnnouncer = React.memo(function BoardAnnouncer({ boardSize }: { boardSize: number }) {
+  const move = useGameStore((state) => state.currentNode.move);
+  const { moveNumber, totalMoves } = useLinePosition();
+  const { winRate, scoreLead } = useLiveEvaluation();
+  const announcement = formatBoardAnnouncement({ move, moveNumber, totalMoves, boardSize, winRate, scoreLead });
+  return (
+    <div className="sr-only" aria-live="polite" aria-atomic="true" data-board-announcer="true">
+      {announcement}
+    </div>
+  );
+});
 
 const UNREADABLE_SHARE_LINK_MESSAGE =
   'Could not open this share link: it is incomplete, damaged or too large. Ask for the SGF file instead.';
@@ -413,11 +345,8 @@ export const Layout: React.FC = () => {
     selfplayToEnd,
     notification,
     clearNotification,
-    analysisData,
     board,
     currentNode,
-    activeBranchChildIds,
-    treeVersion,
     runAnalysis,
     settings,
     updateSettings,
@@ -438,7 +367,6 @@ export const Layout: React.FC = () => {
     gameAnalysisDone,
     gameAnalysisTotal,
     startQuickGameAnalysis,
-    frameAsTsumego,
     generateSetupPosition,
     startFastGameAnalysis,
     stopGameAnalysis,
@@ -504,11 +432,8 @@ export const Layout: React.FC = () => {
       selfplayToEnd: state.selfplayToEnd,
       notification: state.notification,
       clearNotification: state.clearNotification,
-      analysisData: state.analysisData,
       board: state.board,
       currentNode: state.currentNode,
-      activeBranchChildIds: state.activeBranchChildIds,
-      treeVersion: state.treeVersion,
       runAnalysis: state.runAnalysis,
       settings: state.settings,
       updateSettings: state.updateSettings,
@@ -529,7 +454,6 @@ export const Layout: React.FC = () => {
       gameAnalysisDone: state.gameAnalysisDone,
       gameAnalysisTotal: state.gameAnalysisTotal,
       startQuickGameAnalysis: state.startQuickGameAnalysis,
-      frameAsTsumego: state.frameAsTsumego,
       generateSetupPosition: state.generateSetupPosition,
       startFastGameAnalysis: state.startFastGameAnalysis,
       stopGameAnalysis: state.stopGameAnalysis,
@@ -553,7 +477,6 @@ export const Layout: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const boardShellRef = useRef<HTMLDivElement>(null);
   const analysisCommandBarRef = useRef<HTMLDivElement>(null);
-  const modalReturnFocusRef = useRef<HTMLElement | null>(null);
   // Each visit is distinct: returning to a node must not revive an old hover.
   const [previewContext, setPreviewContext] = useState({ nodeId: currentNode.id });
   if (previewContext.nodeId !== currentNode.id) setPreviewContext({ nodeId: currentNode.id });
@@ -581,23 +504,6 @@ export const Layout: React.FC = () => {
     });
   }, [previewContext]);
   const [pvAnim, setPvAnim] = useState<{ key: string; startMs: number; upToMove: number; manual?: boolean } | null>(null);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [settingsFocusModel, setSettingsFocusModel] = useState(false);
-  const [isAboutOpen, setIsAboutOpen] = useState(false);
-  const [isGameAnalysisOpen, setIsGameAnalysisOpen] = useState(false);
-  const [isTsumegoFrameOpen, setIsTsumegoFrameOpen] = useState(false);
-  const [isGameReportOpen, setIsGameReportOpen] = useState(false);
-  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
-  const [isGameNotesSearchOpen, setIsGameNotesSearchOpen] = useState(false);
-  const [isKeyboardHelpOpen, setIsKeyboardHelpOpen] = useState(false);
-  const [isScoreQuizOpen, setIsScoreQuizOpen] = useState(false);
-  const [isTournamentOpen, setIsTournamentOpen] = useState(false);
-  const [isProGamesOpen, setIsProGamesOpen] = useState(false);
-  const [isLessonsOpen, setIsLessonsOpen] = useState(false);
-  const [lessonsReturnHome, setLessonsReturnHome] = useState(false);
-  const [isGuessMoveOpen, setIsGuessMoveOpen] = useState(false);
-  const [isPracticeOpen, setIsPracticeOpen] = useState(false);
-  const [practiceReturnHome, setPracticeReturnHome] = useState(false);
   // Loads the cards and keeps the "due" badges current.
   const practiceDue = usePracticeDue();
   // Batch review and Progress (store/studyDialogsStore, drawn by StudyDialogsHost).
@@ -605,29 +511,17 @@ export const Layout: React.FC = () => {
   const openBatchReview = useCallback(() => useStudyDialogs.getState().openDialog('batch-review'), []);
   const openProgress = useCallback(() => useStudyDialogs.getState().openDialog('progress'), []);
   const openPracticeFromStudy = useCallback(() => setIsPracticeOpen(true), []);
-  const [isProblemOpen, setIsProblemOpen] = useState(false);
-  const [isKifuPrintOpen, setIsKifuPrintOpen] = useState(false);
   const [noteFocusRequest, setNoteFocusRequest] = useState(0);
-  const [isNewGameOpen, setIsNewGameOpen] = useState(false);
-  const [isPhotoBoardOpen, setIsPhotoBoardOpen] = useState(false);
-  const [photoBoardInitialFile, setPhotoBoardInitialFile] = useState<File | null>(null);
-  const [isPasteSgfOpen, setIsPasteSgfOpen] = useState(false);
-  const [saveToLibraryDialog, setSaveToLibraryDialog] = useState<SaveToLibraryDialogState | null>(null);
-  const [isUnsavedChangesOpen, setIsUnsavedChangesOpen] = useState(false);
-  const [pendingResignPlayer, setPendingResignPlayer] = useState<Player | null>(null);
-  const [isClearAnalysisCacheConfirmOpen, setIsClearAnalysisCacheConfirmOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuFocusInputMode, setMenuFocusInputMode] = useState<'pointer' | 'keyboard'>('keyboard');
   const [rightPanelOpen, setRightPanelOpen] = useState(false);
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const openKeyboardHelp = useCallback((returnFocus?: HTMLElement | null) => {
-    modalReturnFocusRef.current = returnFocus ?? null;
-    setIsKeyboardHelpOpen(true);
+    openDialog('keyboardHelp', { returnFocus: returnFocus ?? null });
   }, []);
   const openAbout = useCallback((returnFocus?: HTMLElement | null) => {
-    modalReturnFocusRef.current = returnFocus ?? null;
-    setIsAboutOpen(true);
+    openDialog('about', { returnFocus: returnFocus ?? null });
   }, []);
   const [mobileTab, setMobileTab] = useState<MobileTab>('board');
   const [lastRightTab, setLastRightTab] = useState<MobileTab>('tree');
@@ -659,11 +553,11 @@ export const Layout: React.FC = () => {
       embedded: window.self !== window.top,
     });
   });
-  // 'first-run' is the visit that asks; 'reopened' is someone asking again from
-  // Settings or the palette, where leaving changes nothing.
-  const [firstRunChooser, setFirstRunChooser] = useState<'first-run' | 'reopened' | null>(
-    () => (firstRunDecision === 'show' ? 'first-run' : null)
-  );
+  // The first visit asks; asking again from Settings or the palette opens the
+  // same chooser with reason 'reopened'.
+  useLayoutEffect(() => {
+    if (firstRunDecision === 'show') openDialog('firstRun', { reason: 'first-run' });
+  }, [firstRunDecision]);
   useEffect(() => {
     // Recorded for the next load: by then this one will have saved settings,
     // and without a note a newcomer who left unanswered would look like a
@@ -674,7 +568,6 @@ export const Layout: React.FC = () => {
   // New Game normally opens on the board in front of the reader. The first-run
   // answer "I know the rules" opens it on a small board against a gentle bot
   // instead, and only that once.
-  const [newGamePreset, setNewGamePreset] = useState<typeof FIRST_GAME_SETUP | null>(null);
 
   // Same idea for the audio device: building it cost 89ms inside the click
   // that placed the first stone. Only when sound is actually on.
@@ -733,11 +626,19 @@ export const Layout: React.FC = () => {
     return isDesktopLayoutViewport();
   });
   const isMobile = !isDesktop;
+  // What the shell needs to know about the dialog stack: whether anything is
+  // open (the gamepad stands down), and the two dialogs it reacts to.
+  const anyDialogOpen = useAnyDialogOpen();
+  const isGameReportOpen = useDialogOpen('gameReport');
+  const autoSaveRecoveryOpen = useDialogOpen('autoSaveRecovery');
+  // The dialogs belong to this shell; they close with it.
+  useEffect(() => () => useDialogStore.setState({ stack: [] }), []);
   const openGameNotesSearch = useCallback((returnFocus?: HTMLElement | null) => {
-    modalReturnFocusRef.current = returnFocus ?? (isMobile
-      ? document.getElementById(mobileTabId(mobileTab))
-      : document.querySelector<HTMLElement>('[aria-label="Command palette"]'));
-    setIsGameNotesSearchOpen(true);
+    openDialog('gameNotesSearch', {
+      returnFocus: returnFocus ?? (isMobile
+        ? document.getElementById(mobileTabId(mobileTab))
+        : document.querySelector<HTMLElement>('[aria-label="Command palette"]')),
+    });
   }, [isMobile, mobileTab]);
   const [leftPanelWidth, setLeftPanelWidth] = useState(() => {
     const raw = readLocalStorage('web-katrain:left_panel_width:v1');
@@ -784,7 +685,6 @@ export const Layout: React.FC = () => {
   const autoSaveFailedToastShownRef = useRef(false);
   const uploadedModelRestorePromiseRef = useRef<ReturnType<typeof restorePersistedUploadedModelUrl> | null>(null);
   const uploadedModelRestoreHandledRef = useRef(false);
-  const [autoSaveRecovery, setAutoSaveRecovery] = useState<AutoSavedGame | null>(null);
   const [autoSaveRecoveryChecked, setAutoSaveRecoveryChecked] = useState(false);
   const [autoSaveStatus, setAutoSaveStatus] = useState<AutoSaveStatus | null>(null);
   const [viewportWidth, setViewportWidth] = useState(() => {
@@ -797,30 +697,45 @@ export const Layout: React.FC = () => {
   });
 
   const mode = uiState.mode;
-  const candidates = analysisData?.moves ?? currentNode.analysis?.moves;
   // The report can preview an earlier position. Board and candidate-panel
   // hovers instead select a coordinate in the current position's live search.
   // A guided review shows the engine's line for a moment the student has
   // answered through this same explicit preview, stepped by the review card
   // rather than by hover or the wheel.
-  const guidedLine = useMemo(() => {
-    void treeVersion;
+  //
+  // Each of these resolves a coordinate against the live candidates inside a
+  // store selector, so Layout re-renders on an analysis update only while one
+  // of them is actually showing a line -- not on every update, as it did when
+  // it subscribed to the analysis itself.
+  const guidedMoment = useMemo(() => {
     const moment = currentGuidedReviewMoment(guidedReview);
     if (!guidedReview || !moment || guidedReview.lineStep === null || moment.pv.length === 0) return null;
     if (moment.parentNodeId !== currentNode.id || !isGuidedReviewAnswered(guidedReview, moment)) return null;
-    const candidate = currentNode.analysis?.moves.find((move) => move.x === moment.best.x && move.y === moment.best.y);
-    if (!candidate) return null;
-    return { move: { ...candidate, pv: [...moment.pv] }, step: Math.min(guidedReview.lineStep, moment.pv.length - 1) };
-  }, [currentNode, guidedReview, treeVersion]);
+    return moment;
+  }, [currentNode.id, guidedReview]);
+  const guidedCandidate = useGameStore((state) => (
+    guidedMoment
+      ? state.currentNode.analysis?.moves.find((move) => move.x === guidedMoment.best.x && move.y === guidedMoment.best.y) ?? null
+      : null
+  ));
+  const guidedLine = useMemo(() => {
+    if (!guidedMoment || !guidedCandidate || guidedReview?.lineStep == null) return null;
+    return {
+      move: { ...guidedCandidate, pv: [...guidedMoment.pv] },
+      step: Math.min(guidedReview.lineStep, guidedMoment.pv.length - 1),
+    };
+  }, [guidedCandidate, guidedMoment, guidedReview?.lineStep]);
+  const liveReportHoverMove = useGameStore((state) => (
+    isGameReportOpen ? null : resolveCandidatePreview(reportHoverMove, selectCandidateMoves(state))
+  ));
   const activeReportHoverMove = guidedLine?.move
-    ?? (isGameReportOpen ? reportHoverMove : resolveCandidatePreview(reportHoverMove, candidates));
+    ?? (isGameReportOpen ? reportHoverMove : liveReportHoverMove);
   const boardUiMode = activeReportHoverMove ? 'analyze' : mode;
   const shapeCoachEnabled = uiState.shapeCoachEnabled;
   const modeControls = uiState.analysisControls[mode];
   const modePanels = uiState.panels[mode];
   const lastAppliedModeControlsRef = useRef<UiMode | null>(null);
   const lockAiDetails = mode === 'play' && settings.trainerLockAi;
-  void treeVersion;
 
   const sgfExportOptions = useMemo<KaTrainSgfExportOptions>(() => {
     const saveCommentsPlayer =
@@ -849,43 +764,9 @@ export const Layout: React.FC = () => {
     settings.trainerSaveMarks,
   ]);
 
-  const endResult = (() => {
-    const nodeEnd = readRecordedResult(currentNode.endState);
-    if (nodeEnd) return nodeEnd;
-    const rootEnd = readRecordedResult(rootNode.properties?.RE?.[0]);
-    if (rootEnd) return rootEnd;
-    const pass = (n: GameNode | null | undefined) => !!n?.move && (n.move.x < 0 || n.move.y < 0);
-    if (pass(currentNode) && pass(currentNode.parent)) {
-      if (settings.gameRules === 'japanese') {
-        const currentOwnership =
-          currentNode.analysis && (currentNode.analysis.ownershipMode ?? 'root') !== 'none'
-            ? currentNode.analysis.territory
-            : null;
-        const previousOwnership =
-          currentNode.parent?.analysis && (currentNode.parent.analysis.ownershipMode ?? 'root') !== 'none'
-            ? currentNode.parent.analysis.territory
-            : null;
-        if (currentOwnership && previousOwnership) {
-          const manual = computeJapaneseManualScoreFromOwnership({
-            board,
-            komi,
-            capturedBlack,
-            capturedWhite,
-            currentOwnership,
-            previousOwnership,
-          });
-          if (manual) return manual;
-        }
-      }
-
-      const scoreLead = currentNode.analysis?.rootScoreLead;
-      if (Number.isFinite(scoreLead)) {
-        return `${formatResultScoreLead(roundToHalf(scoreLead as number))}?`;
-      }
-      return 'Game ended';
-    }
-    return null;
-  })();
+  // A string, so the analysis updates that refine a counted result re-render
+  // Layout only when what the strip prints changes.
+  const endResult = useGameStore(selectEndResult);
 
   useEffect(() => {
     // Keep the same empty set when there is nothing to clear: a new one on
@@ -914,19 +795,14 @@ export const Layout: React.FC = () => {
         : NO_MANUAL_SCORE_ESTIMATE,
     [board, capturedBlack, capturedWhite, handicap, komi, manualDeadStones, scoringMode, settings.gameRules]
   );
-  const manualScoreOwnership = useMemo(() => {
-    if (!currentNode.analysis || (currentNode.analysis.ownershipMode ?? 'root') === 'none') return null;
-    const ownership = currentNode.analysis.territory;
-    if (ownership.length !== board.length) return null;
-    const width = board[0]?.length ?? 0;
-    if (!ownership.every((row) => row.length === width)) return null;
-    return ownership;
-  }, [board, currentNode.analysis]);
+  // Whether the engine's ownership can mark dead stones, as a boolean: the map
+  // itself changes with every analysis update, and is read when it is used.
+  const hasScoringOwnership = useGameStore(selectHasScoringOwnership);
   const canEstimateFromBoardShape = useMemo(
     () => board.some((row) => row.some((stone) => stone !== null)),
     [board]
   );
-  const scoreEstimateSource = manualScoreOwnership
+  const scoreEstimateSource: 'ownership' | 'playout' | null = hasScoringOwnership
     ? 'ownership'
     : canEstimateFromBoardShape
       ? 'playout'
@@ -1139,6 +1015,7 @@ export const Layout: React.FC = () => {
   }, []);
 
   const autoEstimateDeadStones = useCallback(() => {
+    const manualScoreOwnership = selectScoringOwnership(useGameStore.getState());
     if (!manualScoreOwnership && !canEstimateFromBoardShape) {
       toast('Score a position with stones before auto-estimating dead stones.', 'info');
       return;
@@ -1156,7 +1033,7 @@ export const Layout: React.FC = () => {
         : `No dead stones found from ${sourceLabel}.`,
       'info'
     );
-  }, [board, canEstimateFromBoardShape, currentPlayer, manualScoreOwnership, toast]);
+  }, [board, canEstimateFromBoardShape, currentPlayer, toast]);
 
   const toggleManualDeadStone = useCallback((x: number, y: number) => {
     setManualScoreMode('manual');
@@ -1320,22 +1197,38 @@ export const Layout: React.FC = () => {
   }, [generateCurrentContentSgf]);
 
   const lastDirtyCheckRef = useRef(0);
+  // Driven by a store subscription rather than by rendering on `treeVersion`:
+  // Layout no longer re-renders when the tree changes in place, so the tree
+  // changing has to be listened for.
   useEffect(() => {
+    let timer: number | null = null;
     const check = () => {
+      timer = null;
       lastDirtyCheckRef.current = Date.now();
       setCurrentGameDirty(hasUnsavedChanges());
     };
-    // A clean game is checked every time: turning dirty is the change the
-    // player waits to see. Only a game already dirty -- one whose analysis
-    // is streaming in -- waits its turn.
-    const wait = DIRTY_CHECK_INTERVAL_MS - (Date.now() - lastDirtyCheckRef.current);
-    if (wait <= 0 || !currentGameDirtyRef.current) {
-      check();
-      return;
-    }
-    const timer = window.setTimeout(check, wait);
-    return () => window.clearTimeout(timer);
-  }, [hasUnsavedChanges, treeVersion]);
+    const schedule = () => {
+      // A trailing check is already due; it will read the latest tree.
+      if (timer !== null) return;
+      // A clean game is checked every time: turning dirty is the change the
+      // player waits to see. Only a game already dirty -- one whose analysis
+      // is streaming in -- waits its turn.
+      const wait = DIRTY_CHECK_INTERVAL_MS - (Date.now() - lastDirtyCheckRef.current);
+      if (wait <= 0 || !currentGameDirtyRef.current) {
+        check();
+        return;
+      }
+      timer = window.setTimeout(check, wait);
+    };
+    schedule();
+    const unsubscribe = useGameStore.subscribe((state, previous) => {
+      if (state.treeVersion !== previous.treeVersion) schedule();
+    });
+    return () => {
+      unsubscribe();
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [hasUnsavedChanges]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -1464,7 +1357,7 @@ export const Layout: React.FC = () => {
       .catch(() => null)
       .then((snapshot) => {
         if (snapshot && snapshot.sgf !== generateCurrentSgf()) {
-          setAutoSaveRecovery(snapshot);
+          openDialog('autoSaveRecovery', { snapshot });
         }
         setAutoSaveRecoveryChecked(true);
       });
@@ -1472,12 +1365,11 @@ export const Layout: React.FC = () => {
 
   // Whether there is anything to write is decided when the write is due, not
   // on every tree change: asking serializes the tree, and during analysis the
-  // tree changes twice a second.
+  // tree changes twice a second. Each change restarts a half-second debounce;
+  // the changes are listened for on the store, since Layout does not re-render
+  // for a tree edited in place.
   useEffect(() => {
-    if (!autoSaveRecoveryChecked || autoSaveRecovery) return;
-    if (currentGameDirtyRef.current) {
-      setAutoSaveStatus((current) => (current?.state === 'pending' ? current : { state: 'pending' }));
-    }
+    if (!autoSaveRecoveryChecked || autoSaveRecoveryOpen) return;
     let writtenTreeVersion: number | null = null;
     const writeNow = () => {
       // Page-exit capture listeners may commit a note after this version's
@@ -1512,7 +1404,18 @@ export const Layout: React.FC = () => {
         }
       }
     };
-    const timeout = window.setTimeout(writeNow, 500);
+    let timeout = 0;
+    const scheduleWrite = () => {
+      if (currentGameDirtyRef.current) {
+        setAutoSaveStatus((current) => (current?.state === 'pending' ? current : { state: 'pending' }));
+      }
+      window.clearTimeout(timeout);
+      timeout = window.setTimeout(writeNow, 500);
+    };
+    scheduleWrite();
+    const unsubscribe = useGameStore.subscribe((state, previous) => {
+      if (state.treeVersion !== previous.treeVersion) scheduleWrite();
+    });
     // A phone or installed app can be put away, and then killed, inside that
     // half second; the edit made just before would never reach recovery.
     // Leaving the page writes it at once.
@@ -1523,15 +1426,16 @@ export const Layout: React.FC = () => {
     window.addEventListener(GAME_DRAFT_COMMITTED_EVENT, writeNow);
     document.addEventListener('visibilitychange', writeOnHide);
     return () => {
+      unsubscribe();
       window.clearTimeout(timeout);
       window.removeEventListener('pagehide', writeNow);
       window.removeEventListener(GAME_DRAFT_COMMITTED_EVENT, writeNow);
       document.removeEventListener('visibilitychange', writeOnHide);
     };
-  }, [autoSaveRecovery, autoSaveRecoveryChecked, generateCurrentSgf, hasUnsavedChanges, toast, treeVersion]);
+  }, [autoSaveRecoveryChecked, autoSaveRecoveryOpen, generateCurrentSgf, hasUnsavedChanges, toast]);
 
   useRecentGameRecorder({
-    enabled: autoSaveRecoveryChecked && !autoSaveRecovery,
+    enabled: autoSaveRecoveryChecked && !autoSaveRecoveryOpen,
     generateCurrentSgf,
     generateCurrentContentSgf,
     hasUnsavedChanges,
@@ -1546,7 +1450,7 @@ export const Layout: React.FC = () => {
   useEffect(() => {
     if (!autoSaveRecoveryChecked || recentRestoreCheckedRef.current) return;
     recentRestoreCheckedRef.current = true;
-    if (autoSaveRecovery) return;
+    if (autoSaveRecoveryOpen) return;
     const startRoot = useGameStore.getState().rootNode;
     void pickRecentGameToRestore().then((game) => {
       // Something was opened or played meanwhile: that wins.
@@ -1568,29 +1472,29 @@ export const Layout: React.FC = () => {
       }
       markCurrentGameCleanAndClearAutoSave();
     }).catch(() => undefined);
-  }, [autoSaveRecovery, autoSaveRecoveryChecked, loadGame, markCurrentGameCleanAndClearAutoSave, setLoadedLibraryFile]);
+  }, [autoSaveRecoveryChecked, autoSaveRecoveryOpen, loadGame, markCurrentGameCleanAndClearAutoSave, setLoadedLibraryFile]);
 
   const discardAutoSaveRecovery = useCallback(() => {
     clearAutoSavedGame();
-    setAutoSaveRecovery(null);
+    closeDialog('autoSaveRecovery');
   }, []);
 
   const restoreAutoSavedGame = useCallback(() => {
-    const snapshot = autoSaveRecovery;
+    const snapshot = getDialogProps('autoSaveRecovery')?.snapshot;
     if (!snapshot) return;
     try {
       const parsed = parseSgf(snapshot.sgf);
       loadGame(parsed);
       setLoadedLibraryFile(null);
       navigateEnd();
-      setAutoSaveRecovery(null);
+      closeDialog('autoSaveRecovery');
       toast('Restored auto-saved game.', 'success');
     } catch {
       clearAutoSavedGame();
-      setAutoSaveRecovery(null);
+      closeDialog('autoSaveRecovery');
       toast('Failed to restore auto-saved game.', 'error');
     }
-  }, [autoSaveRecovery, loadGame, navigateEnd, setLoadedLibraryFile, toast]);
+  }, [loadGame, navigateEnd, setLoadedLibraryFile, toast]);
 
   /** Whether the game is now saved. `false` means the game is still only here. */
   const handleSaveCurrentSgf = useCallback(async (): Promise<boolean> => {
@@ -1609,7 +1513,6 @@ export const Layout: React.FC = () => {
   }, [generateCurrentSgf, markCurrentGameCleanAndClearAutoSave, saveLoadedLibraryFile, sgfExportOptions, toast]);
 
   const openSaveToLibraryDialog = useCallback(async (returnFocus?: HTMLElement | null) => {
-    modalReturnFocusRef.current = returnFocus ?? null;
     commitPendingGameDrafts();
     const sgf = generateCurrentSgf();
     try {
@@ -1620,11 +1523,12 @@ export const Layout: React.FC = () => {
         preferredFolderId: readLocalStorage(LIBRARY_CURRENT_FOLDER_STORAGE_KEY),
       });
       const fallbackName = loadedLibraryFileName ?? loadedExternalFile?.name ?? nextUntitledGameName(items);
-      setSaveToLibraryDialog({
+      openDialog('saveToLibrary', {
         sgf,
         initialName: suggestLibraryItemNameFromSgf(sgf, fallbackName),
         initialFolderId,
         folderOptions: getLibraryFolderOptions(items),
+        returnFocus: returnFocus ?? null,
       });
     } catch (error) {
       toast(withFailureReason('Failed to open Library save dialog.', error), 'error');
@@ -1637,7 +1541,7 @@ export const Layout: React.FC = () => {
   }, [openSaveToLibraryDialog]);
 
   const handleSaveCopyToLibrary = useCallback(async (name: string, folderId: string | null): Promise<boolean> => {
-    const sgf = saveToLibraryDialog?.sgf ?? generateCurrentSgf();
+    const sgf = getDialogProps('saveToLibrary')?.sgf ?? generateCurrentSgf();
     const itemName = name.trim().replace(GAME_RECORD_EXTENSION, '').trim() || 'Untitled';
     try {
       const newItem = await updateStoredLibrary((items) => {
@@ -1652,13 +1556,13 @@ export const Layout: React.FC = () => {
       setLibraryVersion((prev) => prev + 1);
       markCurrentGameCleanAndClearAutoSave(sgf);
       toast(`Saved "${newItem.name}" to Library.`, 'success');
-      setSaveToLibraryDialog(null);
+      closeDialog('saveToLibrary');
       return true;
     } catch (error) {
       toast(withFailureReason('Failed to save game to Library.', error), 'error');
       return false;
     }
-  }, [generateCurrentSgf, markCurrentGameCleanAndClearAutoSave, saveToLibraryDialog?.sgf, setLoadedLibraryFile, toast]);
+  }, [generateCurrentSgf, markCurrentGameCleanAndClearAutoSave, setLoadedLibraryFile, toast]);
 
   const confirmReplaceCurrentGame = useCallback(async (): Promise<UnsavedChangesChoice> => {
     commitPendingGameDrafts();
@@ -1736,8 +1640,14 @@ export const Layout: React.FC = () => {
       setViewportHeight(window.innerHeight);
     };
     handleResize();
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    // A window drag fires resize faster than frames are drawn, and each one
+    // re-rendered the shell; once a frame is all the panels can show anyway.
+    const throttle = createFrameThrottle(handleResize);
+    window.addEventListener('resize', throttle.schedule);
+    return () => {
+      window.removeEventListener('resize', throttle.schedule);
+      throttle.cancel();
+    };
   }, []);
 
   const getPanelLimits = useCallback(() => {
@@ -1810,7 +1720,11 @@ export const Layout: React.FC = () => {
   }, [currentNode.id, isAnalysisMode, runAnalysis]);
 
   // PV animation
-  const activeHoverMove = activeReportHoverMove ?? resolveCandidatePreview(hoveredSelection?.context === previewContext ? hoveredSelection : null, candidates);
+  const liveBoardHoverMove = useGameStore((state) => resolveCandidatePreview(
+    hoveredSelection?.context === previewContext ? hoveredSelection : null,
+    selectCandidateMoves(state),
+  ));
+  const activeHoverMove = activeReportHoverMove ?? liveBoardHoverMove;
   // Candidate tiles follow the same ownership rule as the board canvases: a
   // temporary board tool gets a quiet targeting surface without switching the
   // user's analysis preference off.
@@ -1890,9 +1804,12 @@ export const Layout: React.FC = () => {
     useGameStore.getState().addPvVariation(pv, Math.min(pv.length, (pvUpToMove ?? pv.length - 1) + 1));
   }, [activeHoverMove, pvOverlayEnabled, pvUpToMove, previewContext]);
 
-  const pvScrollHint = pvKey && pvAnim?.key === pvKey && pvAnim.manual && pvUpToMove !== null
-    ? { shown: pvUpToMove + 1, total: pvLen }
-    : null;
+  const pvScrollHintShown = pvKey && pvAnim?.key === pvKey && pvAnim.manual && pvUpToMove !== null ? pvUpToMove + 1 : null;
+  // Kept as one object between renders, so the memoized board sees no change.
+  const pvScrollHint = useMemo(
+    () => (pvScrollHintShown === null ? null : { shown: pvScrollHintShown, total: pvLen }),
+    [pvLen, pvScrollHintShown]
+  );
 
   const passPv = useMemo(() => {
     const pv = activeHoverMove?.pv;
@@ -1908,17 +1825,7 @@ export const Layout: React.FC = () => {
     return last;
   }, [boardSize, currentPlayer, activeHoverMove, pvOverlayEnabled, pvUpToMove]);
 
-  const noteCount = useMemo(() => {
-    void treeVersion;
-    let count = 0;
-    const stack: GameNode[] = [rootNode];
-    while (stack.length > 0) {
-      const node = stack.pop()!;
-      if (node.note && node.note.trim()) count += 1;
-      for (let i = node.children.length - 1; i >= 0; i--) stack.push(node.children[i]!);
-    }
-    return count;
-  }, [rootNode, treeVersion]);
+  const noteCount = useGameStore(selectNoteCount);
 
   // Close popovers on outside clicks
   useEffect(() => {
@@ -1989,20 +1896,19 @@ export const Layout: React.FC = () => {
                   // when this is blank.
                   : '';
 
-  const pointsLost = computePointsLost({ currentNode });
-  const winRate = analysisData?.rootWinRate ?? currentNode.analysis?.rootWinRate;
-  const scoreLead = analysisData?.rootScoreLead ?? currentNode.analysis?.rootScoreLead;
+  // The figures themselves are read where they are shown (the command bars,
+  // the panels): here only whether there are any, which changes far less often.
+  const hasEvaluation = useGameStore(selectHasEvaluation);
   const canStopAnalysis =
     isAnalysisMode || isContinuousAnalysis || isSelfplayToEnd || isGameAnalysisRunning || isAiThinking;
-  const canResetAnalysis = analysisData !== null || currentNode.analysis !== null;
+  const canResetAnalysis = useGameStore(selectHasAnyAnalysis);
   const canClearAnalysisCache = analysisCacheSize > 0 && !isGameAnalysisRunning;
   const showAnalysisCommandBar =
     settings.showAnalysisBar &&
     (mode === 'analyze' ||
       isAnalysisMode ||
       isGameAnalysisRunning ||
-      typeof winRate === 'number' ||
-      typeof scoreLead === 'number');
+      hasEvaluation);
   const mobileContextToolActive = isMobile && (isEditMode || scoringMode);
   // Phone portrait centres a width-limited board inside a much taller shell.
   // Fill the top of that spare band with the player facts the bottom bar has
@@ -2075,51 +1981,21 @@ export const Layout: React.FC = () => {
       window.removeEventListener('resize', updateOffset);
     };
   }, [showBoardAnalysisCommandBar]);
-  const totalMovesInCurrentLine = useMemo(() => {
-    void treeVersion;
-    return getCurrentLineMoveCount(currentNode, activeBranchChildIds);
-  }, [activeBranchChildIds, currentNode, treeVersion]);
-  const currentMoveNumber = useMemo(() => {
-    void treeVersion;
-    return getCurrentLineMoveNumber(currentNode);
-  }, [currentNode, treeVersion]);
-  const boardAnnouncement = useMemo(() => {
-    void treeVersion;
-    return formatBoardAnnouncement({
-      move: currentNode.move,
-      moveNumber: currentMoveNumber,
-      totalMoves: totalMovesInCurrentLine,
-      boardSize,
-      winRate,
-      scoreLead,
-    });
-  }, [boardSize, currentMoveNumber, currentNode, scoreLead, totalMovesInCurrentLine, treeVersion, winRate]);
-
-  const branchInfo = useMemo(() => {
-    void treeVersion;
-    return getBranchInfo(currentNode);
-  }, [currentNode, treeVersion]);
-  const historyNavigation = useMemo(() => {
-    void treeVersion;
-    return {
-      back: currentNode.parent !== null,
-      forward: getActiveChild(currentNode, activeBranchChildIds) !== null,
-    };
-  }, [activeBranchChildIds, currentNode, treeVersion]);
-  const mistakeNavigation = useMemo(() => {
-    void treeVersion;
-    return getMistakeNavigationAvailability({
-      currentNode,
-      activeBranchChildIds,
-      // The store's mistake search scales with the student's level; the
-      // buttons that trigger it have to agree about whether there is one.
-      threshold: getEffectiveMistakeThreshold(settings),
-    });
-  }, [activeBranchChildIds, currentNode, settings, treeVersion]);
-  const passPolicyColor = useMemo(() => {
+  const linePosition = useLinePosition();
+  const totalMovesInCurrentLine = linePosition.totalMoves;
+  const currentMoveNumber = linePosition.moveNumber;
+  const branchInfo = useBranchInfo();
+  const historyNavigation = useMemo(
+    () => ({ back: linePosition.canNavigateBack, forward: linePosition.canNavigateForward }),
+    [linePosition.canNavigateBack, linePosition.canNavigateForward]
+  );
+  const mistakeNavigation = useMistakeNavigation();
+  // Read through a selector that returns the colour, so the pass button follows
+  // the policy without Layout re-rendering for every analysis update.
+  const passPolicyColor = useGameStore(useCallback((state: ReturnType<typeof useGameStore.getState>) => {
     if (!boardAnalysisOverlaysActive) return null;
     if (!settings.analysisShowPolicy) return null;
-    const policy = (analysisData ?? currentNode.analysis)?.policy;
+    const policy = (state.analysisData ?? state.currentNode.analysis)?.policy;
     if (!policy) return null;
     const passPolicy = policy[boardSize * boardSize];
     if (!Number.isFinite(passPolicy)) return null;
@@ -2127,11 +2003,7 @@ export const Layout: React.FC = () => {
     if (polOrder < 0) return null;
     const col = evalColors[Math.min(evalColors.length - 1, Math.max(0, polOrder))]!;
     return rgba(col, GHOST_ALPHA);
-  }, [analysisData, boardAnalysisOverlaysActive, boardSize, currentNode.analysis, evalColors, settings.analysisShowPolicy]);
-
-  const winRateLabel = typeof winRate === 'number' ? `${(winRate * 100).toFixed(1)}%` : null;
-  const scoreLeadLabel = typeof scoreLead === 'number' ? formatResultScoreLead(scoreLead) : null;
-  const pointsLostLabel = typeof pointsLost === 'number' ? summarizePointsLost(pointsLost).label : null;
+  }, [boardAnalysisOverlaysActive, boardSize, evalColors, settings.analysisShowPolicy]));
 
   const setMode = (next: UiMode) => {
     setUiState((prev) => ({ ...prev, mode: next }));
@@ -2305,8 +2177,7 @@ export const Layout: React.FC = () => {
   }, []);
 
   const openModelSettings = useCallback(() => {
-    setSettingsFocusModel(true);
-    setIsSettingsOpen(true);
+    openDialog('settings', { focusModel: true });
   }, []);
 
   const handleLoadClick = () => fileInputRef.current?.click();
@@ -2355,8 +2226,7 @@ export const Layout: React.FC = () => {
   const openNewGameWithGuard = useCallback(async (preset: typeof FIRST_GAME_SETUP | null = null) => {
     setMenuOpen(false);
     if (!(await prepareForGameReplacement())) return;
-    setNewGamePreset(preset);
-    setIsNewGameOpen(true);
+    openDialog('newGame', { preset });
   }, [prepareForGameReplacement]);
 
   const startQuickNewGame = useCallback(async () => {
@@ -2390,8 +2260,8 @@ export const Layout: React.FC = () => {
   const skipFirstRunChooser = () => {
     // Only the first visit records a skip; closing it when asked again from
     // Settings leaves the earlier answer as it was.
-    if (firstRunChooser === 'first-run') writeFirstRunAnswer('skipped');
-    setFirstRunChooser(null);
+    if (getDialogProps('firstRun')?.reason === 'first-run') writeFirstRunAnswer('skipped');
+    closeDialog('firstRun');
   };
 
   /**
@@ -2403,17 +2273,15 @@ export const Layout: React.FC = () => {
   const chooseFirstRunLevel = (choice: FirstRunChoice) => {
     const option = getFirstRunOption(choice);
     writeFirstRunAnswer(choice);
-    setFirstRunChooser(null);
+    closeDialog('firstRun');
     updateSettings(option.settings);
     toast(describeFirstRunSettings(option.settings, t.locale), 'success');
     if (option.landing === 'lessons') {
       // As the home screen's own Lessons action does: close it, and come back
       // to it when the lessons close.
-      if (isMobile && mobileHomeOpen) {
-        closeMobileHome();
-        setLessonsReturnHome(true);
-      }
-      setIsLessonsOpen(true);
+      const returnHome = isMobile && mobileHomeOpen;
+      if (returnHome) closeMobileHome();
+      openDialog('lessons', { returnHome });
     } else if (option.landing === 'first-game') {
       if (isMobile && mobileHomeOpen) closeMobileHome();
       void openNewGameWithGuard(FIRST_GAME_SETUP);
@@ -2625,21 +2493,13 @@ export const Layout: React.FC = () => {
   }, [loadGame, markCurrentGameCleanAndClearAutoSave, navigateEnd, prepareForGameReplacement, setLoadedLibraryFile, toast]);
 
   const handlePasteSgf = (returnFocus?: HTMLElement | null) => {
-    modalReturnFocusRef.current = returnFocus ?? null;
     setViewMenuOpen(false);
     setMenuOpen(false);
-    setIsPasteSgfOpen(true);
+    openDialog('pasteSgf', { returnFocus: returnFocus ?? null });
   };
 
   const openPhotoBoard = useCallback((file: File | null = null, returnFocus?: HTMLElement | null) => {
-    modalReturnFocusRef.current = returnFocus ?? null;
-    setPhotoBoardInitialFile(file);
-    setIsPhotoBoardOpen(true);
-  }, []);
-
-  const closePhotoBoard = useCallback(() => {
-    setIsPhotoBoardOpen(false);
-    setPhotoBoardInitialFile(null);
+    openDialog('photoBoard', { file, returnFocus: returnFocus ?? null });
   }, []);
 
   const handleLoadProGame = useCallback(async (sgf: string, name: string) => {
@@ -2785,7 +2645,7 @@ export const Layout: React.FC = () => {
       return;
     }
 
-    setIsPasteSgfOpen(true);
+    openDialog('pasteSgf');
   }, [handleOpenSgfFromText]);
 
   const handlePhotoBoardImport = async (sgfText: string) => {
@@ -2796,7 +2656,7 @@ export const Layout: React.FC = () => {
       setLoadedLibraryFile(null);
       navigateStart();
       markCurrentGameCleanAndClearAutoSave();
-      closePhotoBoard();
+      closeDialog('photoBoard');
       toast('Imported board position.', 'success');
     } catch (error) {
       toast(withFailureReason('Failed to import board position.', error), 'error');
@@ -2816,7 +2676,7 @@ export const Layout: React.FC = () => {
       toast('No new photo board stones to add.', 'info');
       return;
     }
-    closePhotoBoard();
+    closeDialog('photoBoard');
     toast(`Added ${changed} setup stone${changed === 1 ? '' : 's'} from photo board.`, 'success');
   };
 
@@ -2828,7 +2688,7 @@ export const Layout: React.FC = () => {
       toast('Could not play photo board move.', 'error');
       return;
     }
-    closePhotoBoard();
+    closeDialog('photoBoard');
     toast('Played photo board move.', 'success');
   };
 
@@ -3058,7 +2918,7 @@ export const Layout: React.FC = () => {
     // while the engine is thinking it is its own turn, and reading that turn
     // resigned on the engine's behalf and recorded a win for the player.
     const human = st.isAiPlaying && st.aiColor ? (st.aiColor === 'black' ? 'white' : 'black') : currentPlayer;
-    setPendingResignPlayer(human);
+    openDialog('resign', { player: human });
   };
 
   /**
@@ -3084,20 +2944,15 @@ export const Layout: React.FC = () => {
     );
   }, [aiColor, currentPlayer, isAiPlaying, toast]);
 
-  const confirmResign = useCallback(() => {
-    const resigningPlayer = pendingResignPlayer ?? currentPlayer;
+  const confirmResign = useCallback((resigningPlayer: Player) => {
     const result = getResignResult(resigningPlayer);
-    setPendingResignPlayer(null);
+    closeDialog('resign');
     // Resigning stops the bot, so read who it was playing first.
     const botColor = isAiPlaying ? aiColor : null;
     resign(resigningPlayer);
     const ladder = useGameStore.getState().adaptHumanBotToResult(result, botColor);
     toast(ladder ? `Result: ${result}. ${ladder}` : `Result: ${result}`, 'info');
-  }, [aiColor, currentPlayer, isAiPlaying, pendingResignPlayer, resign, toast]);
-
-  const cancelResign = useCallback(() => {
-    setPendingResignPlayer(null);
-  }, []);
+  }, [aiColor, isAiPlaying, resign, toast]);
 
   const requestClearAnalysisCache = useCallback(() => {
     if (isGameAnalysisRunning) return;
@@ -3112,10 +2967,6 @@ export const Layout: React.FC = () => {
     setIsClearAnalysisCacheConfirmOpen(false);
     clearAnalysisCache();
   }, [clearAnalysisCache]);
-
-  const cancelClearAnalysisCache = useCallback(() => {
-    setIsClearAnalysisCacheConfirmOpen(false);
-  }, []);
 
   useEffect(() => {
     if (analysisCacheSize <= 0 || isGameAnalysisRunning) {
@@ -3180,33 +3031,89 @@ export const Layout: React.FC = () => {
     [currentNode, insertAnchorNodeId],
   );
 
+  // One description of the board, and of the scoring strip under it, for both
+  // shells. The desktop dashboard and the phone stage each spelled out the same
+  // props, so every new one had to be added twice. Built once, they are also
+  // the same objects between renders that change none of them, which lets the
+  // memoized board and strip skip the shell's other re-renders.
+  const openGameReportFromBoard = useStableCallback(() => setIsGameReportOpen(true));
+  const reviewGameFromBoard = useStableCallback(openGuidedReview);
+  const useManualScore = useCallback(() => setManualScoreMode('manual'), []);
+  const boardProps = useMemo<React.ComponentProps<typeof GoBoard>>(() => ({
+    hoveredMove: activeHoverMove,
+    onHoverMove: setHoveredMove,
+    pvUpToMove,
+    onPvScroll: pvOverlayEnabled ? handlePvScroll : undefined,
+    onPvCommit: pvOverlayEnabled ? handlePvCommit : undefined,
+    pvScrollHint,
+    uiMode: boardUiMode,
+    forcePvOverlay: !!activeReportHoverMove && allowExplicitPvPreview,
+    scoringMode,
+    scoreTerritory: manualScoreEstimate.territory,
+    deadStones: manualDeadStones,
+    onToggleDeadStone: toggleManualDeadStone,
+    onOpenGameReport: openGameReportFromBoard,
+    onReviewGame: reviewGameFromBoard,
+  }), [
+    activeHoverMove,
+    activeReportHoverMove,
+    allowExplicitPvPreview,
+    boardUiMode,
+    handlePvCommit,
+    handlePvScroll,
+    manualDeadStones,
+    manualScoreEstimate.territory,
+    openGameReportFromBoard,
+    pvOverlayEnabled,
+    pvScrollHint,
+    pvUpToMove,
+    reviewGameFromBoard,
+    scoringMode,
+    setHoveredMove,
+    toggleManualDeadStone,
+  ]);
+  const scoringToggleShortcut = layoutShortcutLabels['toggle-scoring'];
+  const scorePanelProps = useMemo(() => ({
+    active: scoringMode,
+    disabled: isEditMode || isInsertMode || isSelectingRegionOfInterest,
+    score: manualScoreEstimate,
+    blackName,
+    whiteName,
+    deadStoneCount: manualDeadStones.size,
+    shortcutLabel: scoringToggleShortcut,
+    scoreMode: manualScoreMode,
+    onToggle: toggleScoringMode,
+    onAutoEstimate: autoEstimateDeadStones,
+    onUseManualScore: useManualScore,
+    canAutoEstimate: scoreEstimateSource !== null,
+    estimateSource: scoreEstimateSource,
+    onClear: clearManualDeadStones,
+    onDone: finishScoring,
+  }), [
+    autoEstimateDeadStones,
+    blackName,
+    clearManualDeadStones,
+    finishScoring,
+    isEditMode,
+    isInsertMode,
+    isSelectingRegionOfInterest,
+    manualDeadStones.size,
+    manualScoreEstimate,
+    manualScoreMode,
+    scoreEstimateSource,
+    scoringMode,
+    scoringToggleShortcut,
+    toggleScoringMode,
+    useManualScore,
+    whiteName,
+  ]);
+
   const gamepadBlockedByOverlay = Boolean(
-    firstRunChooser ||
-    isSettingsOpen ||
-    isAboutOpen ||
-    autoSaveRecovery ||
-    isUnsavedChangesOpen ||
-    isGameAnalysisOpen ||
-    isTsumegoFrameOpen ||
-    isKifuPrintOpen ||
-    isGameReportOpen ||
-    isCommandPaletteOpen ||
-    isGameNotesSearchOpen ||
-    isKeyboardHelpOpen ||
-    isNewGameOpen ||
-    isScoreQuizOpen ||
-    isTournamentOpen ||
-    isProGamesOpen ||
-    isLessonsOpen ||
-    isGuessMoveOpen ||
-    isPracticeOpen ||
+    // Every dialog, from the first-run chooser to a confirmation, is on the
+    // dialog stack; a new one cannot be left out of this list. Batch review
+    // and Progress keep their own store (store/studyDialogsStore).
+    anyDialogOpen ||
     isStudyDialogOpen ||
-    isProblemOpen ||
-    isPhotoBoardOpen ||
-    isPasteSgfOpen ||
-    saveToLibraryDialog ||
-    pendingResignPlayer ||
-    isClearAnalysisCacheConfirmOpen ||
     menuOpen ||
     viewMenuOpen ||
     (isMobile && libraryOpen)
@@ -3252,17 +3159,7 @@ export const Layout: React.FC = () => {
     // Read off as strings rather than through getRootProp, which is rebuilt
     // every render and would re-run this on all of them.
   }, [currentGameDirty, titleBlackName, titleFileName, titleWhiteName]);
-  /**
-   * Whether the loaded SGF carries a usable clock. Games played locally have
-   * none, so the graph's Time toggle is only offered when it can actually draw
-   * something.
-   */
-  const hasMoveTimes = useMemo(() => {
-    void treeVersion;
-    return hasMoveTimeData(
-      computeMoveTimes(getCurrentLineNodes(currentNode, activeBranchChildIds), rootNode.properties)
-    );
-  }, [activeBranchChildIds, currentNode, rootNode.properties, treeVersion]);
+  const hasMoveTimes = useGameStore(selectHasMoveTimes);
   const desktopBottomControlsHeight =
     !isMobile && settings.showBoardControls && bottomBarOpen ? 'var(--ui-bar-height)' : '0px';
   const mobileBottomControlsHeight =
@@ -3279,7 +3176,7 @@ export const Layout: React.FC = () => {
   }, [desktopBottomControlsHeight, mobileBottomControlsHeight]);
 
   // Built here, below every handler it hands on: they are read as values now.
-  const commandPaletteCommands: CommandPaletteCommand[] = buildCommandPaletteCommands({
+  const commandPaletteArgs: Parameters<typeof buildCommandPaletteCommands>[0] = {
     setViewMenuOpen,
     setMenuOpen,
     setIsSettingsOpen,
@@ -3384,7 +3281,145 @@ export const Layout: React.FC = () => {
     setIsKeyboardHelpOpen,
     openShortcutSettings,
     setIsAboutOpen,
-  });
+  };
+
+  /** Start the game New Game was filled in for. */
+  const startNewGameFromDialog = (
+    { komi: nextKomi, rules, info, aiConfig, timerConfig, boardSize: nextBoardSize, handicap: nextHandicap, setupPosition, teachMode }: Parameters<DialogHostActions['startNewGame']>[0]
+  ) => {
+    startNewGame({ komi: nextKomi, rules, boardSize: nextBoardSize, handicap: nextHandicap });
+    if (setupPosition.enabled) {
+      updateSettings({ setupPositionMove: setupPosition.untilMove, setupPositionAdvantage: setupPosition.targetAdvantage });
+      generateSetupPosition({ untilMove: setupPosition.untilMove, targetAdvantage: setupPosition.targetAdvantage });
+    }
+    setLoadedLibraryFile(null);
+    setRootProperty('PB', info.blackName);
+    setRootProperty('PW', info.whiteName);
+    setRootProperty('BR', info.blackRank);
+    setRootProperty('WR', info.whiteRank);
+    setRootProperty('EV', info.event);
+    setRootProperty('DT', info.date);
+    setRootProperty('PC', info.place);
+    setRootProperty('GN', info.gameName);
+    const timerEnabled = timerConfig.mode === 'byo-yomi';
+    const safeMainTimeMinutes = Number.isFinite(timerConfig.mainTimeMinutes)
+      ? Math.max(0, timerConfig.mainTimeMinutes)
+      : 0;
+    const safeByoLengthSeconds = Number.isFinite(timerConfig.byoLengthSeconds)
+      ? Math.max(1, Math.floor(timerConfig.byoLengthSeconds))
+      : 1;
+    const safeByoPeriods = Number.isFinite(timerConfig.byoPeriods)
+      ? Math.max(1, Math.floor(timerConfig.byoPeriods))
+      : 1;
+    const timerSettings = timerEnabled
+      ? {
+        timerMainTimeMinutes: safeMainTimeMinutes,
+        timerByoLengthSeconds: safeByoLengthSeconds,
+        timerByoPeriods: safeByoPeriods,
+      }
+      : {
+        timerMainTimeMinutes: 0,
+        timerByoLengthSeconds: 0,
+        timerByoPeriods: 0,
+        timerMinimalUseSeconds: 0,
+      };
+    updateSettings({
+      aiStrategy: aiConfig.aiStrategy,
+      aiRankKyu: aiConfig.aiRankKyu,
+      aiScoreLossStrength: aiConfig.aiScoreLossStrength,
+      aiPolicyOpeningMoves: aiConfig.aiPolicyOpeningMoves,
+      aiWeightedPickOverride: aiConfig.aiWeightedPickOverride,
+      aiWeightedWeakenFac: aiConfig.aiWeightedWeakenFac,
+      aiWeightedLowerBound: aiConfig.aiWeightedLowerBound,
+      aiPickPickOverride: aiConfig.aiPickPickOverride,
+      aiPickPickN: aiConfig.aiPickPickN,
+      aiPickPickFrac: aiConfig.aiPickPickFrac,
+      aiLocalPickOverride: aiConfig.aiLocalPickOverride,
+      aiLocalStddev: aiConfig.aiLocalStddev,
+      aiLocalPickN: aiConfig.aiLocalPickN,
+      aiLocalPickFrac: aiConfig.aiLocalPickFrac,
+      aiLocalEndgame: aiConfig.aiLocalEndgame,
+      aiTenukiPickOverride: aiConfig.aiTenukiPickOverride,
+      aiTenukiStddev: aiConfig.aiTenukiStddev,
+      aiTenukiPickN: aiConfig.aiTenukiPickN,
+      aiTenukiPickFrac: aiConfig.aiTenukiPickFrac,
+      aiTenukiEndgame: aiConfig.aiTenukiEndgame,
+      aiInfluencePickOverride: aiConfig.aiInfluencePickOverride,
+      aiInfluencePickN: aiConfig.aiInfluencePickN,
+      aiInfluencePickFrac: aiConfig.aiInfluencePickFrac,
+      aiInfluenceThreshold: aiConfig.aiInfluenceThreshold,
+      aiInfluenceLineWeight: aiConfig.aiInfluenceLineWeight,
+      aiInfluenceEndgame: aiConfig.aiInfluenceEndgame,
+      aiTerritoryPickOverride: aiConfig.aiTerritoryPickOverride,
+      aiTerritoryPickN: aiConfig.aiTerritoryPickN,
+      aiTerritoryPickFrac: aiConfig.aiTerritoryPickFrac,
+      aiTerritoryThreshold: aiConfig.aiTerritoryThreshold,
+      aiTerritoryLineWeight: aiConfig.aiTerritoryLineWeight,
+      aiTerritoryEndgame: aiConfig.aiTerritoryEndgame,
+      aiJigoTargetScore: aiConfig.aiJigoTargetScore,
+      aiOwnershipMaxPointsLost: aiConfig.aiOwnershipMaxPointsLost,
+      aiOwnershipSettledWeight: aiConfig.aiOwnershipSettledWeight,
+      aiOwnershipOpponentFac: aiConfig.aiOwnershipOpponentFac,
+      aiOwnershipMinVisits: aiConfig.aiOwnershipMinVisits,
+      aiOwnershipAttachPenalty: aiConfig.aiOwnershipAttachPenalty,
+      aiOwnershipTenukiPenalty: aiConfig.aiOwnershipTenukiPenalty,
+      ...timerSettings,
+    });
+    const opponent = aiConfig.opponent === 'none' ? null : aiConfig.opponent;
+    // A clock chosen here is meant to run. Every game started paused,
+    // and the only start control is a small ▶ that phones under 430px
+    // do not show: a "5 × 30s" game never spent a second. A generated
+    // opening still waits, so its engine moves are not charged.
+    useGameStore.setState({
+      isAiPlaying: !!opponent,
+      aiColor: opponent,
+      ...(timerEnabled && !setupPosition.enabled ? { timerPaused: false } : {}),
+    });
+    // Only when it changes: toggleTeachMode also switches analysis on,
+    // and calling it for a box that was already ticked would turn the
+    // mode straight back off.
+    if (teachMode !== useGameStore.getState().isTeachMode) {
+      useGameStore.getState().toggleTeachMode();
+    }
+    const after = useGameStore.getState();
+    if (after.isAiPlaying && after.aiColor === after.currentPlayer) {
+      after.scheduleAiMove();
+    }
+    markCurrentGameCleanAndClearAutoSave();
+  };
+
+  // What the dialogs need from the shell; see DialogHost. The command list is
+  // built only while the palette is open, from the state at that moment.
+  const dialogActions: DialogHostActions = {
+    toast,
+    returnHome: () => setMobileHomeOpen(true),
+    openSgfFile: handleLoadClick,
+    openShortcutSettings,
+    setReportHoverMove,
+    getCommandPaletteCommands: () => buildCommandPaletteCommands(commandPaletteArgs),
+    restoreAutoSave: restoreAutoSavedGame,
+    discardAutoSave: discardAutoSaveRecovery,
+    unsavedSaveTarget: loadedLibraryFileId ? 'library' : 'download',
+    chooseUnsavedChanges: handleUnsavedChangesChoice,
+    playTournamentGame: handlePlayTournamentGame,
+    playGauntletGame: handlePlayGauntletGame,
+    loadProGame: handleLoadProGame,
+    importPhotoSgf: handlePhotoBoardImport,
+    addPhotoSetupStones: handlePhotoBoardAddSetup,
+    playPhotoMove: handlePhotoBoardPlayMove,
+    submitPastedSgf: (text) => handleOpenSgfFromText(text, { notifyFailure: false }),
+    saveToLibrary: handleSaveCopyToLibrary,
+    newGameDefaults: (preset) => ({
+      info: defaultGameInfo,
+      aiConfig: preset ? firstGameAiConfig(preset) : defaultAiConfig,
+      timerConfig: preset ? defaultNewGameTimer(settings, { firstGame: true }) : defaultTimerConfig,
+    }),
+    startNewGame: startNewGameFromDialog,
+    chooseFirstRunLevel,
+    skipFirstRun: skipFirstRunChooser,
+    confirmResign,
+    confirmClearAnalysisCache,
+  };
 
   return (
     <div
@@ -3394,331 +3429,7 @@ export const Layout: React.FC = () => {
       onDragOver={handleAppDragOver}
       onDrop={handleAppDrop}
     >
-      <div className="sr-only" aria-live="polite" aria-atomic="true" data-board-announcer="true">
-        {boardAnnouncement}
-      </div>
-      <LazyModalBoundary
-        onError={(error) => {
-          const message = error instanceof Error ? error.message : String(error);
-          // A deploy is news, not a fault; only a genuine load failure is an error.
-          const stale = isStaleBuildError(message);
-          toast(
-            stale
-              ? 'Web KaTrain has been updated. Reload to open this.'
-              : 'That panel could not be opened. Reload to try again.',
-            stale ? 'info' : 'error'
-          );
-        }}
-      >
-      <Suspense fallback={<LazyModalFallback />}>
-        {isSettingsOpen && <SettingsModal
-          focusModel={settingsFocusModel}
-          onClose={() => {
-            setIsSettingsOpen(false);
-            setSettingsFocusModel(false);
-          }}
-          onChooseLevel={() => {
-            setIsSettingsOpen(false);
-            setSettingsFocusModel(false);
-            setFirstRunChooser('reopened');
-          }}
-        />}
-        {isAboutOpen && (
-          <AboutDialog
-            onClose={() => setIsAboutOpen(false)}
-            returnFocus={modalReturnFocusRef.current}
-          />
-        )}
-        {autoSaveRecovery && (
-          <AutoSaveRecoveryModal
-            snapshot={autoSaveRecovery}
-            onRestore={restoreAutoSavedGame}
-            onDiscard={discardAutoSaveRecovery}
-          />
-        )}
-        {isUnsavedChangesOpen && (
-          <UnsavedChangesModal
-            onChoice={handleUnsavedChangesChoice}
-            saveTarget={loadedLibraryFileId ? 'library' : 'download'}
-          />
-        )}
-        {isGameAnalysisOpen && <GameAnalysisModal onClose={() => setIsGameAnalysisOpen(false)} />}
-        {isTsumegoFrameOpen && (
-          <TsumegoFrameModal
-            defaultMargin={settings.tsumegoFrameMargin}
-            defaultKoAllowed={settings.tsumegoFrameKoAllowed}
-            onClose={() => setIsTsumegoFrameOpen(false)}
-            onApply={({ margin, koAllowed }) => {
-              updateSettings({ tsumegoFrameMargin: margin, tsumegoFrameKoAllowed: koAllowed });
-              frameAsTsumego({ margin, koAllowed });
-              setIsTsumegoFrameOpen(false);
-            }}
-          />
-        )}
-        {isKifuPrintOpen && <KifuPrintModal onClose={() => setIsKifuPrintOpen(false)} />}
-        {isGameReportOpen && (
-          <GameReportModal
-            onClose={() => {
-              setIsGameReportOpen(false);
-              setReportHoverMove(null);
-            }}
-            setReportHoverMove={setReportHoverMove}
-          />
-        )}
-        {isCommandPaletteOpen && (
-          <CommandPaletteModal
-            commands={commandPaletteCommands}
-            onClose={() => setIsCommandPaletteOpen(false)}
-          />
-        )}
-        {isKeyboardHelpOpen && (
-          <KeyboardHelpModal
-            onClose={() => setIsKeyboardHelpOpen(false)}
-            onOpenShortcutSettings={openShortcutSettings}
-            returnFocus={modalReturnFocusRef.current}
-          />
-        )}
-        {isGameNotesSearchOpen && (
-          <GameNotesSearchModal
-            onClose={() => setIsGameNotesSearchOpen(false)}
-            returnFocus={modalReturnFocusRef.current}
-            onSelectNode={(node) => {
-              if (useGameStore.getState().isInsertMode) {
-                toast('Finish inserting before navigating.', 'error');
-                return;
-              }
-              useGameStore.getState().jumpToNode(node);
-              setIsGameNotesSearchOpen(false);
-            }}
-          />
-        )}
-        {isScoreQuizOpen && (
-          <ScoreQuizModal onClose={() => setIsScoreQuizOpen(false)} />
-        )}
-        {isTournamentOpen && (
-          <TournamentModal
-            onClose={() => setIsTournamentOpen(false)}
-            onPlayGame={handlePlayTournamentGame}
-            onPlayGauntletGame={handlePlayGauntletGame}
-          />
-        )}
-        {isProGamesOpen && (
-          <ProGamesModal
-            onClose={() => setIsProGamesOpen(false)}
-            onLoadGame={handleLoadProGame}
-          />
-        )}
-        {isLessonsOpen && (
-          <LessonsModal onClose={() => {
-            setIsLessonsOpen(false);
-            if (lessonsReturnHome) setMobileHomeOpen(true);
-            setLessonsReturnHome(false);
-          }} />
-        )}
-        {isGuessMoveOpen && (
-          <GuessMoveModal
-            onClose={() => setIsGuessMoveOpen(false)}
-            onBrowseProGames={() => {
-              setIsGuessMoveOpen(false);
-              setIsProGamesOpen(true);
-            }}
-            onOpenSgf={() => {
-              setIsGuessMoveOpen(false);
-              handleLoadClick();
-            }}
-          />
-        )}
-        <StudyDialogsHost
-          onOpenPractice={openPracticeFromStudy}
-          onOpenGame={(sgf) => {
-            void handleLoadFromLibrary(sgf).then((loaded) => {
-              // A queued copy, not the library item: saving must not overwrite the item.
-              if (loaded) setLoadedLibraryFile(null);
-            });
-          }}
-        />
-        {isPracticeOpen && (
-          <PracticeModal onClose={() => {
-            setIsPracticeOpen(false);
-            if (practiceReturnHome) setMobileHomeOpen(true);
-            setPracticeReturnHome(false);
-          }} />
-        )}
-        {isProblemOpen && (
-          <ProblemModal
-            onClose={() => setIsProblemOpen(false)}
-            onOpenSgf={handleLoadClick}
-          />
-        )}
-        {isPhotoBoardOpen && (
-          <PhotoBoardModal
-            onClose={closePhotoBoard}
-            onImportSgf={handlePhotoBoardImport}
-            onAddSetupStones={handlePhotoBoardAddSetup}
-            onPlayMove={handlePhotoBoardPlayMove}
-            defaultBoardSize={boardSize}
-            defaultKomi={komi}
-            currentBoard={board}
-            currentPlayer={currentPlayer}
-            initialPhotoFile={photoBoardInitialFile}
-            returnFocus={modalReturnFocusRef.current}
-          />
-        )}
-        {isPasteSgfOpen && (
-          <PasteSgfModal
-            onClose={() => setIsPasteSgfOpen(false)}
-            onSubmit={(text) => handleOpenSgfFromText(text, { notifyFailure: false })}
-            onOpenPhotoBoard={() => {
-              const returnFocus = modalReturnFocusRef.current;
-              setIsPasteSgfOpen(false);
-              openPhotoBoard(null, returnFocus);
-            }}
-            returnFocus={modalReturnFocusRef.current}
-          />
-        )}
-        {saveToLibraryDialog && (
-          <SaveToLibraryDialog
-            open
-            initialName={saveToLibraryDialog.initialName}
-            folderOptions={saveToLibraryDialog.folderOptions}
-            initialFolderId={saveToLibraryDialog.initialFolderId}
-            onClose={() => setSaveToLibraryDialog(null)}
-            onSave={handleSaveCopyToLibrary}
-            returnFocus={modalReturnFocusRef.current}
-          />
-        )}
-        {isNewGameOpen && (
-          <NewGameModal
-            teachModeOn={isTeachMode}
-            onClose={() => {
-              setIsNewGameOpen(false);
-              setNewGamePreset(null);
-            }}
-            defaultSetupPosition={{
-              enabled: false,
-              untilMove: settings.setupPositionMove,
-              targetAdvantage: settings.setupPositionAdvantage,
-            }}
-            onStart={({ komi: nextKomi, rules, info, aiConfig, timerConfig, boardSize: nextBoardSize, handicap: nextHandicap, setupPosition, teachMode }) => {
-            startNewGame({ komi: nextKomi, rules, boardSize: nextBoardSize, handicap: nextHandicap });
-            if (setupPosition.enabled) {
-              updateSettings({ setupPositionMove: setupPosition.untilMove, setupPositionAdvantage: setupPosition.targetAdvantage });
-              generateSetupPosition({ untilMove: setupPosition.untilMove, targetAdvantage: setupPosition.targetAdvantage });
-            }
-            setLoadedLibraryFile(null);
-            setRootProperty('PB', info.blackName);
-            setRootProperty('PW', info.whiteName);
-            setRootProperty('BR', info.blackRank);
-            setRootProperty('WR', info.whiteRank);
-            setRootProperty('EV', info.event);
-            setRootProperty('DT', info.date);
-            setRootProperty('PC', info.place);
-            setRootProperty('GN', info.gameName);
-            const timerEnabled = timerConfig.mode === 'byo-yomi';
-            const safeMainTimeMinutes = Number.isFinite(timerConfig.mainTimeMinutes)
-              ? Math.max(0, timerConfig.mainTimeMinutes)
-              : 0;
-            const safeByoLengthSeconds = Number.isFinite(timerConfig.byoLengthSeconds)
-              ? Math.max(1, Math.floor(timerConfig.byoLengthSeconds))
-              : 1;
-            const safeByoPeriods = Number.isFinite(timerConfig.byoPeriods)
-              ? Math.max(1, Math.floor(timerConfig.byoPeriods))
-              : 1;
-            const timerSettings = timerEnabled
-              ? {
-                timerMainTimeMinutes: safeMainTimeMinutes,
-                timerByoLengthSeconds: safeByoLengthSeconds,
-                timerByoPeriods: safeByoPeriods,
-              }
-              : {
-                timerMainTimeMinutes: 0,
-                timerByoLengthSeconds: 0,
-                timerByoPeriods: 0,
-                timerMinimalUseSeconds: 0,
-              };
-            updateSettings({
-              aiStrategy: aiConfig.aiStrategy,
-              aiRankKyu: aiConfig.aiRankKyu,
-              aiScoreLossStrength: aiConfig.aiScoreLossStrength,
-              aiPolicyOpeningMoves: aiConfig.aiPolicyOpeningMoves,
-              aiWeightedPickOverride: aiConfig.aiWeightedPickOverride,
-              aiWeightedWeakenFac: aiConfig.aiWeightedWeakenFac,
-              aiWeightedLowerBound: aiConfig.aiWeightedLowerBound,
-              aiPickPickOverride: aiConfig.aiPickPickOverride,
-              aiPickPickN: aiConfig.aiPickPickN,
-              aiPickPickFrac: aiConfig.aiPickPickFrac,
-              aiLocalPickOverride: aiConfig.aiLocalPickOverride,
-              aiLocalStddev: aiConfig.aiLocalStddev,
-              aiLocalPickN: aiConfig.aiLocalPickN,
-              aiLocalPickFrac: aiConfig.aiLocalPickFrac,
-              aiLocalEndgame: aiConfig.aiLocalEndgame,
-              aiTenukiPickOverride: aiConfig.aiTenukiPickOverride,
-              aiTenukiStddev: aiConfig.aiTenukiStddev,
-              aiTenukiPickN: aiConfig.aiTenukiPickN,
-              aiTenukiPickFrac: aiConfig.aiTenukiPickFrac,
-              aiTenukiEndgame: aiConfig.aiTenukiEndgame,
-              aiInfluencePickOverride: aiConfig.aiInfluencePickOverride,
-              aiInfluencePickN: aiConfig.aiInfluencePickN,
-              aiInfluencePickFrac: aiConfig.aiInfluencePickFrac,
-              aiInfluenceThreshold: aiConfig.aiInfluenceThreshold,
-              aiInfluenceLineWeight: aiConfig.aiInfluenceLineWeight,
-              aiInfluenceEndgame: aiConfig.aiInfluenceEndgame,
-              aiTerritoryPickOverride: aiConfig.aiTerritoryPickOverride,
-              aiTerritoryPickN: aiConfig.aiTerritoryPickN,
-              aiTerritoryPickFrac: aiConfig.aiTerritoryPickFrac,
-              aiTerritoryThreshold: aiConfig.aiTerritoryThreshold,
-              aiTerritoryLineWeight: aiConfig.aiTerritoryLineWeight,
-              aiTerritoryEndgame: aiConfig.aiTerritoryEndgame,
-              aiJigoTargetScore: aiConfig.aiJigoTargetScore,
-              aiOwnershipMaxPointsLost: aiConfig.aiOwnershipMaxPointsLost,
-              aiOwnershipSettledWeight: aiConfig.aiOwnershipSettledWeight,
-              aiOwnershipOpponentFac: aiConfig.aiOwnershipOpponentFac,
-              aiOwnershipMinVisits: aiConfig.aiOwnershipMinVisits,
-              aiOwnershipAttachPenalty: aiConfig.aiOwnershipAttachPenalty,
-              aiOwnershipTenukiPenalty: aiConfig.aiOwnershipTenukiPenalty,
-              ...timerSettings,
-            });
-            const opponent = aiConfig.opponent === 'none' ? null : aiConfig.opponent;
-            // A clock chosen here is meant to run. Every game started paused,
-            // and the only start control is a small ▶ that phones under 430px
-            // do not show: a "5 × 30s" game never spent a second. A generated
-            // opening still waits, so its engine moves are not charged.
-            useGameStore.setState({
-              isAiPlaying: !!opponent,
-              aiColor: opponent,
-              ...(timerEnabled && !setupPosition.enabled ? { timerPaused: false } : {}),
-            });
-            // Only when it changes: toggleTeachMode also switches analysis on,
-            // and calling it for a box that was already ticked would turn the
-            // mode straight back off.
-            if (teachMode !== useGameStore.getState().isTeachMode) {
-              useGameStore.getState().toggleTeachMode();
-            }
-            const after = useGameStore.getState();
-            if (after.isAiPlaying && after.aiColor === after.currentPlayer) {
-              after.scheduleAiMove();
-            }
-            markCurrentGameCleanAndClearAutoSave();
-            setIsNewGameOpen(false);
-            setNewGamePreset(null);
-          }}
-            defaultKomi={komi}
-            defaultRules={settings.gameRules}
-            // The board in front of the reader, not the saved default: opening
-            // a 13x13 and then New Game should still offer 13x13. That used to
-            // work because `loadGame` wrote the file's size into the settings,
-            // which dragged the file's *handicap* in with it. Reading the live
-            // board keeps the convenience without touching the setting.
-            defaultBoardSize={newGamePreset?.boardSize ?? boardSize}
-            defaultHandicap={newGamePreset?.handicap ?? settings.defaultHandicap}
-            defaultInfo={defaultGameInfo}
-            defaultAiConfig={newGamePreset ? firstGameAiConfig(newGamePreset) : defaultAiConfig}
-            defaultPersonaId={newGamePreset?.personaId ?? null}
-            defaultTimerConfig={newGamePreset ? defaultNewGameTimer(settings, { firstGame: true }) : defaultTimerConfig}
-          />
-        )}
-      </Suspense>
-      </LazyModalBoundary>
+      <BoardAnnouncer boardSize={boardSize} />
 
       <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept={mainFileInputAccept} />
 
@@ -3793,15 +3504,13 @@ export const Layout: React.FC = () => {
           onQuickNewGame={() => void startQuickNewGame()}
           onLessons={() => {
             closeMobileHome();
-            setLessonsReturnHome(true);
-            setIsLessonsOpen(true);
+            openDialog('lessons', { returnHome: true });
           }}
           practiceDueCount={practiceDue.dueCount}
           practiceCardCount={practiceDue.cardCount}
           onPractice={() => {
             closeMobileHome();
-            setPracticeReturnHome(true);
-            setIsPracticeOpen(true);
+            openDialog('practice', { returnHome: true });
           }}
           onNewGame={() => {
             closeMobileHome();
@@ -3851,22 +3560,7 @@ export const Layout: React.FC = () => {
           <DesktopDashboard
             board={
               <div className="relative flex h-full min-h-0 w-full min-w-0">
-                <GoBoard
-                  hoveredMove={activeHoverMove}
-                  onHoverMove={setHoveredMove}
-                  pvUpToMove={pvUpToMove}
-                  onPvScroll={pvOverlayEnabled ? handlePvScroll : undefined}
-                  onPvCommit={pvOverlayEnabled ? handlePvCommit : undefined}
-                  pvScrollHint={pvScrollHint}
-                  uiMode={boardUiMode}
-                  forcePvOverlay={!!activeReportHoverMove && allowExplicitPvPreview}
-                  scoringMode={scoringMode}
-                  scoreTerritory={manualScoreEstimate.territory}
-                  deadStones={manualDeadStones}
-                  onToggleDeadStone={toggleManualDeadStone}
-                  onOpenGameReport={() => setIsGameReportOpen(true)}
-                  onReviewGame={openGuidedReview}
-                />
+                <GoBoard {...boardProps} />
               </div>
             }
             boardControls={
@@ -3875,24 +3569,10 @@ export const Layout: React.FC = () => {
                     whichever mode is inactive so the strip stays a single row. */}
                 {!scoringMode && <EditToolbar isMobile={false} analysisCommandBarVisible={false} docked />}
                 {!isEditMode && <ManualScorePanel
-                  active={scoringMode}
-                  disabled={isEditMode || isInsertMode || isSelectingRegionOfInterest}
+                  {...scorePanelProps}
                   isCompact={false}
                   commandBarOffset={false}
                   docked
-                  score={manualScoreEstimate}
-                  blackName={blackName}
-                  whiteName={whiteName}
-                  deadStoneCount={manualDeadStones.size}
-                  shortcutLabel={layoutShortcutLabels['toggle-scoring']}
-                  scoreMode={manualScoreMode}
-                  onToggle={toggleScoringMode}
-                  onAutoEstimate={autoEstimateDeadStones}
-                  onUseManualScore={() => setManualScoreMode('manual')}
-                  canAutoEstimate={scoreEstimateSource !== null}
-                  estimateSource={scoreEstimateSource}
-                  onClear={clearManualDeadStones}
-                  onDone={finishScoring}
                 />}
               </>
             }
@@ -3913,17 +3593,11 @@ export const Layout: React.FC = () => {
             loadedFileName={loadedLibraryFileName ?? loadedExternalFile?.name ?? null}
             gameTitle={gameSubject({ fileName: titleFileName, blackName: titleBlackName, whiteName: titleWhiteName })}
             dirty={currentGameDirty}
-            currentNode={currentNode}
-            treeVersion={treeVersion}
             drillHidesAnswer={drillHidesAnswer}
             hoveredCandidateKey={activeReportHoverMove ? `${activeReportHoverMove.x},${activeReportHoverMove.y}` : null}
             onHoverCandidate={setCandidateHoverMove}
             branchInfo={branchInfo}
             showAnalysis={isAnalysisMode || mode === 'analyze'}
-            winRate={winRate ?? null}
-            scoreLead={scoreLead ?? null}
-            pointsLost={pointsLost}
-            pointsLostLabel={pointsLostLabel}
             engineState={engineActivity.state}
             enginePillLabel={engineActivity.label}
             engineMetaTitle={engineMetaTitle}
@@ -4176,9 +3850,6 @@ export const Layout: React.FC = () => {
               onCommandPalette={() => setIsCommandPaletteOpen(true)}
               onKeyboardHelp={openKeyboardHelp}
               onAbout={openAbout}
-              winRateLabel={winRateLabel}
-              scoreLeadLabel={scoreLeadLabel}
-              pointsLostLabel={pointsLostLabel}
               engineMeta={engineMeta}
               engineMetaTitle={engineMetaTitle}
               engineError={engineError}
@@ -4213,30 +3884,16 @@ export const Layout: React.FC = () => {
               <EditToolbar isMobile={isMobile} analysisCommandBarVisible={showBoardAnalysisCommandBar} hideIdleLauncher={isMobile} />
             )}
             <ManualScorePanel
-              active={scoringMode}
-              disabled={isEditMode || isInsertMode || isSelectingRegionOfInterest}
+              {...scorePanelProps}
               isCompact={isMobile}
               hideLauncher={isMobile}
               commandBarOffset={showBoardAnalysisCommandBar}
-              score={manualScoreEstimate}
-              blackName={blackName}
-              whiteName={whiteName}
-              deadStoneCount={manualDeadStones.size}
-              shortcutLabel={layoutShortcutLabels['toggle-scoring']}
-              scoreMode={manualScoreMode}
-              onToggle={toggleScoringMode}
-              onAutoEstimate={autoEstimateDeadStones}
-              onUseManualScore={() => setManualScoreMode('manual')}
-              canAutoEstimate={scoreEstimateSource !== null}
-              estimateSource={scoreEstimateSource}
-              onClear={clearManualDeadStones}
-              onDone={finishScoring}
             />
             <div
               ref={analysisCommandBarRef}
               className={analysisCommandBarSlotClass}
             >
-              {!mobileContextToolActive && <AnalysisCommandBar
+              {!mobileContextToolActive && <LiveAnalysisCommandBar
                 mode={mode}
                 isAnalysisMode={isAnalysisMode}
                 showLiveToggle={!topBarOpen}
@@ -4248,9 +3905,6 @@ export const Layout: React.FC = () => {
                 engineModelLabel={engineModelLabel}
                 requestedBackend={settings.katagoBackend}
                 modelUrl={settings.katagoModelUrl}
-                winRate={winRate ?? null}
-                scoreLead={scoreLead ?? null}
-                pointsLost={pointsLost}
                 analysisControls={modeControls}
                 updateControls={updateControls}
                 toggleAnalysisMode={toggleAnalysisMode}
@@ -4326,22 +3980,7 @@ export const Layout: React.FC = () => {
                         : 'items-center portrait:py-6',
               ].join(' ')}
             >
-              <GoBoard
-                hoveredMove={activeHoverMove}
-                onHoverMove={setHoveredMove}
-                pvUpToMove={pvUpToMove}
-                onPvScroll={pvOverlayEnabled ? handlePvScroll : undefined}
-                onPvCommit={pvOverlayEnabled ? handlePvCommit : undefined}
-                pvScrollHint={pvScrollHint}
-                uiMode={boardUiMode}
-                forcePvOverlay={!!activeReportHoverMove && allowExplicitPvPreview}
-                scoringMode={scoringMode}
-                scoreTerritory={manualScoreEstimate.territory}
-                deadStones={manualDeadStones}
-                onToggleDeadStone={toggleManualDeadStone}
-                onOpenGameReport={() => setIsGameReportOpen(true)}
-                onReviewGame={openGuidedReview}
-              />
+              <GoBoard {...boardProps} />
             </div>
           </div>
 
@@ -4362,7 +4001,6 @@ export const Layout: React.FC = () => {
           updatePanels={updatePanels}
           updateControls={updateControls}
           rootNode={rootNode}
-          treeVersion={treeVersion}
           isGameAnalysisRunning={isGameAnalysisRunning}
           gameAnalysisType={gameAnalysisType}
           gameAnalysisDone={gameAnalysisDone}
@@ -4386,9 +4024,6 @@ export const Layout: React.FC = () => {
           makeCurrentNodeMainBranch={makeCurrentNodeMainBranch}
           isInsertMode={isInsertMode}
           toast={toast}
-          winRate={winRate ?? null}
-          scoreLead={scoreLead ?? null}
-          pointsLost={pointsLost}
           engineDot={engineDot}
           engineMeta={engineMeta}
           engineMetaTitle={engineMetaTitle}
@@ -4505,27 +4140,16 @@ export const Layout: React.FC = () => {
           </button>
         </div>
       )}
-      {firstRunChooser && (
-        <FirstRunChooser
-          reopened={firstRunChooser === 'reopened'}
-          onChoose={chooseFirstRunLevel}
-          onSkip={skipFirstRunChooser}
-        />
-      )}
-      {pendingResignPlayer && (
-        <ResignConfirmModal
-          player={pendingResignPlayer}
-          onCancel={cancelResign}
-          onConfirm={confirmResign}
-        />
-      )}
-      {isClearAnalysisCacheConfirmOpen && (
-        <AnalysisCacheClearConfirmModal
-          count={analysisCacheSize}
-          onCancel={cancelClearAnalysisCache}
-          onConfirm={confirmClearAnalysisCache}
-        />
-      )}
+      <StudyDialogsHost
+        onOpenPractice={openPracticeFromStudy}
+        onOpenGame={(sgf) => {
+          void handleLoadFromLibrary(sgf).then((loaded) => {
+            // A queued copy, not the library item: saving must not overwrite the item.
+            if (loaded) setLoadedLibraryFile(null);
+          });
+        }}
+      />
+      <DialogHost actions={dialogActions} />
     </div>
   );
 };

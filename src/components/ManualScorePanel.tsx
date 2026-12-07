@@ -56,7 +56,7 @@ function formatScoreResultDetail(scoreLead: number, blackName: string, whiteName
   return 'Even game';
 }
 
-export const ManualScorePanel: React.FC<ManualScorePanelProps> = ({
+const ManualScorePanelView: React.FC<ManualScorePanelProps> = ({
   active,
   disabled = false,
   isCompact = false,
@@ -333,3 +333,10 @@ export const ManualScorePanel: React.FC<ManualScorePanelProps> = ({
     </section>
   );
 };
+
+/**
+ * Memoized: the app shell re-renders for its own state (menus, hover, the
+ * save indicator), and this has nothing to redraw for those. It reads the
+ * store itself for what it shows.
+ */
+export const ManualScorePanel = React.memo(ManualScorePanelView);

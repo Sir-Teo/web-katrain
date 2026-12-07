@@ -19,6 +19,7 @@ import {
 import type { AnalysisControlsState, UiMode } from './layout/types';
 import { formatAnalysisScoreLead, formatAnalysisWinRate, summarizePointsLost } from '../utils/analysisSummary';
 import { useGameStore } from '../store/gameStore';
+import { useLiveEvaluation } from '../store/derivedSelectors';
 import {
   getPolicyHeatmapMetricLabel,
   getTopMoveMetricLabel,
@@ -187,6 +188,8 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
   const currentNode = useGameStore((state) => state.currentNode);
   const drillHidesAnswer = useGameStore((state) => areEngineHintsHidden(state, state.currentNode.id));
   const treeVersion = useGameStore((state) => state.treeVersion);
+  // Progress replaces this while the node's own record changes in place.
+  const liveAnalysis = useGameStore((state) => state.analysisData);
   const activeBranchChildIds = useGameStore((state) => state.activeBranchChildIds);
   const updateSettings = useGameStore((state) => state.updateSettings);
   const depthButtonRef = React.useRef<HTMLButtonElement>(null);
@@ -317,12 +320,14 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
     [activeBranchChildIds, currentNode]
   );
   const bestMoveSummary = React.useMemo(() => {
-    // Node analysis mutates in place; treeVersion bumps whenever it changes.
+    // Node analysis mutates in place: treeVersion bumps when a search settles,
+    // and the live result changes with every progress report before that.
     void treeVersion;
+    void liveAnalysis;
     // A drill asking about this position is asking for this exact move.
     if (drillHidesAnswer) return null;
     return getCurrentNodeBestMoveSummary(currentNode);
-  }, [currentNode, drillHidesAnswer, treeVersion]);
+  }, [currentNode, drillHidesAnswer, liveAnalysis, treeVersion]);
   const displayedMoveQuality = playedMoveQuality ?? nextMoveQuality;
   const moveQualityKind = playedMoveQuality ? 'played' : nextMoveQuality ? 'next' : 'quality';
   const moveQualityTone = displayedMoveQuality?.tone ?? pointsSummary.tone;
@@ -910,4 +915,13 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
       )}
     </div>
   );
+};
+
+/**
+ * The bar with its figures read from the store, so the shell that places it
+ * does not re-render for every analysis update to pass them down.
+ */
+export const LiveAnalysisCommandBar: React.FC<Omit<AnalysisCommandBarProps, 'winRate' | 'scoreLead' | 'pointsLost'>> = (props) => {
+  const evaluation = useLiveEvaluation();
+  return <AnalysisCommandBar {...props} {...evaluation} />;
 };

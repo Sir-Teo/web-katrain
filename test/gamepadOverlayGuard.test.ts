@@ -10,29 +10,11 @@ describe('gamepad overlay guard', () => {
 
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
+    // Every dialog is on the dialog stack, so one flag covers them all; that
+    // each one counts is checked against the store in dialogStore.test.ts.
+    expect(source).toContain('const anyDialogOpen = useAnyDialogOpen();');
     for (const state of [
-      'isSettingsOpen',
-      'isAboutOpen',
-      'autoSaveRecovery',
-      'isUnsavedChangesOpen',
-      'isGameAnalysisOpen',
-      'isKifuPrintOpen',
-      'isGameReportOpen',
-      'isCommandPaletteOpen',
-      'isKeyboardHelpOpen',
-      'isNewGameOpen',
-      'isScoreQuizOpen',
-      'isTournamentOpen',
-      'isProGamesOpen',
-      'isLessonsOpen',
-      'isGuessMoveOpen',
-      'isPracticeOpen',
-      'isProblemOpen',
-      'isPhotoBoardOpen',
-      'isPasteSgfOpen',
-      'saveToLibraryDialog',
-      'pendingResignPlayer',
-      'isClearAnalysisCacheConfirmOpen',
+      'anyDialogOpen',
       'menuOpen',
       'viewMenuOpen',
       'isMobile && libraryOpen',
@@ -40,5 +22,14 @@ describe('gamepad overlay guard', () => {
       expect(guard, state).toContain(state);
     }
     expect(source).toContain('!gamepadBlockedByOverlay');
+  });
+
+  it('leaves no dialog flag outside the stack for the guard to miss', () => {
+    const source = readFileSync('src/components/Layout.tsx', 'utf8');
+    // The dialogs this guard used to list by hand, one useState each.
+    const stray = [...source.matchAll(
+      /const \[(is\w+Open|saveToLibraryDialog|pendingResignPlayer|autoSaveRecovery|firstRunChooser|photoBoardInitialFile|newGamePreset)\b/g,
+    )].map((match) => match[1]);
+    expect(stray).toEqual([]);
   });
 });

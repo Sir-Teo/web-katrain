@@ -16,7 +16,7 @@ import { getAnimationNow } from '../utils/animationFrame';
 const isClockStopped = (s: ReturnType<typeof useGameStore.getState>): boolean =>
   isGameClockStopped(s.currentNode, s.rootNode);
 
-export const Timer: React.FC<{ variant?: 'default' | 'status' }> = ({ variant = 'default' }) => {
+const TimerView: React.FC<{ variant?: 'default' | 'status' }> = ({ variant = 'default' }) => {
   const timerPaused = useGameStore((s) => s.timerPaused);
   const toggleTimerPaused = useGameStore((s) => s.toggleTimerPaused);
   const timerSettings = useGameStore(
@@ -218,3 +218,10 @@ export const Timer: React.FC<{ variant?: 'default' | 'status' }> = ({ variant = 
     </div>
   );
 };
+
+/**
+ * Memoized: the app shell re-renders for its own state (menus, hover, the
+ * save indicator), and this has nothing to redraw for those. It reads the
+ * store itself for what it shows.
+ */
+export const Timer = React.memo(TimerView);

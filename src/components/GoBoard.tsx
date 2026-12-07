@@ -258,7 +258,7 @@ const ACTIVE_COORDINATE_STYLE: React.CSSProperties = {
   fontWeight: 900,
 };
 
-export const GoBoard: React.FC<GoBoardProps> = ({
+const GoBoardView: React.FC<GoBoardProps> = ({
   hoveredMove,
   onHoverMove,
   pvUpToMove,
@@ -900,7 +900,10 @@ export const GoBoard: React.FC<GoBoardProps> = ({
    * last move: an icon on every dotted stone would bury the board.
    */
   const playedMoveQuality = useMemo(() => {
+    // The node's analysis changes in place: with every progress report (the
+    // live result) and when the search settles (the tree's version).
     void treeVersion;
+    void visibleAnalysis;
     if (!hasAnalysisOverlay || !settings.analysisShowEval || settings.showLastNMistakes === 0) return null;
     const move = currentNode.move;
     if (!move || move.x < 0 || move.y < 0 || board[move.y]?.[move.x] !== move.player) return null;
@@ -917,6 +920,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     settings.showLastNMistakes,
     showEvalDotsForPlayer,
     treeVersion,
+    visibleAnalysis,
   ]);
 
   const analysisHintMoves = useMemo(
@@ -2521,7 +2525,10 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     }
     const ctx = setupOverlayCanvas(canvas);
     if (!ctx) return;
+    // The last move's dot reads this node's analysis, which progress reports
+    // replace before the search settles and the tree's version moves.
     void treeVersion;
+    void visibleAnalysis;
 
     const dotImg = dotImageRef.current;
     let node: GameNode | null = currentNode;
@@ -2641,6 +2648,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     toDisplay,
     dotTextureVersion,
     treeVersion,
+    visibleAnalysis,
   ]);
 
   useEffect(() => {
@@ -3880,3 +3888,10 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     </div>
   );
 };
+
+/**
+ * Memoized: the app shell re-renders for its own state (menus, hover, the
+ * save indicator), and this has nothing to redraw for those. It reads the
+ * store itself for what it shows.
+ */
+export const GoBoard = React.memo(GoBoardView);

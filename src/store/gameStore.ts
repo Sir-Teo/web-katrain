@@ -3396,9 +3396,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
           const progressApplyMinMs = reportEveryMs > 0 ? Math.max(reportEveryMs, PROGRESS_APPLY_MIN_MS) : 0;
           let lastProgressVisits = -1;
           let lastProgressApplyAt = 0;
-          let lastTreeUpdateAt = 0;
           let lastTerritoryUpdateAt = 0;
-          const treeUpdateEveryMs = reportEveryMs > 0 ? reportEveryMs : 0;
 
           const buildAnalysisResult = (
             analysis: KataGoAnalysisPayload,
@@ -3471,12 +3469,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
             const latest = get();
             const isCurrent = latest.currentNode.id === node.id;
-            const updateNow = getAnimationNow();
-            const shouldBumpTree =
-              isFinal || (isCurrent && treeUpdateEveryMs > 0 && updateNow - lastTreeUpdateAt >= treeUpdateEveryMs);
-            if (shouldBumpTree) lastTreeUpdateAt = updateNow;
+            // Progress reaches the screen through analysisData, which the
+            // board, the graph and the analysis surfaces read. The tree's
+            // version moves when the search settles: bumping it with every
+            // report re-rendered the move tree and the panels, and re-ran the
+            // autosave, twice a second for figures still being refined.
+            const shouldBumpTree = isFinal;
 
-            if (!isCurrent && !isFinal && !shouldBumpTree) return;
+            if (!isCurrent && !isFinal) return;
 
             // A valid progress result proves the model is loaded. Waiting for
             // completion left “Loading model” beside live evaluations for the

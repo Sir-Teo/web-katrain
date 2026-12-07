@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   afterAnimationFrames,
   cancelAnimationFrameSafe,
+  createFrameThrottle,
   getAnimationFrameApi,
   getAnimationNow,
   requestAnimationFrameSafe,
@@ -112,5 +113,43 @@ describe('animation frame helpers', () => {
     });
 
     expect(Number.isFinite(getAnimationNow())).toBe(true);
+  });
+});
+
+describe('createFrameThrottle', () => {
+  it('runs once per frame however many events arrive in it', () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+    vi.stubGlobal('cancelAnimationFrame', () => undefined);
+    const callback = vi.fn();
+    const throttle = createFrameThrottle(callback);
+
+    // A window drag: several resize events before the next frame.
+    throttle.schedule();
+    throttle.schedule();
+    throttle.schedule();
+    expect(frames).toHaveLength(1);
+    expect(callback).not.toHaveBeenCalled();
+
+    frames.shift()!(0);
+    expect(callback).toHaveBeenCalledTimes(1);
+
+    // The next event after the frame schedules the next one.
+    throttle.schedule();
+    expect(frames).toHaveLength(1);
+    vi.unstubAllGlobals();
+  });
+
+  it('drops a pending run when cancelled, as on unmount', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('requestAnimationFrame', undefined);
+    const callback = vi.fn();
+    const throttle = createFrameThrottle(callback);
+    throttle.schedule();
+    throttle.cancel();
+    vi.advanceTimersByTime(50);
+    expect(callback).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 });
