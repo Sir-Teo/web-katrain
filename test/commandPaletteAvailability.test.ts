@@ -5,11 +5,11 @@ describe('command palette availability', () => {
   it('uses the same navigation capabilities as the visible board controls', () => {
     const source = layoutSource();
 
-    expect(source).toContain("disabledReason: historyNavigation.back ? undefined : 'No previous move'");
-    expect(source).toContain("disabledReason: historyNavigation.forward ? undefined : 'No next move'");
-    expect(source).toContain("disabledReason: branchInfo.hasBranches ? undefined : 'No alternate branch'");
-    expect(source).toContain("disabledReason: mistakeNavigation.previous ? undefined : 'No earlier analyzed mistake'");
-    expect(source).toContain("disabledReason: mistakeNavigation.next ? undefined : 'No later analyzed mistake'");
+    expect(source).toContain("disabledReason: historyNavigation.back ? undefined : t('palette.reason.noPreviousMove')");
+    expect(source).toContain("disabledReason: historyNavigation.forward ? undefined : t('palette.reason.noNextMove')");
+    expect(source).toContain("disabledReason: branchInfo.hasBranches ? undefined : t('palette.reason.noBranch')");
+    expect(source).toContain("disabledReason: mistakeNavigation.previous ? undefined : t('palette.reason.noEarlierMistake')");
+    expect(source).toContain("disabledReason: mistakeNavigation.next ? undefined : t('palette.reason.noLaterMistake')");
   });
 
   it('offers a way to drop one pinned line without dropping the rest', () => {
@@ -24,7 +24,7 @@ describe('command palette availability', () => {
     expect(store).toContain('unpinVariation: (id: string) =>');
     expect(source).toContain('unpinVariation: state.unpinVariation,');
     expect(source).toContain('id: `unpin-variation-${pin.id}`');
-    expect(source).toContain('label: `Unpin: ${pin.label}`');
+    expect(source).toContain("label: t('palette.cmd.unpin', { label: pin.label })");
     expect(source).toContain('unpinVariation(pin.id);');
 
     // Per pin, beside the recall the list already built for each one.
@@ -38,6 +38,6 @@ describe('command palette availability', () => {
   it('does not offer a no-op finish scoring command outside scoring mode', () => {
     const source = layoutSource();
 
-    expect(source).toContain("disabledReason: scoringMode ? undefined : 'Scoring mode is not active'");
+    expect(source).toContain("disabledReason: scoringMode ? undefined : t('palette.cmd.scoringNotActive')");
   });
 });

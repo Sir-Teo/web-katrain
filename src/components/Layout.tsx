@@ -3177,6 +3177,7 @@ export const Layout: React.FC = () => {
 
   // Built here, below every handler it hands on: they are read as values now.
   const commandPaletteArgs: Parameters<typeof buildCommandPaletteCommands>[0] = {
+    t,
     setViewMenuOpen,
     setMenuOpen,
     setIsSettingsOpen,

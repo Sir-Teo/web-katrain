@@ -21,10 +21,12 @@ import { EDIT_TOOL_SHORTCUT_DEFINITIONS } from '../../utils/shortcuts';
 import { nextPolicyHeatmapMetric } from '../../utils/topMoveMetric';
 import { ANALYSIS_VISIT_PRESETS, formatVisitCount, visitPresetDescription, visitPresetLabel } from '../../utils/visitPresets';
 import type { CommandPaletteCommand } from '../CommandPaletteModal';
-import { REMEMBER_POSITION_LABEL, REMEMBER_POSITION_NEEDS_ANALYSIS } from '../RememberPositionButton';
+import { createTranslator, type PlainMessageKey, type Translator } from '../../i18n/translate';
 import type { AnalysisControlsState, UiMode } from './types';
 
 interface CommandPaletteContext {
+  /** The reader's language; every command is also findable by its English name. */
+  t: Translator;
   setViewMenuOpen: Dispatch<SetStateAction<boolean>>;
   setMenuOpen: Dispatch<SetStateAction<boolean>>;
   setIsSettingsOpen: Dispatch<SetStateAction<boolean>>;
@@ -131,7 +133,44 @@ interface CommandPaletteContext {
   setIsAboutOpen: Dispatch<SetStateAction<boolean>>;
 }
 
+const EDIT_TOOL_LABEL_KEYS: Record<EditTool, PlainMessageKey> = {
+  'setup-black': 'palette.editTool.setupBlack',
+  'setup-white': 'palette.editTool.setupWhite',
+  'setup-alternate': 'palette.editTool.setupAlternate',
+  'setup-erase': 'palette.editTool.setupErase',
+  'marker-triangle': 'palette.editTool.markerTriangle',
+  'marker-square': 'palette.editTool.markerSquare',
+  'marker-circle': 'palette.editTool.markerCircle',
+  'marker-cross': 'palette.editTool.markerCross',
+  'label-alpha': 'palette.editTool.labelAlpha',
+  'label-number': 'palette.editTool.labelNumber',
+  'marker-erase': 'palette.editTool.markerErase',
+  'markup-arrow': 'palette.editTool.markupArrow',
+  'markup-line': 'palette.editTool.markupLine',
+  'draw-pen': 'palette.editTool.drawPen',
+  'draw-highlight': 'palette.editTool.drawHighlight',
+  'region-count': 'palette.editTool.regionCount',
+  'region-score': 'palette.editTool.regionScore',
+};
+
+/**
+ * The palette's commands in the reader's language. Outside English each one
+ * also carries its English label and category as search keywords, so a
+ * reader who knows a command by the name in the docs, or by the name it had
+ * before they switched language, still finds it.
+ */
 export function buildCommandPaletteCommands(ctx: CommandPaletteContext): CommandPaletteCommand[] {
+  const commands = buildCommands(ctx, ctx.t);
+  if (ctx.t.locale === 'en') return commands;
+  const english = new Map(buildCommands(ctx, createTranslator('en')).map((command) => [command.id, command]));
+  return commands.map((command) => {
+    const source = english.get(command.id);
+    if (!source) return command;
+    return { ...command, keywords: [...(command.keywords ?? []), source.label, source.category] };
+  });
+}
+
+function buildCommands(ctx: CommandPaletteContext, t: Translator): CommandPaletteCommand[] {
   const {
     setViewMenuOpen,
     setMenuOpen,
@@ -252,7 +291,7 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
   };
   const setLiveAnalysisDepth = (visits: number) => {
     if (isGameAnalysisRunning) {
-      toast('Stop game review before changing live analysis depth.', 'error');
+      toast(t('palette.toast.depthLocked'), 'error');
       return;
     }
     updateSettings({ katagoVisits: visits });
@@ -261,25 +300,31 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
         void useGameStore.getState().runAnalysis({ force: true, visits });
       }, 0);
     }
-    toast(`Live analysis depth: ${formatVisitCount(visits)} visits (${visitPresetLabel(visits)}).`, 'info');
+    toast(
+      t.plural('palette.toast.depth', visits, {
+        count: formatVisitCount(visits),
+        label: visitPresetLabel(visits, undefined, t.locale),
+      }),
+      'info'
+    );
   };
   const toggleTopMoveHints = () => {
     if (settings.analysisShowPolicy) {
-      toast('Move heatmap is showing; top move hints are hidden.', 'info');
+      toast(t('palette.toast.heatmapHidesHints'), 'info');
       return;
     }
     updateControls({ analysisShowHints: !settings.analysisShowHints });
   };
   const guardNavigation = (action: () => void) => {
     if (isInsertMode) {
-      toast('Finish inserting before navigating.', 'error');
+      toast(t('toast.finishInserting'), 'error');
       return;
     }
     action();
   };
   const openScoring = () => {
     if (isEditMode || isInsertMode || isSelectingRegionOfInterest) {
-      toast('Finish editing before scoring.', 'error');
+      toast(t('toast.finishEditingBeforeScoring'), 'error');
       return false;
     }
     setScoringMode(true);
@@ -289,281 +334,281 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
   return [
     {
       id: 'quick-new-game',
-      label: 'Quick new game',
-      category: 'Game',
+      label: t('palette.cmd.quickNewGame'),
+      category: t('palette.category.game'),
       run: () => { void startQuickNewGame(); },
       keywords: ['restart', 'fresh board'],
     },
     {
       id: 'new-game',
-      label: 'New game setup',
-      category: 'Game',
+      label: t('palette.cmd.newGame'),
+      category: t('palette.category.game'),
       shortcutId: 'new-game',
       run: () => { void openNewGameWithGuard(); },
       keywords: ['board size', 'handicap', 'komi', 'rules', 'players', ...BOARD_SIZES.flatMap(size => [`${size}x${size}`, `${size}×${size}`])],
     },
     {
       id: 'save-sgf',
-      label: saveControlLabel,
-      category: 'File',
+      label: saveControlLabel === 'Save to Library' ? t('palette.cmd.saveToLibrary') : t('palette.cmd.saveSgf'),
+      category: t('palette.category.file'),
       shortcutId: 'save-sgf',
       run: () => { void handleSaveCurrentSgf(); },
       keywords: ['download', 'export'],
     },
     {
       id: 'save-library',
-      label: 'Save copy to library',
-      category: 'File',
+      label: t('palette.cmd.saveLibraryCopy'),
+      category: t('palette.category.file'),
       shortcutId: 'save-library',
       run: handleOpenSaveToLibraryDialog,
       keywords: ['archive', 'collection'],
     },
     {
       id: 'load-sgf',
-      label: 'Open game',
-      category: 'File',
+      label: t('palette.cmd.openGame'),
+      category: t('palette.category.file'),
       shortcutId: 'open-sgf',
       run: handleLoadClick,
       keywords: ['open', 'load', 'import', 'sgf', 'gib', 'ngf', 'photo', 'model', 'weights'],
     },
     {
       id: 'photo-board',
-      label: 'Board from photo',
-      category: 'File',
+      label: t('palette.cmd.photoBoard'),
+      category: t('palette.category.file'),
       run: () => openPhotoBoard(),
       keywords: ['scan', 'camera', 'image', 'photo board'],
     },
     {
       id: 'print-kifu',
-      label: 'Print kifu (PDF)',
-      category: 'File',
+      label: t('palette.cmd.printKifu'),
+      category: t('palette.category.file'),
       run: () => openSimpleModal(() => setIsKifuPrintOpen(true)),
       keywords: ['print', 'pdf', 'diagram', 'kifu', 'export', 'moves per diagram'],
     },
     {
       id: 'paste-sgf',
-      label: 'Paste SGF or OGS URL',
-      category: 'File',
+      label: t('palette.cmd.pasteSgf'),
+      category: t('palette.category.file'),
       shortcutId: 'paste-sgf',
       run: () => { void handlePasteSgfShortcut(); },
       keywords: ['clipboard', 'load', 'read clipboard'],
     },
     {
       id: 'copy-sgf',
-      label: 'Copy SGF',
-      category: 'File',
+      label: t('palette.cmd.copySgf'),
+      category: t('palette.category.file'),
       shortcutId: 'copy-sgf',
       run: () => { void handleCopySgf(); },
       keywords: ['clipboard'],
     },
     {
       id: 'export-board-image',
-      label: 'Export board image (PNG)',
-      category: 'File',
+      label: t('palette.cmd.exportBoardImage'),
+      category: t('palette.category.file'),
       run: () => { void handleExportBoardImage(); },
       keywords: ['png', 'screenshot', 'diagram', 'picture', 'save image', 'download image', 'share'],
     },
     {
       id: 'copy-board-image',
-      label: 'Copy board image',
-      category: 'File',
+      label: t('palette.cmd.copyBoardImage'),
+      category: t('palette.category.file'),
       run: () => { void handleCopyBoardImage(); },
       keywords: ['png', 'screenshot', 'diagram', 'clipboard', 'picture', 'share'],
     },
     {
       id: 'copy-board-text',
-      label: 'Copy position as text',
-      category: 'File',
+      label: t('palette.cmd.copyBoardText'),
+      category: t('palette.category.file'),
       run: () => { void handleCopyBoardText(); },
       keywords: ['ascii', 'diagram', 'plain text', 'clipboard', 'forum', 'paste', 'share', 'chat'],
     },
     {
       id: 'copy-share-link',
-      label: 'Copy share link',
-      category: 'File',
+      label: t('palette.cmd.copyShareLink'),
+      category: t('palette.category.file'),
       run: () => { void handleCopyShareLink(); },
       keywords: ['url', 'link', 'share', 'sgf', 'send', 'position'],
     },
     {
       id: 'find-notes',
-      label: 'Find notes in this game',
-      category: 'Navigation',
+      label: t('palette.cmd.findNotes'),
+      category: t('palette.category.navigation'),
       run: () => openSimpleModal(() => openGameNotesSearch()),
       keywords: ['search', 'comments', 'annotations', 'text', 'named positions', 'variations'],
     },
     {
       id: 'nav-back',
-      label: 'Previous move',
-      category: 'Navigation',
+      label: t('palette.cmd.navBack'),
+      category: t('palette.category.navigation'),
       shortcutId: 'nav-back',
-      disabledReason: historyNavigation.back ? undefined : 'No previous move',
+      disabledReason: historyNavigation.back ? undefined : t('palette.reason.noPreviousMove'),
       run: () => { if (mode === 'play') handleUndo(); else navigateBack(); },
       keywords: ['back', 'undo move'],
     },
     {
       id: 'nav-forward',
-      label: 'Next move',
-      category: 'Navigation',
+      label: t('palette.cmd.navForward'),
+      category: t('palette.category.navigation'),
       shortcutId: 'nav-forward',
-      disabledReason: historyNavigation.forward ? undefined : 'No next move',
+      disabledReason: historyNavigation.forward ? undefined : t('palette.reason.noNextMove'),
       run: () => guardNavigation(navigateForward),
       keywords: ['forward', 'redo move'],
     },
     {
       id: 'nav-back-10',
-      label: 'Back 10 moves',
-      category: 'Navigation',
+      label: t('palette.cmd.navBack10'),
+      category: t('palette.category.navigation'),
       shortcutId: 'nav-back-10',
-      disabledReason: historyNavigation.back ? undefined : 'Already at the first move',
+      disabledReason: historyNavigation.back ? undefined : t('palette.reason.atFirstMove'),
       run: () => { for (let i = 0; i < 10; i++) navigateBack(); },
       keywords: ['rewind'],
     },
     {
       id: 'nav-forward-10',
-      label: 'Forward 10 moves',
-      category: 'Navigation',
+      label: t('palette.cmd.navForward10'),
+      category: t('palette.category.navigation'),
       shortcutId: 'nav-forward-10',
-      disabledReason: historyNavigation.forward ? undefined : 'Already at the last move',
+      disabledReason: historyNavigation.forward ? undefined : t('palette.reason.atLastMove'),
       run: () => guardNavigation(() => { for (let i = 0; i < 10; i++) navigateForward(); }),
       keywords: ['advance'],
     },
     {
       id: 'nav-start',
-      label: 'Go to start',
-      category: 'Navigation',
+      label: t('palette.cmd.navStart'),
+      category: t('palette.category.navigation'),
       shortcutId: 'nav-start',
-      disabledReason: historyNavigation.back ? undefined : 'Already at the first move',
+      disabledReason: historyNavigation.back ? undefined : t('palette.reason.atFirstMove'),
       run: () => guardNavigation(navigateStart),
       keywords: ['root', 'beginning'],
     },
     {
       id: 'nav-end',
-      label: 'Go to end',
-      category: 'Navigation',
+      label: t('palette.cmd.navEnd'),
+      category: t('palette.category.navigation'),
       shortcutId: 'nav-end',
-      disabledReason: historyNavigation.forward ? undefined : 'Already at the last move',
+      disabledReason: historyNavigation.forward ? undefined : t('palette.reason.atLastMove'),
       run: () => guardNavigation(navigateEnd),
       keywords: ['last move'],
     },
     {
       id: 'branch-prev',
-      label: 'Previous branch',
-      category: 'Navigation',
+      label: t('palette.cmd.branchPrev'),
+      category: t('palette.category.navigation'),
       shortcutId: 'branch-prev',
-      disabledReason: branchInfo.hasBranches ? undefined : 'No alternate branch',
+      disabledReason: branchInfo.hasBranches ? undefined : t('palette.reason.noBranch'),
       run: () => guardNavigation(() => switchBranch(-1)),
       keywords: ['variation'],
     },
     {
       id: 'branch-next',
-      label: 'Next branch',
-      category: 'Navigation',
+      label: t('palette.cmd.branchNext'),
+      category: t('palette.category.navigation'),
       shortcutId: 'branch-next',
-      disabledReason: branchInfo.hasBranches ? undefined : 'No alternate branch',
+      disabledReason: branchInfo.hasBranches ? undefined : t('palette.reason.noBranch'),
       run: () => guardNavigation(() => switchBranch(1)),
       keywords: ['variation'],
     },
     {
       id: 'undo-branch-point',
-      label: 'Undo to branch point',
-      category: 'Navigation',
+      label: t('palette.cmd.undoBranchPoint'),
+      category: t('palette.category.navigation'),
       shortcutId: 'undo-branch-point',
-      disabledReason: branchInfo.hasBranches ? undefined : 'Not on a variation',
+      disabledReason: branchInfo.hasBranches ? undefined : t('palette.reason.notOnVariation'),
       run: () => guardNavigation(undoToBranchPoint),
       keywords: ['variation', 'fork'],
     },
     {
       id: 'undo-main-branch',
-      label: 'Undo to main branch',
-      category: 'Navigation',
+      label: t('palette.cmd.undoMainBranch'),
+      category: t('palette.category.navigation'),
       shortcutId: 'undo-main-branch',
-      disabledReason: isOnMainLine(currentNode) ? 'Already on the main branch' : undefined,
+      disabledReason: isOnMainLine(currentNode) ? t('palette.reason.onMainBranch') : undefined,
       run: () => guardNavigation(undoToMainBranch),
       keywords: ['variation', 'main line'],
     },
     {
       id: 'make-main-branch',
-      label: 'Make current branch main',
-      category: 'Navigation',
+      label: t('palette.cmd.makeMainBranch'),
+      category: t('palette.category.navigation'),
       shortcutId: 'make-main-branch',
-      disabledReason: isOnMainLine(currentNode) ? 'Current line is already main' : undefined,
+      disabledReason: isOnMainLine(currentNode) ? t('palette.reason.alreadyMain') : undefined,
       run: () => guardNavigation(makeCurrentNodeMainBranch),
       keywords: ['variation', 'main line'],
     },
     {
       id: 'prev-mistake',
-      label: 'Previous mistake',
-      category: 'Navigation',
+      label: t('palette.cmd.prevMistake'),
+      category: t('palette.category.navigation'),
       shortcutId: 'prev-mistake',
-      disabledReason: mistakeNavigation.previous ? undefined : 'No earlier analyzed mistake',
+      disabledReason: mistakeNavigation.previous ? undefined : t('palette.reason.noEarlierMistake'),
       run: () => guardNavigation(() => findMistake('undo')),
       keywords: ['review', 'blunder'],
     },
     {
       id: 'next-mistake',
-      label: 'Next mistake',
-      category: 'Navigation',
+      label: t('palette.cmd.nextMistake'),
+      category: t('palette.category.navigation'),
       shortcutId: 'next-mistake',
-      disabledReason: mistakeNavigation.next ? undefined : 'No later analyzed mistake',
+      disabledReason: mistakeNavigation.next ? undefined : t('palette.reason.noLaterMistake'),
       run: () => guardNavigation(() => findMistake('redo')),
       keywords: ['review', 'blunder'],
     },
     {
       id: 'review-game',
-      label: guidedReview ? 'Continue game review' : 'Review game',
-      category: 'Analysis',
+      label: guidedReview ? t('palette.cmd.continueReview') : t('palette.cmd.reviewGame'),
+      category: t('palette.category.analysis'),
       run: openGuidedReview,
       keywords: ['guided review', 'key moments', 'learn', 'mistakes', 'accuracy', 'summary', 'what went wrong', 'beginner'],
     },
     ...(guidedReview
       ? [{
           id: 'end-review-game',
-          label: 'End game review',
-          category: 'Analysis',
+          label: t('palette.cmd.endReview'),
+          category: t('palette.category.analysis'),
           run: () => useGameStore.getState().stopGuidedReview(),
           keywords: ['guided review', 'key moments', 'stop', 'close'],
         }]
       : []),
     {
       id: 'read-first',
-      label: readFirst ? 'Turn off read first' : 'Read first: hide engine hints until I move',
-      category: 'Analysis',
+      label: readFirst ? t('palette.cmd.readFirstOff') : t('palette.cmd.readFirstOn'),
+      category: t('palette.category.analysis'),
       run: () => useGameStore.getState().setReadFirst(!readFirst),
       keywords: ['hide hints', 'no hints', 'spoilers', 'think first', 'guess', 'candidates', 'heatmap', 'ownership'],
     },
     {
       id: 'drill-mistakes',
-      label: mistakeDrill ? 'End mistake drill' : 'Drill my mistakes',
-      category: 'Analysis',
+      label: mistakeDrill ? t('palette.cmd.endDrill') : t('palette.cmd.drillMistakes'),
+      category: t('palette.category.analysis'),
       run: () => (mistakeDrill ? stopMistakeDrill() : startMistakeDrill('both')),
       keywords: ['review', 'blunder', 'practice', 'quiz', 'learn from mistakes', 'retry'],
     },
     {
       id: 'drill-mistakes-black',
-      label: 'Drill Black\u2019s mistakes',
-      category: 'Analysis',
+      label: t('palette.cmd.drillBlack'),
+      category: t('palette.category.analysis'),
       run: () => startMistakeDrill('black'),
       keywords: ['review', 'blunder', 'practice', 'quiz'],
     },
     {
       id: 'drill-mistakes-white',
-      label: 'Drill White\u2019s mistakes',
-      category: 'Analysis',
+      label: t('palette.cmd.drillWhite'),
+      category: t('palette.category.analysis'),
       run: () => startMistakeDrill('white'),
       keywords: ['review', 'blunder', 'practice', 'quiz'],
     },
     {
       id: 'remember-position',
-      label: REMEMBER_POSITION_LABEL,
-      category: 'Study',
-      disabledReason: currentNode.analysis?.moves?.length ? undefined : REMEMBER_POSITION_NEEDS_ANALYSIS,
+      label: t('palette.cmd.rememberPosition'),
+      category: t('palette.category.study'),
+      disabledReason: currentNode.analysis?.moves?.length ? undefined : t('palette.cmd.rememberNeedsAnalysis'),
       run: () => useGameStore.getState().rememberPosition(),
       keywords: ['practice', 'card', 'spaced repetition', 'review later', 'bookmark', 'save position', 'flashcard'],
     },
     {
       id: 'toggle-library',
-      label: libraryOpen ? 'Hide library' : 'Show library',
-      category: 'View',
+      label: libraryOpen ? t('palette.cmd.hideLibrary') : t('palette.cmd.showLibrary'),
+      category: t('palette.category.view'),
       shortcutId: 'toggle-library',
       run: handleToggleLibrary,
       keywords: ['games', 'collection'],
@@ -574,48 +619,48 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
       // straight out of the click handler, so the user gesture the
       // Fullscreen API needs is still live here.
       id: 'toggle-fullscreen',
-      label: 'Toggle fullscreen',
-      category: 'View',
+      label: t('palette.cmd.toggleFullscreen'),
+      category: t('palette.category.view'),
       shortcutId: 'fullscreen',
       run: () => { void toggleAppFullscreen().catch(() => {}); },
       keywords: ['full screen', 'maximise', 'maximize', 'presentation', 'zen'],
     },
     {
       id: 'toggle-sidebar',
-      label: showSidebar ? 'Hide side panel' : 'Show side panel',
-      category: 'View',
+      label: showSidebar ? t('palette.cmd.hideSidebar') : t('palette.cmd.showSidebar'),
+      category: t('palette.category.view'),
       shortcutId: 'toggle-sidebar',
       run: handleToggleSidebar,
       keywords: ['layout', 'panels'],
     },
     {
       id: 'center-move-tree',
-      label: 'Center current move in tree',
-      category: 'View',
+      label: t('palette.cmd.centerMoveTree'),
+      category: t('palette.category.view'),
       shortcutId: 'center-move-tree',
       run: () => runMoveTreeCommand('center-current'),
       keywords: ['game tree', 'locate', 'review'],
     },
     {
       id: 'toggle-move-tree-layout',
-      label: 'Switch move tree layout',
-      category: 'View',
+      label: t('palette.cmd.switchTreeLayout'),
+      category: t('palette.category.view'),
       shortcutId: 'toggle-move-tree-layout',
       run: () => runMoveTreeCommand('toggle-layout'),
       keywords: ['game tree', 'horizontal', 'vertical'],
     },
     {
       id: 'toggle-move-tree-map',
-      label: 'Toggle move tree map',
-      category: 'View',
+      label: t('palette.cmd.toggleTreeMap'),
+      category: t('palette.category.view'),
       shortcutId: 'toggle-move-tree-map',
       run: () => runMoveTreeCommand('toggle-minimap'),
       keywords: ['game tree', 'minimap', 'overview'],
     },
     {
       id: 'toggle-focus-mode',
-      label: focusMode ? 'Exit focus mode' : 'Enter focus mode',
-      category: 'View',
+      label: focusMode ? t('palette.cmd.exitFocus') : t('palette.cmd.enterFocus'),
+      category: t('palette.category.view'),
       shortcutId: 'toggle-focus-mode',
       run: () => {
         closeFloatingMenus();
@@ -625,8 +670,8 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
     },
     {
       id: 'pin-variation',
-      label: 'Pin current line',
-      category: 'Navigation',
+      label: t('palette.cmd.pinLine'),
+      category: t('palette.category.navigation'),
       run: () => {
         closeFloatingMenus();
         pinCurrentVariation();
@@ -636,8 +681,8 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
     ...pinnedVariations.flatMap((pin) => [
       {
         id: `recall-variation-${pin.id}`,
-        label: `Recall pinned: ${pin.label}`,
-        category: 'Navigation',
+        label: t('palette.cmd.recallPinned', { label: pin.label }),
+        category: t('palette.category.navigation'),
         run: () => {
           closeFloatingMenus();
           recallVariation(pin.id);
@@ -650,12 +695,12 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
       // test for it the whole time; nothing called it.
       {
         id: `unpin-variation-${pin.id}`,
-        label: `Unpin: ${pin.label}`,
-        category: 'Navigation',
+        label: t('palette.cmd.unpin', { label: pin.label }),
+        category: t('palette.category.navigation'),
         run: () => {
           closeFloatingMenus();
           unpinVariation(pin.id);
-          toast(`Unpinned "${pin.label}".`, 'success');
+          toast(t('palette.toast.unpinned', { label: pin.label }), 'success');
         },
         keywords: ['pinned', 'variation', 'remove', 'forget', 'bookmark'],
       },
@@ -664,8 +709,8 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
       ? [
           {
             id: 'clear-pinned-variations',
-            label: 'Clear pinned lines',
-            category: 'Navigation',
+            label: t('palette.cmd.clearPinned'),
+            category: t('palette.category.navigation'),
             run: () => {
               closeFloatingMenus();
               clearPinnedVariations();
@@ -676,64 +721,64 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
       : []),
     {
       id: 'toggle-top-bar',
-      label: topBarOpen ? 'Hide top bar' : 'Show top bar',
-      category: 'View',
+      label: topBarOpen ? t('palette.cmd.hideTopBar') : t('palette.cmd.showTopBar'),
+      category: t('palette.category.view'),
       shortcutId: 'toggle-top-bar',
       run: handleToggleTopBar,
       keywords: ['layout', 'header', 'chrome', 'focus'],
     },
     {
       id: 'toggle-bottom-bar',
-      label: bottomBarOpen ? 'Hide bottom controls' : 'Show bottom controls',
-      category: 'View',
+      label: bottomBarOpen ? t('palette.cmd.hideBottomBar') : t('palette.cmd.showBottomBar'),
+      category: t('palette.category.view'),
       shortcutId: 'toggle-bottom-bar',
       run: handleToggleBottomBar,
       keywords: ['layout', 'navigation', 'chrome', 'focus'],
     },
     {
       id: 'toggle-sound',
-      label: settings.soundEnabled ? 'Mute sound' : 'Enable sound',
-      category: 'View',
+      label: settings.soundEnabled ? t('palette.cmd.muteSound') : t('palette.cmd.enableSound'),
+      category: t('palette.category.view'),
       shortcutId: 'toggle-sound',
       run: () => updateSettings({ soundEnabled: !settings.soundEnabled }),
       keywords: ['audio', 'mute', 'volume'],
     },
     {
       id: 'toggle-coordinates',
-      label: settings.showCoordinates ? 'Hide coordinates' : 'Show coordinates',
-      category: 'View',
+      label: settings.showCoordinates ? t('palette.cmd.hideCoordinates') : t('palette.cmd.showCoordinates'),
+      category: t('palette.category.view'),
       shortcutId: 'toggle-coordinates',
       run: () => updateSettings({ showCoordinates: !settings.showCoordinates }),
       keywords: ['board labels', 'grid'],
     },
     {
       id: 'toggle-move-numbers',
-      label: settings.showMoveNumbers ? 'Hide move numbers' : 'Show move numbers',
-      category: 'View',
+      label: settings.showMoveNumbers ? t('palette.cmd.hideMoveNumbers') : t('palette.cmd.showMoveNumbers'),
+      category: t('palette.category.view'),
       shortcutId: 'toggle-move-numbers',
       run: () => updateSettings({ showMoveNumbers: !settings.showMoveNumbers }),
       keywords: ['stones', 'sequence'],
     },
     {
       id: 'toggle-next-move-preview',
-      label: settings.showNextMovePreview ? 'Hide next move preview' : 'Show next move preview',
-      category: 'View',
+      label: settings.showNextMovePreview ? t('palette.cmd.hideNextMovePreview') : t('palette.cmd.showNextMovePreview'),
+      category: t('palette.category.view'),
       shortcutId: 'toggle-next-move-preview',
       run: () => updateSettings({ showNextMovePreview: !settings.showNextMovePreview }),
       keywords: ['ghost stone', 'preview'],
     },
     {
       id: 'toggle-analysis',
-      label: isAnalysisMode ? 'Turn analysis off' : 'Turn analysis on',
-      category: 'Analysis',
+      label: isAnalysisMode ? t('palette.cmd.analysisOff') : t('palette.cmd.analysisOn'),
+      category: t('palette.category.analysis'),
       shortcutId: 'toggle-analysis',
       run: toggleAnalysisMode,
       keywords: ['engine', 'ai'],
     },
     {
       id: 'analysis-without-top',
-      label: 'Analyze without the top move',
-      category: 'Analysis',
+      label: t('palette.cmd.analyzeWithoutTop'),
+      category: t('palette.category.analysis'),
       // KataGo's avoidMoves: the same search with the engine's own first choice
       // taken off the table, which is how you find out what the rest of the board
       // is worth when one move dominates the reading.
@@ -745,40 +790,40 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
     },
     {
       id: 'toggle-children',
-      label: settings.analysisShowChildren ? 'Hide children overlay' : 'Show children overlay',
-      category: 'Analysis',
+      label: settings.analysisShowChildren ? t('palette.cmd.hideChildren') : t('palette.cmd.showChildren'),
+      category: t('palette.category.analysis'),
       shortcutId: 'toggle-children',
       run: () => updateControls({ analysisShowChildren: !settings.analysisShowChildren }),
       keywords: ['legal moves', 'variations'],
     },
     {
       id: 'toggle-eval',
-      label: settings.analysisShowEval ? 'Hide evaluation dots' : 'Show evaluation dots',
-      category: 'Analysis',
+      label: settings.analysisShowEval ? t('palette.cmd.hideEval') : t('palette.cmd.showEval'),
+      category: t('palette.category.analysis'),
       shortcutId: 'toggle-eval',
       run: () => updateControls({ analysisShowEval: !settings.analysisShowEval }),
       keywords: ['dots', 'mistakes'],
     },
     {
       id: 'toggle-hints',
-      label: settings.analysisShowHints && !settings.analysisShowPolicy ? 'Hide top move hints' : 'Show top move hints',
-      category: 'Analysis',
+      label: settings.analysisShowHints && !settings.analysisShowPolicy ? t('palette.cmd.hideHints') : t('palette.cmd.showHints'),
+      category: t('palette.category.analysis'),
       shortcutId: 'toggle-hints',
       run: toggleTopMoveHints,
       keywords: ['best moves', 'suggestions'],
     },
     {
       id: 'toggle-policy',
-      label: settings.analysisShowPolicy ? 'Hide move heatmap' : 'Show move heatmap',
-      category: 'Analysis',
+      label: settings.analysisShowPolicy ? t('palette.cmd.hidePolicy') : t('palette.cmd.showPolicy'),
+      category: t('palette.category.analysis'),
       shortcutId: 'toggle-policy',
       run: () => updateControls({ analysisShowPolicy: !settings.analysisShowPolicy }),
       keywords: ['heatmap', 'probability', 'network'],
     },
     {
       id: 'cycle-policy-metric',
-      label: 'Cycle move heatmap metric',
-      category: 'Analysis',
+      label: t('palette.cmd.cyclePolicyMetric'),
+      category: t('palette.category.analysis'),
       shortcutId: 'cycle-policy-metric',
       run: () => {
         updateSettings({ analysisPolicyMetric: nextPolicyHeatmapMetric(settings.analysisPolicyMetric) });
@@ -788,31 +833,31 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
     },
     {
       id: 'analyze-tenuki',
-      label: 'What does playing elsewhere cost?',
-      category: 'Analysis',
+      label: t('palette.cmd.analyzeTenuki'),
+      category: t('palette.category.analysis'),
       run: () => analyzeTenuki(),
       disabledReason: currentNode.analysis
         ? undefined
-        : 'Analyze the position first, so there is something to compare a pass against.',
+        : t('palette.cmd.analyzeTenukiNeedsAnalysis'),
       keywords: ['tenuki', 'sente', 'gote', 'urgent', 'threat', 'how big', 'value of the point', 'pass'],
     },
     {
       id: 'toggle-territory',
-      label: settings.analysisShowOwnership ? 'Hide territory ownership' : 'Show territory ownership',
-      category: 'Analysis',
+      label: settings.analysisShowOwnership ? t('palette.cmd.hideTerritory') : t('palette.cmd.showTerritory'),
+      category: t('palette.category.analysis'),
       shortcutId: 'toggle-territory',
       run: () => updateControls({ analysisShowOwnership: !settings.analysisShowOwnership }),
       keywords: ['ownership', 'area'],
     },
     {
       id: 'toggle-swing',
-      label: settings.analysisShowSwing ? 'Hide what this move changed' : 'Show what this move changed',
-      category: 'Analysis',
+      label: settings.analysisShowSwing ? t('palette.cmd.hideSwing') : t('palette.cmd.showSwing'),
+      category: t('palette.category.analysis'),
       run: () => updateControls({ analysisShowSwing: !settings.analysisShowSwing }),
       disabledReason:
         currentNode.analysis && currentNode.parent?.analysis
           ? undefined
-          : 'Analyze this move and the one before it, so there are two territory maps to compare.',
+          : t('palette.cmd.swingNeedsAnalysis'),
       keywords: ['swing', 'ownership', 'territory', 'difference', 'where', 'lost points', 'delta'],
     },
     {
@@ -825,16 +870,16 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
        * says so when it is missing.
        */
       label: settings.analysisSwingCompare === 'best'
-        ? 'Swing map: compare with the move before'
-        : "Swing map: compare with the engine's move",
-      category: 'Analysis',
+        ? t('palette.cmd.swingComparePrevious')
+        : t('palette.cmd.swingCompareBest'),
+      category: t('palette.category.analysis'),
       run: () => {
         const next = settings.analysisSwingCompare === 'best' ? 'previous' : 'best';
         updateSettings({ analysisSwingCompare: next });
         toast(
           next === 'best'
-            ? "The swing map now measures against the engine's move, once that move exists as a variation."
-            : 'The swing map now measures against the move before this one.',
+            ? t('palette.toast.swingBest')
+            : t('palette.toast.swingPrevious'),
           'info'
         );
       },
@@ -848,14 +893,14 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
        * Settings -- thresholds, undo prompts, dots, save-sgf -- and never
        * switched on.
        */
-      label: isTeachMode ? 'Turn off teach mode' : 'Turn on teach mode',
-      category: 'Game',
+      label: isTeachMode ? t('palette.cmd.teachOff') : t('palette.cmd.teachOn'),
+      category: t('palette.category.game'),
       run: () => {
         toggleTeachMode();
         toast(
           isTeachMode
-            ? 'Teach mode off.'
-            : 'Teach mode on: a move that costs too much will offer to be taken back.',
+            ? t('palette.toast.teachOff')
+            : t('palette.toast.teachOn'),
           'info'
         );
       },
@@ -863,20 +908,20 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
     },
     {
       id: 'toggle-shape-coach',
-      label: shapeCoachEnabled ? 'Hide Shape Coach' : 'Show Shape Coach',
-      category: 'Analysis',
+      label: shapeCoachEnabled ? t('palette.cmd.hideShapeCoach') : t('palette.cmd.showShapeCoach'),
+      category: t('palette.category.analysis'),
       run: () => {
         toggleShapeCoach();
-        toast(shapeCoachEnabled ? 'Shape Coach hidden.' : 'Shape Coach shown.', 'info');
+        toast(shapeCoachEnabled ? t('palette.toast.shapeCoachHidden') : t('palette.toast.shapeCoachShown'), 'info');
       },
       keywords: ['pattern', 'move names', 'joseki', 'study', 'sensei', 'kaya'],
     },
     ...ANALYSIS_VISIT_PRESETS.map((visits) => {
-      const label = visitPresetLabel(visits);
+      const label = visitPresetLabel(visits, undefined, t.locale);
       return {
         id: `set-live-mcts-depth-${visits}`,
-        label: `Set live analysis depth: ${label}`,
-        category: 'Analysis',
+        label: t('palette.cmd.setDepth', { label }),
+        category: t('palette.category.analysis'),
         run: () => setLiveAnalysisDepth(visits),
         keywords: [
           'visits',
@@ -891,96 +936,98 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
     }),
     {
       id: 'game-review',
-      label: isGameAnalysisRunning ? 'Stop game review' : 'Fast game review',
-      category: 'Analysis',
+      label: isGameAnalysisRunning ? t('palette.cmd.stopReview') : t('palette.cmd.fastReview'),
+      category: t('palette.category.analysis'),
       run: isGameAnalysisRunning ? stopGameAnalysis : () => startFastGameAnalysis(),
       keywords: ['analyze all', 'report'],
     },
     {
       id: 'game-report',
-      label: 'Open game report',
-      category: 'Analysis',
+      label: t('palette.cmd.openReport'),
+      category: t('palette.category.analysis'),
       shortcutId: 'game-report-modal',
       run: () => openSimpleModal(() => setIsGameReportOpen(true)),
       keywords: ['review', 'mistakes'],
     },
     {
       id: 'score-quiz',
-      label: 'Score estimation quiz',
-      category: 'Study',
+      label: t('palette.cmd.scoreQuiz'),
+      category: t('palette.category.study'),
       run: () => openSimpleModal(() => setIsScoreQuizOpen(true)),
       keywords: ['estimate', 'quiz', 'count', 'territory', 'judgement', 'guess'],
     },
     {
       id: 'rank-ladder',
-      label: 'Rank ladder (tournament)',
-      category: 'Study',
+      label: t('palette.cmd.rankLadder'),
+      category: t('palette.category.study'),
       run: () => openSimpleModal(() => setIsTournamentOpen(true)),
       keywords: ['tournament', 'ladder', 'climb', 'bot', 'rank', 'challenge'],
     },
     {
       id: 'pro-games',
-      label: 'Browse pro game database',
-      category: 'Study',
+      label: t('palette.cmd.proGames'),
+      category: t('palette.category.study'),
       run: () => openSimpleModal(() => setIsProGamesOpen(true)),
       keywords: ['professional', 'database', 'famous', 'kifu', 'player', 'event', 'opening', 'joseki'],
     },
     {
       id: 'lessons',
-      label: 'Interactive lessons',
-      category: 'Study',
+      label: t('palette.cmd.lessons'),
+      category: t('palette.category.study'),
       run: () => openSimpleModal(() => setIsLessonsOpen(true)),
       keywords: ['learn', 'tutorial', 'teach', 'beginner', 'fundamentals', 'capture', 'eyes'],
     },
     {
       id: 'guess-move',
-      label: 'Guess the move',
-      category: 'Study',
+      label: t('palette.cmd.guessMove'),
+      category: t('palette.category.study'),
       run: () => openSimpleModal(() => setIsGuessMoveOpen(true)),
       keywords: ['predict', 'next move', 'quiz', 'pro', 'practice', 'replay'],
     },
     {
       id: 'practice-cards',
-      label: practiceDue.dueCount > 0 ? `Practice: Daily 5 (${practiceDue.dueCount} due)` : 'Practice: Daily 5',
-      category: 'Study',
+      label: practiceDue.dueCount > 0
+        ? t.plural('palette.cmd.practiceDue', practiceDue.dueCount, { count: practiceDue.dueCount })
+        : t('palette.cmd.practice'),
+      category: t('palette.category.study'),
       run: () => openSimpleModal(() => setIsPracticeOpen(true)),
       keywords: ['practice', 'cards', 'spaced repetition', 'review', 'due', 'flashcards', 'daily', 'mistakes', 'srs'],
     },
     {
       id: 'problem-practice',
-      label: 'Problem practice (tsumego)',
-      category: 'Study',
+      label: t('palette.cmd.problems'),
+      category: t('palette.category.study'),
       run: () => openSimpleModal(() => setIsProblemOpen(true)),
       keywords: ['tsumego', 'problem', 'life and death', 'puzzle', 'solve', 'tesuji'],
     },
     {
       id: 'game-analysis',
-      label: 'Open game re-analysis',
-      category: 'Analysis',
+      label: t('palette.cmd.gameAnalysis'),
+      category: t('palette.category.analysis'),
       shortcutId: 'game-analysis-modal',
       run: () => openSimpleModal(() => setIsGameAnalysisOpen(true)),
       keywords: ['depth', 'range'],
     },
     {
       id: 'tsumego-frame',
-      label: 'Frame as tsumego',
-      category: 'Analysis',
+      label: t('palette.cmd.tsumegoFrame'),
+      category: t('palette.category.analysis'),
       shortcutId: 'tsumego-frame-modal',
       run: () => openSimpleModal(() => setIsTsumegoFrameOpen(true)),
       keywords: ['tsumego', 'frame', 'wall', 'life and death', 'problem', 'fill'],
     },
     {
       id: 'pass',
-      label: 'Pass',
-      category: 'Game',
+      label: t('palette.cmd.pass'),
+      category: t('palette.category.game'),
       shortcutId: 'pass',
       run: passTurn,
       keywords: ['skip', 'tenuki', 'no move'],
     },
     {
       id: 'ai-move',
-      label: 'AI move',
-      category: 'Game',
+      label: t('palette.cmd.aiMove'),
+      category: t('palette.category.game'),
       shortcutId: 'ai-move',
       run: requestAiMove,
       keywords: ['engine', 'play for me', 'computer'],
@@ -998,25 +1045,25 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
        * game being reviewed is left intact.
        */
       label: isAiPlaying && aiColor
-        ? `Stop the engine playing ${aiColor === 'black' ? 'Black' : 'White'}`
-        : 'Play on from here against the engine',
-      category: 'Game',
+        ? (aiColor === 'black' ? t('palette.cmd.stopEngineBlack') : t('palette.cmd.stopEngineWhite'))
+        : t('palette.cmd.playFromHere'),
+      category: t('palette.category.game'),
       // Declared below the registry, so defer the reference to call time.
       run: () => handlePlayFromHere(),
       keywords: ['continue', 'play from here', 'vs computer', 'bot', 'try again', 'takeover', 'resume', 'sparring'],
     },
     {
       id: 'rotate-board',
-      label: 'Rotate board',
-      category: 'Game',
+      label: t('palette.cmd.rotateBoard'),
+      category: t('palette.category.game'),
       shortcutId: 'rotate-board',
       run: rotateBoard,
       keywords: ['orientation', 'flip', 'turn'],
     },
     {
       id: 'resign',
-      label: 'Resign',
-      category: 'Game',
+      label: t('palette.cmd.resign'),
+      category: t('palette.category.game'),
       // handleResign is declared below this registry, so defer the reference
       // to call time rather than reading it while the list is being built.
       run: () => handleResign(),
@@ -1024,16 +1071,16 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
     },
     {
       id: 'toggle-scoring',
-      label: scoringMode ? 'Exit scoring mode' : 'Score position',
-      category: 'Game',
+      label: scoringMode ? t('palette.cmd.exitScoring') : t('palette.cmd.scorePosition'),
+      category: t('palette.category.game'),
       shortcutId: 'toggle-scoring',
       run: toggleScoringMode,
       keywords: ['count', 'territory', 'dead stones', 'manual score'],
     },
     {
       id: 'score-auto-estimate',
-      label: 'Auto-estimate dead stones',
-      category: 'Game',
+      label: t('palette.cmd.autoEstimateDead'),
+      category: t('palette.category.game'),
       run: () => {
         if (!openScoring()) return;
         autoEstimateDeadStones();
@@ -1042,8 +1089,8 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
     },
     {
       id: 'score-clear-dead-stones',
-      label: 'Clear scoring dead stones',
-      category: 'Game',
+      label: t('palette.cmd.clearDead'),
+      category: t('palette.category.game'),
       run: () => {
         if (!openScoring()) return;
         clearManualDeadStones();
@@ -1052,8 +1099,8 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
     },
     {
       id: 'score-use-final',
-      label: 'Use final manual score',
-      category: 'Game',
+      label: t('palette.cmd.useFinalScore'),
+      category: t('palette.category.game'),
       run: () => {
         if (!openScoring()) return;
         setManualScoreMode('manual');
@@ -1062,114 +1109,114 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
     },
     {
       id: 'score-done',
-      label: 'Finish scoring',
-      category: 'Game',
-      disabledReason: scoringMode ? undefined : 'Scoring mode is not active',
+      label: t('palette.cmd.finishScoring'),
+      category: t('palette.category.game'),
+      disabledReason: scoringMode ? undefined : t('palette.cmd.scoringNotActive'),
       run: () => setScoringMode(false),
       keywords: ['score', 'done', 'close'],
     },
     {
       id: 'toggle-edit-mode',
-      label: isEditMode ? 'Close edit tools' : 'Open edit tools',
-      category: 'Edit',
+      label: isEditMode ? t('palette.cmd.closeEditTools') : t('palette.cmd.openEditTools'),
+      category: t('palette.category.edit'),
       shortcutId: 'toggle-edit-mode',
       run: toggleEditMode,
       keywords: ['sgf', 'setup stones', 'markers', 'labels'],
     },
     ...EDIT_TOOL_SHORTCUT_DEFINITIONS.map((shortcut) => ({
       id: shortcut.id,
-      label: shortcut.label,
-      category: 'Edit',
+      label: t(EDIT_TOOL_LABEL_KEYS[shortcut.tool]),
+      category: t('palette.category.edit'),
       shortcutId: shortcut.id,
       run: () => selectEditTool(shortcut.tool),
       keywords: ['tool', 'edit mode', shortcut.tool.replaceAll('-', ' ')],
     })),
     {
       id: 'edit-note',
-      label: 'Edit current note',
-      category: 'Edit',
+      label: t('palette.cmd.editNote'),
+      category: t('palette.category.edit'),
       shortcutId: 'edit-note',
       run: openCurrentNoteEditor,
       keywords: ['comment', 'annotation', 'sgf c'],
     },
     ...BOARD_THEME_OPTIONS.map((theme) => ({
       id: `set-board-theme-${theme.value}`,
-      label: `Set board theme: ${theme.label}`,
-      category: 'Appearance',
+      label: t('palette.cmd.setBoardTheme', { theme: theme.label }),
+      category: t('palette.category.appearance'),
       run: () => {
         updateSettings({ boardTheme: theme.value });
-        toast(`Board theme: ${theme.label}.`, 'info');
+        toast(t('palette.toast.boardTheme', { theme: theme.label }), 'info');
       },
       keywords: ['board', 'theme', 'appearance', 'kaya', theme.value],
     })),
     {
       id: 'settings',
-      label: 'Open settings',
-      category: 'Help & Settings',
+      label: t('palette.cmd.openSettings'),
+      category: t('palette.category.help'),
       shortcutId: 'settings-modal',
       run: () => openSimpleModal(() => setIsSettingsOpen(true)),
       keywords: ['preferences', 'configuration'],
     },
     {
       id: 'settings-general',
-      label: 'Open general settings',
-      category: 'Help & Settings',
+      label: t('palette.cmd.openGeneralSettings'),
+      category: t('palette.category.help'),
       run: () => openSettingsTab('general'),
       keywords: ['preferences', 'configuration', 'board', 'theme', 'sound', 'gamepad'],
     },
     {
       id: 'settings-analysis',
-      label: 'Open analysis settings',
-      category: 'Help & Settings',
+      label: t('palette.cmd.openAnalysisSettings'),
+      category: t('palette.category.help'),
       run: () => openSettingsTab('analysis'),
       keywords: ['preferences', 'configuration', 'overlays', 'review', 'visits'],
     },
     {
       id: 'settings-ai',
-      label: 'Open AI/Engine settings',
-      category: 'Help & Settings',
+      label: t('palette.cmd.openAiSettings'),
+      category: t('palette.category.help'),
       run: () => openSettingsTab('ai'),
       keywords: ['preferences', 'configuration', 'model', 'backend', 'webgpu', 'upload'],
     },
     {
       id: 'choose-level',
-      label: 'Choose your level (new to Go, kyu, dan)',
-      category: 'Help & Settings',
+      label: t('palette.cmd.chooseLevel'),
+      category: t('palette.category.help'),
       run: () => openSimpleModal(() => setFirstRunChooser('reopened')),
       keywords: ['welcome', 'beginner', 'first run', 'onboarding', 'student level', 'simple', 'pro', 'getting started'],
     },
     {
       id: 'toggle-layout-preset',
-      label: settings.layoutPreset === 'simple' ? 'Switch to the Pro layout' : 'Switch to the Simple layout',
-      category: 'Help & Settings',
+      label: settings.layoutPreset === 'simple' ? t('palette.cmd.switchToPro') : t('palette.cmd.switchToSimple'),
+      category: t('palette.category.help'),
       run: () => {
         const layoutPreset = settings.layoutPreset === 'simple' ? 'pro' : 'simple';
         updateSettings({ layoutPreset });
         toast(layoutPreset === 'simple'
-          ? 'Simple layout: the densest panels and buttons are tucked away.'
-          : 'Pro layout: every panel and button is back.', 'info');
+          ? t('palette.toast.simpleLayout')
+          : t('palette.toast.proLayout'), 'info');
       },
       keywords: ['layout', 'simple', 'pro', 'beginner', 'expert', 'declutter', 'panels'],
     },
     {
       id: 'keyboard-help',
-      label: 'Open keyboard shortcuts',
-      category: 'Help & Settings',
+      label: t('palette.cmd.keyboardHelp'),
+      category: t('palette.category.help'),
       shortcutId: 'keyboard-help',
       run: () => openSimpleModal(() => setIsKeyboardHelpOpen(true)),
       keywords: ['hotkeys', 'keys'],
     },
     {
       id: 'shortcut-settings',
-      label: 'Customize keyboard shortcuts',
-      category: 'Help & Settings',
+      label: t('palette.cmd.customizeShortcuts'),
+      category: t('palette.category.help'),
       run: openShortcutSettings,
       keywords: ['hotkeys', 'keys', 'bindings', 'rebind'],
     },
     {
       id: 'about',
-      label: 'About Web KaTrain',
-      category: 'Help & Settings',
+      label: t('palette.cmd.about'),
+      category: t('palette.category.help'),
       run: () => openSimpleModal(() => setIsAboutOpen(true)),
       keywords: ['version', 'build'],
     },
@@ -1177,8 +1224,8 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
     // stays reachable. Not offered once the app is running installed.
     ...(isStandalonePwa() ? [] : [{
       id: 'install-app',
-      label: 'Install app',
-      category: 'Help & Settings',
+      label: t('palette.cmd.installApp'),
+      category: t('palette.category.help'),
       run: () => requestPwaInstall(),
       keywords: ['pwa', 'offline', 'home screen', 'dock', 'add to home screen'],
     } satisfies CommandPaletteCommand]),

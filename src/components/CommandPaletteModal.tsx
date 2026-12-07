@@ -19,6 +19,7 @@ import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
 import { isComposingKeyEvent } from '../utils/keyboardComposition';
 import { MAX_SEARCH_QUERY_LENGTH } from '../utils/searchTerms';
+import { useT } from '../i18n/useT';
 
 export type CommandPaletteCommand = {
   id: string;
@@ -37,6 +38,7 @@ interface CommandPaletteModalProps {
 
 export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ commands, onClose }) => {
   useEscapeToClose(onClose);
+  const t = useT();
   const [query, setQuery] = React.useState('');
   const [selectedCommandId, setSelectedCommandId] = React.useState<string | null>(null);
   const [overrides, setOverrides] = React.useState(() => loadShortcutOverrides());
@@ -154,17 +156,17 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ comman
         <div className="ui-bar flex shrink-0 items-center justify-between gap-3 border-b border-[var(--ui-border)] p-4">
           <div className="min-w-0">
             <h2 id="command-palette-title" className="text-lg font-semibold text-[var(--ui-text)]">
-              Command Palette
+              {t('palette.title')}
             </h2>
             <div className="mt-0.5 text-xs ui-text-faint" aria-live="polite" data-command-palette-count="true">
-              {filteredCommands.length} command{filteredCommands.length === 1 ? '' : 's'}
+              {t.plural('palette.count', filteredCommands.length, { count: filteredCommands.length })}
             </div>
           </div>
           <button
             type="button"
             className="ui-control grid shrink-0 place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
             onClick={onClose}
-            aria-label="Close command palette"
+            aria-label={t('palette.close')}
           >
             <FaTimes aria-hidden="true" />
           </button>
@@ -195,8 +197,8 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ comman
                 setSelectedCommandId(null);
               }}
               className="ui-input h-11 w-full rounded-lg border py-2 pl-8 pr-12 text-sm text-[var(--ui-text)]"
-              placeholder="Search commands"
-              aria-label="Search commands"
+              placeholder={t('palette.search')}
+              aria-label={t('palette.search')}
               aria-autocomplete="list"
               aria-expanded="true"
               aria-controls={listboxId}
@@ -212,17 +214,17 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ comman
                   setSelectedCommandId(null);
                   inputRef.current?.focus();
                 }}
-                aria-label="Clear command search"
+                aria-label={t('palette.clearSearch')}
               >
                 <FaTimes aria-hidden="true" size={11} />
               </button>
             )}
           </label>
         </div>
-        <div id={listboxId} className="min-h-0 max-h-[56dvh] flex-1 overflow-y-auto overscroll-contain px-3 pb-3" role="listbox" aria-label="Commands">
+        <div id={listboxId} className="min-h-0 max-h-[56dvh] flex-1 overflow-y-auto overscroll-contain px-3 pb-3" role="listbox" aria-label={t('palette.list')}>
           {filteredCommands.length === 0 ? (
             <div className="ui-surface wrap-anywhere rounded-lg border p-4 text-sm ui-text-muted" data-command-palette-empty="true" data-search-empty="true">
-              No commands match "{query.trim()}".
+              {t('palette.empty', { query: query.trim() })}
             </div>
           ) : (
             <div className="space-y-1">
@@ -239,8 +241,8 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ comman
                     tabIndex={-1}
                     aria-label={[
                       command.label,
-                      command.disabledReason ? `Unavailable: ${command.disabledReason}` : '',
-                      recentSet.has(command.id) ? 'Recent' : '',
+                      command.disabledReason ? t('palette.unavailable', { reason: command.disabledReason }) : '',
+                      recentSet.has(command.id) ? t('palette.recent') : '',
                       command.category,
                       shortcut,
                     ].filter(Boolean).join(', ')}
@@ -281,7 +283,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ comman
                       )}
                     </span>
                     <span className="command-palette-category shrink-0 text-xs ui-text-faint">
-                      {recentSet.has(command.id) ? `Recent · ${command.category}` : command.category}
+                      {recentSet.has(command.id) ? t('palette.recentCategory', { category: command.category }) : command.category}
                     </span>
                     {/* The chip column keeps its width whether or not this
                         command has a shortcut; without it the categories drift
