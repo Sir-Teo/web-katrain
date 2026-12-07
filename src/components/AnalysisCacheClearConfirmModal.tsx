@@ -23,8 +23,14 @@ export const AnalysisCacheClearConfirmModal: React.FC<AnalysisCacheClearConfirmM
   // would run after Layout's own Escape handlers -- and the back gesture it
   // also provides was lost with it, so an Android back press left the app
   // rather than cancelling.
+  //
+  // Except Tab: stopped here, it never reached the dialog's own Tab wrap from
+  // useInitialDialogFocus, so focus walked out onto the page behind. Focus is
+  // inside the dialog, and the shortcut handler ignores keys from a dialog, so
+  // letting Tab through does not toggle analysis.
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Tab') return;
       event.stopPropagation();
       if (event.key === 'Escape') {
         event.preventDefault();

@@ -455,3 +455,66 @@ const cascadeOver = (css: string): AppStylesheet => {
         `${selector} { ${property}: ${value}${important ? ' !important' : ''} }`),
   };
 };
+
+// --- lengths --------------------------------------------------------------------
+
+/**
+ * A length the cascade gives `element`, in px. Custom properties are looked up
+ * on the element and then its ancestors, as they inherit, so Tailwind's
+ * `calc(var(--spacing) * 11)` reads as 44. Only px, rem, em and plain numbers
+ * are understood: a percentage or viewport unit depends on layout and throws.
+ */
+export const lengthPx = (
+  sheet: AppStylesheet,
+  element: Element,
+  property: string,
+  query: StyleQuery,
+): number | undefined => {
+  const raw = sheet.value(element, property, query);
+  if (raw === undefined) return undefined;
+
+  const custom = (name: string): string | undefined => {
+    for (let el: Element | null = element; el; el = el.parentElement) {
+      const found = sheet.value(el, name, query);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+  let text = raw;
+  for (let guard = 0; /var\(/.test(text); guard += 1) {
+    if (guard > 20) throw new Error(`custom properties in "${raw}" do not resolve`);
+    text = text.replace(/var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*))?\)/g, (_, name: string, fallback?: string) => {
+      const found = custom(name) ?? fallback;
+      if (found === undefined) throw new Error(`${name} is not set for "${raw}"`);
+      return found;
+    });
+  }
+
+  const tokens = text.replace(/calc\(/g, '(').match(/-?\d*\.?\d+[a-z%]*|[-+*/()]/gi) ?? [];
+  let i = 0;
+  const atom = (): number => {
+    const token = tokens[i++];
+    if (token === '(') {
+      const value = sum();
+      i += 1;
+      return value;
+    }
+    const match = /^(-?\d*\.?\d+)([a-z%]*)$/i.exec(token ?? '');
+    if (!match) throw new Error(`cannot read a length from "${raw}"`);
+    const n = Number(match[1]);
+    if (match[2] === '' || match[2] === 'px') return n;
+    if (match[2] === 'rem' || match[2] === 'em') return n * 16;
+    throw new Error(`"${raw}" depends on layout (${match[2]})`);
+  };
+  const product = (): number => {
+    let value = atom();
+    while (tokens[i] === '*' || tokens[i] === '/') value = tokens[i++] === '*' ? value * atom() : value / atom();
+    return value;
+  };
+  const sum = (): number => {
+    let value = product();
+    while (tokens[i] === '+' || tokens[i] === '-') value = tokens[i++] === '+' ? value + product() : value - product();
+    return value;
+  };
+  return sum();
+};
