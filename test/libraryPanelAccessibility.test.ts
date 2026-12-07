@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { describeLibraryImport } from '../src/utils/libraryImportSummary';
+import { en } from '../src/i18n/messages/en';
 
 describe('LibraryPanel accessibility', () => {
   it('leaves the mobile library the way its sibling tabs are left', () => {
@@ -10,10 +11,10 @@ describe('LibraryPanel accessibility', () => {
     // left the same way; Library alone used a dismiss cross for it. It shares
     // RightPanel's back-button classes so the two headers cannot drift.
     expect(source).toContain('className="mobile-panel-back h-11 min-h-11 min-w-11 shrink-0');
-    expect(source).toContain('<span className="mobile-panel-back-label text-sm font-medium">Board</span>');
-    expect(source).toContain('aria-label="Back to board"');
+    expect(source).toContain(`<span className="mobile-panel-back-label text-sm font-medium">{t('library.board')}</span>`);
+    expect(source).toContain("aria-label={t('library.backToBoard')}");
     // Docked on desktop it is a panel being closed, so the cross stays there.
-    expect(source).toContain('aria-label="Close library"');
+    expect(source).toContain("aria-label={t('library.close')}");
     expect(source).toContain("showCloseButtonOnDesktop ? '' : 'lg:hidden',");
   });
 
@@ -49,11 +50,11 @@ describe('LibraryPanel accessibility', () => {
   it('names toolbar form controls explicitly', () => {
     const source = readFileSync('src/components/LibraryPanel.tsx', 'utf8');
 
-    expect(source).toContain('aria-label="Search library"');
-    expect(source).toContain('aria-label="Clear library search"');
+    expect(source).toContain("aria-label={t('library.search')}");
+    expect(source).toContain("aria-label={t('library.clearSearch')}");
     expect(source).toContain('data-library-search="true"');
-    expect(source).toContain('aria-label="Sort library"');
-    expect(source).toContain('aria-label="Move selected to folder"');
+    expect(source).toContain("aria-label={t('library.sort.label')}");
+    expect(source).toContain("aria-label={t('library.moveSelectedTo')}");
   });
 
   it('names compact library row and folder navigation actions', () => {
@@ -79,12 +80,12 @@ describe('LibraryPanel accessibility', () => {
 
     expect(source).toContain('aria-haspopup="menu"');
 
-    expect(source).toContain('aria-label="Go to parent folder"');
-    expect(source).toContain('aria-label="Go to library root"');
-    expect(source).toContain("title={activeFolderId ? 'Go to library root' : 'Already at library root'}");
+    expect(source).toContain("aria-label={t('library.parentFolder')}");
+    expect(source).toContain("aria-label={t('library.rootFolder')}");
+    expect(source).toContain("title={activeFolderId ? t('library.rootFolder') : t('library.atRoot')}");
     expect(source.match(/disabled=\{!activeFolderId\}/g) ?? []).toHaveLength(2);
-    expect(source).toContain('aria-label={`Open folder ${crumb.name}`}');
-    expect(source).toContain('aria-label="Move selected items"');
+    expect(source).toContain("aria-label={t('library.openFolder', { name: crumb.name })}");
+    expect(source).toContain("aria-label={t('library.moveSelected')}");
 
     const rowButtonBlocks = source.match(/<button[\s\S]*?library-tree-node-(?:action|select|arrow)[\s\S]*?<\/button>/g) ?? [];
     expect(rowButtonBlocks.length).toBeGreaterThan(0);
@@ -112,14 +113,14 @@ describe('LibraryPanel accessibility', () => {
   it('keeps infrequent library maintenance actions in one keyboard-accessible menu', () => {
     const source = readFileSync('src/components/LibraryPanel.tsx', 'utf8');
 
-    expect(source).toContain('aria-label="More library actions"');
+    expect(source).toContain("aria-label={t('library.header.more')}");
     expect(source).toContain('aria-expanded={headerMenuOpen}');
     expect(source).toContain('onKeyDown={handleHeaderMenuKeyDown}');
-    expect(source).toContain('> Export library as ZIP');
-    expect(source).toContain('> Sync from OGS');
-    expect(source).toContain('> Download backup');
-    expect(source).toContain('> Restore backup');
-    expect(source).toContain('> Clear library');
+    expect(source).toContain("> {t('library.header.exportZip')}");
+    expect(source).toContain("> {t('library.header.syncOgs')}");
+    expect(source).toContain("> {t('library.header.downloadBackup')}");
+    expect(source).toContain("> {t('library.header.restoreBackup')}");
+    expect(source).toContain("> {t('library.header.clear')}");
     expect(source).not.toContain('library-header-secondary-action');
   });
 
@@ -131,8 +132,8 @@ describe('LibraryPanel accessibility', () => {
     expect(source).toContain('className="library-select-all h-6 w-6');
     expect(source).toContain('library-breadcrumb-button shrink-0');
     expect(source.match(/library-header-collapsible-action/g) ?? []).toHaveLength(2);
-    expect(source).toContain('<FaPlus size={12} /> Create new folder');
-    expect(source).toContain('<FaFolderOpen size={12} /> Import files');
+    expect(source).toContain("<FaPlus size={12} /> {t('library.header.createFolder')}");
+    expect(source).toContain("<FaFolderOpen size={12} /> {t('library.header.importFiles')}");
     expect(source).toContain("maxHeight: isMobile");
     expect(source).toContain("var(--mobile-tabbar-height)");
     // Both menus close on resize -- the header menu through a local closer,
@@ -195,19 +196,19 @@ describe('LibraryPanel accessibility', () => {
 
   it('keeps selection exit beside the selection count instead of adding a toolbar row', () => {
     const source = readFileSync('src/components/LibraryPanel.tsx', 'utf8');
-    const selectionSummaryIndex = source.indexOf('{sortedItems.length} items');
-    const clearSelectionIndex = source.indexOf('aria-label="Clear selection"');
+    const selectionSummaryIndex = source.indexOf("'library.itemsShown");
+    const clearSelectionIndex = source.indexOf("aria-label={t('library.clearSelection')}");
 
     expect(selectionSummaryIndex).toBeGreaterThan(-1);
     expect(clearSelectionIndex).toBeGreaterThan(selectionSummaryIndex);
-    expect(source.match(/aria-label="Clear selection"/g) ?? []).toHaveLength(1);
+    expect(source.match(/aria-label=\{t\('library\.clearSelection'\)\}/g) ?? []).toHaveLength(1);
   });
 
   it('carries the folder trail on the toolbar row rather than a band of its own', () => {
     const source = readFileSync('src/components/LibraryPanel.tsx', 'utf8');
     const toolbarIndex = source.indexOf('<div className="panel-toolbar">');
     const breadcrumbsIndex = source.indexOf('className="library-breadcrumbs');
-    const summaryIndex = source.indexOf('{sortedItems.length} items');
+    const summaryIndex = source.indexOf("'library.itemsShown");
 
     // The trail sat under a toolbar row that was empty between the root button
     // and the item count — 26px of phone panel for one short line.
@@ -255,7 +256,8 @@ describe('LibraryPanel accessibility', () => {
 
     // Selection scope is covered by hierarchy data tests and native browser
     // confirmation checks, independently of the traversal implementation.
-    expect(source).toContain('This cannot be undone.');
+    expect(source).toContain("t.plural('library.confirm.deleteSelected'");
+    expect(en['library.confirm.deleteSelected.other']).toContain('This cannot be undone.');
     expect(source).not.toContain('Delete ${visibleSelectedIds.size} item(s) from Library?');
     // Cancel takes the focus, not the destructive action. Asserted by intent
     // rather than by its spelling: this used to read `autoFocus`, which is
@@ -265,7 +267,7 @@ describe('LibraryPanel accessibility', () => {
     // and pinning the old spelling failed on the change that made it better.
     const confirmDialog = source.slice(source.indexOf('const LibraryConfirmDialog'));
     expect(confirmDialog).toContain('initialFocusRef: cancelRef');
-    expect(confirmDialog).toMatch(/onClick=\{onClose\} ref=\{cancelRef\}[\s\S]{0,40}Cancel/);
+    expect(confirmDialog).toMatch(/onClick=\{onClose\} ref=\{cancelRef\}[\s\S]{0,40}common\.cancel/);
   });
 
 

@@ -1,3 +1,5 @@
+import { joinSentences, translate, translatePlural } from '../i18n/translate';
+import type { AppLocaleId } from '../types';
 import { getIndexedDB } from './storage';
 import { DEVICE_HOLD_TEXT, type DeviceHold } from './deviceLoad';
 
@@ -170,14 +172,23 @@ export function formatBatchEta(ms: number): string {
 const games = (count: number): string => `${count} game${count === 1 ? '' : 's'}`;
 
 /** The toast for games handed to the queue. */
-export function describeBatchQueued(result: { added: number; skipped: number; invalid?: number }): { message: string; type: 'success' | 'info' } {
+export function describeBatchQueued(
+  result: { added: number; skipped: number; invalid?: number },
+  locale: AppLocaleId = 'en'
+): { message: string; type: 'success' | 'info' } {
   const notes: string[] = [];
-  if (result.skipped > 0) notes.push(`${games(result.skipped)} already queued or reviewed.`);
-  if (result.invalid) notes.push(`${games(result.invalid)} could not be read.`);
+  if (result.skipped > 0) notes.push(translatePlural(locale, 'batchQueue.alreadyQueued', result.skipped, { count: result.skipped }));
+  if (result.invalid) notes.push(translatePlural(locale, 'batchQueue.unreadable', result.invalid, { count: result.invalid }));
   if (result.added > 0) {
-    return { message: [`Queued ${games(result.added)} for Batch review.`, ...notes].join(' '), type: 'success' };
+    const queued = translatePlural(locale, 'batchQueue.queued', result.added, { count: result.added });
+    return { message: joinSentences(locale, [queued, ...notes]), type: 'success' };
   }
-  return { message: notes.length > 0 ? `Nothing new to review: ${notes.join(' ')}` : 'No games to review.', type: 'info' };
+  return {
+    message: notes.length > 0
+      ? translate(locale, 'batchQueue.nothingNew', { notes: joinSentences(locale, notes) })
+      : translate(locale, 'batchQueue.noGames'),
+    type: 'info',
+  };
 }
 
 /** What the queue as a whole is doing, in a sentence, for the panel's status line. */

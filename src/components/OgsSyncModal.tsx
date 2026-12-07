@@ -7,6 +7,7 @@ import {
   downloadNewOgsGames,
   formatOgsSyncSummary,
   listOgsFinishedGames,
+  OgsPlayerNotFoundError,
   resolveOgsPlayer,
   type OgsSyncOutcome,
   type OgsSyncProgress,
@@ -17,6 +18,7 @@ import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
 import type { LibraryItem } from '../utils/library';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { isComposingKeyEvent } from '../utils/keyboardComposition';
+import { useT } from '../i18n/useT';
 
 interface OgsSyncModalProps {
   items: LibraryItem[];
@@ -31,6 +33,7 @@ type SyncSummary = OgsSyncOutcome;
 const LIMIT_OPTIONS = [10, 25, 50] as const;
 
 export const OgsSyncModal: React.FC<OgsSyncModalProps> = ({ items, onClose, onImport, onReview }) => {
+  const t = useT();
   const [username, setUsername] = React.useState(
     () => readLocalStorage(OGS_SYNC_USERNAME_STORAGE_KEY) ?? ''
   );
@@ -92,7 +95,7 @@ export const OgsSyncModal: React.FC<OgsSyncModalProps> = ({ items, onClose, onIm
       const games = await listOgsFinishedGames(player.id, limit, requestOptions);
       if (!isCurrent()) return;
       if (games.length === 0) {
-        setError(`"${player.username}" has no finished games OGS will list.`);
+        setError(t('ogs.noFinishedGames', { username: player.username }));
         return;
       }
       const { synced, skipped, failed } = await downloadNewOgsGames(
@@ -111,7 +114,12 @@ export const OgsSyncModal: React.FC<OgsSyncModalProps> = ({ items, onClose, onIm
       });
     } catch (cause) {
       if (isCurrent()) {
-        setError(cause instanceof Error ? cause.message : 'OGS sync failed.');
+        // Network and HTTP failures keep OGS's own (English) wording.
+        setError(
+          cause instanceof OgsPlayerNotFoundError
+            ? t('ogs.error.noPlayer', { username: cause.username })
+            : cause instanceof Error ? cause.message : t('ogs.failed')
+        );
       }
     } finally {
       if (syncControllerRef.current === controller) {
@@ -134,13 +142,13 @@ export const OgsSyncModal: React.FC<OgsSyncModalProps> = ({ items, onClose, onIm
       >
         <div className="ogs-sync-header ui-bar flex items-center justify-between border-b border-[var(--ui-border)] px-4 py-3">
           <h2 id="ogs-sync-title" className="text-lg font-semibold text-[var(--ui-text)]">
-            Sync OGS Games
+            {t('ogs.title')}
           </h2>
           <button
             type="button"
             onClick={close}
             className="ui-control grid place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
-            aria-label="Close OGS sync"
+            aria-label={t('ogs.close')}
           >
             <FaTimes aria-hidden="true" />
           </button>
@@ -148,12 +156,10 @@ export const OgsSyncModal: React.FC<OgsSyncModalProps> = ({ items, onClose, onIm
 
         <div className="ogs-sync-body min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
           <div className="ogs-sync-intro text-sm text-[var(--ui-text-muted)]">
-            Downloads your latest finished games from online-go.com into an{' '}
-            <span className="font-semibold">OGS - username</span> library folder. Games already
-            synced are skipped, so it is safe to run again after playing more.
+            {t('ogs.intro')}
           </div>
           <label className="block text-sm font-medium text-[var(--ui-text)]" htmlFor="ogs-sync-username">
-            OGS username
+            {t('ogs.username')}
           </label>
           <input
             id="ogs-sync-username"
@@ -170,14 +176,14 @@ export const OgsSyncModal: React.FC<OgsSyncModalProps> = ({ items, onClose, onIm
             }}
             disabled={isRunning}
             className="min-h-11 w-full rounded-lg border ui-input px-3 py-2 text-sm text-[var(--ui-text)] desktop-shell:min-h-0"
-            placeholder="e.g. your OGS account name"
+            placeholder={t('ogs.usernamePlaceholder')}
             autoComplete="off"
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
           />
           <label className="block text-sm font-medium text-[var(--ui-text)]" htmlFor="ogs-sync-limit">
-            Fetch up to
+            {t('ogs.fetchUpTo')}
           </label>
           <select
             id="ogs-sync-limit"
@@ -188,7 +194,7 @@ export const OgsSyncModal: React.FC<OgsSyncModalProps> = ({ items, onClose, onIm
           >
             {LIMIT_OPTIONS.map((option) => (
               <option key={option} value={option}>
-                {option} most recent games
+                {t('ogs.limitOption', { count: option })}
               </option>
             ))}
           </select>
@@ -200,12 +206,17 @@ export const OgsSyncModal: React.FC<OgsSyncModalProps> = ({ items, onClose, onIm
               aria-live="polite"
             >
               {backoffSeconds > 0
-                ? `OGS is rate limiting us - resuming in ${backoffSeconds}s...`
+                ? t('ogs.rateLimited', { seconds: backoffSeconds })
                 : progress && progress.total > 0
-                  ? `Downloading ${Math.min(progress.downloaded + 1, progress.total)} of ${progress.total}${
-                      progress.current ? ` - ${progress.current.black} vs ${progress.current.white}` : ''
-                    }...`
-                  : 'Looking up player and games...'}
+                  ? progress.current
+                    ? t('ogs.downloadingGame', {
+                        index: Math.min(progress.downloaded + 1, progress.total),
+                        total: progress.total,
+                        black: progress.current.black,
+                        white: progress.current.white,
+                      })
+                    : t('ogs.downloading', { index: Math.min(progress.downloaded + 1, progress.total), total: progress.total })
+                  : t('ogs.lookingUp')}
             </div>
           )}
           {error && (
@@ -218,19 +229,19 @@ export const OgsSyncModal: React.FC<OgsSyncModalProps> = ({ items, onClose, onIm
               className="rounded-lg border border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] px-3 py-2 text-sm text-[var(--ui-accent)]"
               role="status"
             >
-              {formatOgsSyncSummary(summary)}
+              {formatOgsSyncSummary(summary, t.locale)}
             </div>
           )}
           {summary && summary.added > 0 && onReview && (
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--ui-text-muted)]">
-              <span>Review them in the background and turn your mistakes into practice puzzles.</span>
+              <span>{t('ogs.reviewHint')}</span>
               <button
                 type="button"
                 onClick={onReview}
                 className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)] desktop-shell:min-h-9"
                 data-ogs-review="true"
               >
-                Review {summary.added === 1 ? 'this game' : `these ${summary.added} games`}
+                {summary.added === 1 ? t('ogs.reviewOne') : t('ogs.reviewMany', { count: summary.added })}
               </button>
             </div>
           )}
@@ -242,7 +253,7 @@ export const OgsSyncModal: React.FC<OgsSyncModalProps> = ({ items, onClose, onIm
             onClick={close}
             className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
           >
-            {summary ? 'Done' : 'Cancel'}
+            {summary ? t('ogs.done') : t('common.cancel')}
           </button>
           <button
             type="button"
@@ -252,7 +263,7 @@ export const OgsSyncModal: React.FC<OgsSyncModalProps> = ({ items, onClose, onIm
           >
             <span className="inline-flex items-center gap-2">
               <FaCloudDownloadAlt aria-hidden="true" />
-              {isRunning ? 'Syncing...' : summary ? 'Sync Again' : 'Sync'}
+              {isRunning ? t('ogs.syncing') : summary ? t('ogs.syncAgain') : t('ogs.sync')}
             </span>
           </button>
         </div>
