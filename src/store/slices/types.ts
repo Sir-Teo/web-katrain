@@ -6,11 +6,6 @@
  */
 import type { GameRules, GameState, Player, BoardDrawing, GameNode, BoardSize, EditTool } from '../../types';
 import type { ParsedSgf } from '../../utils/sgf';
-import type { DrillGuessEvaluation, DrillSide, MistakeDrillSession } from '../../utils/mistakeDrill';
-import type { EnginePosition } from '../../utils/guessPosition';
-import type { ReadFirstState } from '../../utils/readFirst';
-import type { GuidedReviewSession } from '../../utils/guidedReview';
-import type { KeyMomentPlayerFilter } from '../../utils/keyMoments';
 import type { ActiveBranchMap } from '../../utils/branchNavigation';
 import type { PinnedVariation } from '../../utils/pinnedVariations';
 import type { BranchClipboardNode, SegmentProperty } from '../gameTree';
@@ -18,29 +13,13 @@ import type { UiSlice } from './uiSlice';
 import type { AnalysisSlice } from './analysisSlice';
 import type { GameAnalysisSlice } from './gameAnalysisSlice';
 import type { AiSlice } from './aiSlice';
+import type { StudySlice } from './studySlice';
 
 export type ApplyEditToolOptions = {
   paintOnly?: boolean;
 };
 
-/** Who asked for a guess to be searched; each can cancel only its own. */
-export type GuessEvaluationOwner = 'drill' | 'practice';
-
-export type GuessEvaluationRequest = {
-  owner: GuessEvaluationOwner;
-  /** Stable name for the position (a node or card id), for the worker's position id. */
-  positionId: string;
-  /** The position the guess is played in. */
-  position: EnginePosition;
-  guess: { x: number; y: number };
-  /**
-   * The score the guess is measured against, Black's perspective: the best
-   * candidate's lead in the position's own analysis (`drillReferenceScoreLead`).
-   */
-  referenceScoreLead: number;
-};
-
-export interface GameStore extends GameState, UiSlice, AnalysisSlice, GameAnalysisSlice, AiSlice {
+export interface GameStore extends GameState, UiSlice, AnalysisSlice, GameAnalysisSlice, AiSlice, StudySlice {
   // Tree State
   rootNode: GameNode;
   currentNode: GameNode;
@@ -67,55 +46,6 @@ export interface GameStore extends GameState, UiSlice, AnalysisSlice, GameAnalys
    * overwrite a notification set here.
    */
   sgfLoadWarning: string | null;
-  /**
-   * A run through the mistakes on the line being reviewed, one position at a
-   * time, with the engine's answer hidden until the player commits to a move.
-   * Null when no drill is running.
-   */
-  mistakeDrill: MistakeDrillSession | null;
-  /**
-   * The node whose punish-quiz guess is armed, or null. The quiz lives in the
-   * board, but its answer is the node's own candidate list, which the panels
-   * showed while the board hid it.
-   */
-  punishQuizArmedNodeId: string | null;
-  setPunishQuizArmedNodeId: (nodeId: string | null) => void;
-  /**
-   * Read-first: engine hints stay hidden on each position until a move has
-   * been played from it. Null when off. Session-only; see `utils/readFirst.ts`.
-   */
-  readFirst: ReadFirstState | null;
-  setReadFirst: (on: boolean) => void;
-  /**
-   * A guided review of the line's key moments, or null when none is running.
-   * See `utils/guidedReview.ts` for the flow.
-   */
-  guidedReview: GuidedReviewSession | null;
-  /**
-   * The root id of a game just loaded from an SGF that the board offers to
-   * review; the offer shows only while that game is open. See `loadGame`.
-   */
-  reviewOffer: string | null;
-  dismissReviewOffer: () => void;
-  /** Open the guided review, running a fast review first when the line lacks analysis. */
-  startGuidedReview: (opts?: { player?: KeyMomentPlayerFilter; count?: number }) => void;
-  /** Called when the fast review the guided review started has stopped. */
-  finishGuidedReviewAnalysis: () => void;
-  /** Re-pick the moments for another side or count, back on the summary. */
-  setGuidedReviewOptions: (opts: { player?: KeyMomentPlayerFilter; count?: number }) => void;
-  /** Go to a key moment by index; past the last one is the finish screen. */
-  goToGuidedReviewMoment: (index: number) => void;
-  /** Grade a board point as the answer to the moment on screen. */
-  answerGuidedReview: (x: number, y: number) => void;
-  /** Show the answer without guessing. */
-  revealGuidedReview: () => void;
-  /** Ask the moment on screen again. */
-  retryGuidedReview: () => void;
-  /** Put the board back on the moment being reviewed. */
-  resumeGuidedReview: () => void;
-  /** Step through the engine's line on the board; null hides it. */
-  stepGuidedReviewLine: (delta: number | null) => void;
-  stopGuidedReview: () => void;
 
   // Timer (KaTrain-like)
   timerPaused: boolean;
@@ -155,31 +85,6 @@ export interface GameStore extends GameState, UiSlice, AnalysisSlice, GameAnalys
   clearPinnedVariations: () => void;
   navigateNextMistake: () => void;
   navigatePrevMistake: () => void;
-  /** Begin drilling the mistakes on the current line; see `mistakeDrill`. */
-  startMistakeDrill: (side?: DrillSide) => void;
-  /** Grade a board point as the answer to the position being drilled. */
-  answerMistakeDrill: (x: number, y: number) => void;
-  /**
-   * Search the position after a guess and say what the guess gave up, for a
-   * guess the position's own analysis never listed. Shared by the mistake drill
-   * and the practice cards; rejects with a queue or engine cancellation when a
-   * newer check, Stop, or `cancelGuessEvaluation` supersedes it.
-   */
-  evaluateGuess: (request: GuessEvaluationRequest) => Promise<DrillGuessEvaluation>;
-  cancelGuessEvaluation: (owner: GuessEvaluationOwner) => void;
-  /** Give up on the current position and show what the engine wanted. */
-  revealMistakeDrill: () => void;
-  /**
-   * Keep the position on the board as a practice card, graded against its
-   * analysis. The move played from here on this line, when it gave up more
-   * than the close-enough margin, is kept as the move to avoid.
-   */
-  rememberPosition: () => void;
-  /** Move on to the next position, or finish. */
-  advanceMistakeDrill: () => void;
-  /** Put the board back on the position the drill is asking about. */
-  resumeMistakeDrill: () => void;
-  stopMistakeDrill: () => void;
   resetGame: () => void;
   loadGame: (sgf: ParsedSgf) => void;
   passTurn: () => void;

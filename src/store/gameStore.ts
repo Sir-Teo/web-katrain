@@ -10,50 +10,13 @@ import {
 } from '../utils/gameLogic';
 import { playStoneSound, playCaptureSound, playPassSound, playNewGameSound } from '../utils/sound';
 import { coordinateToSgf, extractKaTrainUserNoteFromSgfComment, formatSgfDate, SGF_TRUNCATED_WARNING, type ParsedSgf } from '../utils/sgf';
-import { getKataGoEngineClient } from '../engine/katago/client';
-import type { KataGoAnalysisPayload } from '../engine/katago/types';
 import { ENGINE_MAX_VISITS } from '../engine/katago/limits';
-import { clampAnalysisVisits } from '../utils/visitPresets';
 import { reviewPassBudget } from '../utils/progressiveReview';
-import { computeNodePointsLost } from '../utils/nodeAnalysis';
-import { getEffectiveEvalThresholds, getEffectiveMistakeThreshold } from '../utils/studentLevel';
+import { getEffectiveMistakeThreshold } from '../utils/studentLevel';
 import { decodeKaTrainKt, kaTrainAnalysisToAnalysisResult } from '../utils/katrainSgfAnalysis';
 import { decodeKayaKa } from '../utils/kayaSgfAnalysis';
 import { createEmptyBoard, getMaxHandicap, normalizeBoardSize } from '../utils/boardSize';
-import { makeAnalysisPositionKey } from '../utils/analysisPositionKey';
-import {
-  collectDrillMistakes,
-  DRILL_CLOSE_ENOUGH_LOSS,
-  drillGuessNeedsEvaluation,
-  drillPointsLostFromSearch,
-  drillReferenceScoreLead,
-  drillSummaryText,
-  findNodeOnLine,
-  gradeDrillGuess,
-  isDrillSolved,
-  type DrillGuessEvaluation,
-  type DrillMistake,
-  type DrillSide,
-} from '../utils/mistakeDrill';
-import { enginePositionForNode, illegalGuessText, playGuess } from '../utils/guessPosition';
-import { buildPracticeCard } from '../utils/practiceCards';
-import { usePracticeStore } from './practiceStore';
-import {
-  concealReadFirstNode,
-  revealReadFirstNode,
-  type ReadFirstState,
-} from '../utils/readFirst';
-import {
-  createGuidedReviewSession,
-  currentGuidedReviewMoment,
-  goToGuidedReviewMoment,
-  isGuidedReviewAnswered,
-  recordGuidedReviewAnswer,
-  retryGuidedReviewMoment,
-  selectGuidedReviewMoments,
-  stepGuidedReviewLine,
-} from '../utils/guidedReview';
-import { DEFAULT_KEY_MOMENT_COUNT } from '../utils/keyMoments';
+import { revealReadFirstNode } from '../utils/readFirst';
 import { analysisQueue } from '../utils/analysisQueue';
 import {
   findBranchTargetByIndex,
@@ -85,7 +48,6 @@ import { clampTsumegoFrameMargin } from '../utils/tsumegoFrameOptions';
 import { isSuicideLegal, rulesLabel, rulesOf, suicideAllowingRulesLabel } from '../utils/goRules';
 import { readRecordedResult, toSgfResult } from '../utils/manualScore';
 import { koReferenceBoard } from '../utils/positionHistory';
-import { resolveModelUrlForFetch } from '../utils/modelUrl';
 import { superkoRejectionMessage } from '../utils/superko';
 import { lineViolatesSuperko } from '../utils/treeSuperko';
 import { getResignResult } from '../utils/resign';
@@ -140,18 +102,10 @@ import {
 } from './gameTree';
 import { saveStoredSettings } from './settingsPersistence';
 import { appendMove, EMPTY_MOVE_HISTORY } from '../utils/moveHistory';
-import type {
-  GameStore,
-  StoreNotification,
-  GameStoreGet,
-  GameStoreSet,
-  GuessEvaluationRequest,
-  GuessEvaluationOwner,
-} from './slices/types';
+import type { GameStore, StoreNotification, GameStoreGet, GameStoreSet } from './slices/types';
 import { initialGameState, initialRoot } from './slices/shared/initialState';
 import { runTokens, playerMove, scheduleAnalysis } from './slices/shared/runState';
 import { cancelAiMoveWork, isAwaitingAiReply, refuseWhileAwaitingAi } from './slices/shared/aiMoveWork';
-import { ANALYSIS_QUEUE_PRIORITY, analysisCacheKey, isAnalysisCanceled } from './slices/shared/analysisJobs';
 import {
   clearEditHistory,
   pushEditHistory,
@@ -177,6 +131,7 @@ import { createUiSlice, queueNotifications } from './slices/uiSlice';
 import { createAnalysisSlice, trackAnalysisCacheSize } from './slices/analysisSlice';
 import { createGameAnalysisSlice } from './slices/gameAnalysisSlice';
 import { createAiSlice, watchForStrandedAi } from './slices/aiSlice';
+import { createStudySlice, finishGuidedReviewAfterAnalysis } from './slices/studySlice';
 
 export type { GameStore } from './slices/types';
 export { isAnalysisCanceled } from './slices/shared/analysisJobs';
@@ -227,50 +182,12 @@ const afterBoardEdit = (get: GameStoreGet, set: GameStoreSet): void => {
   }
 };
 
-/**
- * Bumped per drill guess sent for a search, and whenever the drill moves on.
- * A result is applied only while its token is still the latest: the search can
- * land after the player revealed the answer, skipped ahead or ended the drill.
- */
-let drillGuessToken = 0;
-
-/**
- * What a guess check spends. A guess is graded by the position after it, and
- * at this depth that is a quick reading -- a couple of seconds on the browser
- * model, which is the wait a player who has just committed to a move will sit
- * through. The verdict says it came from a quick search. Never more than the
- * player's own live-analysis depth, which on a slow device is set low on
- * purpose.
- */
-const GUESS_CHECK_VISITS = 48;
-const GUESS_CHECK_MAX_TIME_MS = 6000;
-
-/**
- * Keeps a drill position the player did not solve as a practice card, so the
- * miss comes back on a schedule instead of being forgotten with the drill.
- * A position that already has a card counts the miss against it. True when a
- * card was made; the store persists it without holding the drill up.
- */
-const saveDrillMistakeForPractice = (get: GameStoreGet, parent: GameNode, mistake: DrillMistake): boolean => {
-  const state = get();
-  const card = buildPracticeCard({
-    node: parent,
-    rootNode: state.rootNode,
-    rules: state.settings.gameRules,
-    origin: 'drill',
-    played: { x: mistake.played.x, y: mistake.played.y, pointsLost: mistake.pointsLost },
-    now: Date.now(),
-  });
-  if (!card) return false;
-  void usePracticeStore.getState().addCard(card, { onExisting: 'lapse' });
-  return true;
-};
-
 export const useGameStore = create<GameStore>((set, get, api) => ({
   ...createUiSlice(set, get, api),
   ...createAnalysisSlice(set, get, api),
   ...createGameAnalysisSlice(set, get, api),
   ...createAiSlice(set, get, api),
+  ...createStudySlice(set, get, api),
   // Flat properties (mirrored from currentNode.gameState for easy access)
   board: initialGameState.board,
   currentPlayer: initialGameState.currentPlayer,
@@ -296,113 +213,10 @@ export const useGameStore = create<GameStore>((set, get, api) => ({
   editRedoCount: 0,
   isTeachMode: false,
   sgfLoadWarning: null,
-  mistakeDrill: null,
-  punishQuizArmedNodeId: null,
-  readFirst: null,
-  guidedReview: null,
-  reviewOffer: null,
-  dismissReviewOffer: () => {
-    if (get().reviewOffer !== null) set({ reviewOffer: null });
-  },
-  setPunishQuizArmedNodeId: (nodeId) => {
-    if (get().punishQuizArmedNodeId !== nodeId) set({ punishQuizArmedNodeId: nodeId });
-  },
 
   timerPaused: true,
   timerMainTimeUsedSeconds: 0,
   timerPeriodsUsed: { black: 0, white: 0 },
-
-  /**
-   * Not routed through `runAnalysis`, for the reason `analyzeTenuki` gives: the
-   * position after a guess was never played, and its search must not land on a
-   * node, in exported SGF, or over the analysis the board is drawing.
-   */
-  evaluateGuess: (request: GuessEvaluationRequest) => {
-    const state = get();
-    const after = playGuess(request.position, request.guess);
-    if (!after.ok) return Promise.reject(new Error(illegalGuessText(after.reason)));
-    const { position } = after;
-    const rules = position.rules;
-    const boardSize = getBoardSizeFromBoard(position.board);
-    const modelUrl = resolveModelUrlForFetch(state.settings.katagoModelUrl);
-    const visits = Math.min(GUESS_CHECK_VISITS, clampAnalysisVisits(state.settings.katagoVisits));
-    const maxTimeMs = Math.max(25, Math.min(state.settings.katagoMaxTimeMs, GUESS_CHECK_MAX_TIME_MS));
-    const positionKey = makeAnalysisPositionKey({
-      board: position.board,
-      currentPlayer: position.currentPlayer,
-      moveHistory: position.moveHistory,
-      repetitionHistory: position.repetitionHistory,
-      komi: position.komi,
-      rules,
-    });
-    const { x, y } = request.guess;
-    const mover = request.position.currentPlayer;
-    const group = `guess-check:${request.owner}`;
-    return analysisQueue
-      .enqueue<KataGoAnalysisPayload>({
-        id: `guess-check:${request.positionId}:${x},${y}`,
-        label: 'Guess check',
-        group,
-        priority: ANALYSIS_QUEUE_PRIORITY.guessCheck,
-        // A newer guess from the same owner supersedes this one.
-        staleKey: group,
-        cacheKey: analysisCacheKey('guess-check', positionKey, modelUrl, state.settings.katagoBackend, visits, maxTimeMs),
-        preempt: true,
-        run: (ctx) =>
-          getKataGoEngineClient().analyze({
-            signal: ctx.signal,
-            // Its own position id with `reuseTree` off, as for play-elsewhere:
-            // re-rooting the live tree onto a position nobody entered would
-            // slow or skew the next interactive pass.
-            positionId: `${request.positionId}:guess:${x},${y}`,
-            positionKey,
-            modelUrl,
-            backend: state.settings.katagoBackend,
-            board: position.board,
-            previousBoard: position.previousBoard,
-            previousPreviousBoard: position.previousPreviousBoard,
-            currentPlayer: position.currentPlayer,
-            moveHistory: position.moveHistory,
-            repetitionHistory: position.repetitionHistory,
-            komi: position.komi,
-            rules,
-            topK: 1,
-            analysisPvLen: 1,
-            visits,
-            maxTimeMs,
-            batchSize: Math.max(1, Math.min(state.settings.katagoBatchSize, 64)),
-            maxChildren: Math.max(4, Math.min(state.settings.katagoMaxChildren, boardSize * boardSize)),
-            reuseTree: false,
-            ownershipMode: 'none',
-            analysisGroup: 'background',
-            conservativePass: state.settings.katagoConservativePass,
-            fillDameBeforePass: state.settings.katagoFillDameBeforePass,
-          }),
-      })
-      .then((payload) => {
-        if (!Number.isFinite(payload.rootScoreLead)) throw new Error('The engine returned no score for that move.');
-        return {
-          x,
-          y,
-          pointsLost: drillPointsLostFromSearch({
-            mover,
-            referenceScoreLead: request.referenceScoreLead,
-            scoreLeadAfterGuess: payload.rootScoreLead,
-          }),
-        };
-      });
-  },
-
-  cancelGuessEvaluation: (owner: GuessEvaluationOwner) => {
-    if (owner === 'drill') {
-      drillGuessToken++;
-      // Settled here rather than by the rejection, which arrives a tick later:
-      // the drill must stop saying "Evaluating" the moment it stops evaluating.
-      const drill = get().mistakeDrill;
-      if (drill?.pendingGuess) set({ mistakeDrill: { ...drill, pendingGuess: null } });
-    }
-    analysisQueue.cancelGroup(`guess-check:${owner}`, 'Guess check canceled');
-  },
 
   toggleTeachMode: () => set((state) => {
       const newMode = !state.isTeachMode;
@@ -1979,384 +1793,6 @@ export const useGameStore = create<GameStore>((set, get, api) => ({
     return { pinnedVariations: [] };
   }),
 
-  startMistakeDrill: (side: DrillSide = 'both') => {
-    if (get().mistakeDrill?.pendingGuess) get().cancelGuessEvaluation('drill');
-    const state = get();
-    const mistakes = collectDrillMistakes({
-      rootNode: state.rootNode,
-      activeBranchChildIds: state.activeBranchChildIds,
-      threshold: getEffectiveMistakeThreshold(state.settings),
-      side,
-    });
-    if (mistakes.length === 0) {
-      // Two different nothings, and the difference is the whole of what to do
-      // next: review the game, or pick a game with mistakes in it.
-      const analysed = collectDrillMistakes({
-        rootNode: state.rootNode,
-        activeBranchChildIds: state.activeBranchChildIds,
-        threshold: 0,
-        side,
-      }).length;
-      set({
-        notification: {
-          message: analysed === 0
-            ? 'Run a fast or full review first — a drill grades answers against the engine\u2019s candidate moves, which the quick pass does not compute.'
-            : `No move on this line gave up ${Number(getEffectiveMistakeThreshold(state.settings).toFixed(1))} points or more.`,
-          type: 'info',
-        },
-      });
-      return;
-    }
-    const first = mistakes[0]!;
-    set({
-      mistakeDrill: {
-        mistakes,
-        index: 0,
-        phase: 'asking',
-        verdict: null,
-        revealed: false,
-        solvedIds: [],
-        side,
-      },
-      // The drill asked for last wins the board, as the review does over a
-      // drill (and "Drill all mistakes" on the review's finish screen is how
-      // one hands over to the other).
-      ...(state.guidedReview ? guidedReviewTeardown(state) : {}),
-    });
-    const target = findNodeOnLine(state.rootNode, state.activeBranchChildIds, first.parentNodeId);
-    if (target) get().jumpToNode(target);
-  },
-
-  answerMistakeDrill: (x: number, y: number) => {
-    const state = get();
-    const drill = state.mistakeDrill;
-    if (!drill || drill.phase !== 'asking') return;
-    // One answer at a time: a second tap while the first is being searched is
-    // far more often a slip than a change of mind, and "Show me" is there for
-    // a player who does not want to wait.
-    if (drill.pendingGuess) return;
-    const mistake = drill.mistakes[drill.index];
-    if (!mistake) return;
-    const parent = findNodeOnLine(state.rootNode, state.activeBranchChildIds, mistake.parentNodeId);
-    if (!parent) {
-      set({ mistakeDrill: null });
-      return;
-    }
-    const guess = { x, y };
-    const token = ++drillGuessToken;
-    // Grades against the session the answer was given in. Everything that
-    // moves the drill on bumps the token, so a late search finds it stale.
-    const finish = (evaluation: DrillGuessEvaluation | null) => {
-      if (token !== drillGuessToken) return;
-      const current = get().mistakeDrill;
-      if (!current || current.phase !== 'asking' || current.mistakes[current.index] !== mistake) return;
-      const verdict = gradeDrillGuess(parent, guess, mistake.pointsLost, mistake.played, evaluation);
-      if (!verdict) {
-        set({ mistakeDrill: { ...current, pendingGuess: null } });
-        return;
-      }
-      const solved = isDrillSolved(verdict.kind);
-      const solvedIds = solved && !current.solvedIds.includes(mistake.nodeId)
-        ? [...current.solvedIds, mistake.nodeId]
-        : current.solvedIds;
-      const savedForPractice = !solved && saveDrillMistakeForPractice(get, parent, mistake);
-      set({ mistakeDrill: { ...current, phase: 'answered', verdict, revealed: false, solvedIds, pendingGuess: null, savedForPractice } });
-    };
-
-    const analysis = parent.analysis;
-    const referenceScoreLead = analysis ? drillReferenceScoreLead(analysis) : null;
-    if (!analysis || referenceScoreLead === null || !drillGuessNeedsEvaluation(analysis.moves, guess, mistake.played)) {
-      finish(null);
-      return;
-    }
-    const position = enginePositionForNode(parent, state.rootNode.gameState.board, state.settings.gameRules);
-    const legal = playGuess(position, guess);
-    if (!legal.ok) {
-      // Not graded and not counted: an illegal point is a slip of the finger,
-      // and the position is still being asked.
-      set({ notification: { message: illegalGuessText(legal.reason), type: 'info' } });
-      return;
-    }
-    set({ mistakeDrill: { ...drill, pendingGuess: guess } });
-    get()
-      .evaluateGuess({ owner: 'drill', positionId: parent.id, position, guess, referenceScoreLead })
-      .then(finish)
-      .catch((err: unknown) => {
-        if (token !== drillGuessToken) return;
-        if (isAnalysisCanceled(err)) {
-          // Stopped, not failed: back to asking, with the guess still the
-          // player's to make.
-          const current = get().mistakeDrill;
-          if (current?.pendingGuess) set({ mistakeDrill: { ...current, pendingGuess: null } });
-          return;
-        }
-        // The engine could not be asked. Grade what is known -- "the engine did
-        // not consider" it, which is true -- rather than leave the drill
-        // waiting on a search that will never come.
-        const message = err instanceof Error ? err.message : String(err);
-        set({ notification: { message: `Could not evaluate that move: ${message}`, type: 'error' } });
-        finish(null);
-      });
-  },
-
-  revealMistakeDrill: () => {
-    const drill = get().mistakeDrill;
-    if (!drill || drill.phase !== 'asking') return;
-    get().cancelGuessEvaluation('drill');
-    // Asking to be shown is not finding it, so the position goes to practice
-    // just as a wrong answer would.
-    const state = get();
-    const mistake = drill.mistakes[drill.index];
-    const parent = mistake ? findNodeOnLine(state.rootNode, state.activeBranchChildIds, mistake.parentNodeId) : null;
-    const savedForPractice = !!(mistake && parent && saveDrillMistakeForPractice(get, parent, mistake));
-    set((latest) => (latest.mistakeDrill
-      ? { mistakeDrill: { ...latest.mistakeDrill, phase: 'answered', verdict: null, revealed: true, pendingGuess: null, savedForPractice } }
-      : {}));
-  },
-
-  rememberPosition: () => {
-    const state = get();
-    const node = state.currentNode;
-    // The move played here on this line is the one to avoid, if it was a real
-    // loss; a good move played is not a mistake to be warned off.
-    const child = getActiveChild(node, state.activeBranchChildIds);
-    const childLoss = child?.move && child.move.x >= 0 ? computeNodePointsLost(child) : null;
-    const played = child?.move && typeof childLoss === 'number' && Number.isFinite(childLoss) && childLoss > DRILL_CLOSE_ENOUGH_LOSS
-      ? { x: child.move.x, y: child.move.y, pointsLost: childLoss }
-      : null;
-    const card = buildPracticeCard({
-      node,
-      rootNode: state.rootNode,
-      rules: state.settings.gameRules,
-      origin: 'remembered',
-      played,
-      now: Date.now(),
-    });
-    if (!card) {
-      set({
-        notification: {
-          message: 'Analyze this position first \u2014 a practice card is graded against the engine\u2019s candidate moves.',
-          type: 'info',
-        },
-      });
-      return;
-    }
-    void usePracticeStore.getState().addCard(card, { onExisting: 'keep' }).then((result) => {
-      set({
-        notification: result === 'exists'
-          ? { message: 'This position is already in your practice cards.', type: 'info' }
-          : { message: 'Position saved to Practice.', type: 'success' },
-      });
-    });
-  },
-
-  advanceMistakeDrill: () => {
-    const state = get();
-    const drill = state.mistakeDrill;
-    if (!drill || drill.phase === 'done') return;
-    if (drill.pendingGuess) get().cancelGuessEvaluation('drill');
-    const nextIndex = drill.index + 1;
-    // Per-answer state goes with the answer.
-    const cleared = { verdict: null, revealed: false, pendingGuess: null, savedForPractice: false };
-    if (nextIndex >= drill.mistakes.length) {
-      set({ mistakeDrill: { ...drill, ...cleared, phase: 'done' } });
-      return;
-    }
-    const next = drill.mistakes[nextIndex]!;
-    set({ mistakeDrill: { ...drill, ...cleared, index: nextIndex, phase: 'asking' } });
-    const target = findNodeOnLine(state.rootNode, state.activeBranchChildIds, next.parentNodeId);
-    if (target) get().jumpToNode(target);
-  },
-
-  resumeMistakeDrill: () => {
-    const state = get();
-    const drill = state.mistakeDrill;
-    const mistake = drill && drill.phase !== 'done' ? drill.mistakes[drill.index] : null;
-    if (!mistake) return;
-    const target = findNodeOnLine(state.rootNode, state.activeBranchChildIds, mistake.parentNodeId);
-    if (!target) {
-      // The drilled line is not the line the reviewer is on any more, which is
-      // a thing they did on purpose; say so rather than jumping them somewhere.
-      set({
-        notification: {
-          message: 'That position is on a different branch. Switch back to the reviewed line to continue the drill.',
-          type: 'info',
-        },
-      });
-      return;
-    }
-    get().jumpToNode(target);
-  },
-
-  stopMistakeDrill: () => {
-    if (get().mistakeDrill?.pendingGuess) get().cancelGuessEvaluation('drill');
-    else drillGuessToken++;
-    set((state) => {
-      const drill = state.mistakeDrill;
-      if (!drill) return {};
-      // Say how it went on the way out, so a drill abandoned halfway still leaves
-      // the player with the one number they were working towards.
-      const attempted = drill.phase === 'done' ? drill.mistakes.length : drill.index + (drill.phase === 'answered' ? 1 : 0);
-      return {
-        mistakeDrill: null,
-        notification: attempted > 0
-          ? { message: drillSummaryText(drill.solvedIds.length, attempted, state.settings.appLocale), type: 'info' as const }
-          : state.notification,
-      };
-    });
-  },
-
-  setReadFirst: (on: boolean) => set((state) => {
-    if (on === !!state.readFirst) return {};
-    return { readFirst: on ? { revealedNodeIds: [] } : null };
-  }),
-
-  startGuidedReview: (opts) => {
-    if (get().reviewOffer !== null) set({ reviewOffer: null });
-    const state = get();
-    // Two quizzes cannot both own the board's next click; the review is the
-    // one just asked for. Quietly: the drill's closing tally would read as a
-    // result of the review.
-    if (state.mistakeDrill) set({ mistakeDrill: null });
-    const previous = state.guidedReview;
-    const readFirstBefore = previous ? previous.readFirstBefore : !!state.readFirst;
-    const player = opts?.player ?? previous?.player ?? 'all';
-    const count = opts?.count ?? previous?.count ?? DEFAULT_KEY_MOMENT_COUNT;
-    if (gameReviewHasWork(state)) {
-      // A review needs every move graded and its key moves searched deeper:
-      // run "Review game" (utils/progressiveReview), and pick the moments when
-      // it stops (see the subscriber below the store).
-      set({ guidedReview: createGuidedReviewSession({ phase: 'analyzing', player, count, readFirstBefore }) });
-      if (!(state.isGameAnalysisRunning && state.gameAnalysisType === 'review')) get().startGameReview();
-      if (!get().isGameAnalysisRunning) get().finishGuidedReviewAnalysis();
-      return;
-    }
-    set({ guidedReview: createGuidedReviewSession({ phase: 'summary', player, count, readFirstBefore }) });
-    get().finishGuidedReviewAnalysis();
-  },
-
-  finishGuidedReviewAnalysis: () => {
-    const state = get();
-    const session = state.guidedReview;
-    if (!session || (session.phase !== 'analyzing' && session.phase !== 'summary')) return;
-    const moments = selectGuidedReviewMoments({
-      rootNode: state.rootNode,
-      activeBranchChildIds: state.activeBranchChildIds,
-      thresholds: getEffectiveEvalThresholds(state.settings),
-      player: session.player,
-      count: session.count,
-    });
-    const first = moments[0];
-    // The summary is read with the board already on the first key moment, so
-    // starting the questions is one step, not a walk from move 0; read-first
-    // keeps that position's answer off the board meanwhile.
-    let readFirst: ReadFirstState | null = state.readFirst ?? { revealedNodeIds: [] };
-    if (first) readFirst = concealReadFirstNode(readFirst, first.parentNodeId);
-    set({
-      guidedReview: { ...session, phase: 'summary', moments, index: 0, answers: {}, solvedNodeIds: [], attemptedNodeIds: [], lineStep: null },
-      readFirst,
-    });
-    const target = first ? findNodeOnLine(state.rootNode, state.activeBranchChildIds, first.parentNodeId) : null;
-    if (target) get().jumpToNode(target);
-  },
-
-  setGuidedReviewOptions: (opts) => {
-    const session = get().guidedReview;
-    if (!session || session.phase === 'analyzing') return;
-    set({
-      guidedReview: {
-        ...session,
-        phase: 'summary',
-        player: opts.player ?? session.player,
-        count: opts.count ?? session.count,
-      },
-    });
-    get().finishGuidedReviewAnalysis();
-  },
-
-  goToGuidedReviewMoment: (index: number) => {
-    const state = get();
-    const session = state.guidedReview;
-    if (!session || session.phase === 'analyzing') return;
-    const next = goToGuidedReviewMoment(session, index);
-    const moment = currentGuidedReviewMoment(next);
-    // A moment already answered keeps its reveal; one still to answer is a
-    // question again, whatever was looked at on the way.
-    const readFirst = moment && !isGuidedReviewAnswered(next, moment)
-      ? concealReadFirstNode(state.readFirst ?? { revealedNodeIds: [] }, moment.parentNodeId)
-      : state.readFirst;
-    set({ guidedReview: next, readFirst });
-    const target = moment ? findNodeOnLine(state.rootNode, state.activeBranchChildIds, moment.parentNodeId) : null;
-    if (target) get().jumpToNode(target);
-  },
-
-  answerGuidedReview: (x: number, y: number) => {
-    const state = get();
-    const session = state.guidedReview;
-    const moment = currentGuidedReviewMoment(session);
-    if (!session || !moment || isGuidedReviewAnswered(session, moment)) return;
-    if (state.currentNode.id !== moment.parentNodeId) return;
-    // The drill's grader, so a review and a drill can never grade the same
-    // answer differently.
-    const verdict = gradeDrillGuess(state.currentNode, { x, y }, moment.pointsLost, moment.played);
-    set({
-      guidedReview: recordGuidedReviewAnswer(session, { verdict, guess: { x, y } }),
-      readFirst: revealReadFirstNode(state.readFirst, moment.parentNodeId),
-    });
-  },
-
-  revealGuidedReview: () => {
-    const state = get();
-    const session = state.guidedReview;
-    const moment = currentGuidedReviewMoment(session);
-    if (!session || !moment || isGuidedReviewAnswered(session, moment)) return;
-    set({
-      guidedReview: recordGuidedReviewAnswer(session, { verdict: null, guess: null }),
-      readFirst: revealReadFirstNode(state.readFirst, moment.parentNodeId),
-    });
-  },
-
-  retryGuidedReview: () => {
-    const state = get();
-    const session = state.guidedReview;
-    const moment = currentGuidedReviewMoment(session);
-    if (!session || !moment) return;
-    set({
-      guidedReview: retryGuidedReviewMoment(session),
-      readFirst: concealReadFirstNode(state.readFirst, moment.parentNodeId),
-    });
-    if (state.currentNode.id !== moment.parentNodeId) get().resumeGuidedReview();
-  },
-
-  resumeGuidedReview: () => {
-    const state = get();
-    const moment = currentGuidedReviewMoment(state.guidedReview)
-      ?? (state.guidedReview?.phase === 'summary' ? state.guidedReview.moments[0] ?? null : null);
-    if (!moment) return;
-    const target = findNodeOnLine(state.rootNode, state.activeBranchChildIds, moment.parentNodeId);
-    if (!target) {
-      set({
-        notification: {
-          message: 'That position is on a different branch. Switch back to the reviewed line to continue the review.',
-          type: 'info',
-        },
-      });
-      return;
-    }
-    get().jumpToNode(target);
-  },
-
-  stepGuidedReviewLine: (delta: number | null) => set((state) => {
-    const session = state.guidedReview;
-    const moment = currentGuidedReviewMoment(session);
-    if (!session || !moment || !isGuidedReviewAnswered(session, moment)) return {};
-    if (delta === null) return session.lineStep === null ? {} : { guidedReview: { ...session, lineStep: null } };
-    const next = stepGuidedReviewLine(session, delta);
-    return next === session ? {} : { guidedReview: next };
-  }),
-
-  stopGuidedReview: () => set((state) => (state.guidedReview ? guidedReviewTeardown(state) : {})),
-
   navigateNextMistake: () => {
       get().findMistake('redo');
   },
@@ -3041,17 +2477,7 @@ export const useGameStore = create<GameStore>((set, get, api) => ({
 
 watchForStrandedAi(useGameStore);
 
-/**
- * The guided review's analysis step: it starts the ordinary fast review and
- * waits for it here, so the moments are picked when the pass stops whichever
- * panel (if any) is on screen -- finished, or stopped early by the student, in
- * which case the summary says how much of the game it covers.
- */
-useGameStore.subscribe((state, previousState) => {
-  if (!previousState.isGameAnalysisRunning || state.isGameAnalysisRunning) return;
-  if (state.guidedReview?.phase !== 'analyzing') return;
-  state.finishGuidedReviewAnalysis();
-});
+finishGuidedReviewAfterAnalysis(useGameStore);
 
 queueNotifications(useGameStore);
 
