@@ -55,8 +55,11 @@ describe('the candidate list', () => {
 
   it('plays a row only once that row is the one on the board', () => {
     // On a touchscreen no hover arrives before the tap, so this is what makes
-    // the first tap a preview and the second the move.
-    expect(source).toContain('if (hoveredKey !== key) {');
+    // the first tap a preview and the second the move. A mouse's arrival is
+    // read from the event, not the last render, so a quick click still plays
+    // (the browser check dispatches hover and click in one task).
+    expect(source).toContain("if (hoveredKey !== key && pointerOverRef.current !== `${nodeId}:${key}`) {");
+    expect(source).toContain("if (event.pointerType === 'touch') return;");
     expect(source).toContain('if (move.x === -1 && move.y === -1) passTurn();');
     expect(source).toContain('else playMove(move.x, move.y);');
   });
