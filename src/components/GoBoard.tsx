@@ -2571,17 +2571,7 @@ const GoBoardView: React.FC<GoBoardProps> = ({
         continue;
       }
 
-      let pointsLost: number | null = null;
-      const parentScore = node.parent.analysis?.rootScoreLead;
-      const childScore = node.analysis?.rootScoreLead;
-      if (typeof parentScore === 'number' && typeof childScore === 'number') {
-        const sign = move.player === 'black' ? 1 : -1;
-        pointsLost = sign * (parentScore - childScore);
-      } else {
-        const parentAnalysis = node.parent.analysis;
-        const candidate = parentAnalysis?.moves.find((m) => m.x === move.x && m.y === move.y);
-        if (candidate) pointsLost = candidate.pointsLost;
-      }
+      const pointsLost = computeNodePointsLost(node);
 
       if (pointsLost !== null) {
         const cls = getEvaluationClass(pointsLost, evalThresholds, evalColors.length);

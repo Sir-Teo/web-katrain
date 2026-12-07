@@ -3,7 +3,7 @@ import { DEFAULT_BOARD_SIZE } from "../types";
 import { encodeKaTrainKtFromAnalysis, KATRAIN_ANALYSIS_FORMAT_VERSION } from './katrainSgfAnalysis';
 import { encodeKayaKaFromAnalysis } from './kayaSgfAnalysis';
 import { MAX_BOARD_SIZE, createEmptyBoard, normalizeBoardSize } from './boardSize';
-import { DEFAULT_EVAL_THRESHOLDS, getEvaluationClass } from './nodeAnalysis';
+import { DEFAULT_EVAL_THRESHOLDS, computeNodePointsLost, getEvaluationClass } from './nodeAnalysis';
 import { downloadBlob } from './objectUrl';
 import { stripUnsafeFilenameControls } from './filename';
 import { assertSgfImportSize } from './sgfImportLimits';
@@ -118,21 +118,7 @@ function bestMoveFromCandidates(moves: CandidateMove[] | undefined): CandidateMo
     return moves.find((m) => m.order === 0) ?? moves[0] ?? null;
 }
 
-function computePointsLost(node: GameNode): number | null {
-    const move = node.move;
-    const parent = node.parent;
-    if (!move || !parent) return null;
-
-    const parentScore = parent.analysis?.rootScoreLead;
-    const childScore = node.analysis?.rootScoreLead;
-    if (typeof parentScore === 'number' && typeof childScore === 'number') {
-        const sign = move.player === 'black' ? 1 : -1;
-        return sign * (parentScore - childScore);
-    }
-
-    const candidate = parent.analysis?.moves.find((m) => m.x === move.x && m.y === move.y);
-    return typeof candidate?.pointsLost === 'number' ? candidate.pointsLost : null;
-}
+const computePointsLost = computeNodePointsLost;
 
 function policyStats(args: { policy: FloatArray; move: { x: number; y: number }; boardSize: BoardSize }): { rank: number; prob: number; bestMove: string; bestProb: number } | null {
     const policy = args.policy;

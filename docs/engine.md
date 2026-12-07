@@ -376,7 +376,14 @@ The report's accuracy is KaTrain's (`accuracyFromWeightedPointLoss` in
     L        = Σ(loss × adj) / Σ adj, over the player's moves
     adj      = clamp(max(complexity, loss / 4), 0.05, 1)
 
-`loss` is the points a move lost to the engine's choice. `complexity` is the
+`loss` is the points a move lost, measured as in KaTrain from the score before
+and after it (`computeNodeScoreLoss` in `src/utils/nodeAnalysis.ts`), with one
+exception: the engine's own first choice loses nothing. The two positions are
+searched apart, so the score can still fall across the engine's top move, by
+several points after a shallow first pass, and that fall belongs to the search
+or an earlier move. A gain across it is kept. Before the position after a move
+has been analysed, the parent search's estimate for that move stands in.
+`complexity` is the
 prior-weighted mean loss of the engine's candidates, capped at 1. A move in a
 position with nothing to get wrong barely counts, and a loss of 4 points or
 more always counts in full. Each point of weighted loss costs a quarter of what

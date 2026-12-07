@@ -4,6 +4,7 @@
  * branch copy and paste. All pure functions of the nodes they are given; the
  * store keeps every piece of mutable state.
  */
+import { computeNodeScoreLoss } from '../utils/nodeAnalysis';
 import {
   DEFAULT_BOARD_SIZE,
   type GameRules,
@@ -101,24 +102,10 @@ export const nodeIsParentOfMoveInRange = (node: GameNode, moveRange: [number, nu
   return node.children.some((child) => nodeIsInMoveRange(child, moveRange));
 };
 
-const computePointsLostForNode = (node: GameNode): number | null => {
-  const move = node.move;
-  const parent = node.parent;
-  if (!move || !parent) return null;
-
-  const parentScore = parent.analysis?.rootScoreLead;
-  const childScore = node.analysis?.rootScoreLead;
-  if (typeof parentScore === 'number' && typeof childScore === 'number') {
-    const sign = move.player === 'black' ? 1 : -1;
-    return sign * (parentScore - childScore);
-  }
-  return null;
-};
-
 const nodeHasMistakeContext = (node: GameNode, mistakesThreshold: number): boolean => {
-  let maxLoss = Math.max(0, computePointsLostForNode(node) ?? 0);
+  let maxLoss = Math.max(0, computeNodeScoreLoss(node) ?? 0);
   for (const child of node.children) {
-    maxLoss = Math.max(maxLoss, Math.max(0, computePointsLostForNode(child) ?? 0));
+    maxLoss = Math.max(maxLoss, Math.max(0, computeNodeScoreLoss(child) ?? 0));
   }
   return maxLoss > mistakesThreshold;
 };
