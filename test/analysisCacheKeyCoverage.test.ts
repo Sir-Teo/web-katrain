@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { storeSource } from './helpers/sourceFiles';
 
-const SOURCE = readFileSync('src/store/gameStore.ts', 'utf8');
+const SOURCE = storeSource();
 const SETTING = /settings\.(katago[A-Za-z]+|humanSl[A-Za-z]+|aiStrategy)/g;
 
 function settingsIn(text: string): Set<string> {

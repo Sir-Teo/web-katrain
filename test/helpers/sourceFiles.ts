@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 /*
  * Source text for tests that check wiring by reading code. Layout builds the
@@ -24,6 +24,17 @@ export const dialogSource = (): string => `${read(DIALOG_HOST_PATH)}\n${read(DIA
 /** Layout, the command list it builds, and the dialogs it opens. */
 export const layoutSource = (): string => `${read(LAYOUT_PATH)}\n${commandPaletteSource()}\n${dialogSource()}`;
 
-/** The store and the modules it was split into. */
+export const STORE_SLICES_DIR = 'src/store/slices';
+
+/** The slices `useGameStore` is composed from, and the modules they share. */
+const storeSliceFiles = (): string[] =>
+  readdirSync(STORE_SLICES_DIR, { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.ts'))
+    .sort()
+    .map((file) => `${STORE_SLICES_DIR}/${file}`);
+
+/** The store, its slices, and the modules it was split into. */
 export const storeSource = (): string =>
-  ['src/store/gameStore.ts', 'src/store/gameTree.ts', 'src/store/settingsPersistence.ts'].map(read).join('\n');
+  ['src/store/gameStore.ts', ...storeSliceFiles(), 'src/store/gameTree.ts', 'src/store/settingsPersistence.ts']
+    .map(read)
+    .join('\n');

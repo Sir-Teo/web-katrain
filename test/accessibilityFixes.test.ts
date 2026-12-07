@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { en } from '../src/i18n/messages/en';
 import { detectBrowserLocale } from '../src/utils/locales';
+import { storeSource } from './helpers/sourceFiles';
 
 const read = (path: string) => readFileSync(path, 'utf8');
 
@@ -97,7 +98,7 @@ describe('document language default', () => {
     // setting is spread over the guess.
     expect(detectBrowserLocale(['fr-FR', 'de'])).toBe('en');
     expect(detectBrowserLocale(['ja-JP'])).toBe('ja');
-    const store = read('src/store/gameStore.ts');
+    const store = storeSource();
     expect(store).toMatch(/appLocale: detectBrowserLocale\(readBrowserLanguages\(\)\),\s*\.\.\.\(loadStoredSettings\(\) \?\? \{\}\),/);
   });
 });

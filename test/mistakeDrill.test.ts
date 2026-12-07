@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { loadLocaleCatalog } from '../src/i18n/translate';
 import type { AnalysisResult, CandidateMove, GameNode, GameState, Move } from '../src/types';
 import { resolveSwingBaseline } from '../src/utils/territorySwing';
+import { storeSource } from './helpers/sourceFiles';
 import {
   collectDrillMistakes,
   drillEvaluatingText,
@@ -238,8 +239,7 @@ describe('drill copy', () => {
 
 describe('a drill cannot outlive the tree it describes', () => {
   it('is cleared wherever the store replaces the root node', async () => {
-    const { readFileSync } = await import('node:fs');
-    const source = readFileSync('src/store/gameStore.ts', 'utf8');
+    const source = storeSource();
 
     // A session is a list of node ids on one line of one tree. Loading a game,
     // starting a new one or resetting swaps that tree out from under it, and a
