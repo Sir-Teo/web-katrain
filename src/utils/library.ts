@@ -1558,12 +1558,46 @@ export const createLibraryBackup = (items: LibraryItem[]): string => {
   return JSON.stringify(backup, null, 2);
 };
 
+/**
+ * Reads a backup for restoring, and refuses one that cannot be what it says.
+ *
+ * Normalising repairs old names, ids and folder links, but it also drops
+ * primitives and turns any object into a folder: an unrelated JSON file became
+ * a library of empty folders, damaged entries vanished without a word, and a
+ * foreign or newer-version backup could replace every game. A backup with no
+ * items is still a backup, and restores as an empty library.
+ */
 export const parseLibraryBackup = (raw: string): LibraryItem[] => {
-  const parsed = JSON.parse(raw) as unknown;
-  if (Array.isArray(parsed)) return normalizeLibraryItems(parsed);
-  if (parsed && typeof parsed === 'object' && Array.isArray((parsed as { items?: unknown }).items)) {
-    return normalizeLibraryItems((parsed as { items: unknown }).items);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw) as unknown;
+  } catch {
+    throw new Error('Invalid library backup. Choose a Web KaTrain JSON backup.');
   }
-  throw new Error('Invalid library backup');
+  let items: unknown[];
+  if (Array.isArray(parsed)) {
+    items = parsed;
+  } else if (parsed && typeof parsed === 'object' && Array.isArray((parsed as { items?: unknown }).items)) {
+    const backup = parsed as { app?: unknown; version?: unknown; items: unknown[] };
+    if (backup.app !== undefined && backup.app !== 'web-katrain') {
+      throw new Error('This file is not a Web KaTrain library backup.');
+    }
+    if (backup.version !== undefined && backup.version !== 1 && backup.version !== 2) {
+      throw new Error('This library backup version is not supported.');
+    }
+    items = backup.items;
+  } else {
+    throw new Error('Invalid library backup. Choose a Web KaTrain JSON backup.');
+  }
+  for (const [index, item] of items.entries()) {
+    const record = item && typeof item === 'object' && !Array.isArray(item) ? item as Record<string, unknown> : null;
+    const isFolderRecord = record?.type === 'folder';
+    const isFileRecord = !!record && (record.type === undefined || record.type === 'file')
+      && typeof record.sgf === 'string' && record.sgf.trim().length > 0;
+    if (!isFolderRecord && !isFileRecord) {
+      throw new Error(`Invalid library backup item ${index + 1}. No games were replaced.`);
+    }
+  }
+  return normalizeLibraryItems(items);
 };
 

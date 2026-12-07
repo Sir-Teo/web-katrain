@@ -71,6 +71,7 @@ import {
 } from '../utils/library';
 import { applyLibraryChanges, getLibraryChanges, type LibraryEditBatch } from '../utils/libraryEdits';
 import { OPEN_GAME_NOTIFICATION } from '../utils/notificationQueue';
+import { withFailureReason } from '../utils/importSummary';
 import { tagsFromResult } from '../utils/narrativeTags';
 
 /**
@@ -127,10 +128,8 @@ type LibraryItemsState = { items: LibraryItem[]; revision: number; edits: Librar
 type LibraryItemsAction =
   | { type: 'edit' | 'sync'; update: React.SetStateAction<LibraryItem[]> }
   | { type: 'saved'; items: LibraryItem[]; revision: number }
-  | { type: 'external'; items: LibraryItem[] }
-  | { type: 'restore'; items: LibraryItem[] };
+  | { type: 'external'; items: LibraryItem[] };
 const reduceLibraryItems = (state: LibraryItemsState, action: LibraryItemsAction): LibraryItemsState => {
-  if (action.type === 'restore') return { ...state, items: action.items, edits: [] };
   // Another tab's save: show it, with this panel's unsaved edits still on top.
   if (action.type === 'external') {
     return { ...state, items: state.edits.reduce((current, batch) => applyLibraryChanges(current, batch.changes), action.items) };
@@ -414,8 +413,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   const [{ items, revision: itemsRevision, edits }, dispatchItems] = useReducer(reduceLibraryItems, { items: [], revision: 0, edits: [] });
   const setItems = useCallback((update: React.SetStateAction<LibraryItem[]>) => dispatchItems({ type: 'edit', update }), []);
   const syncItems = useCallback((update: React.SetStateAction<LibraryItem[]>) => dispatchItems({ type: 'sync', update }), []);
-  const saveStateRef = useRef({ items, edits });
-  useLayoutEffect(() => { saveStateRef.current = { items, edits }; }, [items, edits]);
+  const saveStateRef = useRef({ items, edits, revision: itemsRevision });
+  useLayoutEffect(() => { saveStateRef.current = { items, edits, revision: itemsRevision }; }, [items, edits, itemsRevision]);
   const saveEdits = useMemo(createLibraryEditSaver, []);
   const saveCallbacksRef = useRef({ getCurrentSgf, onCurrentSaved, onLoadedFileChange, onLibraryUpdated, onToast });
   useLayoutEffect(() => {
@@ -1363,19 +1362,44 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     let restored: LibraryItem[];
     try {
       restored = parseLibraryBackup(await file.text());
-    } catch {
-      onToast('Failed to restore library backup.', 'error');
+    } catch (error) {
+      onToast(withFailureReason('Failed to restore library backup.', error), 'error');
       if (backupInputRef.current) backupInputRef.current.value = '';
       return;
     }
     if (backupInputRef.current) backupInputRef.current.value = '';
 
-    const applyRestore = async () => {
+    /**
+     * Replaces the library with the backup. With `onlyIfEmpty` it does so only
+     * if the stored library is empty, checked and written under the library's
+     * cross-tab lock: a panel that shows nothing can be stale, another tab
+     * having saved a game it has not displayed yet. Resolves 0 once restored,
+     * the stored library's size when it was not empty (nothing written), and
+     * null when the write failed.
+     */
+    const applyRestore = async (onlyIfEmpty = false): Promise<number | null> => {
+      const restoreRevision = saveStateRef.current.revision;
+      const pendingGameSave = pendingGameSaveRef.current;
       try {
-        await saveLibrary(restored);
+        if (onlyIfEmpty) {
+          const existing = await updateStoredLibrary((current) => ({
+            items: current.length === 0 ? restored : current,
+            result: current.length > 0 ? current : null,
+          }));
+          if (existing) {
+            dispatchItems({ type: 'saved', items: existing, revision: 0 });
+            return existing.length;
+          }
+        } else {
+          await saveLibrary(restored);
+        }
         didLoadLibraryRef.current = true;
-        dispatchItems({ type: 'restore', items: restored });
-        pendingGameSaveRef.current = null;
+        // Saves asked for while the replacement was pending run after it in
+        // the storage queue: keep their rows and their acknowledgements. A
+        // bare replace dropped the newer game's row and left its "unsaved"
+        // prompt behind.
+        dispatchItems({ type: 'saved', items: restored, revision: restoreRevision });
+        if (pendingGameSaveRef.current === pendingGameSave) pendingGameSaveRef.current = null;
         setLibraryStatus('ready');
         setLibraryError(null);
         onLibraryUpdated?.();
@@ -1383,19 +1407,25 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         onLoadedFileChange?.(null);
         setCurrentFolderId(null);
         onToast(`Restored ${restored.length} library item${restored.length === 1 ? '' : 's'}.`, 'success');
+        return 0;
       } catch {
         onToast('Failed to restore library backup.', 'error');
+        return null;
       }
     };
 
-    // Nothing to lose, so nothing to ask about.
-    if (items.length === 0) {
-      await applyRestore();
-      return;
+    // A save or import can finish while the file is read, so count the
+    // library as it is now. With nothing to lose there is nothing to ask --
+    // unless another tab saved meanwhile, which applyRestore finds and reports.
+    let currentItemCount = saveStateRef.current.items.length;
+    if (currentItemCount === 0) {
+      const storedItemCount = await applyRestore(true);
+      if (storedItemCount === null || storedItemCount === 0) return;
+      currentItemCount = storedItemCount;
     }
     setConfirmDialog({
       title: 'Restore Backup',
-      message: describeLibraryReplacement(items.length, restored.length),
+      message: describeLibraryReplacement(currentItemCount, restored.length),
       confirmLabel: 'Replace',
       danger: true,
       onConfirm: () => void applyRestore(),
