@@ -246,7 +246,14 @@ async function main() {
       await closed;
     }
     server.kill('SIGTERM');
-    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    // Chrome's helper processes can still be writing the profile after the
+    // browser exits (ENOTEMPTY). A leftover temporary folder is no reason to
+    // fail a check, or to hide the error of one that did.
+    try {
+      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch (error) {
+      console.warn(`Could not remove ${profile}: ${error.code ?? error.message}`);
+    }
   }
 }
 
