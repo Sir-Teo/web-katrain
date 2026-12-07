@@ -1702,6 +1702,26 @@ export const en = {
   'dialog.opening': 'Opening…',
   'dialog.updated': 'Web KaTrain has been updated. Reload to open this.',
   'dialog.loadFailed': 'That panel could not be opened. Reload to try again.',
+
+  // The game report's last English text: the guide's longer definitions and the
+  // time-pressure notes (components/GameReportModal, utils/timeInsight). {limit},
+  // {typical} and {seconds} are whole seconds; {points} has one decimal.
+  'report.guide.policy.aiMove': 'Engine top choice, or effectively tied with the top policy move.',
+  'report.guide.policy.good': 'Rank 2-3, or at least 50% of the top move policy.',
+  'report.guide.policy.inaccuracy': 'Rank 4-10, or at least 10% of the top move policy.',
+  'report.guide.policy.mistake': 'Rank 11-20, or at least 2% of the top move policy.',
+  'report.guide.policy.blunder': 'Outside the top 20 and below 2% of the top move policy.',
+  'report.guide.gaps':
+    'Point loss uses consecutive analyzed positions, so gaps in analysis are excluded from the report.',
+  'report.guide.policyAccuracy': 'Average quality score from the policy category distribution.',
+  'report.guide.complexity': 'How much policy mass sits on point-losing alternatives.',
+  'report.time.source':
+    'From the clock recorded in the SGF. Moves the file does not determine a time for — a renewed byo-yomi period, most often — are left out rather than counted as instant.',
+  'report.timePressure.rushed.one':
+    "{count} mistake was played in under {limit}s, well below this player's {typical}s typical move.",
+  'report.timePressure.rushed.other':
+    "{count} mistakes were played in under {limit}s, well below this player's {typical}s typical move.",
+  'report.timePressure.costliest': 'The costliest was move {move}, {points} points in {seconds}s.',
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -1479,6 +1479,18 @@ const ko: Catalog = {
   'dialog.opening': '여는 중…',
   'dialog.updated': 'Web KaTrain이 업데이트되었습니다. 열려면 새로고침하세요.',
   'dialog.loadFailed': '패널을 열 수 없습니다. 새로고침한 뒤 다시 시도하세요.',
+
+  'report.guide.policy.aiMove': '엔진의 첫 번째 선택이거나, 정책 1순위 수와 사실상 같은 수.',
+  'report.guide.policy.good': '순위 2~3위, 또는 1순위 수 정책의 50% 이상.',
+  'report.guide.policy.inaccuracy': '순위 4~10위, 또는 1순위 수 정책의 10% 이상.',
+  'report.guide.policy.mistake': '순위 11~20위, 또는 1순위 수 정책의 2% 이상.',
+  'report.guide.policy.blunder': '상위 20위 밖이고, 1순위 수 정책의 2% 미만.',
+  'report.guide.gaps': '집 손해는 연속으로 분석된 국면으로 계산하므로, 분석이 빠진 부분은 보고서에서 제외됩니다.',
+  'report.guide.policyAccuracy': '정책 범주 분포에서 구한 평균 품질 점수.',
+  'report.guide.complexity': '정책 확률 중 집을 잃는 다른 수에 몰린 정도.',
+  'report.time.source': 'SGF에 기록된 시계를 바탕으로 합니다. 파일에서 시간을 알 수 없는 수(대개 초읽기가 새로 시작된 경우)는 즉시 둔 수로 세지 않고 제외합니다.',
+  'report.timePressure.rushed.other': '실수 {count}개를 {limit}초도 안 걸려 두었습니다. 이 기사의 보통 한 수 {typical}초보다 훨씬 짧습니다.',
+  'report.timePressure.costliest': '가장 손해가 컸던 수는 {move}수로, {seconds}초 만에 {points}집을 잃었습니다.',
 };
 
 export default ko;

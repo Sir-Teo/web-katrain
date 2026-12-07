@@ -1473,6 +1473,18 @@ const ja: Catalog = {
   'dialog.opening': '開いています…',
   'dialog.updated': 'Web KaTrain が更新されました。開くには再読み込みしてください。',
   'dialog.loadFailed': 'そのパネルを開けませんでした。再読み込みしてもう一度お試しください。',
+
+  'report.guide.policy.aiMove': 'エンジンの第一候補、またはポリシー最上位の手とほぼ同等。',
+  'report.guide.policy.good': '順位 2〜3 位、または最上位の手のポリシーの 50% 以上。',
+  'report.guide.policy.inaccuracy': '順位 4〜10 位、または最上位の手のポリシーの 10% 以上。',
+  'report.guide.policy.mistake': '順位 11〜20 位、または最上位の手のポリシーの 2% 以上。',
+  'report.guide.policy.blunder': '上位 20 位の外で、最上位の手のポリシーの 2% 未満。',
+  'report.guide.gaps': '目数の損失は連続して解析済みの局面から求めるため、解析の抜けはレポートから除外されます。',
+  'report.guide.policyAccuracy': 'ポリシー区分の分布から求めた平均の評価点。',
+  'report.guide.complexity': 'ポリシーの重みのうち、目数を損する別の手に乗っている割合。',
+  'report.time.source': 'SGF に記録された時計によります。ファイルから消費時間が決まらない手（多くは秒読みの更新）は、即座に打った手とは数えずに除外します。',
+  'report.timePressure.rushed.other': '{count} 回のミスが {limit} 秒未満で打たれました。この棋士のふだんの 1 手 {typical} 秒を大きく下回ります。',
+  'report.timePressure.costliest': '最も損が大きかったのは {move} 手目で、{seconds} 秒で {points} 目の損でした。',
 };
 
 export default ja;

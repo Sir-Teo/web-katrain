@@ -66,13 +66,12 @@ interface GameReportModalProps {
 const HISTOGRAM_COLORS = ['#fb7185', '#f97316', '#f59e0b', '#84cc16', '#38bdf8', '#94a3b8'];
 const CRITICAL_SWING_THRESHOLD = 5;
 const RECOVERY_THRESHOLD = 1.5;
-// The guide's longer definitions are still English; they render with lang="en".
-const POLICY_GUIDE: Array<{ category: MovePolicyCategory; detail: string }> = [
-  { category: 'aiMove', detail: 'Engine top choice, or effectively tied with the top policy move.' },
-  { category: 'good', detail: 'Rank 2-3, or at least 50% of the top move policy.' },
-  { category: 'inaccuracy', detail: 'Rank 4-10, or at least 10% of the top move policy.' },
-  { category: 'mistake', detail: 'Rank 11-20, or at least 2% of the top move policy.' },
-  { category: 'blunder', detail: 'Outside the top 20 and below 2% of the top move policy.' },
+const POLICY_GUIDE: Array<{ category: MovePolicyCategory; detail: `report.guide.policy.${MovePolicyCategory}` }> = [
+  { category: 'aiMove', detail: 'report.guide.policy.aiMove' },
+  { category: 'good', detail: 'report.guide.policy.good' },
+  { category: 'inaccuracy', detail: 'report.guide.policy.inaccuracy' },
+  { category: 'mistake', detail: 'report.guide.policy.mistake' },
+  { category: 'blunder', detail: 'report.guide.policy.blunder' },
 ];
 
 function fmtPct(x: number | undefined): string {
@@ -1605,18 +1604,16 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
                 ))}
               </div>
               {statsPlayers.map((player) => {
-                const sentence = describeTimePressure(timeInsights[player]);
+                const sentence = describeTimePressure(timeInsights[player], locale);
                 if (!sentence) return null;
                 return (
                   <div key={`time-note-${player}`} className={`mt-2 text-xs ${mutedClass}`}>
-                    <span className="font-semibold">{playerNames[player]}:</span> <span lang="en">{sentence}</span>
+                    <span className="font-semibold">{playerNames[player]}:</span> <span>{sentence}</span>
                   </div>
                 );
               })}
-              <div className={`mt-2 text-xs ${faintClass}`} lang="en">
-                From the clock recorded in the SGF. Moves the file does not
-                determine a time for — a renewed byo-yomi period, most often —
-                are left out rather than counted as instant.
+              <div className={`mt-2 text-xs ${faintClass}`}>
+                {t('report.time.source')}
               </div>
             </div>
           )}
@@ -2640,7 +2637,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
                         />
                         {policyCategoryLabel(category)}
                       </div>
-                      <div className="text-[var(--ui-text-muted)]" lang="en">{detail}</div>
+                      <div className="text-[var(--ui-text-muted)]">{t(detail)}</div>
                     </div>
                   ))}
                 </div>
@@ -2659,8 +2656,8 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
                     </span>
                   ))}
                 </div>
-                <p className="mt-2 text-xs text-[var(--ui-text-muted)]" lang="en">
-                  Point loss uses consecutive analyzed positions, so gaps in analysis are excluded from the report.
+                <p className="mt-2 text-xs text-[var(--ui-text-muted)]">
+                  {t('report.guide.gaps')}
                 </p>
               </section>
 
@@ -2686,14 +2683,14 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
                   ))}
                   <div>
                     <dt className="font-semibold text-[var(--ui-text)]">{t('report.stat.policyAccuracy')}</dt>
-                    <dd className="mt-1 text-xs text-[var(--ui-text-muted)]" lang="en">
-                      Average quality score from the policy category distribution.
+                    <dd className="mt-1 text-xs text-[var(--ui-text-muted)]">
+                      {t('report.guide.policyAccuracy')}
                     </dd>
                   </div>
                   <div>
                     <dt className="font-semibold text-[var(--ui-text)]">{t('report.stat.complexity')}</dt>
-                    <dd className="mt-1 text-xs text-[var(--ui-text-muted)]" lang="en">
-                      How much policy mass sits on point-losing alternatives.
+                    <dd className="mt-1 text-xs text-[var(--ui-text-muted)]">
+                      {t('report.guide.complexity')}
                     </dd>
                   </div>
                 </dl>

@@ -1467,6 +1467,18 @@ const zhTW: Catalog = {
   'dialog.opening': '正在開啟…',
   'dialog.updated': 'Web KaTrain 已更新。請重新載入後再開啟。',
   'dialog.loadFailed': '無法開啟該面板。請重新載入後再試。',
+
+  'report.guide.policy.aiMove': '引擎的首選，或與策略首選手幾乎並列。',
+  'report.guide.policy.good': '排名第 2–3，或策略值至少為首選手的 50%。',
+  'report.guide.policy.inaccuracy': '排名第 4–10，或策略值至少為首選手的 10%。',
+  'report.guide.policy.mistake': '排名第 11–20，或策略值至少為首選手的 2%。',
+  'report.guide.policy.blunder': '排名在前 20 之外，且策略值低於首選手的 2%。',
+  'report.guide.gaps': '目數損失按連續已分析的局面計算，因此分析中的空缺不計入報告。',
+  'report.guide.policyAccuracy': '根據策略類別分布得出的平均品質分。',
+  'report.guide.complexity': '策略機率有多少落在會損失目數的其他著手上。',
+  'report.time.source': '依據 SGF 中記錄的用時。檔案無法確定用時的著手（最常見的是重新開始的讀秒）不計入，而不是算作瞬間落子。',
+  'report.timePressure.rushed.other': '有 {count} 個失誤用時不到 {limit} 秒，遠低於該棋士通常每手 {typical} 秒的用時。',
+  'report.timePressure.costliest': '代價最大的是第 {move} 手：用時 {seconds} 秒，損失 {points} 目。',
 };
 
 export default zhTW;
