@@ -8,7 +8,7 @@ import {
 } from '../utils/setupPosition';
 import { RULES_OPTIONS, rulesOf } from '../utils/goRules';
 import { parseKomiInput } from '../utils/komiInput';
-import { describeAiStrength, estimateAiRank } from '../utils/aiStrength';
+import { AI_STRATEGY_IDS, describeAiStrength, estimateAiRank } from '../utils/aiStrength';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { DraftNumberInput } from './DraftNumberInput';
 import { BotPersonaPicker } from './BotPersonaPicker';
@@ -396,12 +396,12 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                 className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
               >
                 {RULES_OPTIONS.map((option) => (
-                  <option key={option.id} value={option.id} lang="en">
-                    {option.label}
+                  <option key={option.id} value={option.id}>
+                    {t(`rules.label.${option.id}`)}
                   </option>
                 ))}
               </select>
-              <p className="text-xs ui-text-faint" lang="en">{rulesOf(rules).summary}</p>
+              <p className="text-xs ui-text-faint">{t(`rules.summary.${rulesOf(rules).id}`)}</p>
             </div>
           </div>
           {/* Both hold 1–3 characters, so they pair up even on a phone — matching
@@ -496,8 +496,8 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                 >
                   {showAdvancedAi ? t('newGame.advancedHide') : t('newGame.advancedShow')}
                 </button>
-                <div className={showAdvancedAi ? 'space-y-1' : 'hidden'} lang="en">
-                  <label htmlFor="new-game-ai-strategy" className="text-[var(--ui-text-muted)] text-sm">Strategy</label>
+                <div className={showAdvancedAi ? 'space-y-1' : 'hidden'}>
+                  <label htmlFor="new-game-ai-strategy" className="text-[var(--ui-text-muted)] text-sm">{t('ai.strategy')}</label>
                   <select
                     id="new-game-ai-strategy"
                     value={aiConfig.aiStrategy}
@@ -507,30 +507,17 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                     }}
                     className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
                   >
-                    <option value="default">Default (engine top move)</option>
-                    <option value="human">Human (KataGo human net)</option>
-                    <option value="handicap">KataHandicap (KaTrain)</option>
-                    <option value="antimirror">KataAntiMirror (KaTrain)</option>
-                    <option value="rank">Rank (KaTrain)</option>
-                    <option value="simple">Simple Ownership</option>
-                    <option value="settle">Settle Stones</option>
-                    <option value="scoreloss">ScoreLoss (weaker)</option>
-                    <option value="policy">Policy</option>
-                    <option value="weighted">Policy Weighted</option>
-                    <option value="jigo">Jigo</option>
-                    <option value="pick">Pick</option>
-                    <option value="local">Local</option>
-                    <option value="tenuki">Tenuki</option>
-                    <option value="territory">Territory</option>
-                    <option value="influence">Influence</option>
+                    {AI_STRATEGY_IDS.map((strategy) => (
+                      <option key={strategy} value={strategy}>{t(`ai.strategy.${strategy}`)}</option>
+                    ))}
                   </select>
                   <p className="text-xs ui-text-faint" data-new-game-ai-strength={aiStrength.label ?? 'none'}>
-                    {describeAiStrength(aiStrength)}
+                    {describeAiStrength(aiStrength, t.locale)}
                   </p>
                 </div>
                 {aiConfig.aiStrategy === 'human' && (
-                  <div className="space-y-1" lang="en">
-                    <label htmlFor="new-game-human-profile" className="text-[var(--ui-text-muted)] text-sm">Plays like</label>
+                  <div className="space-y-1">
+                    <label htmlFor="new-game-human-profile" className="text-[var(--ui-text-muted)] text-sm">{t('newGame.playsLike')}</label>
                     <select
                       id="new-game-human-profile"
                       value={aiConfig.humanSlProfile}
@@ -539,18 +526,16 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                     >
                       {humanProfileOptions(KATAGO_HUMAN_PROFILES, aiConfig.humanSlProfile).map((profile) => (
                         <option key={profile} value={profile}>
-                          {describeHumanProfile(profile)}
+                          {describeHumanProfile(profile, t.locale)}
                         </option>
                       ))}
                     </select>
-                    <div className="text-xs ui-text-faint">
-                      Needs KataGo's human network, set up under Settings → AI/Engine.
-                    </div>
+                    <div className="text-xs ui-text-faint">{t('newGame.humanNetNote')}</div>
                   </div>
                 )}
                 {aiConfig.aiStrategy === 'rank' && (
-                  <div className="space-y-1" lang="en">
-                    <label htmlFor="new-game-ai-rank-target" className="text-[var(--ui-text-muted)] text-sm">Strength (rank target)</label>
+                  <div className="space-y-1">
+                    <label htmlFor="new-game-ai-rank-target" className="text-[var(--ui-text-muted)] text-sm">{t('newGame.rankTarget')}</label>
                     <DraftNumberInput
                       id="new-game-ai-rank-target"
                       min={-5}
@@ -564,12 +549,12 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                       }}
                       className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
                     />
-                    <div className="text-xs ui-text-faint">Calibrated 20k → 6d. Higher = weaker. Example: 20 ≈ 20k, 4 ≈ 4k, 0 ≈ 1d, −5 ≈ 6d.</div>
+                    <div className="text-xs ui-text-faint">{t('newGame.rankTargetHint')}</div>
                   </div>
                 )}
                 {aiConfig.aiStrategy === 'scoreloss' && (
-                  <div className="space-y-1" lang="en">
-                    <label htmlFor="new-game-ai-scoreloss-strength" className="text-[var(--ui-text-muted)] text-sm">Strength (c)</label>
+                  <div className="space-y-1">
+                    <label htmlFor="new-game-ai-scoreloss-strength" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.scoreLossStrength')}</label>
                     <DraftNumberInput
                       id="new-game-ai-scoreloss-strength"
                       min={0}
@@ -578,12 +563,12 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                       onChange={(e) => updateAiConfig({ aiScoreLossStrength: Math.max(0, parseFloat(e.target.value || '0')) })}
                       className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
                     />
-                    <div className="text-xs ui-text-faint">Higher = stronger, lower = more random.</div>
+                    <div className="text-xs ui-text-faint">{t('newGame.scoreLossHint')}</div>
                   </div>
                 )}
                 {aiConfig.aiStrategy === 'jigo' && (
-                  <div className="space-y-1" lang="en">
-                    <label htmlFor="new-game-ai-target-score" className="text-[var(--ui-text-muted)] text-sm">Target Score</label>
+                  <div className="space-y-1">
+                    <label htmlFor="new-game-ai-target-score" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.targetScore')}</label>
                     <DraftNumberInput
                       id="new-game-ai-target-score"
                       step={0.1}
@@ -591,13 +576,11 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                       onChange={(e) => updateAiConfig({ aiJigoTargetScore: parseFloat(e.target.value || '0') })}
                       className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
                     />
-                    <div className="text-xs ui-text-faint">AI aims for this score lead (for the side to play).</div>
+                    <div className="text-xs ui-text-faint">{t('newGame.jigoHint')}</div>
                   </div>
                 )}
                 {aiConfig.aiStrategy === 'default' && (
-                  <div className="text-xs ui-text-faint" lang="en">
-                    Strength is fixed by the engine for this strategy.
-                  </div>
+                  <div className="text-xs ui-text-faint">{t('newGame.strengthFixed')}</div>
                 )}
                 {(aiConfig.aiStrategy === 'policy' ||
                   aiConfig.aiStrategy === 'weighted' ||
@@ -608,9 +591,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                   aiConfig.aiStrategy === 'influence' ||
                   aiConfig.aiStrategy === 'simple' ||
                   aiConfig.aiStrategy === 'settle') && (
-                  <div className="text-xs ui-text-faint" lang="en">
-                    Strength depends on strategy settings below.
-                  </div>
+                  <div className="text-xs ui-text-faint">{t('newGame.strengthDepends')}</div>
                 )}
                 {(aiConfig.aiStrategy === 'simple' ||
                   aiConfig.aiStrategy === 'settle' ||
@@ -621,15 +602,15 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                   aiConfig.aiStrategy === 'tenuki' ||
                   aiConfig.aiStrategy === 'territory' ||
                   aiConfig.aiStrategy === 'influence') && (
-                  <details className="rounded-lg border border-[var(--ui-border)] ui-panel px-3 py-2" lang="en">
+                  <details className="rounded-lg border border-[var(--ui-border)] ui-panel px-3 py-2">
                     <summary className="text-sm text-[var(--ui-text)] cursor-pointer select-none">
-                      Advanced AI settings
+                      {t('newGame.advancedAi')}
                     </summary>
                     <div className="mt-3 space-y-3">
                       {(aiConfig.aiStrategy === 'simple' || aiConfig.aiStrategy === 'settle') && (
                         <div className="grid grid-cols-2 gap-3">
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-ownership-max-points-lost" className="text-[var(--ui-text-muted)] text-sm">Max Pt Lost</label>
+                            <label htmlFor="new-game-ai-ownership-max-points-lost" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.maxPointsLost')}</label>
                             <DraftNumberInput
                               id="new-game-ai-ownership-max-points-lost"
                               min={0}
@@ -640,7 +621,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                             />
                           </div>
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-ownership-settled-weight" className="text-[var(--ui-text-muted)] text-sm">Settled Wt</label>
+                            <label htmlFor="new-game-ai-ownership-settled-weight" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.settledWeight')}</label>
                             <DraftNumberInput
                               id="new-game-ai-ownership-settled-weight"
                               min={0}
@@ -651,7 +632,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                             />
                           </div>
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-ownership-opponent-factor" className="text-[var(--ui-text-muted)] text-sm">Opp Fac</label>
+                            <label htmlFor="new-game-ai-ownership-opponent-factor" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.opponentFactor')}</label>
                             <DraftNumberInput
                               id="new-game-ai-ownership-opponent-factor"
                               min={0}
@@ -662,7 +643,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                             />
                           </div>
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-ownership-min-visits" className="text-[var(--ui-text-muted)] text-sm">Min Visits</label>
+                            <label htmlFor="new-game-ai-ownership-min-visits" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.minVisits')}</label>
                             <DraftNumberInput
                               id="new-game-ai-ownership-min-visits"
                               min={0}
@@ -673,7 +654,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                             />
                           </div>
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-ownership-attach-penalty" className="text-[var(--ui-text-muted)] text-sm">Attach Pen</label>
+                            <label htmlFor="new-game-ai-ownership-attach-penalty" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.attachPenalty')}</label>
                             <DraftNumberInput
                               id="new-game-ai-ownership-attach-penalty"
                               min={0}
@@ -684,7 +665,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                             />
                           </div>
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-ownership-tenuki-penalty" className="text-[var(--ui-text-muted)] text-sm">Tenuki Pen</label>
+                            <label htmlFor="new-game-ai-ownership-tenuki-penalty" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.tenukiPenalty')}</label>
                             <DraftNumberInput
                               id="new-game-ai-ownership-tenuki-penalty"
                               min={0}
@@ -698,7 +679,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                       )}
                       {aiConfig.aiStrategy === 'policy' && (
                         <div className="space-y-1">
-                          <label htmlFor="new-game-ai-policy-opening-moves" className="text-[var(--ui-text-muted)] text-sm">Opening Moves</label>
+                          <label htmlFor="new-game-ai-policy-opening-moves" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.openingMoves')}</label>
                           <DraftNumberInput
                             id="new-game-ai-policy-opening-moves"
                             min={0}
@@ -712,7 +693,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                       {aiConfig.aiStrategy === 'weighted' && (
                         <div className="grid grid-cols-2 gap-3">
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-weighted-override" className="text-[var(--ui-text-muted)] text-sm">Override</label>
+                            <label htmlFor="new-game-ai-weighted-override" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.override')}</label>
                             <DraftNumberInput
                               id="new-game-ai-weighted-override"
                               min={0}
@@ -724,7 +705,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                             />
                           </div>
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-weighted-weaken" className="text-[var(--ui-text-muted)] text-sm">Weaken</label>
+                            <label htmlFor="new-game-ai-weighted-weaken" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.weaken')}</label>
                             <DraftNumberInput
                               id="new-game-ai-weighted-weaken"
                               min={0.01}
@@ -735,7 +716,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                             />
                           </div>
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-weighted-lower" className="text-[var(--ui-text-muted)] text-sm">Lower</label>
+                            <label htmlFor="new-game-ai-weighted-lower" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.lower')}</label>
                             <DraftNumberInput
                               id="new-game-ai-weighted-lower"
                               min={0}
@@ -750,7 +731,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                       {aiConfig.aiStrategy === 'pick' && (
                         <div className="grid grid-cols-2 gap-3">
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-pick-override" className="text-[var(--ui-text-muted)] text-sm">Override</label>
+                            <label htmlFor="new-game-ai-pick-override" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.override')}</label>
                             <DraftNumberInput
                               id="new-game-ai-pick-override"
                               min={0}
@@ -762,7 +743,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                             />
                           </div>
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-pick-n" className="text-[var(--ui-text-muted)] text-sm">Pick N</label>
+                            <label htmlFor="new-game-ai-pick-n" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.pickN')}</label>
                             <DraftNumberInput
                               id="new-game-ai-pick-n"
                               min={0}
@@ -773,7 +754,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                             />
                           </div>
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-pick-frac" className="text-[var(--ui-text-muted)] text-sm">Pick Frac</label>
+                            <label htmlFor="new-game-ai-pick-frac" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.pickFrac')}</label>
                             <DraftNumberInput
                               id="new-game-ai-pick-frac"
                               min={0}
@@ -789,7 +770,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                       {aiConfig.aiStrategy === 'local' && (
                         <div className="grid grid-cols-2 gap-3">
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-local-override" className="text-[var(--ui-text-muted)] text-sm">Override</label>
+                            <label htmlFor="new-game-ai-local-override" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.override')}</label>
                             <DraftNumberInput
                               id="new-game-ai-local-override"
                               min={0}
@@ -801,7 +782,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                             />
                           </div>
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-local-stddev" className="text-[var(--ui-text-muted)] text-sm">Stddev</label>
+                            <label htmlFor="new-game-ai-local-stddev" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.stddev')}</label>
                             <DraftNumberInput
                               id="new-game-ai-local-stddev"
                               min={0.1}
@@ -812,7 +793,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                             />
                           </div>
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-local-endgame" className="text-[var(--ui-text-muted)] text-sm">Endgame</label>
+                            <label htmlFor="new-game-ai-local-endgame" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.endgame')}</label>
                             <DraftNumberInput
                               id="new-game-ai-local-endgame"
                               min={0}
@@ -824,7 +805,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                             />
                           </div>
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-local-pick-n" className="text-[var(--ui-text-muted)] text-sm">Pick N</label>
+                            <label htmlFor="new-game-ai-local-pick-n" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.pickN')}</label>
                             <DraftNumberInput
                               id="new-game-ai-local-pick-n"
                               min={0}
@@ -835,7 +816,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                             />
                           </div>
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-local-pick-frac" className="text-[var(--ui-text-muted)] text-sm">Pick Frac</label>
+                            <label htmlFor="new-game-ai-local-pick-frac" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.pickFrac')}</label>
                             <DraftNumberInput
                               id="new-game-ai-local-pick-frac"
                               min={0}
@@ -851,7 +832,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                       {aiConfig.aiStrategy === 'tenuki' && (
                         <div className="grid grid-cols-2 gap-3">
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-tenuki-override" className="text-[var(--ui-text-muted)] text-sm">Override</label>
+                            <label htmlFor="new-game-ai-tenuki-override" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.override')}</label>
                             <DraftNumberInput
                               id="new-game-ai-tenuki-override"
                               min={0}
@@ -863,7 +844,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                             />
                           </div>
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-tenuki-stddev" className="text-[var(--ui-text-muted)] text-sm">Stddev</label>
+                            <label htmlFor="new-game-ai-tenuki-stddev" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.stddev')}</label>
                             <DraftNumberInput
                               id="new-game-ai-tenuki-stddev"
                               min={0.1}
@@ -874,7 +855,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                             />
                           </div>
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-tenuki-endgame" className="text-[var(--ui-text-muted)] text-sm">Endgame</label>
+                            <label htmlFor="new-game-ai-tenuki-endgame" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.endgame')}</label>
                             <DraftNumberInput
                               id="new-game-ai-tenuki-endgame"
                               min={0}
@@ -886,7 +867,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                             />
                           </div>
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-tenuki-pick-n" className="text-[var(--ui-text-muted)] text-sm">Pick N</label>
+                            <label htmlFor="new-game-ai-tenuki-pick-n" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.pickN')}</label>
                             <DraftNumberInput
                               id="new-game-ai-tenuki-pick-n"
                               min={0}
@@ -897,7 +878,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                             />
                           </div>
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-tenuki-pick-frac" className="text-[var(--ui-text-muted)] text-sm">Pick Frac</label>
+                            <label htmlFor="new-game-ai-tenuki-pick-frac" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.pickFrac')}</label>
                             <DraftNumberInput
                               id="new-game-ai-tenuki-pick-frac"
                               min={0}
@@ -913,7 +894,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                       {(aiConfig.aiStrategy === 'territory' || aiConfig.aiStrategy === 'influence') && (
                         <div className="grid grid-cols-2 gap-3">
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-edge-override" className="text-[var(--ui-text-muted)] text-sm">Override</label>
+                            <label htmlFor="new-game-ai-edge-override" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.override')}</label>
                             <DraftNumberInput
                               id="new-game-ai-edge-override"
                               min={0}
@@ -932,7 +913,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                             />
                           </div>
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-edge-threshold" className="text-[var(--ui-text-muted)] text-sm">Threshold</label>
+                            <label htmlFor="new-game-ai-edge-threshold" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.threshold')}</label>
                             <DraftNumberInput
                               id="new-game-ai-edge-threshold"
                               min={0}
@@ -950,7 +931,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                             />
                           </div>
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-edge-line-weight" className="text-[var(--ui-text-muted)] text-sm">Line Wt</label>
+                            <label htmlFor="new-game-ai-edge-line-weight" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.lineWeight')}</label>
                             <DraftNumberInput
                               id="new-game-ai-edge-line-weight"
                               min={0}
@@ -968,7 +949,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                             />
                           </div>
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-edge-pick-n" className="text-[var(--ui-text-muted)] text-sm">Pick N</label>
+                            <label htmlFor="new-game-ai-edge-pick-n" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.pickN')}</label>
                             <DraftNumberInput
                               id="new-game-ai-edge-pick-n"
                               min={0}
@@ -986,7 +967,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                             />
                           </div>
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-edge-pick-frac" className="text-[var(--ui-text-muted)] text-sm">Pick Frac</label>
+                            <label htmlFor="new-game-ai-edge-pick-frac" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.pickFrac')}</label>
                             <DraftNumberInput
                               id="new-game-ai-edge-pick-frac"
                               min={0}
@@ -1005,7 +986,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                             />
                           </div>
                           <div className="space-y-1">
-                            <label htmlFor="new-game-ai-edge-endgame" className="text-[var(--ui-text-muted)] text-sm">Endgame</label>
+                            <label htmlFor="new-game-ai-edge-endgame" className="text-[var(--ui-text-muted)] text-sm">{t('ai.param.endgame')}</label>
                             <DraftNumberInput
                               id="new-game-ai-edge-endgame"
                               min={0}
@@ -1176,8 +1157,8 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                     className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
                   />
                 </div>
-                <div className="text-xs ui-text-faint sm:col-span-2" lang="en">
-                  {setupPositionSummary(setupPosition)}
+                <div className="text-xs ui-text-faint sm:col-span-2">
+                  {setupPositionSummary(setupPosition, t.locale)}
                 </div>
               </div>
             )}

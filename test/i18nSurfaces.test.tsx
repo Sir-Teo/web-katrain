@@ -5,6 +5,7 @@ import { FirstRunChooserView } from '../src/components/FirstRunChooser';
 import { GameReportModal } from '../src/components/GameReportModal';
 import { GuidedReviewCard, type GuidedReviewCardActions } from '../src/components/GuidedReviewCard';
 import { MobileHome } from '../src/components/MobileHome';
+import { BotPersonaPicker } from '../src/components/BotPersonaPicker';
 import { NewGameModal, type AiConfigValues } from '../src/components/NewGameModal';
 import { SettingsModal } from '../src/components/SettingsModal';
 import { LanguageSwitcher } from '../src/components/layout/LanguageSwitcher';
@@ -23,8 +24,10 @@ import {
   selectGuidedReviewMoments,
 } from '../src/utils/guidedReview';
 import { APP_LOCALE_OPTIONS, getAppLocaleHtmlLang, SWITCHER_LOCALE_OPTIONS } from '../src/utils/locales';
+import { describeHumanProfile } from '../src/utils/humanProfileLabel';
 import { gradeDrillGuess } from '../src/utils/mistakeDrill';
 import { DEFAULT_EVAL_THRESHOLDS } from '../src/utils/nodeAnalysis';
+import { setupPositionSummary } from '../src/utils/setupPosition';
 import {
   computeGameReport,
   describeReportSwing,
@@ -355,7 +358,7 @@ describe('translated surfaces', () => {
     expect(html).toMatch(/>输入<\/h3><div class="mt-4 space-y-4" lang="en">/);
   });
 
-  it('sets up a new game in Japanese, the expert strategy knobs marked as English', () => {
+  it('sets up a new game in Japanese, down to the AI strategies, rules and bots', () => {
     setStoredLocale('ja');
     const settings = useGameStore.getState().settings;
     const html = renderToStaticMarkup(
@@ -383,9 +386,31 @@ describe('translated surfaces', () => {
     for (const english of ['Players & game info', 'Handicap Stones', 'You play as', 'Teach me as I play', 'No timer', 'Cancel']) {
       expect(visible).not.toContain(english);
     }
-    // What is still English says so, for screen readers and the browser.
-    expect(html).toMatch(/<p class="text-xs ui-text-faint" lang="en">/);
-    expect(html).toContain('role="radiogroup" aria-label="Choose a bot" lang="en"');
-    expect(html).toMatch(/<div class="hidden" lang="en"><label for="new-game-ai-strategy"/);
+    // The rule summary, the strategy list, the strength estimate and the bot
+    // cards follow the locale too; nothing is left marked as English.
+    for (const phrase of ['地を数える方式、セキの中の地は数えない、単純なコウ。', '棋力指定（KaTrain）', '持碁狙い（KaTrain）',
+      '推定棋力：約4級。', '強さ（目標の棋力）', '宇宙流 · 模様', '1段']) {
+      expect(visible).toContain(phrase);
+    }
+    expect(html).toContain('role="radiogroup" aria-label="ボットを選ぶ"');
+    expect(html).not.toContain('lang="en"');
+    for (const english of ['Territory scoring', 'Rank (KaTrain)', 'Estimated strength', 'Cosmic']) {
+      expect(visible).not.toContain(english);
+    }
+  });
+
+  it('describes a chosen bot and a generated position in Korean', () => {
+    setStoredLocale('ko');
+    const bots = text(renderToStaticMarkup(<BotPersonaPicker selectedId="cascade" onSelect={noop} />));
+    for (const phrase of ['웅대한 모양을 펼쳐 침입을 유도하고 — 그다음 공격합니다.', '수읽기', '전투', '실리', '모험', '3단']) {
+      expect(bots).toContain(phrase);
+    }
+    expect(bots).not.toContain('Builds sweeping frameworks');
+
+    expect(setupPositionSummary({ untilMove: 100, targetAdvantage: -1 }, 'ko')).toBe('100수째에 백이 약 1집 앞섬.');
+    expect(setupPositionSummary({ untilMove: 40, targetAdvantage: 2.5 }, 'zh')).toBe('第 40 手时黑方领先约 2.5 目。');
+    expect(setupPositionSummary({ untilMove: 40, targetAdvantage: 0 }, 'ja')).toBe('40 手目で互角の局面。');
+    expect(describeHumanProfile('rank_5k', 'zh-TW')).toBe('5級');
+    expect(describeHumanProfile('preaz_2d', 'ja')).toBe('2段（AlphaGo 以前のスタイル）');
   });
 });
