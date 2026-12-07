@@ -1,6 +1,8 @@
 import { act, fireEvent, render, waitFor, type RenderResult } from '@testing-library/react';
 import { Layout } from '../../src/components/Layout';
+import { useGameStore } from '../../src/store/gameStore';
 import { clearRecentGames } from '../../src/utils/recentGames';
+import { answerWith } from './idleEngine';
 
 /*
  * The whole app shell, rendered into happy-dom at a chosen viewport, for
@@ -60,6 +62,25 @@ export async function renderApp(viewport: Viewport = DESKTOP_VIEWPORT): Promise<
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
   return result;
+}
+
+/**
+ * Turn analysis mode on and give the current position a settled analysis the
+ * way a search would: the engine answers (`settledAnalysis`) and the store
+ * writes it onto the node.
+ */
+export async function analyzeCurrentPosition(): Promise<void> {
+  const size = useGameStore.getState().board.length;
+  const idle = answerWith(size);
+  try {
+    await act(async () => {
+      // Analysis is only kept while analysis mode is on, as in the app.
+      if (!useGameStore.getState().isAnalysisMode) useGameStore.getState().toggleAnalysisMode();
+      await useGameStore.getState().runAnalysis({ force: true });
+    });
+  } finally {
+    idle();
+  }
 }
 
 /** Open the command palette with its shortcut and run the command with this label. */

@@ -42,6 +42,8 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
+    "@tailwindcss/node": "^4.1.18",
+    "@tailwindcss/oxide": "^4.1.18",
     "@tailwindcss/vite": "^4.1.18",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
@@ -57,6 +59,7 @@
     "globals": "^16.5.0",
     "happy-dom": "^21.0.4",
     "onnxruntime-web": "^1.31.1",
+    "postcss": "^8.5.26",
     "tailwindcss": "^4.1.18",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.46.4",
