@@ -12,6 +12,8 @@ import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
 import { filterKeyboardReferenceItems } from '../utils/keyboardHelp';
 import { MAX_SEARCH_QUERY_LENGTH } from '../utils/searchTerms';
+import { useT } from '../i18n/useT';
+import type { PlainMessageKey } from '../i18n/translate';
 
 interface KeyboardHelpModalProps {
   onClose: () => void;
@@ -19,24 +21,34 @@ interface KeyboardHelpModalProps {
   returnFocus?: HTMLElement | null;
 }
 
-const GAMEPAD_HELP = [
+/**
+ * A control is a catalog key, or a button name printed on the pad itself
+ * (`name`), which stays as it is in every language.
+ */
+type ReferenceRow = { id: string; action: PlainMessageKey } & ({ control: PlainMessageKey } | { name: string });
+
+const GAMEPAD_HELP: readonly ReferenceRow[] = [
   // The D-pad and both sticks map to the same four commands in
   // getGamepadNavigationInput, so they are one row rather than two identical ones.
-  { control: 'D-pad / either stick', action: 'Previous/next move, previous/next branch' },
-  { control: 'LB / RB', action: 'Back/forward 10 moves' },
-  { control: 'Select / Start', action: 'Go to start/end' },
-  { control: 'B / A', action: 'Previous/next move' },
-] as const;
+  { id: 'dpad', control: 'keys.gamepad.dpad', action: 'keys.gamepad.dpadAction' },
+  { id: 'bumpers', name: 'LB / RB', action: 'keys.gamepad.bumpersAction' },
+  { id: 'select-start', name: 'Select / Start', action: 'keys.gamepad.selectStartAction' },
+  { id: 'face', name: 'B / A', action: 'keys.gamepad.faceAction' },
+];
 
-const POINTER_HELP = [
-  { control: 'Pinch', action: 'Zoom the board on touch screens' },
-  { control: 'Wheel', action: 'Previous/next move over the board or move tree' },
-  { control: 'Shift + wheel', action: 'Previous/next mistake over the board or move tree' },
-  { control: 'Wheel over a candidate', action: 'Step through that move\u2019s variation on the board' },
-  { control: 'Middle-click a candidate', action: 'Add the previewed variation to the move tree' },
-] as const;
+const POINTER_HELP: readonly ReferenceRow[] = [
+  { id: 'pinch', control: 'keys.pointer.pinch', action: 'keys.pointer.pinchAction' },
+  { id: 'wheel', control: 'keys.pointer.wheel', action: 'keys.pointer.wheelAction' },
+  { id: 'shift-wheel', control: 'keys.pointer.shiftWheel', action: 'keys.pointer.shiftWheelAction' },
+  { id: 'wheel-candidate', control: 'keys.pointer.wheelCandidate', action: 'keys.pointer.wheelCandidateAction' },
+  { id: 'middle-click', control: 'keys.pointer.middleClick', action: 'keys.pointer.middleClickAction' },
+];
+
+/** The footer's sentence with its two key names set as `<kbd>` where the language puts them. */
+const FOOTER_SLOT = /\{(help|close)\}/;
 
 export const KeyboardHelpModal: React.FC<KeyboardHelpModalProps> = ({ onClose, onOpenShortcutSettings, returnFocus }) => {
+  const t = useT();
   useEscapeToClose(onClose);
   const dialogRef = useInitialDialogFocus<HTMLDivElement>(true, { returnFocus });
   const [overrides, setOverrides] = React.useState(() => loadShortcutOverrides());
@@ -57,16 +69,25 @@ export const KeyboardHelpModal: React.FC<KeyboardHelpModalProps> = ({ onClose, o
   );
   const visibleShortcutCount = visibleGroups.reduce((count, group) => count + group.shortcuts.length, 0);
   const visibleGamepadHelp = React.useMemo(
-    () => filterKeyboardReferenceItems(GAMEPAD_HELP, normalizedQuery),
-    [normalizedQuery]
+    () => filterKeyboardReferenceItems(
+      GAMEPAD_HELP.map((row) => ({ id: row.id, control: 'name' in row ? row.name : t(row.control), action: t(row.action) })),
+      normalizedQuery
+    ),
+    [normalizedQuery, t]
   );
   const visiblePointerHelp = React.useMemo(
-    () => filterKeyboardReferenceItems(POINTER_HELP, normalizedQuery),
-    [normalizedQuery]
+    () => filterKeyboardReferenceItems(
+      POINTER_HELP.map((row) => ({ id: row.id, control: 'name' in row ? row.name : t(row.control), action: t(row.action) })),
+      normalizedQuery
+    ),
+    [normalizedQuery, t]
   );
   const visibleResultCount = visibleShortcutCount + visibleGamepadHelp.length + visiblePointerHelp.length;
   const helpShortcutLabel = shortcutDisplay(getShortcutBindings('keyboard-help', overrides));
   const closeShortcutLabel = shortcutDisplay(getShortcutBindings('escape', overrides));
+  const footerKeys = { help: helpShortcutLabel, close: closeShortcutLabel };
+  // Filled with its own slot names, so the split can find where each key goes.
+  const footerParts = t('keys.footer', { help: '{help}', close: '{close}' }).split(FOOTER_SLOT);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-6 mobile-safe-inset mobile-safe-area-bottom">
@@ -86,12 +107,12 @@ export const KeyboardHelpModal: React.FC<KeyboardHelpModalProps> = ({ onClose, o
               of hard-clipping, so this degrades at any width and text size. */}
           <div className="min-w-0 flex-1">
             <h2 id="keyboard-help-title" className="keyboard-help-title truncate font-semibold text-[var(--ui-text)]">
-              Keyboard Shortcuts
+              {t('keys.title')}
             </h2>
             <div className="mt-0.5 truncate text-xs ui-text-faint" aria-live="polite" data-keyboard-help-count="true">
               {normalizedQuery
-                ? `${visibleResultCount} result${visibleResultCount === 1 ? '' : 's'}`
-                : `${visibleShortcutCount} command${visibleShortcutCount === 1 ? '' : 's'}`}
+                ? t.plural('keys.results', visibleResultCount, { count: visibleResultCount })
+                : t.plural('keys.commands', visibleShortcutCount, { count: visibleShortcutCount })}
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -100,18 +121,18 @@ export const KeyboardHelpModal: React.FC<KeyboardHelpModalProps> = ({ onClose, o
                 type="button"
                 className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 text-xs font-semibold text-[var(--ui-text-muted)] transition-colors hover:border-[var(--ui-accent)] hover:text-[var(--ui-text)]"
                 onClick={onOpenShortcutSettings}
-                aria-label="Customize keyboard shortcuts"
+                aria-label={t('keys.customizeLabel')}
                 data-keyboard-help-customize="true"
               >
                 <FaCog aria-hidden="true" size={12} />
-                <span className="keyboard-help-customize-label" aria-hidden="true">Customize</span>
+                <span className="keyboard-help-customize-label" aria-hidden="true">{t('keys.customize')}</span>
               </button>
             )}
             <button
               type="button"
               onClick={onClose}
               className="ui-control grid shrink-0 place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
-              aria-label="Close keyboard shortcuts"
+              aria-label={t('keys.close')}
             >
               <FaTimes aria-hidden="true" />
             </button>
@@ -135,8 +156,8 @@ export const KeyboardHelpModal: React.FC<KeyboardHelpModalProps> = ({ onClose, o
               spellCheck={false}
               onChange={(event) => setQuery(event.currentTarget.value)}
               className="ui-input h-11 w-full rounded-lg border py-2 pl-8 pr-12 text-sm text-[var(--ui-text)]"
-              placeholder="Search shortcuts"
-              aria-label="Search shortcuts"
+              placeholder={t('keys.search')}
+              aria-label={t('keys.search')}
               data-keyboard-help-search="true"
             />
             {query && (
@@ -147,7 +168,7 @@ export const KeyboardHelpModal: React.FC<KeyboardHelpModalProps> = ({ onClose, o
                   setQuery('');
                   searchInputRef.current?.focus();
                 }}
-                aria-label="Clear shortcut search"
+                aria-label={t('keys.clearSearch')}
               >
                 <FaTimes aria-hidden="true" size={11} />
               </button>
@@ -159,7 +180,7 @@ export const KeyboardHelpModal: React.FC<KeyboardHelpModalProps> = ({ onClose, o
             <section className="ui-surface rounded-lg border p-3" data-keyboard-help-pointer="true">
               <div className="mb-2 flex items-center gap-2 border-b border-[var(--ui-border)] pb-2">
                 <FaMouse aria-hidden="true" className="text-[var(--ui-accent)]" />
-                <h3 className="text-sm font-semibold text-[var(--ui-text)]">Touch / Trackpad / Mouse</h3>
+                <h3 className="text-sm font-semibold text-[var(--ui-text)]">{t('keys.pointer')}</h3>
               </div>
               <div className="grid grid-cols-1 gap-1">
                 {/* These chips hold whatever the list calls a control, and some of
@@ -170,7 +191,7 @@ export const KeyboardHelpModal: React.FC<KeyboardHelpModalProps> = ({ onClose, o
                     a 320px viewport. Wrapping puts the chip on its own line exactly
                     when it does not fit, and never fires at a width where it does. */}
                 {visiblePointerHelp.map((item) => (
-                  <div key={item.control} data-keyboard-help-row="true" className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-[var(--ui-surface-2)] px-2 py-1.5 text-sm">
+                  <div key={item.id} data-keyboard-help-row="true" className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-[var(--ui-surface-2)] px-2 py-1.5 text-sm">
                     <span className="max-w-full wrap-anywhere ui-text-faint">{item.action}</span>
                     <kbd className="shrink-0 rounded bg-[var(--ui-panel)] max-w-full wrap-anywhere px-2 py-0.5 text-xs font-mono text-[var(--ui-text)]">
                       {item.control}
@@ -184,11 +205,11 @@ export const KeyboardHelpModal: React.FC<KeyboardHelpModalProps> = ({ onClose, o
             <section className="ui-surface rounded-lg border p-3" data-keyboard-help-gamepad="true">
               <div className="mb-2 flex items-center gap-2 border-b border-[var(--ui-border)] pb-2">
                 <FaGamepad aria-hidden="true" className="text-[var(--ui-accent)]" />
-                <h3 className="text-sm font-semibold text-[var(--ui-text)]">Gamepad</h3>
+                <h3 className="text-sm font-semibold text-[var(--ui-text)]">{t('keys.gamepad')}</h3>
               </div>
               <div className="grid grid-cols-1 gap-1">
                 {visibleGamepadHelp.map((item) => (
-                  <div key={item.control} data-keyboard-help-row="true" className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-[var(--ui-surface-2)] px-2 py-1.5 text-sm">
+                  <div key={item.id} data-keyboard-help-row="true" className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-[var(--ui-surface-2)] px-2 py-1.5 text-sm">
                     <span className="max-w-full wrap-anywhere ui-text-faint">{item.action}</span>
                     <kbd className="shrink-0 rounded bg-[var(--ui-panel)] max-w-full wrap-anywhere px-2 py-0.5 text-xs font-mono text-[var(--ui-text)]">
                       {item.control}
@@ -221,7 +242,7 @@ export const KeyboardHelpModal: React.FC<KeyboardHelpModalProps> = ({ onClose, o
           </div>
           {normalizedQuery && visibleResultCount === 0 && (
             <div className="ui-surface wrap-anywhere rounded-lg border p-4 text-sm ui-text-muted" data-keyboard-help-empty="true" data-search-empty="true">
-              No shortcuts match "{query.trim()}".
+              {t('keys.noMatch', { query: query.trim() })}
             </div>
           )}
         </div>
@@ -229,15 +250,15 @@ export const KeyboardHelpModal: React.FC<KeyboardHelpModalProps> = ({ onClose, o
             way out, and the app hides keyboard hints elsewhere on mobile too. */}
         <div className="mobile-shortcut-hint p-3 border-t border-[var(--ui-border)] text-center">
           <span className="text-xs ui-text-faint">
-            Press{' '}
-            <kbd className="px-1.5 py-0.5 ui-surface-2 rounded text-xs font-mono text-[var(--ui-text)]">
-              {helpShortcutLabel}
-            </kbd>{' '}
-            or{' '}
-            <kbd className="px-1.5 py-0.5 ui-surface-2 rounded text-xs font-mono text-[var(--ui-text)]">
-              {closeShortcutLabel}
-            </kbd>{' '}
-            to close
+            {footerParts.map((part, index) =>
+              index % 2 === 1 ? (
+                <kbd key={index} className="px-1.5 py-0.5 ui-surface-2 rounded text-xs font-mono text-[var(--ui-text)]">
+                  {footerKeys[part as keyof typeof footerKeys]}
+                </kbd>
+              ) : (
+                <React.Fragment key={index}>{part}</React.Fragment>
+              )
+            )}
           </span>
         </div>
       </div>

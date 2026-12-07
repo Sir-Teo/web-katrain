@@ -1,4 +1,5 @@
-import type { GameNode } from '../types';
+import type { AppLocaleId, GameNode } from '../types';
+import { translate } from '../i18n/translate';
 import { formatBoardMoveLabel } from '../lib/gtp';
 import { isGameNodeStep } from './branchNavigation';
 import { toSearchTerms } from './searchTerms';
@@ -13,7 +14,7 @@ type GameNoteEntry = {
 };
 
 /** Visit annotated positions in tree order, including collapsed variations. */
-export function collectGameNotes(root: GameNode): GameNoteEntry[] {
+export function collectGameNotes(root: GameNode, locale: AppLocaleId = 'en'): GameNoteEntry[] {
   const entries: GameNoteEntry[] = [];
   const stack = [{ node: root, moveNumber: 0, isVariation: false }];
   while (stack.length) {
@@ -22,8 +23,11 @@ export function collectGameNotes(root: GameNode): GameNoteEntry[] {
     const title = node.properties?.N?.[0]?.trim() ?? '';
     if (note || title) {
       const label = node.move
-        ? `Move ${moveNumber} · ${node.move.player === 'black' ? 'Black' : 'White'} ${formatBoardMoveLabel(node.move, node.gameState.board.length)}`
-        : node.parent ? `Position ${moveNumber}` : 'Start';
+        ? translate(locale, node.move.player === 'black' ? 'notes.label.moveBlack' : 'notes.label.moveWhite', {
+            number: moveNumber,
+            point: formatBoardMoveLabel(node.move, node.gameState.board.length),
+          })
+        : node.parent ? translate(locale, 'notes.label.position', { number: moveNumber }) : translate(locale, 'notes.label.start');
       entries.push({ node, label, title, note, isVariation, searchText: `${label} ${title} ${note}`.toLowerCase() });
     }
     for (let i = node.children.length - 1; i >= 0; i--) {

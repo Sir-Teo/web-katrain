@@ -64,7 +64,7 @@ describe('the diagram carries its note to the page', () => {
 
   it('prints them under the board, as a kifu does', () => {
     expect(modal).toContain('{diagram.repeats.length > 0 && (');
-    expect(modal).toContain("`${repeat.move} at ${repeat.at}`");
+    expect(modal).toContain("t('kifu.repeat', { move: repeat.move, at: repeat.at })");
     expect(modal).toContain('className="kifu-diagram-repeats');
   });
 

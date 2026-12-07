@@ -1,6 +1,8 @@
 import { extractOgsGameId } from './ogs';
 import { decodeSgfFromShareUrl } from './shareLink';
 import { parseBoardTextDiagram } from './boardTextDiagram';
+import { translate } from '../i18n/translate';
+import type { AppLocaleId } from '../types';
 
 export type PasteSgfSubmitResult = 'loaded' | 'cancelled' | 'failed';
 
@@ -28,23 +30,23 @@ export const getDirectGameImportText = (text: string | null | undefined): string
   return decodeSgfFromShareUrl(trimmed);
 };
 
-export const getPasteSgfInputInfo = (text: string): PasteSgfInputInfo => {
+export const getPasteSgfInputInfo = (text: string, locale: AppLocaleId = 'en'): PasteSgfInputInfo => {
   const trimmed = text.trim();
   if (!trimmed) {
     return {
       kind: 'empty',
-      helper: 'Paste raw SGF text or an Online-Go game URL. OGS links are downloaded as SGF before loading.',
-      submitStatus: 'Opening SGF...',
-      errorStatus: 'Paste raw SGF text or an Online-Go game URL.',
+      helper: translate(locale, 'pasteInfo.empty.helper'),
+      submitStatus: translate(locale, 'pasteInfo.empty.submit'),
+      errorStatus: translate(locale, 'pasteInfo.empty.error'),
     };
   }
 
   if (trimmed.startsWith('(')) {
     return {
       kind: 'sgf',
-      helper: 'Detected SGF content. It will import directly from this text.',
-      submitStatus: 'Opening pasted SGF...',
-      errorStatus: 'Could not parse this SGF. Check that it starts with (; and contains a complete game tree.',
+      helper: translate(locale, 'pasteInfo.sgf.helper'),
+      submitStatus: translate(locale, 'pasteInfo.sgf.submit'),
+      errorStatus: translate(locale, 'pasteInfo.sgf.error'),
     };
   }
 
@@ -53,9 +55,9 @@ export const getPasteSgfInputInfo = (text: string): PasteSgfInputInfo => {
     return {
       kind: 'ogs',
       gameId,
-      helper: `Detected OGS game ${gameId}. It will download the public SGF from Online-Go.`,
-      submitStatus: `Downloading OGS game ${gameId}...`,
-      errorStatus: `Could not download or parse OGS game ${gameId}. Check that the game is public and the URL looks like online-go.com/game/12345.`,
+      helper: translate(locale, 'pasteInfo.ogs.helper', { id: gameId }),
+      submitStatus: translate(locale, 'pasteInfo.ogs.submit', { id: gameId }),
+      errorStatus: translate(locale, 'pasteInfo.ogs.error', { id: gameId }),
     };
   }
 
@@ -63,25 +65,25 @@ export const getPasteSgfInputInfo = (text: string): PasteSgfInputInfo => {
   if (diagram) {
     return {
       kind: 'diagram',
-      helper: `Detected a ${diagram.length}\u00d7${diagram.length} board diagram. The stones will load as a position to study.`,
-      submitStatus: 'Opening pasted position...',
-      errorStatus: 'Could not read this board diagram. Rows must all be the same length, one row per line.',
+      helper: translate(locale, 'pasteInfo.diagram.helper', { size: diagram.length }),
+      submitStatus: translate(locale, 'pasteInfo.diagram.submit'),
+      errorStatus: translate(locale, 'pasteInfo.diagram.error'),
     };
   }
 
   if (looksLikeUrl(trimmed)) {
     return {
       kind: 'url',
-      helper: 'This looks like a URL. Only Online-Go game links are downloaded; paste raw SGF for other sites.',
-      submitStatus: 'Opening SGF text...',
-      errorStatus: 'Could not parse this as SGF. Paste raw SGF text or an Online-Go game URL.',
+      helper: translate(locale, 'pasteInfo.url.helper'),
+      submitStatus: translate(locale, 'pasteInfo.text.submit'),
+      errorStatus: translate(locale, 'pasteInfo.text.error'),
     };
   }
 
   return {
     kind: 'text',
-    helper: 'This will be parsed as SGF text. SGF usually starts with (;GM[1].',
-    submitStatus: 'Opening SGF text...',
-    errorStatus: 'Could not parse this as SGF. Paste raw SGF text or an Online-Go game URL.',
+    helper: translate(locale, 'pasteInfo.text.helper'),
+    submitStatus: translate(locale, 'pasteInfo.text.submit'),
+    errorStatus: translate(locale, 'pasteInfo.text.error'),
   };
 };

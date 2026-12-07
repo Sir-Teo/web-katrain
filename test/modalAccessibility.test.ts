@@ -67,8 +67,8 @@ describe('modal accessibility semantics', () => {
     expect(source).toContain('role="dialog"');
     expect(source).toContain('aria-modal="true"');
     expect(source).toContain('aria-labelledby="auto-save-recovery-title"');
-    expect(source).toContain('Discard Auto-Save');
-    expect(source).toContain('Restore Game');
+    expect(source).toContain("t('autosave.discard')");
+    expect(source).toContain("t('autosave.restore')");
     expect(source).not.toContain('useEscapeToClose');
     expect(source).not.toContain('aria-label="Close"');
   });
@@ -79,12 +79,12 @@ describe('modal accessibility semantics', () => {
     expect(source).toContain('flex flex-col items-stretch gap-3');
     expect(source).toContain('sm:flex-row sm:items-center sm:justify-between');
     expect(source).toContain('absolute right-3 top-3');
-    expect(source).toContain("const printActionLabel = canPrint ? 'Print kifu or save as PDF' : 'No moves to print';");
+    expect(source).toContain("const printActionLabel = canPrint ? t('kifu.printTitle') : t('kifu.printNone');");
     expect(source).toContain('aria-label={printActionLabel}');
-    expect(source).toContain('<span className="hidden lg:inline">Print / PDF</span>');
-    expect(source).toContain('<span className="sm:hidden">All</span>');
-    expect(source).toContain('<span className="hidden sm:inline">{opt.label}</span>');
-    expect(source).toContain('<span className="sr-only">Print Kifu: </span>');
+    expect(source).toContain(`<span className="hidden lg:inline">{t('kifu.print')}</span>`);
+    expect(source).toContain(`<span className="sm:hidden">{t('kifu.all')}</span>`);
+    expect(source).toContain(`<span className="hidden sm:inline">{t('kifu.allOnOne')}</span>`);
+    expect(source).toContain(`<span className="sr-only">{t('kifu.srTitle')} </span>`);
   });
 
   it('moves focus into dialogs that use the shared focus hook and wraps Tab inside them', () => {
@@ -267,7 +267,7 @@ describe('modal accessibility semantics', () => {
     // where Settings, Keyboard Shortcuts, Photo Board and the rest all say
     // what they are. aria-label wins over the labelledby heading, and still
     // contains the visible text, so the visible name is preserved.
-    expect(source).toContain('aria-label="About Web KaTrain"');
+    expect(source).toContain("aria-label={t('about.label')}");
     expect(source).toContain('aria-labelledby="about-title"');
     expect(source).toContain('>\n              Web KaTrain\n            </h2>');
   });
