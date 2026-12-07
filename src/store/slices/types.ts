@@ -11,7 +11,6 @@ import type {
   AnalysisResult,
   BoardDrawing,
   GameNode,
-  GameSettings,
   RegionOfInterest,
   BoardSize,
   EditTool,
@@ -27,6 +26,7 @@ import type { KeyMomentPlayerFilter } from '../../utils/keyMoments';
 import type { ActiveBranchMap } from '../../utils/branchNavigation';
 import type { PinnedVariation } from '../../utils/pinnedVariations';
 import type { BranchClipboardNode, SegmentProperty } from '../gameTree';
+import type { UiSlice } from './uiSlice';
 
 export type ApplyEditToolOptions = {
   paintOnly?: boolean;
@@ -49,15 +49,13 @@ export type GuessEvaluationRequest = {
   referenceScoreLead: number;
 };
 
-export interface GameStore extends GameState {
+export interface GameStore extends GameState, UiSlice {
   // Tree State
   rootNode: GameNode;
   currentNode: GameNode;
   treeVersion: number;
   activeBranchChildIds: ActiveBranchMap;
 
-  // Settings & Modes
-  boardRotation: 0 | 1 | 2 | 3; // 0,90,180,270 degrees clockwise (KaTrain rotate)
   regionOfInterest: RegionOfInterest | null;
   isSelectingRegionOfInterest: boolean;
   isInsertMode: boolean;
@@ -82,12 +80,6 @@ export interface GameStore extends GameState {
   isAnalysisMode: boolean;
   isContinuousAnalysis: boolean;
   isTeachMode: boolean;
-  /**
-   * `undoable` is set by the edit actions that push onto the edit history, so
-   * the toast can offer to take the change straight back — these fire from a
-   * single click on the board and are easy to trigger by accident.
-   */
-  notification: { message: string, type: 'info' | 'error' | 'success', copyText?: string, undoable?: boolean, operationId?: string } | null;
   /**
    * Set by `loadGame` when an SGF held a move this ruleset rejects.
    *
@@ -158,7 +150,6 @@ export interface GameStore extends GameState {
   stepGuidedReviewLine: (delta: number | null) => void;
   stopGuidedReview: () => void;
   analysisCacheSize: number;
-  settings: GameSettings;
   engineStatus: 'idle' | 'loading' | 'ready' | 'error';
   engineError: string | null;
   engineBackend: string | null;
@@ -183,7 +174,6 @@ export interface GameStore extends GameState {
   clearTenukiAnalysis: () => void;
   clearAnalysisCache: () => void;
   toggleTeachMode: () => void;
-  clearNotification: () => void;
   toggleTimerPaused: () => void;
   playMove: (x: number, y: number, isLoad?: boolean) => void;
   makeAiMove: (opts?: { force?: boolean }) => void;
@@ -309,14 +299,12 @@ export interface GameStore extends GameState {
   restorePersistedReview: (opts?: { reviewed?: boolean }) => Promise<number>;
   startFullGameAnalysis: (opts: { visits: number; moveRange?: [number, number] | null; mistakesOnly?: boolean }) => void;
   stopGameAnalysis: () => void;
-  updateSettings: (newSettings: Partial<GameSettings>) => void;
   setKomi: (komi: number) => void;
   setHandicap: (handicap: number) => void;
   setRootProperty: (key: string, value: string) => void;
   setCurrentNodeNote: (note: string) => void;
   /** Write a note onto a node that is no longer the current one; see `getNoteDraftRescue`. */
   setNodeNote: (nodeId: string, note: string) => void;
-  rotateBoard: () => void;
   startNewGame: (opts: { komi: number; rules: GameRules; boardSize: BoardSize; handicap: number }) => void;
 }
 

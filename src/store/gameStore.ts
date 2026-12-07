@@ -15,7 +15,6 @@ import { applyCapturesInPlace, applySelfCaptureInPlace, boardsEqual, getLibertie
 import { playStoneSound, playCaptureSound, playPassSound, playNewGameSound } from '../utils/sound';
 import { coordinateToSgf, extractKaTrainUserNoteFromSgfComment, formatSgfDate, SGF_TRUNCATED_WARNING, type ParsedSgf } from '../utils/sgf';
 import { getKataGoEngineClient } from '../engine/katago/client';
-import { setKataGoEngineSource } from '../engine/katago/engineSource';
 import type { KataGoAnalysisPayload } from '../engine/katago/types';
 import { ENGINE_MAX_TIME_MS, ENGINE_MAX_VISITS } from '../engine/katago/limits';
 import { clampAnalysisVisits } from '../utils/visitPresets';
@@ -105,12 +104,6 @@ import { countRootHandicapStones, handicapPlayoutDoublingAdvantage } from '../ut
 import { getResignResult } from '../utils/resign';
 import { adaptedProfile, winnerOf } from '../utils/adaptiveOpponent';
 import { describeHumanProfile } from '../utils/humanProfileLabel';
-import {
-  admitNotification,
-  autoDismissDelay,
-  dismissNotification,
-  emptyNotificationQueue,
-} from '../utils/notificationQueue';
 import { getAnimationNow } from '../utils/animationFrame';
 import {
   createEmptyTerritory,
@@ -182,7 +175,7 @@ import type {
   GuessEvaluationRequest,
   GuessEvaluationOwner,
 } from './slices/types';
-import { initialGameState, initialRoot, initialSettings } from './slices/shared/initialState';
+import { initialGameState, initialRoot } from './slices/shared/initialState';
 import { runTokens, playerMove, scheduleAnalysis, cancelScheduledAnalysis } from './slices/shared/runState';
 import {
   cancelAiMoveWork,
@@ -224,10 +217,12 @@ import {
   shouldOfferGameReview,
 } from './slices/shared/gameReview';
 import { guidedReviewTeardown } from './slices/shared/guidedReviewTeardown';
+import { createUiSlice, queueNotifications } from './slices/uiSlice';
 
 export type { GameStore } from './slices/types';
 export { isAnalysisCanceled } from './slices/shared/analysisJobs';
 export { gameReviewHasWork, REVIEW_OFFER_MIN_MOVES, storeGameNodeAnalysis } from './slices/shared/gameReview';
+export { setNotificationHeld } from './slices/uiSlice';
 
 /**
  * Both players have passed, so the game is over.
@@ -657,7 +652,8 @@ let runningInteractiveAnalysis: {
   promise: Promise<void>;
 } | null = null;
 
-export const useGameStore = create<GameStore>((set, get) => ({
+export const useGameStore = create<GameStore>((set, get, api) => ({
+  ...createUiSlice(set, get, api),
   // Flat properties (mirrored from currentNode.gameState for easy access)
   board: initialGameState.board,
   currentPlayer: initialGameState.currentPlayer,
@@ -673,7 +669,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
   activeBranchChildIds: {},
   pinnedVariations: [],
 
-  boardRotation: 0,
   regionOfInterest: null,
   isSelectingRegionOfInterest: false,
   isInsertMode: false,
@@ -696,7 +691,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
   isAnalysisMode: false,
   isContinuousAnalysis: false,
   isTeachMode: false,
-  notification: null,
   sgfLoadWarning: null,
   analysisData: null,
   tenukiAnalysis: null,
@@ -712,7 +706,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (get().punishQuizArmedNodeId !== nodeId) set({ punishQuizArmedNodeId: nodeId });
   },
   analysisCacheSize: getAnalysisCacheSize(initialRoot),
-  settings: initialSettings,
   engineStatus: 'idle',
   engineError: null,
   engineBackend: null,
@@ -1167,8 +1160,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
           isAnalysisMode: newMode ? true : state.isAnalysisMode
       };
   }),
-
-  clearNotification: () => set({ notification: null }),
 
   toggleTimerPaused: () => set((state) => ({ timerPaused: !state.timerPaused })),
 
@@ -2928,80 +2919,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
       runningInteractiveAnalysis = request;
       return promise;
   },
-
-  updateSettings: (newSettings) =>
-    set((state) => {
-      const nextSettings: GameSettings = { ...state.settings, ...newSettings };
-      saveStoredSettings(nextSettings);
-      const engineKeys: Array<keyof GameSettings> = [
-        'katagoModelUrl',
-        'katagoBackend',
-        'katagoVisits',
-        'katagoMaxTimeMs',
-        'katagoBatchSize',
-        'katagoMaxChildren',
-        'katagoTopK',
-        'katagoOwnershipMode',
-        'katagoWideRootNoise',
-        'katagoRootPolicyTemperature',
-        'katagoFillDameBeforePass',
-        'katagoAnalysisPvLen',
-        'katagoNnRandomize',
-        'katagoConservativePass',
-        'gameRules',
-        'humanSlEnabled',
-        'humanSlModelUrl',
-        'humanSlProfile',
-        'humanSlBotStyle',
-        'engineSource',
-      ];
-
-      setKataGoEngineSource(nextSettings.engineSource, nextSettings.localEngineUrl);
-      // The bridge URL only decides anything while the native engine is selected,
-      // so editing it with the browser engine in use keeps the analysis.
-      const localEngineChanged = nextSettings.engineSource === 'local'
-        && nextSettings.localEngineUrl.trim() !== state.settings.localEngineUrl.trim();
-      const engineChanged = localEngineChanged
-        || engineKeys.some((k) => newSettings[k] !== undefined && newSettings[k] !== state.settings[k]);
-      if (!engineChanged) return { settings: nextSettings };
-      runTokens.analysisRevision++;
-
-      runTokens.continuous++;
-      runTokens.selfplay++;
-      runTokens.gameAnalysis++;
-      analysisQueue.cancelWhere(() => true, 'Analysis settings changed');
-      analysisQueue.clearCache();
-
-      clearAnalysisInSubtree(state.rootNode);
-
-      const rulesChanged = newSettings.gameRules !== undefined && newSettings.gameRules !== state.settings.gameRules;
-      const history = rulesChanged ? pushEditHistory(state) : {};
-      if (rulesChanged) {
-        state.rootNode.properties = state.rootNode.properties ?? {};
-        state.rootNode.properties['RU'] = [rulesToSgfRu(nextSettings.gameRules)];
-      }
-
-      return {
-        settings: nextSettings,
-        analysisData: null,
-        engineStatus: 'idle',
-        engineError: null,
-        engineBackend: null,
-        engineModelName: null,
-        analysisCacheSize: 0,
-        isContinuousAnalysis: false,
-        isSelfplayToEnd: false,
-        setupPositionProgress: null,
-        isGameAnalysisRunning: false,
-        gameAnalysisType: null,
-        gameAnalysisPhase: null,
-        ...history,
-        // Every node's analysis was just nulled in place; the graph, the tree
-        // markers and the report key their reads on treeVersion and kept
-        // showing the wiped data until something else bumped it.
-        treeVersion: state.treeVersion + 1,
-      };
-    }),
 
   setKomi: (komi) => {
     if (!Number.isFinite(komi)) return;
@@ -5949,10 +5866,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
     return `The human-style bot moves ${stronger ? 'up' : 'down'} to ${describeHumanProfile(next)} for your next game.`;
   },
 
-  rotateBoard: () =>
-    set((state) => ({
-      boardRotation: (((state.boardRotation ?? 0) + 1) % 4) as 0 | 1 | 2 | 3,
-    })),
 }));
 
 /**
@@ -6003,62 +5916,7 @@ useGameStore.subscribe((state, previousState) => {
   state.finishGuidedReviewAnalysis();
 });
 
-let notificationAutoDismissTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
-// The store field is the single visible slot; this holds what is waiting behind
-// it. Call sites keep writing `notification` directly and this subscriber acts
-// as the funnel, so an error is never pushed off screen by the next "Added
-// label" confirmation before it can be read or copied.
-let notificationState = emptyNotificationQueue<StoreNotification>();
-
-const showNotification = (next: StoreNotification | null) => {
-  // Marks the write as ours so the subscriber does not treat it as an arrival.
-  notificationState = { ...notificationState, displayed: next };
-  useGameStore.setState({ notification: next });
-};
-
-// Set while the toast is hovered or focused. A message that someone is reading
-// — or reaching across to copy — should not time out under the pointer.
-let notificationHeld = false;
-
-const scheduleNotificationDismiss = () => {
-  if (notificationAutoDismissTimer) {
-    globalThis.clearTimeout(notificationAutoDismissTimer);
-    notificationAutoDismissTimer = null;
-  }
-  if (notificationHeld) return;
-  const notification = notificationState.displayed;
-  const delay = autoDismissDelay(notification);
-  if (!notification || delay === null) return;
-  notificationAutoDismissTimer = globalThis.setTimeout(() => {
-    if (notificationState.displayed !== notification) return;
-    notificationState = dismissNotification(notificationState);
-    showNotification(notificationState.displayed);
-    scheduleNotificationDismiss();
-  }, delay);
-};
-
-useGameStore.subscribe((state, previousState) => {
-  if (state.notification === previousState.notification) return;
-  if (state.notification === notificationState.displayed) return; // our own write
-
-  if (state.notification === null) {
-    // Dismissed from the UI — promote whatever was waiting behind it.
-    notificationState = dismissNotification(notificationState);
-    if (notificationState.displayed) showNotification(notificationState.displayed);
-  } else {
-    notificationState = admitNotification(notificationState, state.notification);
-    // An arrival behind an error must not be left showing in the slot.
-    if (state.notification !== notificationState.displayed) showNotification(notificationState.displayed);
-  }
-  scheduleNotificationDismiss();
-});
-
-/** Hold or release the visible toast's dismissal timer (hover and focus). */
-export const setNotificationHeld = (held: boolean) => {
-  if (notificationHeld === held) return;
-  notificationHeld = held;
-  scheduleNotificationDismiss();
-};
+queueNotifications(useGameStore);
 
 analysisQueue.subscribeCacheSize((queueCacheSize) => {
   useGameStore.setState((state) => ({
