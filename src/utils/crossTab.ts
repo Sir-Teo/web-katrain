@@ -91,20 +91,29 @@ export const holdCrossTabLock = (name: string): Promise<HoldLockResult> => {
  * Takes the named lock if nobody holds it, until `release` is called (or the
  * page goes away). 'busy' when another tab has it; without Web Locks,
  * 'unsupported', and the caller decides whether to go ahead alone.
+ *
+ * `release` resolves once the lock is free. The browser lets go of a lock a
+ * moment after its holder is done, so asking again straight away found this
+ * page's own lock still held, and read it as another tab's.
  */
-export const tryCrossTabLock = (name: string): Promise<{ release: () => void } | 'busy' | 'unsupported'> => {
+export const tryCrossTabLock = (name: string): Promise<{ release: () => Promise<void> } | 'busy' | 'unsupported'> => {
   const locks = getLockManager();
   if (!locks) return Promise.resolve('unsupported');
   return new Promise((resolve) => {
-    locks
-      .request<unknown>(name, { ifAvailable: true }, (lock) => {
-        if (!lock) {
-          resolve('busy');
-          return undefined;
-        }
-        return new Promise<void>((release) => resolve({ release: () => release() }));
-      })
-      .catch(() => resolve('unsupported'));
+    const request: Promise<unknown> = locks.request<unknown>(name, { ifAvailable: true }, (lock) => {
+      if (!lock) {
+        resolve('busy');
+        return undefined;
+      }
+      return new Promise<void>((release) => resolve({
+        release: () => {
+          release();
+          // The request settles only after the lock has been let go.
+          return request.then(() => undefined, () => undefined);
+        },
+      }));
+    });
+    request.catch(() => resolve('unsupported'));
   });
 };
 

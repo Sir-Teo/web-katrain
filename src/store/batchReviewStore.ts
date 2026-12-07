@@ -713,7 +713,7 @@ export async function pumpBatchQueue(): Promise<void> {
         }
         await runOneJob(job);
       } finally {
-        if (typeof lock === 'object') lock.release();
+        if (typeof lock === 'object') await lock.release();
       }
     }
   } finally {

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeIdb, mapStorage } from './helpers/fakeIndexedDb';
+import { createFakeLockManager } from './helpers/fakeLocks';
 
 /**
  * Batch review end to end against a fake engine: games queued, reviewed one at
@@ -91,6 +92,8 @@ beforeEach(async () => {
     inFlight--;
     return analysisFor(args);
   });
+  // The cards are kept in memory: each test starts with none, as on a new device.
+  m.usePracticeStore.setState({ cards: [], dueCount: 0 });
   m.analysisQueue.cancelWhere(() => true, 'reset');
   m.analysisQueue.clearCache();
   m.useGameStore.setState((state) => ({
@@ -111,7 +114,19 @@ const storedEvaluationsFor = async (m: Awaited<ReturnType<typeof modules>>, sgf:
   return { game, found: await m.persistence.loadPersistedEvaluations(keys) };
 };
 
-describe('batch review', () => {
+// Browsers and Node 24 have Web Locks, which let go of a lock a moment after
+// its holder is done; Node 22 has none. Run both ways on either.
+describe.each([
+  { lockManager: 'without Web Locks', locks: false },
+  { lockManager: 'with Web Locks', locks: true },
+])('batch review $lockManager', ({ locks }) => {
+  beforeAll(() => {
+    Object.defineProperty(globalThis.navigator, 'locks', { value: locks ? createFakeLockManager() : undefined, configurable: true });
+  });
+  afterAll(() => {
+    delete (globalThis.navigator as { locks?: unknown }).locks;
+  });
+
   it('reviews queued games one at a time and keeps what the review of an open game keeps', async () => {
     const m = await modules();
     const result = await m.useBatchReviewStore.getState().addSgfs([
