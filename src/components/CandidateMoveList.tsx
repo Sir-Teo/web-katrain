@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { shallow } from 'zustand/shallow';
 import { useGameStore } from '../store/gameStore';
 import { copyTextToClipboard } from '../utils/clipboard';
@@ -133,6 +133,11 @@ const CandidateMoveListView: React.FC<CandidateMoveListProps> = ({ hoveredKey, o
   const [openPv, setOpenPv] = useState<{ nodeId: string; key: string } | null>(null);
   const pvOpenKey = openPv?.nodeId === nodeId ? openPv.key : null;
   const pvListId = React.useId();
+  // The row a mouse is over, as of the event that said so. `hoveredKey` is
+  // the row the board shows as of the last render, and a click that lands
+  // before the hover it follows has been drawn -- a quick click on a slow
+  // machine -- read it as unhovered and only previewed the move.
+  const pointerOverRef = useRef<string | null>(null);
   const clearPreviewOnBlur = (event: React.FocusEvent<HTMLButtonElement>) => {
     if (!(event.relatedTarget instanceof Node) || !event.currentTarget.parentElement?.contains(event.relatedTarget)) onHover(null);
   };
@@ -227,8 +232,16 @@ const CandidateMoveListView: React.FC<CandidateMoveListProps> = ({ hoveredKey, o
             <li key={key}>
               <div
                 className={`candidate-row-group${hasPv ? ' has-pv' : ''}`}
-                onPointerEnter={event => { if (event.pointerType !== 'touch') onHover(move); }}
-                onPointerLeave={event => { if (event.pointerType !== 'touch') onHover(null); }}
+                onPointerEnter={event => {
+                  if (event.pointerType === 'touch') return;
+                  pointerOverRef.current = `${nodeId}:${key}`;
+                  onHover(move);
+                }}
+                onPointerLeave={event => {
+                  if (event.pointerType === 'touch') return;
+                  if (pointerOverRef.current === `${nodeId}:${key}`) pointerOverRef.current = null;
+                  onHover(null);
+                }}
               >
                 <button
                   type="button"
@@ -246,10 +259,11 @@ const CandidateMoveListView: React.FC<CandidateMoveListProps> = ({ hoveredKey, o
                     // variation and the second commit to it. Same shape as the
                     // board's own tap-to-confirm, without needing to ask what
                     // kind of pointer this is.
-                    if (hoveredKey !== key) {
+                    if (hoveredKey !== key && pointerOverRef.current !== `${nodeId}:${key}`) {
                       onHover(move);
                       return;
                     }
+                    pointerOverRef.current = null;
                     onHover(null);
                     if (move.x === -1 && move.y === -1) passTurn();
                     else playMove(move.x, move.y);

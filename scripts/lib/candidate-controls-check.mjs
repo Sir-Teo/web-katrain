@@ -152,6 +152,27 @@ export async function assertCandidateControls(devtoolsPort, appUrl, screenshotDi
         }
         await wait('candidateAuditStore.getState().moveHistory.length===1');
         assert.equal(await evaluate(cdp, 'candidateAuditStore.getState().board[3][3]'), 'black');
+        if (!mobile) {
+          // A mouse click that lands before React has drawn the hover it
+          // follows: the pointer's arrival and the click in one task, as a
+          // fast click on a slow machine (or CI) delivers them. It previewed
+          // instead of playing, the row's handler reading the hover it drew last.
+          await evaluate(cdp, `(()=>{candidateAuditStore.getState().navigateStart();return true})()`);
+          // Off the list, so no row is the one on the board.
+          await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: height - 5 });
+          await wait('!!document.querySelector(".candidate-row")&&candidateAuditStore.getState().moveHistory.length===0&&!document.querySelector(".candidate-row.is-active")');
+          await evaluate(cdp, `(()=>{
+            const row=document.querySelector('.candidate-row'),r=row.getBoundingClientRect();
+            const at={bubbles:true,composed:true,pointerType:'mouse',isPrimary:true,clientX:r.x+r.width/2,clientY:r.y+r.height/2};
+            row.dispatchEvent(new PointerEvent('pointerover',at));
+            row.dispatchEvent(new PointerEvent('pointerdown',at));
+            row.dispatchEvent(new PointerEvent('pointerup',at));
+            row.dispatchEvent(new MouseEvent('click',{bubbles:true,composed:true,clientX:at.clientX,clientY:at.clientY}));
+            return true;
+          })()`);
+          await wait('candidateAuditStore.getState().moveHistory.length===1');
+          assert.equal(await evaluate(cdp, 'candidateAuditStore.getState().board[3][3]'), 'black', 'A quick click on a candidate did not play it');
+        }
         let contrastCombinations = 0;
         if (!mobile) {
           await evaluate(cdp, `(()=>{
