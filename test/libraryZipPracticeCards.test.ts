@@ -1,6 +1,8 @@
-import { readFileSync } from 'node:fs';
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import JSZip from 'jszip';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { usePracticeStore } from '../src/store/practiceStore';
 import { createLibraryFolder, createLibraryItem, type LibraryItem } from '../src/utils/library';
 import {
   createLibraryZipBlob,
@@ -9,6 +11,7 @@ import {
   type ZipPracticeCardsResult,
 } from '../src/utils/libraryZip';
 import { normalizePracticeCard } from '../src/utils/practiceCards';
+import { renderLibraryPanel } from './helpers/libraryDom';
 import { practiceCard } from './helpers/practiceCardFixture';
 
 const sgf = '(;GM[1]SZ[19]PB[Black]PW[White];B[pd])';
@@ -47,11 +50,49 @@ describe('practice cards in a library backup', () => {
     expect((await JSZip.loadAsync(await none.blob.arrayBuffer())).file(PRACTICE_CARDS_ZIP_ENTRY)).toBeNull();
     expect((await restore(none.blob)).results).toEqual([]);
 
-    // The panel passes cards only for the whole library; the folder export
-    // calls with a selection and no options.
-    const panel = readFileSync('src/components/LibraryPanel.tsx', 'utf8');
-    expect(panel).toContain('createLibraryZipBlob(items, undefined, {');
-    expect(panel).toContain('createLibraryZipBlob(items, new Set([item.id]))');
+  });
+
+  describe('from the Library panel', () => {
+    const original = usePracticeStore.getState();
+    afterEach(() => {
+      cleanup();
+      usePracticeStore.setState(original, true);
+      vi.restoreAllMocks();
+    });
+
+    it('go into the whole-library export and stay out of a folder export', async () => {
+      const cards = [practiceCard('a'), practiceCard('b', { line: ['E5'] })].map((card) => normalizePracticeCard(card)!);
+      usePracticeStore.setState({ cards, load: async () => undefined });
+      const downloads: Blob[] = [];
+      vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+        downloads.push(blob as Blob);
+        return 'blob:library';
+      });
+      vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+      const AT = Date.UTC(2026, 0, 1);
+      const { container, onToast } = await renderLibraryPanel([
+        { id: 'f', name: 'Shared', type: 'folder', parentId: null, createdAt: AT, updatedAt: AT },
+        { ...createLibraryItem('Game', sgf, 'f'), id: 'g' },
+      ]);
+      const entriesOf = async (blob: Blob) => Object.keys((await JSZip.loadAsync(await blob.arrayBuffer())).files);
+
+      fireEvent.click(container.querySelector('[aria-label="More library actions"]')!);
+      await act(async () => {
+        fireEvent.click([...container.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent?.trim() === 'Export library as ZIP')!);
+      });
+      await waitFor(() => expect(downloads).toHaveLength(1));
+      expect(await entriesOf(downloads[0]!)).toContain(PRACTICE_CARDS_ZIP_ENTRY);
+      expect(onToast).toHaveBeenLastCalledWith(expect.stringContaining('with 2 practice cards'), 'success');
+
+      await act(async () => {
+        fireEvent.click(container.querySelector('[aria-label="Export Shared as ZIP"]')!);
+      });
+      await waitFor(() => expect(downloads).toHaveLength(2));
+      const folderEntries = await entriesOf(downloads[1]!);
+      expect(folderEntries.some((name) => name.endsWith('.sgf'))).toBe(true);
+      expect(folderEntries).not.toContain(PRACTICE_CARDS_ZIP_ENTRY);
+    });
   });
 
   it('keep their name when a library folder is called the same', async () => {

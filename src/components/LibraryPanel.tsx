@@ -1155,6 +1155,12 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   };
 
   const handleCreateFolder = (parentId: string | null = activeFolderId) => {
+    // The header's button is live before the first read publishes, and a
+    // folder made then was overwritten by it -- as Save current is, refuse.
+    if (libraryStatus === 'loading') {
+      onToast('Library is still loading.', 'info');
+      return;
+    }
     setTextDialog({
       title: 'New Folder',
       label: 'Name',
