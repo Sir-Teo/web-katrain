@@ -1,5 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ProblemModal } from '../src/components/ProblemModal';
+import { useGameStore } from '../src/store/gameStore';
+import { parseSgf } from '../src/utils/sgf';
+import { computed, installAppStylesheets } from './helpers/appStylesheet';
 import {
   classifyProblemNode,
   findChildForMove,
@@ -128,31 +133,72 @@ describe('findSolutionPath', () => {
 });
 
 describe('ProblemModal reply handling', () => {
-  it('locks solver input while the recorded opponent reply is pending', () => {
-    const source = readFileSync('src/components/ProblemModal.tsx', 'utf8');
+  // One problem: Black plays C9, White answers C8 from the record, and
+  // Black's D9 is marked correct.
+  const PROBLEM = '(;GM[1]FF[4]SZ[9]AB[aa][ba]AW[ab][bb]C[Black to play];B[ca];W[cb];B[da]C[Correct])';
+  const COLLECTION = (count: number) =>
+    `(;GM[1]FF[4]SZ[9]${Array.from({ length: count }, (_, index) => `(;AB[${'abcdefg'[index]}a]AW[${'abcdefg'[index]}b];B[ee]C[Correct])`).join('')})`;
 
-    expect(source).toContain("type Status = 'solving' | 'replying'");
-    expect(source).toContain("setStatus('replying')");
-    expect(source).toContain("if (!settleAt(reply)) setStatus('solving')");
-    expect(source).toContain("status === 'replying'");
-    expect(source).toContain("onPointClick={status === 'solving' ? handlePoint : undefined}");
+  const hitPoints = (container: HTMLElement) =>
+    [...container.querySelectorAll<SVGCircleElement>('circle[fill="transparent"]')];
+  const clickPoint = (container: HTMLElement, x: number, y: number) =>
+    fireEvent.click(hitPoints(container)[y * 9 + x]!);
+  const prompt = (container: HTMLElement) => container.querySelector('[data-problem-prompt="true"]')!.textContent;
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
-  it('does not update the selected problem during render', () => {
-    const source = readFileSync('src/components/ProblemModal.tsx', 'utf8');
+  it('locks solver input while the recorded opponent reply is pending', () => {
+    vi.useFakeTimers();
+    act(() => useGameStore.getState().loadGame(parseSgf(PROBLEM)));
+    const { container } = render(<ProblemModal onClose={() => undefined} onOpenSgf={() => undefined} />);
+    expect(prompt(container)).toBe('Black to play');
 
-    expect(source).not.toContain('if (problemIndex !== safeIndex) setProblemIndex(safeIndex);\n\n  const node');
-    expect(source).toContain('}, [problemIndex, safeIndex]);');
+    clickPoint(container, 2, 0);
+    expect(prompt(container)).toBe('Opponent replying…');
+    // Nothing on the board answers a click until the reply lands.
+    expect(hitPoints(container)).toHaveLength(0);
+
+    act(() => vi.advanceTimersByTime(420));
+    expect(prompt(container)).toBe('Black to play');
+    clickPoint(container, 3, 0);
+    expect(container.querySelector('[data-problem-message="true"]')!.textContent).toBe('Correct — that solves it!');
+  });
+
+  it('settles on the last problem when the collection shrinks under it', () => {
+    const errors = vi.spyOn(console, 'error');
+    act(() => useGameStore.getState().loadGame(parseSgf(COLLECTION(3))));
+    const { container, getByLabelText, getByText } = render(<ProblemModal onClose={() => undefined} onOpenSgf={() => undefined} />);
+    fireEvent.click(getByLabelText('Next problem'));
+    fireEvent.click(getByLabelText('Next problem'));
+    expect(getByText('Problem 3 / 3')).toBeTruthy();
+
+    act(() => useGameStore.getState().loadGame(parseSgf(COLLECTION(2))));
+    expect(getByText('Problem 2 / 2')).toBeTruthy();
+    expect((getByLabelText('Next problem') as HTMLButtonElement).disabled).toBe(true);
+    expect(prompt(container)).toBe('Black to play');
+    expect(errors).not.toHaveBeenCalled();
   });
 
   it('keeps the board and result side by side in short landscape', () => {
-    const source = readFileSync('src/components/ProblemModal.tsx', 'utf8');
-    const styles = readFileSync('src/index.css', 'utf8');
-
-    expect(source).toContain('className="problem-body');
-    expect(source).toContain('className="problem-board');
-    expect(source).toContain('className="problem-toolbar');
-    expect(styles).toMatch(/@media \(max-width: 1023px\) and \(orientation: landscape\)[\s\S]*?\.problem-body \{[\s\S]*?grid-template-columns: minmax\(8rem, 0\.72fr\) minmax\(0, 1fr\);[\s\S]*?\.problem-board \{[\s\S]*?max-width: 11\.25rem !important;/);
+    const removeStyles = installAppStylesheets({ viewport: { width: 844, height: 390 }, touch: true });
+    try {
+      act(() => useGameStore.getState().loadGame(parseSgf(PROBLEM)));
+      const { container } = render(<ProblemModal onClose={() => undefined} onOpenSgf={() => undefined} />);
+      const body = container.querySelector('.problem-body')!;
+      const board = container.querySelector('.problem-board')!;
+      expect(body.contains(board)).toBe(true);
+      expect(body.contains(container.querySelector('.problem-toolbar'))).toBe(true);
+      expect(computed(body, 'display')).toBe('grid');
+      expect(computed(body, 'grid-template-columns')).toMatch(/^minmax\((8rem|128px), 0\.72fr\) minmax\(0(px)?, 1fr\)$/);
+      expect(computed(board, 'max-width')).toBe('180px'); // 11.25rem
+      expect(computed(board, 'grid-column')).toBe('1');
+    } finally {
+      removeStyles();
+    }
   });
 });
 

@@ -1,9 +1,21 @@
+// @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import { layoutSource } from './helpers/sourceFiles';
+import { act, cleanup, render } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { ProGamesModal } from '../src/components/ProGamesModal';
+import { openDialog, useDialogStore } from '../src/store/dialogStore';
+import { preloadLayout, renderLayout } from './helpers/renderLayout';
 
-const modal = readFileSync('src/components/ProGamesModal.tsx', 'utf8');
+beforeAll(preloadLayout, 60_000);
+
+afterEach(() => {
+  cleanup();
+  useDialogStore.setState({ stack: [] });
+});
+
 const sweep = readFileSync('scripts/check-viewports.mjs', 'utf8');
+
+const classesOf = (element: Element) => element.className.split(/\s+/);
 
 /**
  * `min-h-11 ... desktop-shell:min-h-0` appears in eleven files: 44px under a
@@ -14,23 +26,41 @@ const sweep = readFileSync('scripts/check-viewports.mjs', 'utf8');
  * dialog target to.
  */
 describe('the featured pro-game chips', () => {
+  const featuredChips = () => {
+    const { container } = render(<ProGamesModal onClose={() => undefined} onLoadGame={() => undefined} />);
+    const chips = [...container.querySelectorAll('button[aria-pressed]')].filter((button) =>
+      button.parentElement?.textContent?.includes('Featured'),
+    );
+    expect(chips.length).toBeGreaterThan(0);
+    return { container, chips };
+  };
+
   it('keeps a floor under a mouse instead of dropping to none', () => {
-    expect(modal).toContain("'min-h-11 shrink-0 rounded-full border px-2 py-0.5 text-[0.6875rem] transition-colors desktop-shell:min-h-6',");
+    for (const chip of featuredChips().chips) {
+      expect(classesOf(chip)).toContain('desktop-shell:min-h-6');
+      expect(classesOf(chip)).not.toContain('desktop-shell:min-h-0');
+    }
   });
 
   it('still carries the touch floor', () => {
     // The desktop variant narrows the floor; it must not remove the 44px one.
-    expect(modal).toContain('min-h-11 shrink-0 rounded-full');
+    for (const chip of featuredChips().chips) expect(classesOf(chip)).toContain('min-h-11');
   });
 
-  it('leaves the chips that clear 24px on their own padding alone', () => {
+  it('leaves the controls that clear 24px on their own padding alone', () => {
     // The search field and Surprise me button are py-2 and text-sm; their own
     // box is already past the floor, so they keep the plain min-h-0.
-    expect(modal).toContain('py-2 pl-9 pr-3 text-sm text-[var(--ui-text)] desktop-shell:min-h-0');
-    expect(modal).toContain('px-3 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)] desktop-shell:min-h-0');
+    const { container } = featuredChips();
+    const search = container.querySelector('input[type="search"], input[aria-label*="Search" i]')!;
+    const surprise = container.querySelector('button[title="Jump to a random pro game"]')!;
+    for (const control of [search, surprise]) {
+      expect(classesOf(control)).toEqual(expect.arrayContaining(['py-2', 'text-sm', 'desktop-shell:min-h-0']));
+    }
   });
 });
 
+// A rule about the viewport sweep script itself (scripts/, not the app): it
+// must keep reaching the dialogs that have no shortcut.
 describe('the sweep opens dialogs that have no shortcut', () => {
   it('reaches them through the palette', () => {
     expect(sweep).toContain('const openViaPalette = (commandId) => async () => {');
@@ -63,14 +93,16 @@ describe('the sweep opens dialogs that have no shortcut', () => {
     }
   });
 
-  it('opens each one through a command the palette actually offers', () => {
+  it('opens each one through a command the palette actually offers', async () => {
     // A renamed command id would open nothing, which reads as "did not open" --
     // a real failure, but one that points at the sweep rather than at the app.
     // print-kifu is the reason this test exists: the dialog is kifu-print and
     // the command is print-kifu, and the first attempt used the wrong one.
-    const layout = layoutSource();
+    const app = await renderLayout();
+    act(() => openDialog('commandPalette'));
+    await app.findByRole('dialog', { name: /command palette/i });
     for (const id of ['about', 'lessons', 'pro-games', 'print-kifu', 'save-library']) {
-      expect(layout, id).toContain(`id: '${id}',`);
+      expect(document.querySelector(`[data-command-palette-item="${id}"]`), id).not.toBeNull();
     }
   });
 });

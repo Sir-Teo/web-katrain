@@ -104,3 +104,29 @@ export function installAppStylesheets(environment: AppStyleEnvironment = {}): ()
 /** A computed style property of an element, as the browser would report it. */
 export const computed = (element: Element, property: string): string =>
   getComputedStyle(element).getPropertyValue(property).trim();
+
+/**
+ * A property of one of an element's pseudo-elements (`::-webkit-search-cancel-button`,
+ * `::before`), which happy-dom does not compute: the value from the last rule
+ * in the installed sheets that targets this pseudo-element on this element,
+ * under media that match now. Source order decides; specificity is not weighed.
+ */
+export function pseudoElementStyle(element: Element, pseudo: string, property: string): string {
+  let value = '';
+  const visit = (rules: CSSRuleList) => {
+    for (const rule of Array.from(rules)) {
+      if (rule instanceof CSSMediaRule) {
+        if (window.matchMedia(rule.conditionText).matches) visit(rule.cssRules);
+      } else if (rule instanceof CSSStyleRule) {
+        const targets = rule.selectorText.split(',').map((selector) => selector.trim());
+        const matches = targets.some(
+          (selector) => selector.endsWith(pseudo) && element.matches(selector.slice(0, -pseudo.length) || '*'),
+        );
+        const declared = rule.style.getPropertyValue(property).trim();
+        if (matches && declared) value = declared;
+      }
+    }
+  };
+  for (const style of installed) if (style.sheet) visit(style.sheet.cssRules);
+  return value;
+}
