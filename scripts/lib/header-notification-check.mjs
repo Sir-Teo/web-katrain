@@ -12,7 +12,7 @@ export async function assertHeaderNotificationsFit(devtoolsPort, appUrl, runDir,
   await browser.ready;
   let cdp;
   const preload = `
-    localStorage.removeItem('web-katrain:auto_saved_game:v1');
+    Object.keys(localStorage).filter((k)=>k==='web-katrain:auto_saved_game:v1'||k.startsWith('web-katrain:tab_auto_saved_game.')).forEach((k)=>localStorage.removeItem(k));
     localStorage.setItem('web-katrain:mobile_home_dismissed:v1', 'true');
     localStorage.setItem('web-katrain:library_open:v1', 'false');
     localStorage.setItem('web-katrain:sidebar_open:v1', 'true');

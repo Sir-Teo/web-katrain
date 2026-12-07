@@ -1,4 +1,5 @@
 import type { BoardState, GameRules, GameState, Move, Player } from '../types';
+import { moveHistoryToArray, type MoveHistory } from './moveHistory';
 
 const stoneChar = (stone: BoardState[number][number]): string => {
   if (stone === 'black') return 'b';
@@ -11,13 +12,13 @@ const moveKey = (move: Move): string => `${move.player[0]}:${move.x},${move.y}`;
 export function makeAnalysisPositionKey(args: {
   board: BoardState;
   currentPlayer: Player;
-  moveHistory: Move[];
+  moveHistory: MoveHistory;
   repetitionHistory?: readonly string[];
   komi: number;
   rules: GameRules;
 }): string {
   const boardRows = args.board.map((row) => row.map(stoneChar).join('')).join('/');
-  const history = args.moveHistory.map(moveKey).join(';');
+  const history = moveHistoryToArray(args.moveHistory).map(moveKey).join(';');
   return [
     `size=${args.board.length}`,
     `player=${args.currentPlayer}`,

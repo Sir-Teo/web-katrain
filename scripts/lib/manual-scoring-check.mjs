@@ -37,7 +37,7 @@ export async function assertManualScoring(cdp, appUrl, runDir, screenshotDir) {
   ];
   const preload = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `
     performance.setResourceTimingBufferSize(5000);
-    localStorage.removeItem('web-katrain:auto_saved_game:v1');
+    Object.keys(localStorage).filter((k)=>k==='web-katrain:auto_saved_game:v1'||k.startsWith('web-katrain:tab_auto_saved_game.')).forEach((k)=>localStorage.removeItem(k));
     localStorage.setItem('web-katrain:mobile_home_dismissed:v1', 'true');
     localStorage.setItem('web-katrain:library_open:v1', 'false');
     localStorage.setItem('web-katrain:pwa-install-dismissed:v1', 'true');

@@ -10,6 +10,7 @@ import { BOARD_SIZES } from '../../utils/boardSize';
 import { BOARD_THEME_OPTIONS } from '../../utils/boardThemes';
 import { isOnMainLine, type BranchInfo } from '../../utils/branchNavigation';
 import { toggleAppFullscreen } from '../../utils/fullscreen';
+import { isStandalonePwa, requestPwaInstall } from '../../utils/pwa';
 import type { GuidedReviewSession } from '../../utils/guidedReview';
 import type { DrillSide, MistakeDrillSession } from '../../utils/mistakeDrill';
 import type { MoveTreeCommand } from '../../utils/moveTreeCommands';
@@ -319,18 +320,18 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
     },
     {
       id: 'load-sgf',
-      label: 'Load game / photo / model',
+      label: 'Open game',
       category: 'File',
       shortcutId: 'open-sgf',
       run: handleLoadClick,
-      keywords: ['open', 'import', 'sgf', 'gib', 'ngf', 'weights'],
+      keywords: ['open', 'load', 'import', 'sgf', 'gib', 'ngf', 'photo', 'model', 'weights'],
     },
     {
       id: 'photo-board',
-      label: 'Open photo board',
+      label: 'Board from photo',
       category: 'File',
       run: () => openPhotoBoard(),
-      keywords: ['scan', 'camera', 'image'],
+      keywords: ['scan', 'camera', 'image', 'photo board'],
     },
     {
       id: 'print-kifu',
@@ -1172,5 +1173,14 @@ export function buildCommandPaletteCommands(ctx: CommandPaletteContext): Command
       run: () => openSimpleModal(() => setIsAboutOpen(true)),
       keywords: ['version', 'build'],
     },
+    // The install card leaves on its own after a few seconds; this is where it
+    // stays reachable. Not offered once the app is running installed.
+    ...(isStandalonePwa() ? [] : [{
+      id: 'install-app',
+      label: 'Install app',
+      category: 'Help & Settings',
+      run: () => requestPwaInstall(),
+      keywords: ['pwa', 'offline', 'home screen', 'dock', 'add to home screen'],
+    } satisfies CommandPaletteCommand]),
   ];
 }

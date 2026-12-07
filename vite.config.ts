@@ -64,7 +64,27 @@ function versionMetadataPlugin(): Plugin {
   };
 }
 
-/** Identify the lazy engine without starting it or preloading it in the page. */
+/** The engine worker's entry, and the chunks it imports when it needs them. */
+const ENGINE_WORKER_ENTRY = /^assets\/katago-worker-[\w-]+\.js$/;
+const ENGINE_WORKER_CHUNK = /^assets\/katago-engine-[\w.-]+\.js$/;
+
+/** Name a worker chunk after the backend (or library) it loads, where it has one. */
+const engineChunkFileName = (chunk: { facadeModuleId: string | null; name: string }): string => {
+  const id = chunk.facadeModuleId?.replace(/\\/g, '/') ?? '';
+  const backend = /\/@tensorflow\/tfjs-backend-(webgpu|wasm|cpu)\//.exec(id)?.[1];
+  if (backend) return `assets/katago-engine-${backend}-[hash].js`;
+  if (id.includes('/node_modules/pako/')) return 'assets/katago-engine-pako-[hash].js';
+  return 'assets/katago-engine-[name]-[hash].js';
+};
+
+/**
+ * Identify the lazy engine without starting it or preloading it in the page.
+ *
+ * The worker loads its TensorFlow.js backends and pako on demand, each from a
+ * chunk of its own. An offline first analysis needs whichever of them that
+ * browser selects, so the service worker precaches them all alongside the
+ * entry: one meta tag for the entry, one per chunk.
+ */
 function offlineEnginePlugin(): Plugin {
   return {
     name: 'web-katrain-offline-engine',
@@ -73,9 +93,19 @@ function offlineEnginePlugin(): Plugin {
       order: 'post',
       handler(_, ctx) {
         if (!ctx.bundle || !/(^|\/)index\.html$/.test(ctx.filename.replace(/\\/g, '/'))) return;
-        const workers = Object.keys(ctx.bundle).filter((name) => /^assets\/katago-worker-[\w-]+\.js$/.test(name));
+        const names = Object.keys(ctx.bundle);
+        const workers = names.filter((name) => ENGINE_WORKER_ENTRY.test(name));
         if (workers.length !== 1) throw new Error('Expected exactly one KataGo worker for the offline cache.');
-        return [{ tag: 'meta', attrs: { name: 'web-katrain-offline-worker', content: base + workers[0] }, injectTo: 'head' }];
+        const chunks = names.filter((name) => ENGINE_WORKER_CHUNK.test(name)).sort();
+        if (chunks.length === 0) throw new Error('Expected the KataGo worker to load its backends from chunks of their own.');
+        return [
+          { tag: 'meta', attrs: { name: 'web-katrain-offline-worker', content: base + workers[0] }, injectTo: 'head' },
+          ...chunks.map((chunk) => ({
+            tag: 'meta',
+            attrs: { name: 'web-katrain-offline-engine-chunk', content: base + chunk },
+            injectTo: 'head' as const,
+          })),
+        ];
       },
     },
   };
@@ -170,11 +200,17 @@ export default defineConfig({
   base,
   plugins: [react(), tailwindcss(), versionMetadataPlugin(), offlineEnginePlugin(), preloadDesktopShellPlugin()],
   worker: {
+    // Module workers, so the engine can split its backends into chunks it
+    // imports on demand; the default 'iife' format cannot code-split. Both
+    // workers are already constructed with { type: 'module' }.
+    format: 'es',
     rollupOptions: {
       output: {
         entryFileNames: (chunk) => chunk.facadeModuleId?.replace(/\\/g, '/').endsWith('/src/engine/katago/worker.ts')
           ? 'assets/katago-worker-[hash].js'
           : 'assets/[name]-[hash].js',
+        // Only the engine worker splits; the move-tree layout worker is one file.
+        chunkFileNames: engineChunkFileName,
       },
     },
   },
@@ -221,7 +257,9 @@ export default defineConfig({
     },
   },
   test: {
-    exclude: [...configDefaults.exclude, '**/.external/**'],
+    // .claude/worktrees holds other checkouts of this repo (agent worktrees);
+    // their tests are theirs to run.
+    exclude: [...configDefaults.exclude, '**/.external/**', '**/.claude/**'],
   },
   resolve: {
     alias: {

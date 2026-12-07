@@ -41,6 +41,8 @@ const BUILT_INDEX_HTML = `<!doctype html><html><head>
   <link rel="icon" href="/pwa/icon.svg">
   <script type="module" crossorigin src="/assets/main-CCC.js"></script>
   <meta name="web-katrain-offline-worker" content="/assets/katago-worker-DDD.js">
+  <meta name="web-katrain-offline-engine-chunk" content="/assets/katago-engine-wasm-EEE.js">
+  <meta name="web-katrain-offline-engine-chunk" content="/assets/katago-engine-pako.esm-FFF.js">
   <script src="https://cdn.example.com/other.js"></script>
 </head><body></body></html>`;
 
@@ -217,6 +219,7 @@ describe('service worker install', () => {
       expect(added.some((url) => url.includes('/models/'))).toBe(false);
       expect(added.some((url) => url.endsWith('.wasm'))).toBe(false);
       expect(added.some((url) => url.includes('katago-worker'))).toBe(false);
+      expect(added.some((url) => url.includes('katago-engine'))).toBe(false);
       // The bundles the page needs to start are not engine; they stay.
       expect(added).toContain('https://example.test/assets/main-CCC.js');
     }
@@ -227,6 +230,10 @@ describe('service worker install', () => {
     expect(added).toContain('./models/katago-small.bin.gz');
     expect(added).toContain('./tfjs/tfjs-backend-wasm-threaded-simd.wasm');
     expect(added).toContain('https://example.test/assets/katago-worker-DDD.js');
+    // The worker imports its backends and pako on demand; an offline first
+    // analysis needs whichever this browser picks.
+    expect(added).toContain('https://example.test/assets/katago-engine-wasm-EEE.js');
+    expect(added).toContain('https://example.test/assets/katago-engine-pako.esm-FFF.js');
   });
 
   it('still installs when a large optional asset cannot be fetched', async () => {
@@ -433,8 +440,10 @@ describe('the app\'s own bundles', () => {
     const { added } = await runInstall({ indexHtml: `
       <meta name="web-katrain-offline-worker" content="https://cdn.example.com/assets/worker.js">
       <meta name="web-katrain-offline-worker" content="/other/worker.js">
+      <meta name="web-katrain-offline-engine-chunk" content="https://cdn.example.com/assets/chunk.js">
+      <meta name="web-katrain-offline-engine-chunk" content="/other/chunk.js">
     ` });
-    expect(added.some((url) => url.includes('worker.js'))).toBe(false);
+    expect(added.some((url) => url.includes('worker.js') || url.includes('chunk.js'))).toBe(false);
   });
 
   it('precaches what index.html loads, by reading it', async () => {
@@ -542,6 +551,8 @@ describe('bundles reported across deployments', () => {
       ['https://example.test/assets/main-CCC.js', response('entry')],
       ['https://example.test/assets/katago-worker-DDD.js', response('current engine')],
       ['https://example.test/assets/katago-worker-OLD.js', response('old engine')],
+      ['https://example.test/assets/katago-engine-wasm-EEE.js', response('current backend')],
+      ['https://example.test/assets/katago-engine-wasm-OLD.js', response('old backend')],
       ['https://example.test/assets/Dashboard-OLD.js', response('old deploy')],
       ['https://example.test/assets/Dashboard-OLD.css', response('old deploy')],
       ['https://example.test/assets/board-texture-OLD.png', response('image')],
@@ -571,6 +582,8 @@ describe('bundles reported across deployments', () => {
     expect(store.has('https://example.test/assets/main-CCC.js')).toBe(true);
     expect(store.has('https://example.test/assets/katago-worker-DDD.js')).toBe(true);
     expect(store.has('https://example.test/assets/katago-worker-OLD.js')).toBe(false);
+    expect(store.has('https://example.test/assets/katago-engine-wasm-EEE.js')).toBe(true);
+    expect(store.has('https://example.test/assets/katago-engine-wasm-OLD.js')).toBe(false);
     expect(store.has('https://example.test/assets/Dashboard-OLD.js')).toBe(false);
     expect(store.has('https://example.test/assets/Dashboard-OLD.css')).toBe(false);
     expect(store.has('https://example.test/assets/board-texture-OLD.png')).toBe(true);

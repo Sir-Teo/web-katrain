@@ -737,7 +737,7 @@ async function assertAutoSaveRecoveryFits(cdp, appUrl) {
       const button = d && [...d.querySelectorAll('button')].find((b) =>
         /discard/i.test((b.textContent || '') + (b.getAttribute('aria-label') || '')));
       if (button) button.click();
-      localStorage.removeItem('web-katrain:auto_saved_game:v1');
+      Object.keys(localStorage).filter((k)=>k==='web-katrain:auto_saved_game:v1'||k.startsWith('web-katrain:tab_auto_saved_game.')).forEach((k)=>localStorage.removeItem(k));
       return 1;
     })()`);
     await sleep(300);
@@ -794,7 +794,7 @@ async function assertPwaCardsClearTheBoard(cdp, appUrl) {
       // measure the first one three times. Navigating rather than calling
       // `location.reload()` from inside the page, which drops the execution
       // context `evaluate` is speaking to.
-      await evaluate(cdp, `(() => { localStorage.removeItem('web-katrain:auto_saved_game:v1'); return 1; })()`)
+      await evaluate(cdp, `(() => { Object.keys(localStorage).filter((k)=>k==='web-katrain:auto_saved_game:v1'||k.startsWith('web-katrain:tab_auto_saved_game.')).forEach((k)=>localStorage.removeItem(k)); return 1; })()`)
         .catch(() => {});
       await navigate(cdp, appUrl);
       await waitForBoard(cdp);
@@ -1146,10 +1146,11 @@ async function main() {
       // every smoke flow dead). The suite used to pass only because it beat
       // that timer; adding 700ms anywhere upstream broke it.
       const hadAutoSave = await evaluate(cdp, `(() => {
-        const key = 'web-katrain:auto_saved_game:v1';
-        const had = localStorage.getItem(key) !== null;
-        localStorage.removeItem(key);
-        return had;
+        // Recovery copies are kept per tab now, beside the legacy shared key.
+        const keys = Object.keys(localStorage).filter((k) =>
+          k === 'web-katrain:auto_saved_game:v1' || k.startsWith('web-katrain:tab_auto_saved_game.'));
+        for (const k of keys) localStorage.removeItem(k);
+        return keys.length > 0;
       })()`);
       if (hadAutoSave) {
         await navigate(cdp, appUrl);
@@ -1258,16 +1259,16 @@ async function main() {
         // to reach them.
         //
         // Each entry is one action listed under every name a shell gives it.
-        // The dashboard calls the file picker "Open game, board photo, or model
-        // weights" and the classic top bar still calls it "Load ..."; this
-        // sweep measures whether the action is reachable, so it accepts either.
+        // Both shells call the file picker "Open game (SGF, board photo or
+        // model weights)"; the older spellings stay accepted because this
+        // sweep measures whether the action is reachable.
         // Holding the app to one spelling is a copy test's job, not this one's
         // -- encoding a single spelling here just turns a rename into a wall of
         // unrelated failures, which is exactly what it did.
         const requiredFileActions = [
           ['New game'],
           ['Save SGF'],
-          ['Open game, board photo, or model weights', 'Load game, board photo, or model weights'],
+          ['Open game (SGF, board photo or model weights)', 'Open game, board photo, or model weights', 'Load game, board photo, or model weights'],
           ['More file actions'],
         ];
         const allButtons = Array.from(document.querySelectorAll('button'));
@@ -2434,6 +2435,10 @@ async function main() {
             }
           }
 
+          // The card floats over the board and must never resize it: it used
+          // to take its height out of the board column, and a Pixel 7's 19x19
+          // board went from 385px to 243px while it was up.
+          const boardBeforeBanner = rect(document.querySelector('[data-board-snapshot="true"]'));
           window.dispatchEvent(new Event('web-katrain:pwa-offline-ready'));
           await waitForFrames(4);
           let banner = await waitForBanner();
@@ -2484,8 +2489,25 @@ async function main() {
           if (!(banner.textContent || '').includes('Offline ready')) {
             failures.push('offline-ready banner text missing');
           }
-          if (!getComputedStyle(document.documentElement).getPropertyValue('--pwa-banner-height').trim()) {
-            failures.push('offline-ready banner did not reserve root height');
+          if (getComputedStyle(document.documentElement).getPropertyValue('--pwa-banner-height').trim()) {
+            failures.push('offline-ready banner reserved root height');
+          }
+          const boardWithBanner = rect(document.querySelector('[data-board-snapshot="true"]'));
+          if (boardBeforeBanner && boardWithBanner && Math.abs(boardBeforeBanner.width - boardWithBanner.width) > 1) {
+            failures.push('offline-ready banner resized the board from ' + Math.round(boardBeforeBanner.width) + 'px to ' + Math.round(boardWithBanner.width) + 'px');
+          }
+          if (banner.getAttribute('data-pwa-banner-auto-dismiss') === 'off') {
+            failures.push('offline-ready banner does not dismiss itself');
+          }
+          // On the desktop dashboard the card stays inside the board stage,
+          // clear of the metrics bar and navbar below it.
+          const dashboardStage = document.querySelector('.wk-dashboard .board-stage');
+          if (dashboardStage) {
+            const stageRect = rect(dashboardStage);
+            const bannerRect = rect(banner);
+            if (stageRect && bannerRect && bannerRect.bottom > stageRect.bottom + 1) {
+              failures.push('offline-ready banner covers the bar below the board stage (' + Math.round(bannerRect.bottom - stageRect.bottom) + 'px)');
+            }
           }
           assertBannerFits(banner, 'offline-ready');
           if (${viewport.mobile}) smallTouchTargets.push(...auditSmallTouchTargets(banner));
@@ -2531,9 +2553,8 @@ async function main() {
           return candidateLabel === label || candidateLabel.includes(label) || targetSearchText(candidate).includes(label);
         }) || null;
         /**
-         * The board-from-photo action, under whichever name the current shell
-         * prints on it: the desktop File menu item reads "Board from photo"
-         * and the mobile Tools sheet reads "Photo Board".
+         * The board-from-photo action. Every shell now reads "Board from
+         * photo"; the older "Photo Board" is still accepted.
          */
         const PHOTO_BOARD_LABELS = ['Board from photo', 'Photo Board'];
         const findPhotoBoardButton = (scope = document) => {
@@ -3786,7 +3807,15 @@ async function main() {
             } else {
               analyzeButton.click();
               await waitForFrames(4);
-              const commandBar = await waitForSelector('[data-analysis-command-bar="true"]');
+              let commandBar = await waitForSelector('[data-analysis-command-bar="true"]');
+              // A short phone folds the bar into one row of readouts and
+              // candidates; its readout opens the full bar.
+              const expandRow = commandBar?.querySelector('[data-analysis-expand="true"][aria-expanded="false"]');
+              if (expandRow) {
+                expandRow.click();
+                await waitForFrames(4);
+                commandBar = await waitForSelector('[data-analysis-command-bar="true"]');
+              }
               const depthButton = commandBar?.querySelector('[data-analysis-live-depth="true"]');
               if (!commandBar || !depthButton) {
                 analysisDepthReachable = false;
@@ -4184,7 +4213,14 @@ async function main() {
       await closed;
     }
     await server?.close();
-    fs.rmSync(runDir, { recursive: true, force: true });
+    // Chrome's helper processes can still be writing the profile after the
+    // browser exits (ENOTEMPTY). A leftover temporary folder is no reason to
+    // fail a check, or to hide the error of one that did.
+    try {
+      fs.rmSync(runDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch (error) {
+      console.warn(`Could not remove ${runDir}: ${error.code ?? error.message}`);
+    }
   }
 }
 

@@ -10,6 +10,7 @@ import {
   type PracticeSessionAction,
 } from '../src/utils/practiceSession';
 import { practiceCard, PRACTICE_NOW } from './helpers/practiceCardFixture';
+import { openDialog, selectAnyDialogOpen, useDialogStore } from '../src/store/dialogStore';
 
 const card = practiceCard('a');
 const other = practiceCard('b', { positionKey: 'key-b' });
@@ -127,10 +128,16 @@ describe('the practice dialog', () => {
   });
 
   it('is lazy-loaded and warmed like the other dialogs, and blocks the gamepad', () => {
-    const layout = readFileSync('src/components/Layout.tsx', 'utf8');
+    const chunks = readFileSync('src/components/layout/dialogChunks.ts', 'utf8');
+    const host = readFileSync('src/components/layout/DialogHost.tsx', 'utf8');
 
-    expect(layout).toContain("createWarmableLazy(() => import('./PracticeModal'), (module) => module.PracticeModal)");
-    expect(layout).toContain("{ name: 'PracticeModal', load: practiceModalChunk.warm }");
-    expect(layout).toMatch(/const gamepadBlockedByOverlay = Boolean\([\s\S]*?isPracticeOpen \|\|/);
+    expect(chunks).toContain("createWarmableLazy(() => import('../PracticeModal'), (module) => module.PracticeModal)");
+    expect(chunks).toContain("{ name: 'PracticeModal', load: practiceModalChunk.warm }");
+    // Drawn from the dialog stack, which the gamepad guard reads as a whole.
+    expect(host).toContain("case 'practice':");
+    useDialogStore.setState({ stack: [] });
+    openDialog('practice');
+    expect(selectAnyDialogOpen(useDialogStore.getState())).toBe(true);
+    useDialogStore.setState({ stack: [] });
   });
 });

@@ -21,6 +21,7 @@ import { getEngineModelLabel } from '../utils/engineLabel';
 import { UI_THEME_OPTIONS } from '../utils/uiThemes';
 import { RULES_OPTIONS, rulesOf } from '../utils/goRules';
 import { describeAiStrength, estimateAiRank } from '../utils/aiStrength';
+import { AI_THINK_TIME_OPTIONS_MS, automaticAiThinkTimeMs, formatThinkTime, isPolicyOnlyAiStrategy } from '../utils/aiMoveBudget';
 import {
   HANDICAP_PDA_LIMIT,
   automaticHandicapPda,
@@ -593,12 +594,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                 aria-labelledby="settings-title"
             >
                 <div className="settings-modal-header sticky top-0 z-10 flex items-center justify-between px-4 sm:px-6 py-4 border-b ui-bar backdrop-blur">
-                    <h2 id="settings-title" className="text-lg sm:text-xl font-semibold text-[var(--ui-text)]">Settings</h2>
+                    <h2 id="settings-title" className="text-lg sm:text-xl font-semibold text-[var(--ui-text)]">{t('home.action.settings')}</h2>
                     <button
                         type="button"
                         onClick={onClose}
                         className="ui-control grid shrink-0 place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
-                        aria-label="Close settings"
+                        aria-label={t('settings.close')}
                     >
                         <FaTimes />
                     </button>
@@ -613,8 +614,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                             role="combobox"
                             id="settings-search-input"
                             className="settings-search-input w-full rounded-lg border px-3 py-2 text-sm"
-                            placeholder="Search settings"
-                            aria-label="Search settings"
+                            placeholder={t('settings.search')}
+                            aria-label={t('settings.search')}
                             aria-autocomplete="list"
                             aria-controls={settingsQuery.trim() ? 'settings-search-results' : undefined}
                             aria-expanded={settingsQuery.trim() !== ''}
@@ -688,7 +689,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                     key={tab.id}
                                     id={`tab-${tab.id}`}
                                     role="tab"
-                                    aria-label={tab.label}
+                                    aria-label={t(`settings.tab.${tab.id}`)}
                                     aria-selected={isActive}
                                     // Only the selected tab's panel is rendered, so pointing at
                                     // the others names an element that is not there.
@@ -709,8 +710,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             : ''
                                     }`}
                                 >
-                                    <span className="settings-tab-label-full" aria-hidden="true">{tab.label}</span>
-                                    <span className="settings-tab-label-compact" aria-hidden="true">{tab.compactLabel}</span>
+                                    <span className="settings-tab-label-full" aria-hidden="true">{t(`settings.tab.${tab.id}`)}</span>
+                                    <span className="settings-tab-label-compact" aria-hidden="true">{t(`settings.tabShort.${tab.id}`)}</span>
                                 </button>
                             );
                         })}
@@ -727,24 +728,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                             >  
                                 {/* Layout: Simple or Pro, and the welcome question that sets it */}
                                 <div className={sectionClass} data-settings-layout-preset="true">
-                                    <h3 className={sectionTitleClass}>Experience</h3>
+                                    <h3 className={sectionTitleClass}>{t('settings.section.experience')}</h3>
                                     <div className="mt-4 space-y-2">
                                         <div className={rowClass}>
-                                            <label htmlFor="settings-layout-preset" className={labelClass}>Layout</label>
+                                            <label htmlFor="settings-layout-preset" className={labelClass}>{t('settings.layout')}</label>
                                             <select
                                                 id="settings-layout-preset"
                                                 value={settings.layoutPreset}
                                                 onChange={(e) => updateSettings({ layoutPreset: e.target.value === 'simple' ? 'simple' : 'pro' })}
                                                 className="ui-input text-[var(--ui-text)] rounded px-2 py-1 text-sm border"
                                             >
-                                                <option value="simple">Simple</option>
-                                                <option value="pro">Pro</option>
+                                                <option value="simple">{t('settings.layout.simple')}</option>
+                                                <option value="pro">{t('settings.layout.pro')}</option>
                                             </select>
                                         </div>
                                         <p className={subtextClass}>
-                                            Simple starts the game tree, candidate moves and comments collapsed, and moves the
-                                            rarer board tools out of the way. Pro shows every panel and button. How much the
-                                            analysis says is the separate Coach / Pro choice on the Analysis tab.
+                                            {t('settings.layout.help')}
                                         </p>
                                         {onChooseLevel && (
                                             <button
@@ -752,7 +751,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 onClick={onChooseLevel}
                                                 className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
                                             >
-                                                Choose your level again…
+                                                {t('settings.chooseLevel')}
                                             </button>
                                         )}
                                     </div>
@@ -760,10 +759,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
 
                                 {/* Appearance Section */}
                                 <div className={sectionClass}>
-                                    <h3 className={sectionTitleClass}>Appearance</h3>
+                                    <h3 className={sectionTitleClass}>{t('settings.section.appearance')}</h3>
                                     <div className="mt-4 space-y-4">
                                         <div className={rowClass}>
-                                            <label htmlFor="settings-show-coordinates" className={labelClass}>Show Coordinates</label>
+                                            <label htmlFor="settings-show-coordinates" className={labelClass}>{t('settings.showCoordinates')}</label>
                                             <input
                                                 id="settings-show-coordinates"
                                                 type="checkbox"
@@ -774,7 +773,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         </div>
 
                                         <div className={rowClass}>
-                                            <label htmlFor="settings-next-move-preview" className={labelClass}>Next Move Preview</label>
+                                            <label htmlFor="settings-next-move-preview" className={labelClass}>{t('settings.nextMovePreview')}</label>
                                             <input
                                                 id="settings-next-move-preview"
                                                 type="checkbox"
@@ -785,7 +784,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         </div>
 
                                         <div className={rowClass}>
-                                            <label htmlFor="settings-show-move-numbers" className={labelClass}>Show Move Numbers</label>
+                                            <label htmlFor="settings-show-move-numbers" className={labelClass}>{t('settings.showMoveNumbers')}</label>
                                             <input
                                                 id="settings-show-move-numbers"
                                                 type="checkbox"
@@ -796,7 +795,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         </div>
 
                                         <div className={rowClass}>
-                                            <label htmlFor="settings-show-board-controls" className={labelClass}>Show Board Controls</label>
+                                            <label htmlFor="settings-show-board-controls" className={labelClass}>{t('settings.showBoardControls')}</label>
                                             <input
                                                 id="settings-show-board-controls"
                                                 type="checkbox"
@@ -808,8 +807,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
 
                                         <div className={rowClass}>
                                             <div>
-                                                <label htmlFor="settings-fuzzy-stone-placement" className={labelClass}>Fuzzy Stone Placement</label>
-                                                <p className={subtextClass}>Sets stones slightly off-center, fixed once played.</p>
+                                                <label htmlFor="settings-fuzzy-stone-placement" className={labelClass}>{t('settings.fuzzyStones')}</label>
+                                                <p className={subtextClass}>{t('settings.fuzzyStones.help')}</p>
                                             </div>
                                             <input
                                                 id="settings-fuzzy-stone-placement"
@@ -822,7 +821,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
 
                                         <div className="space-y-2">
                                             <div className="flex items-center justify-between gap-3">
-                                                <div id="settings-board-theme-label" className="ui-text-muted">Board Theme</div>
+                                                <div id="settings-board-theme-label" className="ui-text-muted">{t('settings.boardTheme')}</div>
                                             </div>
                                             <div
                                                 id="settings-board-theme"
@@ -925,7 +924,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
 
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                             <div className="space-y-2">
-                                                <label htmlFor="settings-default-board-size" className="ui-text-muted block">Default Board Size</label>
+                                                <label htmlFor="settings-default-board-size" className="ui-text-muted block">{t('settings.defaultBoardSize')}</label>
                                                 <select
                                                     id="settings-default-board-size"
                                                     value={settings.defaultBoardSize}
@@ -945,7 +944,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 </select>
                                             </div>
                                             <div className="space-y-2">
-                                                <label htmlFor="settings-default-handicap" className="ui-text-muted block">Default Handicap</label>
+                                                <label htmlFor="settings-default-handicap" className="ui-text-muted block">{t('settings.defaultHandicap')}</label>
                                                 <DraftNumberInput
                                                     id="settings-default-handicap"
                                                     min={0}
@@ -962,7 +961,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                         </div>
-                                        <p className={subtextClass}>Defaults for the New Game dialog.</p>
+                                        <p className={subtextClass}>{t('settings.defaults.help')}</p>
 
                                         <div className="space-y-2">
                                             <label htmlFor="settings-app-locale" className="ui-text-muted block">{t('language.heading')}</label>
@@ -999,7 +998,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         </div>
 
                                         <div className="space-y-2">
-                                            <label htmlFor="settings-ui-theme" className="ui-text-muted block">UI Theme</label>
+                                            <label htmlFor="settings-ui-theme" className="ui-text-muted block">{t('settings.uiTheme')}</label>
                                             <select
                                                 id="settings-ui-theme"
                                                 value={settings.uiTheme}
@@ -1016,7 +1015,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         </div>
 
                                         <div className="space-y-2">
-                                            <label htmlFor="settings-ui-density" className="ui-text-muted block">UI Density</label>
+                                            <label htmlFor="settings-ui-density" className="ui-text-muted block">{t('settings.uiDensity')}</label>
                                             <select
                                                 id="settings-ui-density"
                                                 value={settings.uiDensity}
@@ -1037,11 +1036,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                 {/* Timer Section */}  
                                 <div className={sectionClass}>  
                                     <div className="flex items-center justify-between">  
-                                        <h3 className={sectionTitleClass}>Timer</h3>  
+                                        <h3 className={sectionTitleClass}>{t('settings.section.timer')}</h3>  
                                     </div>  
                                     <div className="mt-4 space-y-4">
                                         <div className={rowClass}>
-                                            <label htmlFor="settings-sound-enabled" className={labelClass}>Sound Effects</label>
+                                            <label htmlFor="settings-sound-enabled" className={labelClass}>{t('settings.sound')}</label>
                                             <input
                                                 id="settings-sound-enabled"
                                                 type="checkbox"
@@ -1052,7 +1051,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         </div>
 
                                         <div className={rowClass}>
-                                            <label htmlFor="settings-timer-sound" className={labelClass}>Timer Sound</label>
+                                            <label htmlFor="settings-timer-sound" className={labelClass}>{t('settings.timerSound')}</label>
                                             <input
                                                 id="settings-timer-sound"
                                                 type="checkbox"
@@ -1119,8 +1118,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                 </div>  
 
                                 <div className={sectionClass}>
-                                    <h3 className={sectionTitleClass}>Input</h3>
-                                    <div className="mt-4 space-y-4">
+                                    <h3 className={sectionTitleClass}>{t('settings.section.input')}</h3>
+                                    <div className="mt-4 space-y-4" lang="en">
                                         <div className={rowClass}>
                                             <div>
                                                 <label htmlFor="settings-gamepad-navigation" className={labelClass}>Gamepad Navigation</label>
@@ -1156,8 +1155,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
 
                                 {/* Rules Section */}  
                                 <div className={sectionClass}>  
-                                    <h3 className={sectionTitleClass}>Rules</h3>  
-                                    <div className="mt-4 space-y-4">
+                                    <h3 className={sectionTitleClass}>{t('settings.section.rules')}</h3>  
+                                    <div className="mt-4 space-y-4" lang="en">
                                         <div className={rowClass}>
                                             <label htmlFor="settings-load-sgf-rewind" className={labelClass}>Load SGF Rewind</label>
                                             <input
@@ -1268,33 +1267,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                             >  
                                 {/* Analysis detail: the Coach/Pro switch the panels carry, findable here too */}
                                 <div className={sectionClass} data-settings-analysis-experience="true">
-                                    <h3 className={sectionTitleClass}>Analysis Detail</h3>
+                                    <h3 className={sectionTitleClass}>{t('settings.section.analysisDetail')}</h3>
                                     <div className="mt-4 space-y-2">
                                         <div className={rowClass}>
-                                            <label htmlFor="settings-analysis-experience" className={labelClass}>Detail level</label>
+                                            <label htmlFor="settings-analysis-experience" className={labelClass}>{t('settings.detailLevel')}</label>
                                             <select
                                                 id="settings-analysis-experience"
                                                 value={settings.analysisExperience}
                                                 onChange={(e) => updateSettings({ analysisExperience: e.target.value as GameSettings['analysisExperience'] })}
                                                 className="ui-input text-[var(--ui-text)] rounded px-2 py-1 text-sm border"
                                             >
-                                                <option value="coach">Coach</option>
-                                                <option value="pro">Pro</option>
+                                                <option value="coach">{t('settings.detail.coach')}</option>
+                                                <option value="pro">{t('settings.detail.pro')}</option>
                                             </select>
                                         </div>
                                         <p className={subtextClass}>
-                                            Coach keeps the review to move quality and plain-language guidance. Pro adds win rate, score,
-                                            visits, policy and the engine&apos;s own detail everywhere. The same switch sits at the top of the
-                                            Analysis panel.
+                                            {t('settings.detail.help')}
                                         </p>
                                     </div>
                                 </div>
 
                                 {/* Analysis Overlays Section */}  
                                 <div className={sectionClass}>  
-                                    <h3 className={sectionTitleClass}>Analysis Overlays</h3>
+                                    <h3 className={sectionTitleClass}>{t('settings.section.overlays')}</h3>
 
-                                    <div className="mt-4 space-y-4">
+                                    <div className="mt-4 space-y-4" lang="en">
                                         <div className={rowClass}>
                                             <label htmlFor="settings-analysis-show-children" className={labelClass}>Show Children ({shortcutLabels['toggle-children']})</label>
                                             <input
@@ -1511,7 +1508,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                 {/* Groups the two mistake-flagging controls; named for the
                                     group rather than repeating its first field's label. */}
                                 <div className={sectionClass}>
-                                    <h3 className={sectionTitleClass}>Mistake Highlighting</h3>
+                                    <h3 className={sectionTitleClass}>{t('settings.section.mistakes')}</h3>
                                     <div className="mt-4 space-y-4">
                                         {(() => {
                                             // What the level means in points, read off the
@@ -1595,7 +1592,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                 
                                 {/* Teach Mode Section */}  
                                 <div className={sectionClass}>  
-                                    <h3 className={sectionTitleClass}>Teach Mode</h3>
+                                    <h3 className={sectionTitleClass}>{t('settings.section.teach')}</h3>
                                     <p className={`${subtextClass} mt-2`}>
                                         KaTrain-style auto-undo after analysis based on points lost. Values &lt; 1 are treated as a probability; values ≥ 1 are
                                         treated as a max variation count.
@@ -1718,7 +1715,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                             > 
                                 {/* AI Section */}  
                                 <div className={sectionClass}>  
-                                    <h3 className={sectionTitleClass}>AI</h3>
+                                    <h3 className={sectionTitleClass}>{t('settings.section.ai')}</h3>
 
                                     <div className="mt-4 space-y-2">
                                         <label htmlFor="settings-ai-strategy" className="text-[var(--ui-text-muted)] block">Strategy</label>
@@ -1761,6 +1758,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         only adds something for full strength, imitation, or none. */}
                                     {(!aiStrength.calibrated || aiStrength.imitates || !aiStrength.label) && (
                                         <p className={subtextClass}>{describeAiStrength(aiStrength)}</p>
+                                    )}
+
+                                    {isPolicyOnlyAiStrategy(settings.aiStrategy) ? (
+                                        <p className={`${subtextClass} mt-2`} data-ai-budget="policy">
+                                            Plays from the network’s policy: one evaluation per move, no search, so it answers at once.
+                                        </p>
+                                    ) : (
+                                        <div className="mt-3 space-y-1">
+                                            <label htmlFor="settings-ai-think-time" className="text-[var(--ui-text-muted)] block text-sm">Think time</label>
+                                            <select
+                                                id="settings-ai-think-time"
+                                                value={AI_THINK_TIME_OPTIONS_MS.includes(settings.aiThinkTimeMs as (typeof AI_THINK_TIME_OPTIONS_MS)[number]) ? settings.aiThinkTimeMs : 0}
+                                                onChange={(e) => updateSettings({ aiThinkTimeMs: Number(e.target.value) })}
+                                                className={selectClass}
+                                            >
+                                                {AI_THINK_TIME_OPTIONS_MS.map((ms) => (
+                                                    <option key={ms} value={ms}>
+                                                        {ms === 0
+                                                            ? `Automatic (${formatThinkTime(automaticAiThinkTimeMs({ engineSource: settings.engineSource, backend: engineBackend }))} on this engine)`
+                                                            : `${formatThinkTime(ms)} per move`}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            <p className={subtextClass}>
+                                                How long this AI searches before each move, up to the Visits limit below. Separate from analysis, so a quick opponent does not mean shallow analysis.
+                                            </p>
+                                        </div>
                                     )}
 
                                     {settings.aiStrategy === 'handicap' && (
@@ -2271,8 +2295,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                 </div>
                                 {/* Human SL Section */}
                                 <div className={sectionClass}>
-                                    <h3 className={sectionTitleClass}>Human-like moves</h3>
-                                    <div className="mt-4 space-y-4">
+                                    <h3 className={sectionTitleClass}>{t('settings.section.human')}</h3>
+                                    <div className="mt-4 space-y-4" lang="en">
                                         <div className={rowClass}>
                                             <label htmlFor="settings-human-sl-enabled" className={labelClass}>
                                                 Show what a human would play
@@ -2432,7 +2456,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
 
                                 {/* KataGo Section */}  
                                 <div className={sectionClass}>  
-                                    <h3 className={sectionTitleClass}>KataGo</h3>
+                                    <h3 className={sectionTitleClass}>{t('settings.section.katago')}</h3>
 
                                     <div className="mt-3">
                                         <AnalysisModelNotice modelUrl={settings.katagoModelUrl} modelName={engineModelName} />

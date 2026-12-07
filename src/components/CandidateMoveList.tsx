@@ -86,7 +86,7 @@ const coachQualityText = (quality: string, pointsLost: number): string => {
   return `${quality}, costs about ${lost.toFixed(1)} points by the engine's estimate`;
 };
 
-export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey, onHover, maxRows = 8 }) => {
+const CandidateMoveListView: React.FC<CandidateMoveListProps> = ({ hoveredKey, onHover, maxRows = 8 }) => {
   const { moves, nodeId, toPlay, drillHidesAnswer, readFirstHides, boardSize, playMove, passTurn, trainerTheme, thresholds, analysisExperience, isAnalysisMode, topK, lowVisits, addPvVariation } = useGameStore(
     (state) => ({
       moves: state.currentNode.analysis?.moves ?? null,
@@ -340,3 +340,10 @@ export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey
     </div>
   );
 };
+
+/**
+ * Memoized: the app shell re-renders for its own state (menus, hover, the
+ * save indicator), and this has nothing to redraw for those. It reads the
+ * store itself for what it shows.
+ */
+export const CandidateMoveList = React.memo(CandidateMoveListView);

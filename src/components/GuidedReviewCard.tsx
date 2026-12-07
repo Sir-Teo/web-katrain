@@ -2,8 +2,10 @@ import React from 'react';
 import { FaTimes } from 'react-icons/fa';
 import { shallow } from 'zustand/shallow';
 import type { Player } from '../types';
-import { useGameStore } from '../store/gameStore';
-import { MoveQualityIcon } from './MoveQualityIcon';
+import { gameReviewHasWork, useGameStore } from '../store/gameStore';
+import { MoveLabelIcon, MoveQualityIcon } from './MoveQualityIcon';
+import { MOVE_LABELS, describeMoveLabel } from '../utils/moveLabels';
+import { DEFAULT_EVAL_THRESHOLDS } from '../utils/nodeAnalysis';
 import {
   computeGuidedReviewSummary,
   currentGuidedReviewMoment,
@@ -21,11 +23,13 @@ import { KEY_MOMENT_COUNT_OPTIONS, type KeyMomentPlayerFilter } from '../utils/k
 import { MOVE_QUALITY_BANDS } from '../utils/moveQuality';
 import { describeGameTag } from '../utils/gameTags';
 import { useT } from '../i18n/useT';
+import type { GameReviewPhase } from '../utils/progressiveReview';
 import type { PlainMessageKey } from '../i18n/translate';
 import {
   formatStudentLevel,
   getEffectiveEvalThresholds,
   isStudentLevel,
+  scaleEvalThresholds,
   STUDENT_LEVELS,
   type StudentLevel,
 } from '../utils/studentLevel';
@@ -64,7 +68,18 @@ interface GuidedReviewCardProps {
   summary: GuidedReviewSummary | null;
   playerNames: Record<Player, string>;
   studentLevel: StudentLevel;
-  progress: { done: number; total: number } | null;
+  /**
+   * The student-scaled ladder the review grades on, for the move labels'
+   * help text; the level's scaling of the default ladder when absent.
+   */
+  thresholds?: readonly number[];
+  /** The analysis run's progress; `phase` is "Review game"'s, when that is the run. */
+  progress: { done: number; total: number; phase?: GameReviewPhase | null } | null;
+  /**
+   * True when every move is graded but some key moves still carry only the
+   * first pass's shallow search (the review was stopped before its second phase).
+   */
+  preliminary?: boolean;
   /** True when the board shows the position the current moment asks about. */
   onPosition: boolean;
   /** Where a moment strip sits: on the half of the board away from the move. */
@@ -122,6 +137,8 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
   playerNames,
   studentLevel,
   actions,
+  preliminary = false,
+  thresholds = scaleEvalThresholds(DEFAULT_EVAL_THRESHOLDS, studentLevel),
 }) => {
   const t = useT();
   const players: Player[] = session.player === 'all' ? ['black', 'white'] : [session.player];
@@ -170,6 +187,19 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
                   ))}
                 </tr>
               ))}
+              {MOVE_LABELS.map((label) => (
+                <tr key={label} data-guided-review-label={label}>
+                  <th scope="row" className="text-left font-normal text-[var(--ui-text-muted)]">
+                    <span className="inline-flex items-center gap-1.5" title={describeMoveLabel(label, thresholds, t.locale)}>
+                      <MoveLabelIcon label={label} size={13} />
+                      {t(`moveLabel.heading.${label}`)}
+                    </span>
+                  </th>
+                  {players.map((player) => (
+                    <td key={player} className="text-right font-mono text-[var(--ui-text)]">{summary.labels[player][label]}</td>
+                  ))}
+                </tr>
+              ))}
             </tbody>
           </table>
           {summary.tags.length > 0 && (
@@ -186,6 +216,12 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
                 {t('review.partial', { analyzed: summary.analyzedMoves, total: summary.totalMoves })}
               </p>
               <button type="button" className={ACTION_CLASS} onClick={actions.restartAnalysis}>{t('review.analyzeRest')}</button>
+            </div>
+          )}
+          {!partial && preliminary && (
+            <div className="flex flex-wrap items-center gap-2" data-guided-review-preliminary="true">
+              <p className="min-w-0 flex-1 text-[0.6875rem] text-[var(--ui-warning)]">{t('review.preliminary')}</p>
+              <button type="button" className={ACTION_CLASS} onClick={actions.restartAnalysis}>{t('review.finishKeyMoves')}</button>
             </div>
           )}
         </>
@@ -278,6 +314,7 @@ const MomentView: React.FC<Omit<GuidedReviewCardProps, 'summary' | 'playerNames'
   onPosition,
   actions,
   explanation,
+  thresholds = DEFAULT_EVAL_THRESHOLDS,
 }) => {
   const t = useT();
   const moment = currentGuidedReviewMoment(session);
@@ -366,13 +403,21 @@ const MomentView: React.FC<Omit<GuidedReviewCardProps, 'summary' | 'playerNames'
             <MoveQualityIcon band={moment.band} size={14} style={{ marginTop: 1 }} />
             <span>{guidedReviewCostText(moment, t.locale)}</span>
           </p>
+          {moment.label && (
+            <p className="flex items-start gap-1.5" data-guided-review-move-label={moment.label}>
+              <MoveLabelIcon label={moment.label} size={14} style={{ marginTop: 1 }} />
+              <span>
+                <span className="font-semibold">{t(`moveLabel.label.${moment.label}`)}</span>
+                {t.sentenceGap}
+                <span className="text-[var(--ui-text-muted)]">{describeMoveLabel(moment.label, thresholds, t.locale)}</span>
+              </span>
+            </p>
+          )}
           {merged && <p className="text-[var(--ui-text-muted)]">{merged}</p>}
-          {/* Still English in every language: the sentences are assembled
-              from phrase fragments (utils/momentExplanation), and translating
-              them means rebuilding that assembly per language. Marked as
-              English so a screen reader does not read them in the page's voice. */}
+          {/* Whole-sentence templates per case (moment.* in the catalogs), so
+              they read in the reader's language like the rest of the card. */}
           {explanation?.map((sentence) => (
-            <p key={sentence} className="text-[var(--ui-text-muted)]" data-guided-review-explanation="true" lang={t.locale === 'en' ? undefined : 'en'}>
+            <p key={sentence} className="text-[var(--ui-text-muted)]" data-guided-review-explanation="true">
               {sentence}
             </p>
           ))}
@@ -458,11 +503,19 @@ const AnalyzingView: React.FC<Pick<GuidedReviewCardProps, 'progress' | 'actions'
   const total = progress?.total ?? 0;
   const done = progress?.done ?? 0;
   const percent = total > 0 ? Math.round((done / total) * 100) : 0;
+  const phase = progress?.phase ?? null;
+  const status = total <= 0
+    ? t('review.analyzing.waiting')
+    : phase === 'pass'
+      ? t('review.analyzing.pass', { done, total })
+      : phase === 'keyMoves'
+        ? t('review.analyzing.keyMoves', { done, total })
+        : t('review.analyzing.progress', { done, total });
   return (
     <>
       <Header title={t('review.title')} onClose={actions.stop} />
-      <p className="text-xs text-[var(--ui-text)]" role="status">
-        {total > 0 ? t('review.analyzing.progress', { done, total }) : t('review.analyzing.waiting')}
+      <p className="text-xs text-[var(--ui-text)]" role="status" data-guided-review-phase={phase ?? undefined}>
+        {status}
       </p>
       <div
         className="h-2 overflow-hidden rounded bg-[var(--ui-surface-2)]"
@@ -484,6 +537,45 @@ const AnalyzingView: React.FC<Pick<GuidedReviewCardProps, 'progress' | 'actions'
   );
 };
 
+/**
+ * The board's offer to review a game just loaded from an SGF, a strip like a
+ * moment's: one action, the same "Review game" as everywhere else, and a way
+ * to say no. It starts nothing by itself; a review is a minute or more of the
+ * engine's time.
+ */
+export const GameReviewOffer: React.FC<{ onReview: () => void; onDismiss: () => void; placement?: 'top' | 'bottom' }> = ({
+  onReview,
+  onDismiss,
+  placement = 'bottom',
+}) => {
+  const t = useT();
+  return (
+    <section
+      className={`guided-review ui-panel border rounded-lg shadow-xl flex flex-col gap-2 p-3 guided-review--strip guided-review--${placement}`}
+      aria-label={t('review.offer.title')}
+      data-review-offer="true"
+    >
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-semibold text-[var(--ui-text)]">{t('review.offer.title')}</h2>
+          <p className="text-xs text-[var(--ui-text-muted)]">{t('review.offer.body')}</p>
+        </div>
+        <button type="button" className={CLOSE_CLASS} onClick={onDismiss} aria-label={t('review.offer.dismiss')} title={t('review.offer.dismiss')}>
+          <FaTimes aria-hidden="true" />
+        </button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={PRIMARY_CLASS} onClick={onReview} data-review-offer-start="true">
+          {t('review.offer.start')}
+        </button>
+        <button type="button" className={ACTION_CLASS} onClick={onDismiss}>
+          {t('review.offer.dismiss')}
+        </button>
+      </div>
+    </section>
+  );
+};
+
 export const GuidedReviewCard: React.FC<GuidedReviewCardProps> = (props) => {
   const { session, placement = 'bottom' } = props;
   const t = useT();
@@ -499,7 +591,15 @@ export const GuidedReviewCard: React.FC<GuidedReviewCardProps> = (props) => {
     >
       {session.phase === 'analyzing' && <AnalyzingView progress={props.progress} actions={props.actions} />}
       {session.phase === 'summary' && <SummaryView {...props} />}
-      {session.phase === 'moment' && <MomentView session={session} onPosition={props.onPosition} actions={props.actions} explanation={props.explanation} />}
+      {session.phase === 'moment' && (
+        <MomentView
+          session={session}
+          onPosition={props.onPosition}
+          actions={props.actions}
+          explanation={props.explanation}
+          thresholds={props.thresholds ?? scaleEvalThresholds(DEFAULT_EVAL_THRESHOLDS, props.studentLevel)}
+        />
+      )}
       {session.phase === 'done' && <FinishView session={session} actions={props.actions} />}
     </section>
   );
@@ -523,6 +623,7 @@ export const GuidedReviewOverlay: React.FC<{
       settings: s.settings,
       gameAnalysisDone: s.gameAnalysisDone,
       gameAnalysisTotal: s.gameAnalysisTotal,
+      gameAnalysisPhase: s.gameAnalysisPhase,
     }),
     shallow
   );
@@ -539,6 +640,14 @@ export const GuidedReviewOverlay: React.FC<{
       result: readRootInfoValue(rootNode.properties ?? {}, 'RE') || undefined,
     });
   }, [activeBranchChildIds, needsSummary, rootNode, settings, treeVersion]);
+  // Read when the summary is drawn, like the summary itself: whether some key
+  // moves still carry only the first pass (the review was stopped early).
+  const preliminary = React.useMemo(() => {
+    void treeVersion;
+    void activeBranchChildIds;
+    void settings;
+    return needsSummary && gameReviewHasWork(useGameStore.getState());
+  }, [activeBranchChildIds, needsSummary, settings, treeVersion]);
   const playerNames = React.useMemo<Record<Player, string>>(() => {
     const props = rootNode.properties ?? {};
     return {
@@ -591,8 +700,8 @@ export const GuidedReviewOverlay: React.FC<{
       reply: (played?.analysis?.moves.find((m) => m.order === 0) ?? played?.analysis?.moves[0])?.pv,
       territoryBefore: parent.analysis?.territory,
       territoryAfter: played?.analysis?.territory,
-    });
-  }, [activeBranchChildIds, moment, rootNode, treeVersion]);
+    }, 2, t.locale);
+  }, [activeBranchChildIds, moment, rootNode, t.locale, treeVersion]);
 
   if (!session) return null;
   return (
@@ -601,7 +710,9 @@ export const GuidedReviewOverlay: React.FC<{
       summary={summary}
       playerNames={playerNames}
       studentLevel={isStudentLevel(settings.studentLevel) ? settings.studentLevel : '1d'}
-      progress={{ done: state.gameAnalysisDone, total: state.gameAnalysisTotal }}
+      thresholds={getEffectiveEvalThresholds(settings)}
+      progress={{ done: state.gameAnalysisDone, total: state.gameAnalysisTotal, phase: state.gameAnalysisPhase }}
+      preliminary={preliminary}
       onPosition={!!moment && moment.parentNodeId === state.currentNodeId}
       placement={placement}
       actions={actions}

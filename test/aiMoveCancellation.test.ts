@@ -72,8 +72,9 @@ describe('AI request ownership and cancellation', () => {
   });
 
   it('removes an obsolete queued move even when its replacement is for the other color', async () => {
+    // Something the AI move waits behind: a guess check outranks it.
     let finishInteractive!: () => void;
-    const interactive = analysisQueue.enqueue({ group: 'interactive', priority: 100, preempt: true,
+    const interactive = analysisQueue.enqueue({ group: 'guess-check', priority: 110, preempt: true,
       run: () => new Promise<void>((resolve) => { finishInteractive = resolve; }),
     });
     try {
@@ -166,7 +167,7 @@ describe('AI request ownership and cancellation', () => {
 
   it('still resumes the current AI turn after a higher-priority analysis preempts it', async () => {
     state().makeAiMove({ force: true });
-    await analysisQueue.enqueue({ group: 'interactive', priority: 100, preempt: true, run: async () => null });
+    await analysisQueue.enqueue({ group: 'guess-check', priority: 110, preempt: true, run: async () => null });
     await vi.advanceTimersByTimeAsync(150);
     expect(analyzeMock).toHaveBeenCalledTimes(2);
     pending[1]!.resolve(answer);

@@ -6,7 +6,7 @@ import { useGameStore } from '../store/gameStore';
  * One disclosure control shared by both shells. Coach keeps the review focused
  * on decisions and move quality; Pro reveals the engine's comparative data.
  */
-export const AnalysisExperienceToggle: React.FC = () => {
+const AnalysisExperienceToggleView: React.FC = () => {
   const { experience, updateSettings } = useGameStore(
     (state) => ({
       experience: state.settings.analysisExperience,
@@ -43,3 +43,10 @@ export const AnalysisExperienceToggle: React.FC = () => {
     </div>
   );
 };
+
+/**
+ * Memoized: the app shell re-renders for its own state (menus, hover, the
+ * save indicator), and this has nothing to redraw for those. It reads the
+ * store itself for what it shows.
+ */
+export const AnalysisExperienceToggle = React.memo(AnalysisExperienceToggleView);

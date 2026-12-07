@@ -159,7 +159,7 @@ export function normalizeStoredSettings(parsed: unknown): Partial<GameSettings> 
       'showLastNMistakes', 'mistakeThreshold', 'animPvTimeSeconds', 'animPvMoves',
       'trainerLowVisits', 'katagoVisits', 'katagoFastVisits', 'katagoMaxTimeMs',
       'katagoBatchSize', 'katagoMaxChildren', 'katagoTopK', 'katagoWideRootNoise',
-      'katagoRootPolicyTemperature', 'katagoAnalysisPvLen',
+      'katagoRootPolicyTemperature', 'katagoAnalysisPvLen', 'aiThinkTimeMs',
     ] as const satisfies ReadonlyArray<keyof GameSettings>;
     const numericFields = parsed as Record<string, unknown>;
     for (const key of numericSettings) {
@@ -273,9 +273,12 @@ export const defaultSettings: GameSettings = {
   setupPositionMove: 100,
   setupPositionAdvantage: 20,
   timerSound: true,
+  // No clock until a player asks for one in New Game or Settings: a 30 s x 5
+  // byo-yomi used to be on from the start, so the gentle first 9x9 game ran
+  // against it and every loaded pro game showed one.
   timerMainTimeMinutes: 0,
   timerByoLengthSeconds: 30,
-  timerByoPeriods: 5,
+  timerByoPeriods: 0,
   timerMinimalUseSeconds: 0,
   showLastNMistakes: 3,
   mistakeThreshold: 3.0,
@@ -333,6 +336,7 @@ export const defaultSettings: GameSettings = {
   teachNumUndoPrompts: [1, 1, 1, 0.5, 0, 0],
 
   aiStrategy: 'rank',
+  aiThinkTimeMs: 0,
   aiHandicapAutomatic: true,
   aiHandicapPda: 0,
   aiRankKyu: 4.0,

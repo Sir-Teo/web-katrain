@@ -2,19 +2,19 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { MenuDrawer } from '../src/components/layout/MenuDrawer';
-import type { LibraryFile } from '../src/utils/library';
+import type { RecentGame } from '../src/utils/recentGames';
 
-const recentFile: LibraryFile = {
+const recentFile: RecentGame = {
   id: 'recent-1',
-  type: 'file',
   name: 'Teaching Game',
-  parentId: null,
   createdAt: Date.UTC(2026, 0, 1),
   updatedAt: Date.UTC(2026, 0, 2, 12, 30),
   sgf: '(;GM[1]SZ[19])',
   moveCount: 42,
   size: 1536,
   metadata: {},
+  contentHash: 'teaching-game',
+  libraryFileId: null,
 };
 
 /**
@@ -82,7 +82,7 @@ describe('MenuDrawer', () => {
       />,
     );
 
-    expect(html).toContain('Save Copy to Library');
+    expect(html).toContain('Save copy to library');
     expect(html).toContain('Ctrl+Shift+S');
   });
 

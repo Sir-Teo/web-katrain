@@ -31,10 +31,10 @@ import { getHorizontalSwipeNavigationAction } from '../utils/swipeNavigation';
 import { buildStonePlacementGrid } from '../utils/stonePlacementMove';
 import { getMoveAnimation } from '../utils/moveAnimation';
 import { getPunishQuizPrompt, gradePunishGuess, punishQuizPromptText, punishQuizVerdictText } from '../utils/punishQuiz';
-import { DRILL_EVALUATING_TEXT, drillPromptText, drillRevealText, drillSummaryText, drillVerdictText } from '../utils/mistakeDrill';
+import { drillEvaluatingText, drillPromptText, drillRevealText, drillSummaryText, drillVerdictText } from '../utils/mistakeDrill';
 import { currentGuidedReviewMoment, isGuidedReviewAsking } from '../utils/guidedReview';
 import { classifyNodeMoveQuality, describeMoveQuality } from '../utils/moveQuality';
-import { GuidedReviewOverlay } from './GuidedReviewCard';
+import { GameReviewOffer, GuidedReviewOverlay } from './GuidedReviewCard';
 import { MoveQualityIcon } from './MoveQualityIcon';
 import { isReadFirstHiding } from '../utils/readFirst';
 import { getEffectiveEvalThresholds, getEffectiveMistakeThreshold } from '../utils/studentLevel';
@@ -72,10 +72,12 @@ import { getActiveChild, findCurrentLineNodeByPlayedMoves } from '../utils/branc
 import { fuzzyStoneOffset } from '../utils/fuzzyPlacement';
 import { formatBoardMoveLabel, parseGtpMove } from '../lib/gtp';
 import { setTimedNotification, type TimedNotificationType } from '../utils/timedNotification';
-import { getTapConfirmAction, TAP_CONFIRM_TIMEOUT_MS, type TapConfirmPoint } from '../utils/tapConfirm';
+import { scheduleThemeRepaint } from '../utils/canvasThemeRepaint';
+import { claimTapConfirmHint, getTapConfirmAction, TAP_CONFIRM_TIMEOUT_MS, type TapConfirmPoint } from '../utils/tapConfirm';
+import { getLocalStorage } from '../utils/storage';
 import { playNavigationHaptic, playStoneHaptic } from '../utils/haptics';
 import { getResizeObserverConstructor } from '../utils/resizeObserver';
-import { getBoardTooltipPlacement } from '../utils/boardTooltipPlacement';
+import { PlayedStoneTooltip } from './PlayedStoneTooltip';
 import { CandidateMoveTooltip } from './CandidateMoveTooltip';
 import { useResolvedUiTheme } from '../hooks/useResolvedUiTheme';
 import {
@@ -86,6 +88,8 @@ import {
 } from '../utils/boardKeyboardNavigation';
 import { boardToQaString, countBoardStones } from '../utils/boardQaSnapshot';
 import { computeTerritorySwing, hasVisibleSwing, resolveSwingBaseline, swingAlpha } from '../utils/territorySwing';
+import { moveHistoryToArray } from '../utils/moveHistory';
+import { useT } from '../i18n/useT';
 
 const OWNERSHIP_COLORS = {
   black: [0.0, 0.0, 0.1, 0.75],
@@ -224,6 +228,8 @@ interface GoBoardProps {
   onToggleDeadStone?: (x: number, y: number) => void;
   /** Lets the guided review's finish screen hand over to the full report. */
   onOpenGameReport?: () => void;
+  /** "Review game", for the offer the board makes after an SGF is loaded. */
+  onReviewGame?: () => void;
 }
 
 type EditDragState = {
@@ -252,7 +258,7 @@ const ACTIVE_COORDINATE_STYLE: React.CSSProperties = {
   fontWeight: 900,
 };
 
-export const GoBoard: React.FC<GoBoardProps> = ({
+const GoBoardView: React.FC<GoBoardProps> = ({
   hoveredMove,
   onHoverMove,
   pvUpToMove,
@@ -266,7 +272,9 @@ export const GoBoard: React.FC<GoBoardProps> = ({
   deadStones,
   onToggleDeadStone,
   onOpenGameReport,
+  onReviewGame,
 }) => {
+  const t = useT();
   const {
     board,
     playMove,
@@ -305,6 +313,8 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     readFirst,
     guidedReview,
     answerGuidedReview,
+    reviewOffered,
+    dismissReviewOffer,
   } = useGameStore(
     (state) => ({
       board: state.board,
@@ -344,6 +354,8 @@ export const GoBoard: React.FC<GoBoardProps> = ({
       readFirst: state.readFirst,
       guidedReview: state.guidedReview,
       answerGuidedReview: state.answerGuidedReview,
+      reviewOffered: state.reviewOffer !== null && state.reviewOffer === state.rootNode.id,
+      dismissReviewOffer: state.dismissReviewOffer,
     }),
     shallow
   );
@@ -588,38 +600,15 @@ export const GoBoard: React.FC<GoBoardProps> = ({
   const resolvedUiTheme = useResolvedUiTheme(settings.uiTheme);
   const [canvasThemeVersion, setCanvasThemeVersion] = useState(0);
 
-  useEffect(() => {
-    // Theme changes often happen under a blurred modal or tools sheet. Some
-    // accelerated canvas implementations clear their backing stores when that
-    // composited surface is removed, so repaint after the surface has closed.
-    let frame: number | null = null;
-    let observer: MutationObserver | null = null;
-    const repaint = () => {
-      if (frame !== null) return;
-      frame = window.requestAnimationFrame(() => {
-        frame = window.requestAnimationFrame(() => {
-          setCanvasThemeVersion((version) => version + 1);
-        });
-      });
-    };
-    const repaintWhenClear = () => {
-      if (document.querySelector('[role="dialog"]')) return;
-      observer?.disconnect();
-      repaint();
-    };
-
-    repaintWhenClear();
-    if (frame === null) {
-      observer = new MutationObserver(repaintWhenClear);
-      observer.observe(document.body, { childList: true, subtree: true });
-    }
-
-    return () => {
-      observer?.disconnect();
-      if (frame !== null) window.cancelAnimationFrame(frame);
-    };
-  }, [resolvedUiTheme]);
+  useEffect(() => scheduleThemeRepaint({
+    doc: document,
+    frames: window,
+    Observer: typeof MutationObserver === 'undefined' ? null : MutationObserver,
+    repaint: () => setCanvasThemeVersion((version) => version + 1),
+  }), [resolvedUiTheme]);
   const [pendingTap, setPendingTap] = useState<TapConfirmPoint | null>(null);
+  // The ghost stone the one-time "Tap again to place" label belongs to.
+  const [tapHintFor, setTapHintFor] = useState<TapConfirmPoint | null>(null);
   const [isKeyboardCursorActive, setIsKeyboardCursorActive] = useState(false);
   const boardPointerFocusRef = useRef(false);
 
@@ -871,26 +860,27 @@ export const GoBoard: React.FC<GoBoardProps> = ({
   const boardTexture = boardTheme.board.texture;
 
   // Derived from moveHistory or currentNode from store
-  const lastMove = moveHistory.length > 0 ? moveHistory[moveHistory.length - 1] : null;
+  const lastMove = moveHistory.at(-1) ?? null;
+  const moves = useMemo(() => moveHistoryToArray(moveHistory), [moveHistory]);
 
   const moveNumbers = useMemo(() => {
     if (!settings.showMoveNumbers) return null;
     const grid: Array<Array<number | null>> = Array.from({ length: boardSize }, () =>
       Array<number | null>(boardSize).fill(null)
     );
-    for (let i = 0; i < moveHistory.length; i++) {
-      const m = moveHistory[i]!;
+    for (let i = 0; i < moves.length; i++) {
+      const m = moves[i]!;
       if (m.x < 0 || m.y < 0) continue;
       grid[m.y]![m.x] = i + 1;
     }
     return grid;
-  }, [boardSize, moveHistory, settings.showMoveNumbers]);
+  }, [boardSize, moves, settings.showMoveNumbers]);
 
   // Always-on grid of the move number that placed the stone at each point,
   // independent of the move-number display toggle (drives modifier-click jump).
   const placementGrid = useMemo(
-    () => buildStonePlacementGrid(moveHistory, boardSize),
-    [moveHistory, boardSize]
+    () => buildStonePlacementGrid(moves, boardSize),
+    [moves, boardSize]
   );
 
   // Add PV hangs children on this same node in place, so the tree's version,
@@ -910,7 +900,10 @@ export const GoBoard: React.FC<GoBoardProps> = ({
    * last move: an icon on every dotted stone would bury the board.
    */
   const playedMoveQuality = useMemo(() => {
+    // The node's analysis changes in place: with every progress report (the
+    // live result) and when the search settles (the tree's version).
     void treeVersion;
+    void visibleAnalysis;
     if (!hasAnalysisOverlay || !settings.analysisShowEval || settings.showLastNMistakes === 0) return null;
     const move = currentNode.move;
     if (!move || move.x < 0 || move.y < 0 || board[move.y]?.[move.x] !== move.player) return null;
@@ -927,6 +920,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     settings.showLastNMistakes,
     showEvalDotsForPlayer,
     treeVersion,
+    visibleAnalysis,
   ]);
 
   const analysisHintMoves = useMemo(
@@ -2125,6 +2119,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
 
     setCursorPt(pt);
     setPendingTap(confirmAction.pending);
+    if (claimTapConfirmHint(getLocalStorage())) setTapHintFor(confirmAction.pending);
     schedulePendingTapClear();
   };
 
@@ -2530,7 +2525,10 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     }
     const ctx = setupOverlayCanvas(canvas);
     if (!ctx) return;
+    // The last move's dot reads this node's analysis, which progress reports
+    // replace before the search settles and the tree's version moves.
     void treeVersion;
+    void visibleAnalysis;
 
     const dotImg = dotImageRef.current;
     let node: GameNode | null = currentNode;
@@ -2650,6 +2648,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     toDisplay,
     dotTextureVersion,
     treeVersion,
+    visibleAnalysis,
   ]);
 
   useEffect(() => {
@@ -3042,6 +3041,12 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     return moves;
   }, [boardSize, hoveredMove, pvOverlayEnabled, pvUpToMove, currentPlayer, toDisplay]);
 
+  // Where the hovered line's stones sit, for the tooltip to keep off them.
+  const pvMovePoints = useMemo(
+    () => pvMoves.map((move) => ({ x: originX + move.x * cellSize, y: originY + move.y * cellSize })),
+    [cellSize, originX, originY, pvMoves]
+  );
+
   useEffect(() => {
     const canvas = pvCanvasRef.current;
     const container = boardSnapshotRef.current ?? containerRef.current;
@@ -3156,12 +3161,20 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     if (board[pendingTap.y]?.[pendingTap.x]) return null;
     const d = toDisplay(pendingTap.x, pendingTap.y);
     const size = Math.max(22, Math.min(34, cellSize * 0.72));
-    return {
-      left: originX + d.x * cellSize + cellSize * 0.18,
-      top: originY + d.y * cellSize - cellSize * 0.82,
-      size,
-    };
-  }, [board, cellSize, currentPlayer, originX, originY, pendingTap, toDisplay]);
+    const left = originX + d.x * cellSize + cellSize * 0.18;
+    const top = originY + d.y * cellSize - cellSize * 0.82;
+    // The one-time label sits above the check mark, or under the stone when
+    // the point is on the top rows; it hangs off whichever side of the point
+    // has more board.
+    const hint = tapHintFor === pendingTap
+      ? {
+          top: top > 30 ? top - 28 : originY + d.y * cellSize + cellSize * 0.6,
+          left: d.x < boardSize / 2 ? Math.max(4, originX + d.x * cellSize - cellSize * 0.5) : undefined,
+          right: d.x < boardSize / 2 ? undefined : Math.max(4, boardWidth - (left + size)),
+        }
+      : null;
+    return { left, top, size, hint };
+  }, [board, boardSize, boardWidth, cellSize, currentPlayer, originX, originY, pendingTap, tapHintFor, toDisplay]);
 
   const keyboardCursorMarker = useMemo(() => {
     if (!isKeyboardCursorActive || !cursorPt) return null;
@@ -3294,9 +3307,9 @@ export const GoBoard: React.FC<GoBoardProps> = ({
           const best = currentNode.analysis?.moves?.find((move) => move.order === 0) ?? currentNode.analysis?.moves?.[0];
           const marks: Array<{ key: string; x: number; y: number; label: string; tone: 'best' | 'played' }> = [];
           if (best && best.x >= 0 && best.y >= 0) {
-            marks.push({ key: 'best', x: best.x, y: best.y, label: 'Engine', tone: 'best' });
+            marks.push({ key: 'best', x: best.x, y: best.y, label: t('drill.mark.engine'), tone: 'best' });
           }
-          marks.push({ key: 'played', x: drillMistake.played.x, y: drillMistake.played.y, label: 'Played', tone: 'played' });
+          marks.push({ key: 'played', x: drillMistake.played.x, y: drillMistake.played.y, label: t('drill.mark.played'), tone: 'played' });
           return marks.map((mark) => {
             const d = toDisplay(mark.x, mark.y);
             return (
@@ -3331,7 +3344,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
                 height: cellSize * 0.92,
               }}
             >
-              <span className="drill-mark-label">You</span>
+              <span className="drill-mark-label">{t('drill.mark.you')}</span>
             </div>
           );
         })()}
@@ -3348,9 +3361,9 @@ export const GoBoard: React.FC<GoBoardProps> = ({
             if (existing) existing.labels.push(label);
             else marks.set(key, { x: point.x, y: point.y, labels: [label], tone });
           };
-          add(guidedMoment.best, 'Engine', 'best');
-          add(guidedMoment.played, 'Played', 'played');
-          if (guidedAnswer.guess) add(guidedAnswer.guess, 'You', 'guess');
+          add(guidedMoment.best, t('drill.mark.engine'), 'best');
+          add(guidedMoment.played, t('drill.mark.played'), 'played');
+          if (guidedAnswer.guess) add(guidedAnswer.guess, t('drill.mark.you'), 'guess');
           return [...marks.entries()].map(([key, mark]) => {
             const d = toDisplay(mark.x, mark.y);
             return (
@@ -3407,6 +3420,16 @@ export const GoBoard: React.FC<GoBoardProps> = ({
           </div>
         )}
 
+        {/* After an SGF is loaded: the offer to review it (see loadGame). */}
+        {reviewOffered && !guidedReview && !mistakeDrill && !isEditMode && !scoringMode && (
+          <div className="absolute left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1rem)] max-w-[34rem] bottom-3" {...OVERLAY_EVENT_GUARDS}>
+            <GameReviewOffer
+              onReview={() => (onReviewGame ? onReviewGame() : useGameStore.getState().startGuidedReview())}
+              onDismiss={dismissReviewOffer}
+            />
+          </div>
+        )}
+
         {/* Mistake drill chip */}
         {mistakeDrill && !isEditMode && !scoringMode && (
           /* The chip covers part of the board, so put it on the half the
@@ -3431,41 +3454,41 @@ export const GoBoard: React.FC<GoBoardProps> = ({
             <div className="ui-panel border rounded-lg shadow-xl pl-3 pr-1 py-1.5 text-xs font-semibold flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="min-w-0 flex-1 basis-48" role="status">
                 {mistakeDrill.phase === 'done'
-                  ? drillSummaryText(mistakeDrill.solvedIds.length, mistakeDrill.mistakes.length)
+                  ? drillSummaryText(mistakeDrill.solvedIds.length, mistakeDrill.mistakes.length, t.locale)
                   : !drillOnThisPosition
-                    ? `Drill paused at position ${mistakeDrill.index + 1} of ${mistakeDrill.mistakes.length}.`
+                    ? t('drill.paused', { index: mistakeDrill.index + 1, total: mistakeDrill.mistakes.length })
                     : mistakeDrill.phase === 'asking'
                       ? mistakeDrill.pendingGuess
-                        ? DRILL_EVALUATING_TEXT
-                        : drillPromptText(drillMistake!, mistakeDrill.index, mistakeDrill.mistakes.length)
+                        ? drillEvaluatingText(t.locale)
+                        : drillPromptText(drillMistake!, mistakeDrill.index, mistakeDrill.mistakes.length, t.locale)
                       : mistakeDrill.revealed
-                        ? drillRevealText(drillMistake!, currentNode)
-                        : drillVerdictText(mistakeDrill.verdict!)}
+                        ? drillRevealText(drillMistake!, currentNode, t.locale)
+                        : drillVerdictText(mistakeDrill.verdict!, t.locale)}
                 {/* Said once, where the miss is read, so the player knows the
                     position will come back rather than wondering where it went. */}
-                {drillAnswered && mistakeDrill.savedForPractice ? ' Saved to Practice.' : null}
+                {drillAnswered && mistakeDrill.savedForPractice ? `${t.sentenceGap}${t('drill.saved')}` : null}
               </span>
               {/* One group, so the actions wrap together instead of leaving the
                   close button stranded on a row of its own. */}
               <span className="ml-auto flex shrink-0 items-center gap-1">
               {mistakeDrill.phase !== 'done' && !drillOnThisPosition && (
                 <button type="button" className={DRILL_ACTION_CLASS} onClick={resumeMistakeDrill}>
-                  Resume
+                  {t('review.action.resume')}
                 </button>
               )}
               {drillAsking && (
                 <button type="button" className={DRILL_ACTION_CLASS} onClick={revealMistakeDrill}>
-                  Show me
+                  {t('review.action.showMe')}
                 </button>
               )}
               {drillAnswered && (
                 <button type="button" className={DRILL_ACTION_CLASS} onClick={advanceMistakeDrill}>
-                  {mistakeDrill.index + 1 >= mistakeDrill.mistakes.length ? 'Finish' : 'Next'}
+                  {mistakeDrill.index + 1 >= mistakeDrill.mistakes.length ? t('review.action.finish') : t('review.action.next')}
                 </button>
               )}
               <button
                 type="button"
-                aria-label="End mistake drill"
+                aria-label={t('drill.end')}
                 className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface)] hover:text-[var(--ui-text)] desktop-shell:h-8 desktop-shell:w-8"
                 onClick={stopMistakeDrill}
               >
@@ -3647,6 +3670,21 @@ export const GoBoard: React.FC<GoBoardProps> = ({
             <FaCheck size={Math.max(10, pendingTapMarker.size * 0.48)} aria-hidden="true" />
           </div>
         )}
+        {pendingTapMarker?.hint && (
+          <div
+            className="absolute pointer-events-none whitespace-nowrap rounded-full bg-[var(--ui-panel)] px-2.5 py-1 text-xs font-semibold text-[var(--ui-text)] shadow-[0_6px_18px_rgba(0,0,0,0.3)] ring-1 ring-[var(--ui-border)]"
+            data-tap-confirm-hint="true"
+            role="status"
+            style={{
+              top: pendingTapMarker.hint.top,
+              left: pendingTapMarker.hint.left,
+              right: pendingTapMarker.hint.right,
+              zIndex: 23,
+            }}
+          >
+            Tap again to place
+          </div>
+        )}
 
         {keyboardCursorMarker && (
           <div
@@ -3810,23 +3848,15 @@ export const GoBoard: React.FC<GoBoardProps> = ({
         {hoveredStoneMoveNumber !== null && !(hasAnalysisOverlay && hoveredMove) && cursorPt && (
           (() => {
             const d = toDisplay(cursorPt.x, cursorPt.y);
-            const placement = getBoardTooltipPlacement({
-              anchorX: originX + d.x * cellSize,
-              anchorY: originY + d.y * cellSize,
-              boardWidth,
-              boardHeight,
-              cellSize,
-            });
             return (
-              <div
-                className="absolute z-20 bg-[var(--ui-panel)] text-[var(--ui-text)] text-xs px-2 py-1 rounded-lg shadow-xl pointer-events-none border border-[var(--ui-border-strong)] w-max"
-                style={{
-                  left: placement.left,
-                  top: placement.top,
-                  transform: placement.transform,
-                  maxWidth: placement.maxWidth,
-                }}
-                data-stone-move-tooltip={hoveredStoneMoveNumber}
+              <PlayedStoneTooltip
+                boardRef={boardSnapshotRef}
+                anchorX={originX + d.x * cellSize}
+                anchorY={originY + d.y * cellSize}
+                cellSize={cellSize}
+                boardWidth={boardWidth}
+                boardHeight={boardHeight}
+                moveNumber={hoveredStoneMoveNumber}
               >
                 <span className="font-semibold whitespace-nowrap">Move {hoveredStoneMoveNumber}</span>
                 {/* Spaces between the parts stay outside the nowrap spans: they
@@ -3845,7 +3875,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
                 )}
                 {' '}
                 <span className="ui-text-faint whitespace-nowrap">· Alt-click to jump</span>
-              </div>
+              </PlayedStoneTooltip>
             );
           })()
         )}
@@ -3853,8 +3883,15 @@ export const GoBoard: React.FC<GoBoardProps> = ({
       </div>
       {hasAnalysisOverlay && hoverFromHoveringPointer && hoveredMove && hoveredMove.x >= 0 && hoveredMove.y >= 0 && (() => {
         const point = toDisplay(hoveredMove.x, hoveredMove.y);
-        return <CandidateMoveTooltip boardRef={boardSnapshotRef} anchorX={originX + point.x * cellSize} anchorY={originY + point.y * cellSize} cellSize={cellSize} boardSize={boardSize} move={hoveredMove} pvScrollHint={pvScrollHint} />;
+        return <CandidateMoveTooltip boardRef={boardSnapshotRef} anchorX={originX + point.x * cellSize} anchorY={originY + point.y * cellSize} cellSize={cellSize} boardSize={boardSize} move={hoveredMove} pvScrollHint={pvScrollHint} pvPoints={pvMovePoints} />;
       })()}
     </div>
   );
 };
+
+/**
+ * Memoized: the app shell re-renders for its own state (menus, hover, the
+ * save indicator), and this has nothing to redraw for those. It reads the
+ * store itself for what it shows.
+ */
+export const GoBoard = React.memo(GoBoardView);

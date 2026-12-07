@@ -85,3 +85,89 @@ export function buildKifuDiagrams(moveNodes: GameNode[], movesPerDiagram: MovesP
 
   return diagrams;
 }
+
+/** A move of a continuation that could not be drawn where it was played. */
+type ContinuationRepeat = {
+  move: number;
+  /** The number already on that point, or its coordinate when a stone of the position sits there. */
+  at: number | string;
+};
+
+export type ContinuationDiagram = {
+  /** The position before the move, with every drawable move of the line placed on it. */
+  board: BoardState;
+  /** Numbered stones, 1 for the line's first move. */
+  markers: KifuDiagramMarker[];
+  repeats: ContinuationRepeat[];
+  /** Moves of the line that were passes, by number. */
+  passes: number[];
+  /** How many moves of the line the diagram numbers. */
+  shown: number;
+};
+
+/** How many moves of a suggested line a printed diagram numbers. */
+export const CONTINUATION_DIAGRAM_MOVES = 12;
+
+const COLUMNS = 'ABCDEFGHJKLMNOPQRST';
+
+function parseLinePoint(label: string, size: number): { x: number; y: number } | 'pass' | null {
+  const text = label.trim().toUpperCase();
+  if (text === 'PASS') return 'pass';
+  const match = /^([A-HJ-T])(\d{1,2})$/.exec(text);
+  if (!match) return null;
+  const x = COLUMNS.indexOf(match[1]!);
+  const y = size - Number(match[2]);
+  if (x < 0 || x >= size || y < 0 || y >= size) return null;
+  return { x, y };
+}
+
+/**
+ * The engine's suggested line drawn the way a printed kifu draws a variation:
+ * the position before the move, the line's moves as numbered stones starting
+ * with `firstPlayer`, and no stones lifted for captures. A move onto a point
+ * that already holds one of the line's numbers, or a stone of the position (a
+ * capture retaken), gets no stone of its own and is listed as a repeat for the
+ * caption -- "7 at 3" -- as `buildKifuDiagrams` does for a game.
+ *
+ * `moves` are GTP coordinates; the line ends at the first one that cannot be
+ * read on this board.
+ */
+export function buildContinuationDiagram(args: {
+  board: BoardState;
+  firstPlayer: Player;
+  moves: readonly string[];
+  maxMoves?: number;
+}): ContinuationDiagram {
+  const size = args.board.length;
+  const board = args.board.map((row) => [...row]);
+  const markers: KifuDiagramMarker[] = [];
+  const repeats: ContinuationRepeat[] = [];
+  const passes: number[] = [];
+  const numberAt = new Map<string, number>();
+  const limit = Math.max(0, Math.min(args.moves.length, args.maxMoves ?? CONTINUATION_DIAGRAM_MOVES));
+  let player = args.firstPlayer;
+  let shown = 0;
+  for (let i = 0; i < limit; i++) {
+    const point = parseLinePoint(args.moves[i]!, size);
+    if (point === null) break;
+    const moveNumber = i + 1;
+    shown = moveNumber;
+    if (point === 'pass') {
+      passes.push(moveNumber);
+    } else {
+      const key = `${point.x},${point.y}`;
+      const already = numberAt.get(key);
+      if (already !== undefined) {
+        repeats.push({ move: moveNumber, at: already });
+      } else if (board[point.y]?.[point.x]) {
+        repeats.push({ move: moveNumber, at: `${COLUMNS[point.x]}${size - point.y}` });
+      } else {
+        numberAt.set(key, moveNumber);
+        board[point.y]![point.x] = player;
+        markers.push({ x: point.x, y: point.y, text: String(moveNumber), player });
+      }
+    }
+    player = player === 'black' ? 'white' : 'black';
+  }
+  return { board, markers, repeats, passes, shown };
+}

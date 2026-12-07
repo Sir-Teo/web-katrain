@@ -6,6 +6,9 @@
   KataGo, and how accuracy is checked.
 - [Development](development.md): setup, every script, browser checks,
   troubleshooting.
+- [Runtime decision](runtime-decision.md): TensorFlow.js against ONNX Runtime
+  Web, measured; why the engine stays on TensorFlow.js for now, and what to
+  measure on GPUs next.
 - [Deployment](deployment.md): static hosting, base paths, headers, model tiers,
   the service worker.
 - [Translations](translations.md): the message layer, what is translated, and

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { en } from '../src/i18n/messages/en';
+import { detectBrowserLocale } from '../src/utils/locales';
 
 const read = (path: string) => readFileSync(path, 'utf8');
 
@@ -90,10 +91,13 @@ describe('mobile landmarks', () => {
 });
 
 describe('document language default', () => {
-  it('starts in English rather than guessing from the browser', () => {
-    // The UI is English throughout; a French browser marked it lang="fr".
+  it('guesses only a language the app is written in, and never over a stored choice', () => {
+    // A French browser once marked the English UI lang="fr". The first visit
+    // now follows the browser only into a translated language, and a stored
+    // setting is spread over the guess.
+    expect(detectBrowserLocale(['fr-FR', 'de'])).toBe('en');
+    expect(detectBrowserLocale(['ja-JP'])).toBe('ja');
     const store = read('src/store/gameStore.ts');
-    expect(store).toMatch(/const initialSettings: GameSettings = \{\s*\.\.\.defaultSettings,[\s\S]{0,400}appLocale: 'en',/);
-    expect(store).not.toContain('appLocale: getPreferredAppLocaleId()');
+    expect(store).toMatch(/appLocale: detectBrowserLocale\(readBrowserLanguages\(\)\),\s*\.\.\.\(loadStoredSettings\(\) \?\? \{\}\),/);
   });
 });

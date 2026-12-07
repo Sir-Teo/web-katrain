@@ -64,12 +64,12 @@ describe('createWarmableLazy', () => {
   });
 });
 
-describe('the warm list in Layout', () => {
+describe('the warm list of dialog chunks', () => {
   it('covers every dialog that was made warmable', async () => {
     // A dialog wired through createWarmableLazy but left out of the list is
     // the worst of both: it still carries the wrapper, and it still opens in
     // ~300ms because nothing ever warms it. Nothing else would notice.
-    const layout = (await import('node:fs')).readFileSync('src/components/Layout.tsx', 'utf8');
+    const layout = (await import('node:fs')).readFileSync('src/components/layout/dialogChunks.ts', 'utf8');
 
     const declared = [...layout.matchAll(/const (\w+Chunk) = createWarmableLazy\(/g)].map((m) => m[1]!);
     expect(declared.length).toBeGreaterThan(10);
@@ -86,7 +86,7 @@ describe('the warm list in Layout', () => {
   it('warms the cheapest chunks first', async () => {
     // Idle time is not guaranteed to last. Stopping partway should leave the
     // most dialogs ready, not the most bytes fetched.
-    const layout = (await import('node:fs')).readFileSync('src/components/Layout.tsx', 'utf8');
+    const layout = (await import('node:fs')).readFileSync('src/components/layout/dialogChunks.ts', 'utf8');
     const listStart = layout.indexOf('const WARMED_DIALOG_CHUNKS');
     const list = layout.slice(listStart, layout.indexOf('];', listStart));
     const order = [...list.matchAll(/name: '(\w+)'/g)].map((m) => m[1]!);

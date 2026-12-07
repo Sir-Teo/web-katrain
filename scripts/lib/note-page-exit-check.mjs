@@ -59,7 +59,7 @@ export async function assertNotePageExit(devtoolsPort, appUrl, runDir, screensho
             await wait(`document.querySelector('[data-note-editor]').value===${JSON.stringify(text)}`);
           }
         };
-        const snapshot = 'JSON.parse(localStorage.getItem("web-katrain:auto_saved_game:v1")??"null")?.sgf';
+        const snapshot = 'JSON.parse(localStorage.getItem("web-katrain:tab_auto_saved_game."+sessionStorage.getItem("web-katrain:tab_id:v1")+":v1")??"null")?.sgf';
         const restore = async expected => {
           await wait('!!document.querySelector("#auto-save-recovery-title")');
           await click(`[...document.querySelectorAll('button')].find(e=>e.textContent.trim()==='Restore Game')`);
@@ -120,7 +120,7 @@ export async function assertNotePageExit(devtoolsPort, appUrl, runDir, screensho
             await edit('Rapid background draft');
             const hidden = await evaluate(cdp, `(()=>{
               const original=Storage.prototype.setItem;window.noteExitWrites=0;
-              Storage.prototype.setItem=function(k,v){if(k==='web-katrain:auto_saved_game:v1')noteExitWrites++;return original.call(this,k,v)};
+              Storage.prototype.setItem=function(k,v){if(k.startsWith('web-katrain:tab_auto_saved_game.'))noteExitWrites++;return original.call(this,k,v)};
               Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'});
               document.dispatchEvent(new Event('visibilitychange'));
               window.dispatchEvent(new Event('pagehide'));

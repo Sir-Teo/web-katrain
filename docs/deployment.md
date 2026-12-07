@@ -64,7 +64,10 @@ Strong; the service worker keeps each reader to one.
 Production registers `sw.js` after load; development does not. It precaches:
 
 - the app shell, manifest and PWA icons (not the manifest screenshots);
-- the analysis worker and the small default model;
+- the analysis worker, the chunks it imports on demand (one per TensorFlow.js
+  backend, and pako), and the small default model. The build names the worker
+  and its chunks in `index.html` (`web-katrain-offline-worker` and
+  `web-katrain-offline-engine-chunk` meta tags), since their names are hashed;
 - one TensorFlow.js WASM build, `tfjs-backend-wasm-threaded-simd.wasm`: an
   offline launch is always a controlled, isolated page, so that is the build it
   asks for;

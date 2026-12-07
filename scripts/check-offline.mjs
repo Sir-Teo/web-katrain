@@ -285,6 +285,14 @@ async function main({ coldStart }) {
     })()`);
     assert.equal(workers.length, 1, 'The build must identify its offline engine worker');
     assert.ok(workers.every(worker => worker.cached), 'The engine worker is missing from the first-visit cache');
+    // The worker imports its TensorFlow.js backends and pako on demand.
+    const chunks = await evaluate(cdp, `(async()=>{
+      const urls=[...document.querySelectorAll('meta[name=web-katrain-offline-engine-chunk]')].map(e=>new URL(e.content,location.href).href);
+      return Promise.all(urls.map(async url=>({url,cached:!!await caches.match(url)})));
+    })()`);
+    assert.ok(chunks.length > 0, 'The build must identify the chunks its engine worker imports');
+    const uncached = chunks.filter(chunk => !chunk.cached).map(chunk => chunk.url);
+    assert.deepEqual(uncached, [], 'Engine chunks are missing from the first-visit cache');
     if (coldStart) {
       assert.deepEqual(await evaluate(cdp, 'offlineCheckTrace.workers'), [], 'The cold fixture already started a worker');
       assert.deepEqual(await evaluate(cdp, 'offlineCheckTrace.requests'), []);
@@ -302,14 +310,11 @@ async function main({ coldStart }) {
     }
     network = await configureOffline(cdp, debugPort, `http://127.0.0.1:${controlServer.address().port}/network-control`);
     assert.equal(controlRequests, 1);
-    // This private fixture owns the generated game and explicitly restores its
-    // recovery after accepting the browser's unsaved-game warning.
+    // The warm run analysed an empty board online. Analysis is not unsaved
+    // work, so the reload offers no recovery: it once did, because analysis
+    // marked the game changed, and this check restored that "game".
     await navigate(cdp, url, 15_000, { acceptBeforeUnload: true });
     await wait(cdp, '!!document.querySelector("[data-board-snapshot=true]")');
-    if (!coldStart) {
-      await wait(cdp, '!!document.querySelector("#auto-save-recovery-title")');
-      await click(cdp, `[...document.querySelectorAll('button')].find(e=>e.textContent.trim()==='Restore Game')`);
-    }
     await wait(cdp, '!document.querySelector("[role=dialog]")&&!history.state?.webKatrainOverlay');
     assert.equal(await evaluate(cdp, 'crossOriginIsolated'), true, 'The service worker did not isolate the offline page');
     const before = await evaluate(cdp, 'document.querySelector("[data-board-snapshot]").dataset.boardStones');
@@ -325,11 +330,13 @@ async function main({ coldStart }) {
     await wait(cdp, `document.querySelector('[data-board-snapshot]').dataset.boardStones!==${JSON.stringify(before)}`);
     const offline = await analyzePosition(cdp, 1);
     assert.equal(offline.request.player, 'white');
+    // Long after the launch's recovery check: still nothing offered.
+    assert.equal(await evaluate(cdp, '!!document.querySelector("#auto-save-recovery-title")'), false, 'An analysed, unchanged board was offered for recovery');
     await network.verify();
     assert.equal(controlRequests, 1, 'An offline fetch reached the control server');
     const failed = await evaluate(cdp, `performance.getEntriesByType('resource').filter(e=>e.responseStatus===0).map(e=>new URL(e.name).pathname)`);
     assert.deepEqual(failed, [], `Requests failed offline: ${JSON.stringify(failed)}`);
-    console.log(`Offline check passed: ${coldStart ? 'first-ever analysis' : 'restored game'}, cached board and a fresh ${offline.result.visits}-visit threaded WASM result for White on an isolated page`);
+    console.log(`Offline check passed: ${coldStart ? 'first-ever analysis' : 'reload after online analysis'}, cached board and a fresh ${offline.result.visits}-visit threaded WASM result for White on an isolated page`);
   } catch (error) {
     if (cdp) console.error('Offline UI:', await evaluate(cdp, `(()=>({
       dialogs:[...document.querySelectorAll('[role=dialog]')].map(e=>e.getAttribute('aria-labelledby')),
@@ -343,7 +350,14 @@ async function main({ coldStart }) {
     await stopChrome(chrome);
     server.close();
     controlServer.close();
-    fs.rmSync(runDir, { recursive: true, force: true });
+    // Chrome's helper processes can still be writing the profile after the
+    // browser exits (ENOTEMPTY). A leftover temporary folder is no reason to
+    // fail a check, or to hide the error of one that did.
+    try {
+      fs.rmSync(runDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch (error) {
+      console.warn(`Could not remove ${runDir}: ${error.code ?? error.message}`);
+    }
   }
 }
 

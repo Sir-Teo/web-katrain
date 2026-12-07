@@ -69,10 +69,14 @@ async function main() {
         errors.push(details.exception?.description ?? details.text);
       }
     });
+    // A searching bot: the AI-move check stops a search in flight, and the
+    // default policy bot ('rank') answers with one evaluation, too fast to
+    // stop (docs/engine.md, "Analysis modes and AI").
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `
       localStorage.setItem('web-katrain:settings:v3', JSON.stringify({
         katagoVisits: 50000, katagoFastVisits: 50000, katagoMaxTimeMs: 8000,
         katagoBackend: 'wasm', soundEnabled: false, loadSgfFastAnalysis: false,
+        aiStrategy: 'default',
         gameRules: ${JSON.stringify(gameRules)},
       }));
       localStorage.setItem('web-katrain:library_open:v1', 'false');
@@ -244,7 +248,14 @@ async function main() {
     cdp?.close();
     await stopProcess(chrome);
     await stopProcess(server);
-    fs.rmSync(profile, { recursive: true, force: true });
+    // Chrome's helper processes can still be writing the profile after the
+    // browser exits (ENOTEMPTY). A leftover temporary folder is no reason to
+    // fail a check, or to hide the error of one that did.
+    try {
+      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch (error) {
+      console.warn(`Could not remove ${profile}: ${error.code ?? error.message}`);
+    }
   }
 }
 

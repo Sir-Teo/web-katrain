@@ -15,8 +15,12 @@ use a native KataGo instead ([Local KataGo](#local-katago)).
 | `featuresV7Fast.ts`, `positionInputsV7.ts` | Board to v7 input planes: history, ko, liberties, ladders, area features. |
 | `fastBoard.ts` | Compact board: legality, ko, captures, ladders, board size. |
 | `analyzeMcts.ts` | The search: PUCT, play selection, PVs, ownership. |
+| `evaluator.ts` | Network evaluation for the search: input planes, batches, read-back, root symmetries. |
+| `nnCache.ts` | Network outputs kept by their inputs, across the worker's searches. |
 | `evalV8.ts` | Post-processing of value and score outputs. |
-| `backendFallback.ts`, `backendSelfCheck.ts` | Backend order, and the WebGPU-against-CPU check. |
+| `backendModules.ts` | Loads each TensorFlow.js backend when it is first selected. |
+| `backendFallback.ts`, `backendSelfCheck.ts` | Backend order, and the WebGPU-against-WASM check. |
+| `gunzip.ts` | Unpacks `.gz` networks: `DecompressionStream`, or pako loaded on demand. |
 | `humanSlProfile.ts` | Profiles for KataGo's human network. |
 | `remoteClient.ts`, `remoteProtocol.ts`, `engineSource.ts` | Local KataGo: connection, protocol translation, which engine answers. |
 | `scripts/katago-bridge.mjs` | Runs `katago analysis` and relays it over a local WebSocket. |
@@ -30,8 +34,10 @@ offers Balanced and Strong tiers served from the site (see
 [Deployment](deployment.md#model-tiers)), a URL, or an upload (`.bin`, `.gz`,
 `.bin.gz`, up to 128 MB).
 
-The worker fetches the model, gunzips it with `pako` when needed, parses it,
-builds and warms the graph, and keeps it until the URL changes. Unsupported
+The worker fetches the model, gunzips it when needed (with the browser's
+`DecompressionStream`, or pako loaded on demand where that is missing or
+refuses the file), parses it, builds and warms the graph, and keeps it until
+the URL changes. Unsupported
 versions or block kinds fail with a visible engine error.
 
 ### Transformer nets (model version 17)
@@ -64,10 +70,28 @@ that needs measuring on real GPUs before a transformer becomes a tier.
 
 ## Backends
 
-WebGPU first, then WASM, then CPU. Before a network runs on WebGPU it is checked
-against the CPU on two positions; a GPU that computes it wrongly falls back to
-WASM. Threaded WASM needs cross-origin isolation (see
+WebGPU first, then WASM, then CPU. The worker chunk carries tfjs-core and the
+engine; each backend is a chunk of its own, imported the first time it is
+selected (`backendModules.ts`), so a session downloads only the backends it
+tries.
+
+Before a network runs on WebGPU it is checked against the same network on WASM,
+at the board size about to be used (19x19 until one is known) and at batch 1
+and the search's largest batch: TF.js picks WebGPU shaders by tensor shape, so
+a small board proves nothing about a large one. A new board size or batch is
+checked when it first comes up. The CPU is the reference only where WASM cannot
+start, and then on a board of at most 9x9. The human SL net is warmed up and
+checked the same way (at batch 1 and 10); if it fails, the whole engine moves to
+WASM. A GPU that computes a network wrongly falls back to WASM. Verdicts, passes
+and failures alike, are kept in the Cache API per app build, GPU, network and
+shape, so a known-bad GPU falls back without building the network on it again.
+Threaded WASM needs cross-origin isolation (see
 [Deployment](deployment.md#headers)); without it WASM runs single-threaded.
+
+ONNX Runtime Web was measured against TensorFlow.js on WASM and is no faster
+once both write Mish the same way; see [Runtime decision](runtime-decision.md).
+`onnxExport.ts` writes any parsed residual network as ONNX for such
+comparisons; the app does not use it.
 
 ## Local KataGo
 
@@ -163,6 +187,11 @@ sampling, tree reuse and ownership (`none`, `root`, `tree`). The result carries
 root values, policy, ownership with its spread, and per-candidate visits,
 priors, losses, PVs and LCB. The search batch grows with the tree.
 
+Analysis ignores the moves before the root, as KataGo's analysis engine does
+(`ignorePreRootHistory`); AI moves read them, as its `genmove` does. Tree reuse
+re-roots the search one move down and recomputes the human moves for the new
+root, so they keep their guaranteed visits.
+
 It follows KataGo's own search, with the C++ each piece mirrors:
 
 - node statistics rebuilt from children after every playout
@@ -182,8 +211,24 @@ root without changing the policy shown; "Analyze without the top move" uses the
 first.
 
 The leaves use random symmetries; the root, whose numbers the reader sees, uses
-a fixed one, averaging several when the backend is fast enough
-(`rootSymmetrySamplesForBackend`).
+a fixed one or averages several. The backend sets the most (8 on WebGPU, 4 on
+WASM, 1 on CPU; `rootSymmetrySamplesForBackend`), and the worker passes a
+100 ms budget (`ROOT_EVAL_BUDGET_MS`): the search waits for the root
+evaluation, on every re-root too, so it averages only as many as the measured
+batch latency says fit. On single-threaded WASM at 19x19 the bundled net gets
+one or two instead of four, and a re-root went from 136 ms to 56 ms. Before
+anything is measured one symmetry is timed and more are added while they fit.
+
+The worker's searches share a cache of network outputs (`nnCacheFor`, 64 MB,
+least recently used out first, emptied when the network changes). The key is a
+hash of the input planes themselves plus the symmetry, so it covers everything
+the inputs encode: stones, history, ko, komi, rules, side to move. Leaves with a
+random symmetry take whichever one the cache holds, as in KataGo. With the
+bundled net on 9x9, fresh 200-visit searches of eight consecutive positions
+found 9-19% of their evaluations cached over two runs (26-40% with pre-root
+history in the inputs, since the default `ignorePreRootHistory` makes the same
+position at another depth a different input); searching the same positions
+again found 87-90%.
 
 ## Human-like Moves
 
@@ -196,6 +241,13 @@ at the configured rank. Profiles are KataGo's: `rank_20k` to `rank_9d`,
 
 The `human` AI samples that policy at full temperature, as KataGo recommends for
 imitating a rank; passing is left to the engine.
+
+With a human policy the search also adds the five moves it rates highest to the
+root's candidates and, with `humanSlRootExploreProb`, leaves the root by it on
+that share of playouts. Both belong to one position: re-rooting the tree on the
+move played drops them, unless the caller passes the new position's human policy
+(`reRootToChild({ ..., humanPolicy })`), which applies the same move count and
+probabilities to it.
 
 ### Playing level
 
@@ -219,6 +271,130 @@ and self-play to the end. AI strategies follow KaTrain: `default`, `rank`,
 `scoreloss`, `policy`, `weighted`, `pick`, `local`, `tenuki`, `territory`,
 `influence`, `jigo`, `simple`, `settle`, `handicap`, `antimirror` and `human`.
 `simple` and `settle` request per-move ownership.
+
+AI moves have their own budget, separate from analysis
+(`src/utils/aiMoveBudget.ts`):
+
+- The policy strategies (`rank`, `policy`, `weighted`, `pick`, `local`,
+  `tenuki`, `influence`, `territory`) read only the root policy, so they ask for
+  one evaluation, the root's, and both engines answer that without searching.
+  Their KaTrain calibrations were measured from the policy, so the shorter
+  budget leaves the stated strengths as they were.
+- Every other strategy searches for **Settings → AI → Think time**, up to the
+  Visits limit. Automatic is 1.5 s on WASM and the CPU, and 3 s on WebGPU and
+  Local KataGo. The fixed strengths shown for `default`, `handicap`,
+  `antimirror`, `simple` and `settle` are KaTrain's for a full search with a
+  strong network; on the bundled test network and a short think time they play
+  far weaker, and Settings says so.
+
+Measured on the production build in headless Chromium (threaded WASM, bundled
+network, 9x9, a 4-core machine shared with other work): the 18 kyu `rank` bot
+replied in 8.1-8.3 s per move with the analysis budget, and in 0.16-0.28 s
+with one evaluation (1.3 s for the first move, which loads the network). A
+`default` bot on Automatic replied in 1.7-1.9 s, from 8.3-8.5 s.
+
+### Review game
+
+"Review game" analyzes the line in two passes (`src/utils/progressiveReview.ts`):
+
+1. **First pass.** Every position gets a shallow search: 8 visits within 300 ms
+   on WASM and the CPU, 25 within 400 ms on WebGPU and Local KataGo (never more
+   than Fast visits). That fills the graph, the move-quality bands, the report
+   and the choice of key moments. The report marks its figures as preliminary.
+2. **Key moves.** The 12 costliest moves are searched again at the analysis
+   visits, the position before and after each: up to 1.2 s a position on WASM,
+   2.5 s on fast engines. Their figures update in place. The guided review
+   opens on the result.
+
+Stopping keeps what is done. When some key moves are left with only the first
+pass, the review card says so and offers "Search them deeper".
+
+When a game of 20 moves or more is loaded from an SGF, the board offers
+"Review game" with a "Not now" beside it. It starts nothing by itself, since a
+review takes a minute or more of the engine. In the Simple layout, "Review
+game" is the one way into analysis (`analysisShortcuts` in
+`src/utils/layoutPreset.ts`). The top bar's Analyze switch, the live-analysis
+card's "Turn on", Quick graph, Fast review, Re-analyze and the report under
+More belong to Pro, the default, and stay in the command palette. The empty
+graph's button reads "Review game" in Simple and "Analyze game" in Pro.
+
+The first pass searches rather than reading the network's value alone, because
+it has to rank the moves. On the bundled network and a 231-move pro game, the
+points lost by each move correlated with a 100-visit search's like this:
+
+| First-pass search | Correlation | Top-5 costliest found in top 12 |
+| --- | --- | --- |
+| Value only | 0.26 | 2 |
+| 1 visit | 0.37 | 1 |
+| 4 visits | 0.56 | 3 |
+| 8 visits | 0.61 | 4 |
+| 16 visits | 0.70 | 5 |
+
+Searches of consecutive positions reuse the tree. The worker keeps the
+previous search's tree when a request names its position as the parent, and
+re-roots it at the move played. Game analysis and play-to-end playouts ask for
+this.
+
+What game analysis finds is also kept across sessions, in its own IndexedDB
+database, `web-katrain-analysis` (`src/utils/analysisPersistence.ts`). Each
+position gets one record: root values, candidate moves with their lines,
+visits, and root ownership at one byte a point. Records are keyed by the
+network and the analysis position key, so another network, rules or komi never
+read them. Reviewing the same game again, from the library, a file or a link,
+starts from those records and searches only what they lack. The database keeps
+the newest 25,000 positions, about a hundred games, and "Clear analysis"
+empties it. It keeps no search trees and no raw network outputs; the worker's
+own cache holds those for the session.
+
+Measured on the production build in headless Chromium (threaded WASM, bundled
+network, the 231-move game, a 4-core machine shared with other work at load
+9-10), back to back:
+
+- Before, the guided review's fast analysis took 241 s before it showed the
+  summary.
+- "Review game" finished the first pass, with the graph and report usable, at
+  166 s. It showed the summary at 201 s, with the same three key moments.
+
+The first pass does not cut its visits to fit a time budget, because a
+shallower search misses refutations and grades kinder. A build that held the
+pass to 250 ms a position (2-3 visits at that load) finished it at 77 s, but it
+graded the same game at 94% and 98% accuracy. The 8-visit pass gave 73% and
+70%, and the 25-visit fast review 63% and 64%. Even after its key moves,
+"Review game" grades a little kinder than Fast review, which searches every
+move deeper.
+
+A full analysis run redraws the app once a second rather than with every
+result. At 120 ms intervals the main thread was the bottleneck: one run took
+266 s, against 148 s once a second.
+
+## Game report accuracy
+
+The report's accuracy is KaTrain's (`accuracyFromWeightedPointLoss` in
+`src/utils/gameReport.ts`):
+
+    accuracy = 100 × 0.75^L
+    L        = Σ(loss × adj) / Σ adj, over the player's moves
+    adj      = clamp(max(complexity, loss / 4), 0.05, 1)
+
+`loss` is the points a move lost to the engine's choice. `complexity` is the
+prior-weighted mean loss of the engine's candidates, capped at 1. A move in a
+position with nothing to get wrong barely counts, and a loss of 4 points or
+more always counts in full. Each point of weighted loss costs a quarter of what
+is left: 1 point is 75, 2 points 56, 4 points 32.
+
+Two labels sit beside the bands (`src/utils/moveLabels.ts`). Both are judged
+at the student level, from the same ladder the bands use, whose Mistake floor
+is 3 points at 1 dan and about 9.6 at 20 kyu:
+
+- **Only move**: the move is in the Best band, and every other move the search
+  tried (at least two) lost the Mistake floor or more.
+- **Miss**: the opponent's previous move lost at least the Mistake floor, and
+  this reply gave back half of that or more, and at least the Inaccuracy floor.
+  The chance to punish went by. A Miss takes precedence over Only move.
+
+The report counts both per player and marks them in its mistake list. The
+guided review counts them in its summary and names a moment's label once it is
+answered.
 
 ## Accuracy checks
 

@@ -48,8 +48,9 @@ newer interactive work supersedes older, and background work is tracked by
 group. With Local KataGo chosen, the same interface is served by
 `remoteClient.ts` over a WebSocket. See [Engine](engine.md).
 
-`src/utils/analysisQueue.ts` sits above the client: priority (interactive, AI
-move, guess check, game analysis), cancellation by group, stale-result
+`src/utils/analysisQueue.ts` sits above the client: priority (guess check, AI
+move, live analysis, then game analysis; the AI's move preempts live analysis,
+which resumes on the new position), cancellation by group, stale-result
 detection, and a bounded result cache.
 
 ## Storage
@@ -61,17 +62,37 @@ swallow private-mode, blocked-storage and quota failures. Every key is
 | Data | Where |
 | --- | --- |
 | Settings, UI state | localStorage |
-| Current game (auto-save) | localStorage, `src/utils/autoSave.ts` |
-| Library | IndexedDB `web-katrain-library`; localStorage fallback when IndexedDB fails |
+| Current game (auto-save) | localStorage, one copy per tab (`src/utils/autoSave.ts`); the tab's id in sessionStorage |
+| Library | IndexedDB `web-katrain-library`, written record by record; localStorage fallback when IndexedDB fails |
+| Recent games (opened or played, newest 20) | IndexedDB `web-katrain-recent`, `src/utils/recentGames.ts`; memory only without IndexedDB; the tab's current one in sessionStorage |
 | Uploaded model | IndexedDB `web-katrain-models` |
 | Practice cards | IndexedDB `web-katrain-practice`; localStorage fallback, merged back when the database answers |
 | App shell, model, WASM, assets | Cache Storage, via `public/sw.js` |
+
+Several tabs (the installed app beside a browser tab) share all of this.
+`src/utils/crossTab.ts` holds the two tools that keep them from writing over
+each other: a Web Lock serializes every library read-modify-write across tabs,
+and a BroadcastChannel tells the other tabs to read the library again after a
+save. Both are optional; without them a tab still orders its own writes.
+
+Each tab keeps its own recovery copy of the current game, so one tab never
+writes over or clears another's. A reload finds its tab's copy; a new tab is
+offered the newest copy left by a tab that has closed, and takes it over. A tab
+holds a Web Lock named after itself while open, which is how the others tell
+its copy from a leftover.
+
+At launch, with no recovery copy to offer and nothing opened by a link or
+file, the Recent game the tab last showed comes back (after a reload), or the
+newest one (in a new tab). A game is recorded in Recent when it is opened or
+its first move played, then as it changes; analysis alone writes nothing.
 
 ## Data formats
 
 - SGF: `src/utils/sgf.ts`. File bytes are decoded by `sgfEncoding.ts` first: a
   BOM wins, then the root's `CA`, then UTF-8, then SGF's Latin-1 default.
-  Downloads are always UTF-8.
+  Downloads are always UTF-8. A file holding several games opens at the
+  first, and its games go to the Library as a folder named after the file. A
+  file cut off before its end opens as far as it reads, with a warning.
 - GIB and NGF: `gameRecordImport.ts`, converted to SGF.
 - Analysis in SGF: KaTrain `KT` (`katrainSgfAnalysis.ts`) and Kaya `KA`
   (`kayaSgfAnalysis.ts`).

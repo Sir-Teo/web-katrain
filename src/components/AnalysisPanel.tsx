@@ -268,6 +268,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   const isAnalysisMode = useGameStore((state) => state.isAnalysisMode);
   const currentNode = useGameStore((state) => state.currentNode);
   const treeVersion = useGameStore((state) => state.treeVersion);
+  // Progress replaces this while the node's own record changes in place.
+  const liveAnalysis = useGameStore((state) => state.analysisData);
   const activeBranchChildIds = useGameStore((state) => state.activeBranchChildIds);
   const updateSettings = useGameStore((state) => state.updateSettings);
   const [legendOpen, setLegendOpen] = React.useState(false);
@@ -326,12 +328,14 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   }, [engineError]);
   const drillHidesAnswer = useGameStore((state) => areEngineHintsHidden(state, state.currentNode.id));
   const bestMoveSummary = React.useMemo(() => {
-    // Node analysis mutates in place; treeVersion bumps whenever it changes.
+    // Node analysis mutates in place: treeVersion bumps when a search settles,
+    // and the live result changes with every progress report before that.
     void treeVersion;
+    void liveAnalysis;
     // A drill asking about this position is asking for this exact move.
     if (drillHidesAnswer) return null;
     return getCurrentNodeBestMoveSummary(currentNode);
-  }, [currentNode, drillHidesAnswer, treeVersion]);
+  }, [currentNode, drillHidesAnswer, liveAnalysis, treeVersion]);
   const playedMoveQuality = React.useMemo(
     () => getPlayedMoveQuality(currentNode, pointsLost),
     [currentNode, pointsLost]
@@ -623,7 +627,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
         </div>
       )}
       <div className="panel-section-content border-b border-[var(--ui-border)]">
-        <AnalysisModelNotice modelUrl={modelUrl} modelName={engineModelLabel} onChooseModel={onChooseModel} />
+        <AnalysisModelNotice modelUrl={modelUrl} modelName={engineModelLabel} onChooseModel={onChooseModel} once />
         {isPro && (!compact || engineDetailsOpen) && (
           <div id="analysis-engine-details" data-analysis-engine-details="true">
             {/* State and backend are the badge above (its label is exactly

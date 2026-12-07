@@ -6,6 +6,7 @@ import { formatGameInfoTitle, readRootInfoValue } from './gameInfoDisplay';
 import { isGameRules, isSuicideLegal, rulesOf } from './goRules';
 import type { EnginePosition } from './guessPosition';
 import { komiWithHandicapBonus } from './handicap';
+import { moveHistoryToArray } from './moveHistory';
 import {
   classifyDrillGuess,
   drillGuessNeedsEvaluation,
@@ -39,7 +40,12 @@ const MAX_CARD_CANDIDATES = 10;
 /** Moves of the engine's line kept for the reveal. */
 const MAX_CARD_LINE = 12;
 
-type PracticeCardOrigin = 'drill' | 'remembered';
+/**
+ * Where a card came from: a position missed in a drill, one kept with
+ * "Remember this position", or a puzzle found in a reviewed game of the
+ * player's own (utils/ownGamePuzzles).
+ */
+export type PracticeCardOrigin = 'drill' | 'remembered' | 'own-game';
 
 interface PracticeCardCandidate {
   x: number;
@@ -82,7 +88,8 @@ export interface PracticeCard {
   line: string[];
   /** The move actually played and what it cost, when the card came from a mistake. */
   played: PracticeCardCandidate | null;
-  source: { title: string; date: string | null; moveNumber: number };
+  /** `gameId` is the review key of the game an own-game puzzle came from (utils/reviewGameTree). */
+  source: { title: string; date: string | null; moveNumber: number; gameId?: string };
   origin: PracticeCardOrigin;
   tags: string[];
   createdAt: number;
@@ -214,7 +221,7 @@ function encodeNodePosition(node: GameNode, rootNode: GameNode, rules: GameRules
   const fromRoot: PracticeCardPosition = {
     ...base,
     setup: stonesOf(rootBoard),
-    moves: state.moveHistory.map(encodePracticeMove),
+    moves: moveHistoryToArray(state.moveHistory).map(encodePracticeMove),
   };
   // The move list is the better record -- it keeps the ko state and the recent
   // moves the engine reads -- but only when it really leads here. A setup edit
@@ -485,7 +492,8 @@ export function normalizePracticeCard(raw: unknown, now: number = Date.now()): P
   const title = boundedString(rawSource.title, 300) ?? 'Untitled game';
   const date = boundedString(rawSource.date, 100);
   const moveNumber = nonNegativeInt(rawSource.moveNumber) ?? position.moves.length + 1;
-  const origin: PracticeCardOrigin = raw.origin === 'drill' ? 'drill' : 'remembered';
+  const gameId = boundedString(rawSource.gameId, 128);
+  const origin: PracticeCardOrigin = raw.origin === 'drill' || raw.origin === 'own-game' ? raw.origin : 'remembered';
   const tags = readStringList(raw.tags ?? [], 32, 48) ?? [];
   const createdAt = finite(raw.createdAt) ? raw.createdAt : now;
   const updatedAt = finite(raw.updatedAt) ? raw.updatedAt : createdAt;
@@ -501,7 +509,7 @@ export function normalizePracticeCard(raw: unknown, now: number = Date.now()): P
     bestScoreLead: raw.bestScoreLead,
     line,
     played,
-    source: { title, date: date || null, moveNumber },
+    source: { title, date: date || null, moveNumber, ...(gameId ? { gameId } : {}) },
     origin,
     tags,
     createdAt,

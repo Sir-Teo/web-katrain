@@ -2,8 +2,8 @@ import type { InsertProgress } from '../../utils/insertMode';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './dashboard.css';
 import { Icon, type IconName } from './icons';
-import type { CandidateMove, GameNode, GameRules, GameSettings, Player } from '../../types';
-import { isOnMainLine, type BranchInfo } from '../../utils/branchNavigation';
+import type { CandidateMove, GameRules, GameSettings, Player } from '../../types';
+import type { BranchInfo } from '../../utils/branchNavigation';
 import type { AnalysisControlsState } from '../layout/types';
 import { formatMoveLabel } from '../layout/ui-utils';
 import { MoveTree } from '../MoveTree';
@@ -11,16 +11,17 @@ import { ScoreWinrateGraph } from '../ScoreWinrateGraph';
 import { TenukiRow } from '../TenukiRow';
 import { RememberPositionButton } from '../RememberPositionButton';
 import { practiceActionLabel, practiceDueBadgeText } from '../../hooks/usePracticeDue';
+import { buildStudyMenuItems } from './studyMenu';
 import { CandidateMoveList } from '../CandidateMoveList';
 import { AnalysisExperienceToggle } from '../AnalysisExperienceToggle';
 import { NotesPanel } from '../NotesPanel';
 import { Timer } from '../Timer';
 import { LanguageSwitcher } from '../layout/LanguageSwitcher';
+import { useT } from '../../i18n/useT';
 import { getDashboardLayoutMode, type DashboardLayoutMode } from '../../utils/dashboardLayout';
-import { computeTerritorySwing, describeTerritorySwing, resolveSwingBaseline } from '../../utils/territorySwing';
 import { LIBRARY_OPEN_STORAGE_KEY } from '../../utils/layoutPreferences';
 import { APP_BUILD_LABEL, APP_COMMIT_URL, APP_ISSUE_REPORT_URL } from '../../utils/appInfo';
-import { formatEngineBackendLabel, getEngineModelSource } from '../../utils/engineStatusSummary';
+import { formatEngineBackendLabel, formatEngineModelSource, getEngineModelSource } from '../../utils/engineStatusSummary';
 import { AnalysisModelNotice } from '../AnalysisModelNotice';
 import { saveSettingsActiveTab } from '../../utils/settingsTabs';
 import { DEFAULT_EVAL_THRESHOLDS, getEvaluationClass } from '../../utils/nodeAnalysis';
@@ -32,9 +33,17 @@ import { evalColorToCss, getKaTrainEvalColors } from '../../utils/katrainTheme';
 import { ANALYSIS_VISIT_PRESETS, clampAnalysisVisits, visitPresetLabel } from '../../utils/visitPresets';
 import { formatRulesLabel } from '../../utils/gameInfoDisplay';
 import { GameInfoPanel } from '../GameInfoPanel';
-import { formatReadableScoreLead, formatWinRateFavorLabel, POINTS_LOST_EXPLANATION } from '../../utils/analysisSummary';
+import { formatReadableScoreLead, formatWinRateFavorLabel, POINTS_LOST_EXPLANATION, summarizePointsLost } from '../../utils/analysisSummary';
+import { useGameStore } from '../../store/gameStore';
+import {
+  selectHasAnalysisMetrics,
+  selectIsOnMainLine,
+  selectSwingSummary,
+  useLiveEvaluation,
+} from '../../store/derivedSelectors';
 import { readLocalStorage, writeLocalStorage } from '../../utils/storage';
 import { getResizeObserverConstructor } from '../../utils/resizeObserver';
+import { createFrameThrottle } from '../../utils/animationFrame';
 import { useDocumentFlag } from '../../hooks/useDocumentFlag';
 import { getLayoutSurfaces } from '../../utils/layoutPreset';
 
@@ -61,10 +70,9 @@ interface DesktopDashboardProps {
   moveCount: number;
   totalMoves: number;
   loadedFileName: string | null;
+  /** The players, or the file when nobody is named (see gameSubject). */
+  gameTitle?: string;
   dirty: boolean;
-  currentNode: GameNode;
-  /** Bumps when the tree changes in place, analysis landing on a node included. */
-  treeVersion: number;
   /** True while a mistake drill is asking about this position; see `mistakeDrill`. */
   drillHidesAnswer: boolean;
   /** `${x},${y}` of the candidate whose variation is on the board, or null. */
@@ -74,10 +82,6 @@ interface DesktopDashboardProps {
 
   // ---- analysis ----
   showAnalysis: boolean;
-  winRate: number | null;
-  scoreLead: number | null;
-  pointsLost: number | null;
-  pointsLostLabel: string | null;
 
   // ---- engine ----
   engineState: EngineState;
@@ -167,6 +171,15 @@ interface DesktopDashboardProps {
   onPractice?: () => void;
   /** Cards due now, for the badges. */
   practiceDueCount?: number;
+  // The Study menu: the trainers that were reachable only from the command palette.
+  onDrillMistakes?: () => void;
+  onGuessMove?: () => void;
+  onProblem?: () => void;
+  onScoreQuiz?: () => void;
+  onRankLadder?: () => void;
+  onProGames?: () => void;
+  onBatchReview?: () => void;
+  onProgress?: () => void;
   /** All cards; the start surface offers Practice only once there are some. */
   practiceCardCount?: number;
   onSaveSgf: () => void;
@@ -225,7 +238,7 @@ function formatVisitCount(n: number): string {
   return `${Math.round(n / 1_000_000)}M`;
 }
 
-type PopoverId = 'engine' | 'view' | 'file' | 'help' | null;
+type PopoverId = 'engine' | 'view' | 'file' | 'help' | 'study' | null;
 type PopoverInputMode = 'pointer' | 'keyboard';
 
 /**
@@ -257,15 +270,75 @@ const DASHBOARD_OVERLAY_NAMES: Record<DashboardOverlayKey, string> = {
   analysisShowSwing: 'what this move changed',
 };
 
+/**
+ * The metric strip under the board. It follows live analysis, so it reads its
+ * figures from the store itself: the dashboard around it, with the tree, the
+ * graph and the panels, does not re-render for every refinement.
+ */
+const DashboardMetrics = React.memo(function DashboardMetrics({
+  boardSize,
+  drillHidesAnswer,
+  settings,
+}: {
+  boardSize: number;
+  drillHidesAnswer: boolean;
+  settings: GameSettings;
+}) {
+  const { winRate, scoreLead, pointsLost } = useLiveEvaluation();
+  // A drill asking about this position is asking for exactly this move, so the
+  // metric strip has to withhold it too -- hiding the board hints and then
+  // printing "BEST MOVE G4" under the board answers the question anyway.
+  const bestMove = useGameStore((state) => (drillHidesAnswer ? null : state.currentNode.analysis?.moves?.[0] ?? null));
+  // The student-scaled ladder, like the board's dots: the readout, its icon
+  // and the legend must not grade one move two ways.
+  const evalThresholds = getEffectiveEvalThresholds(settings);
+  // Analysis lands on the node in place, so this is read from the store, not
+  // memoized on the node.
+  const playedBand = useGameStore((state) => classifyNodeMoveQuality(state.currentNode, evalThresholds));
+  const isProDetail = settings.analysisExperience === 'pro';
+  const pointsLostLabel = typeof pointsLost === 'number' ? summarizePointsLost(pointsLost).label : null;
+  return (
+    <>
+      <div className="cb-metric">
+        <div className="k">Black win</div>
+        <div className="v win">{winRate != null ? `${(winRate * 100).toFixed(1)}%` : '—'}</div>
+        <div className="sub">{formatWinRateFavorLabel(winRate)}</div>
+      </div>
+      <div className="cb-metric">
+        <div className="k">Score</div>
+        <div className="v score">{formatReadableScoreLead(scoreLead)}</div>
+      </div>
+      <div className="cb-metric">
+        <div className="k">Best move</div>
+        <div className="v best">{bestMove ? formatMoveLabel(bestMove.x, bestMove.y, boardSize) : '—'}</div>
+        <div className="sub" title={bestMove && isProDetail ? `${(bestMove.winRate * 100).toFixed(1)}% Black win rate · ${bestMove.visits} visits` : undefined}>
+          {bestMove ? (isProDetail ? `${(bestMove.winRate * 100).toFixed(0)}% Black win · ${formatVisitCount(bestMove.visits)} visits` : "Engine's pick") : ''}
+        </div>
+      </div>
+      <div className="cb-metric">
+        <div className="k">Played</div>
+        <div className="v">
+          {pointsLost != null ? (
+            <><span className="cb-quality-dot" aria-hidden="true" style={{ background: evalColorForPointsLost(pointsLost, evalThresholds, settings.trainerTheme) }} />{playedBand && <MoveQualityIcon band={playedBand} size={13} label={MOVE_QUALITY_BAND_INFO[playedBand].label} className="cb-quality-icon" />}{pointsLostLabel}</>
+          ) : '—'}
+        </div>
+        <div className={`sub ${pointsLost != null && pointsLost > 1.5 ? 'delta-bad' : 'delta-good'}`}>
+          {pointsLost != null ? (pointsLost > 0.05 ? `−${pointsLost.toFixed(1)} pts` : 'optimal') : ''}
+        </div>
+      </div>
+    </>
+  );
+});
+
 export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
   const {
     board,
     boardControls,
     blackName, whiteName, blackRank, whiteRank,
     capturedBlack, capturedWhite, komi, boardSize, handicap, rules, result,
-    currentPlayer, moveCount, totalMoves, loadedFileName, dirty, currentNode, treeVersion, drillHidesAnswer,
+    currentPlayer, moveCount, totalMoves, loadedFileName, gameTitle, dirty, drillHidesAnswer,
     hoveredCandidateKey, onHoverCandidate, branchInfo,
-    showAnalysis, winRate, scoreLead, pointsLost, pointsLostLabel,
+    showAnalysis,
     engineState, enginePillLabel, engineMetaTitle, engineBackend, engineModelLabel, analysisCacheSize,
     mode, setMode, isContinuousAnalysis, toggleContinuousAnalysis,
     settings, updateControls, updateSettings,
@@ -278,11 +351,13 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     jumpBack, jumpForward, findMistake, canFindPreviousMistake, canFindNextMistake, rotateBoard, switchBranch, undoToBranchPoint, makeCurrentNodeMainBranch,
     passTurn, onUndo, onAiMove, onResign, onPlayBest, engineOpponent, onPlayFromHere,
     isTeachMode, onToggleTeachMode,
-    onNewGame, onLessons, onPractice, practiceDueCount = 0, practiceCardCount = 0, onSaveSgf, onCopySgf, onCopyBoardText, onCopyShareLink, onCopyBoardImage,
+    onNewGame, onLessons, onPractice, practiceDueCount = 0, practiceCardCount = 0,
+    onDrillMistakes, onGuessMove, onProblem, onScoreQuiz, onRankLadder, onProGames, onBatchReview, onProgress, onSaveSgf, onCopySgf, onCopyBoardText, onCopyShareLink, onCopyBoardImage,
     onExportBoardImage, onPrintKifu, onSaveToLibrary, onLoadSgf, onPasteSgf, onScanBoard,
     onSettings, onCommandPalette, onKeyboardHelp, onFindNotes, onAbout,
     toast, headerNotification,
   } = props;
+  const t = useT();
   const rulesLabel = formatRulesLabel(rules);
 
   // Game info starts closed: the gamestrip already carries the summary, so this
@@ -315,11 +390,9 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
   // The command bar only holds live analysis metrics, so it stays out of the way
   // entirely while analysis is off — engine state, captures and the "analysis is
   // off" prompt already live in the header pill, the gamestrip and the sidebar.
-  const hasAnalysisMetrics =
-    winRate != null ||
-    scoreLead != null ||
-    pointsLost != null ||
-    !!currentNode.analysis?.moves?.[0];
+  // A flag rather than the figures, so the dashboard re-renders when the strip
+  // appears or goes, not for every refinement of what it shows.
+  const hasAnalysisMetrics = useGameStore(selectHasAnalysisMetrics);
   const commandbarHasContent = hasAnalysisMetrics || isContinuousAnalysis || isGameAnalysisRunning;
   const commandbarVisible = commandbarOpen && showAnalysis && commandbarHasContent;
   // Three states, not two, because the stage reads this to decide whether to
@@ -378,8 +451,13 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
       }
       setLibraryOpen(nextMode === 'wide' ? wideLibraryOpenRef.current : false);
     };
-    window.addEventListener('resize', apply);
-    return () => window.removeEventListener('resize', apply);
+    // Once a frame: a window drag fires resize faster than that.
+    const throttle = createFrameThrottle(apply);
+    window.addEventListener('resize', throttle.schedule);
+    return () => {
+      window.removeEventListener('resize', throttle.schedule);
+      throttle.cancel();
+    };
   }, [setLibraryOpen]);
 
   const libDrawer = layoutMode !== 'wide';
@@ -450,19 +528,20 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     };
   }, [pop, closePopWithFocus]);
 
+  // Stable, so the memoized switcher skips the dashboard's re-renders.
+  const changeLocale = useCallback((appLocale: GameSettings['appLocale']) => updateSettings({ appLocale }), [updateSettings]);
+
   // ---- command bar metrics ----
-  // A drill asking about this position is asking for exactly this move, so the
-  // metric strip has to withhold it too -- hiding the board hints and then
-  // printing "BEST MOVE G4" under the board answers the question anyway.
-  const bestMove = drillHidesAnswer ? null : currentNode.analysis?.moves?.[0] ?? null;
+  // The point Play best would play, named; the strip under the board reads the
+  // rest. Withheld during a drill for the same reason the strip withholds it.
+  const bestMove = useGameStore((state) => {
+    if (drillHidesAnswer) return null;
+    const move = state.currentNode.analysis?.moves?.[0];
+    return move ? formatMoveLabel(move.x, move.y, boardSize) : null;
+  });
   // The student-scaled ladder, like the board's dots: the readout, its icon
   // and the legend must not grade one move two ways.
   const evalThresholds = getEffectiveEvalThresholds(settings);
-  const playedBand = useMemo(() => {
-    void treeVersion;
-    return classifyNodeMoveQuality(currentNode, evalThresholds);
-  }, [currentNode, evalThresholds, treeVersion]);
-  const isProDetail = settings.analysisExperience === 'pro';
   // "Fast review" matches the command bar's name for the same operation;
   // avoid exposing MCTS jargon in one surface and not the other.
   const dashboardFastMctsTitle = isGameAnalysisRunning
@@ -494,31 +573,9 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
   );
 
   // ---- overlay toggle helper ----
-  /**
-   * What the move that reached this position changed, for the Swing chip's
-   * tooltip. Counted in intersections rather than points on purpose -- see
-   * `territorySwing.ts` on why an ownership total must not be quoted as a score.
-   */
-  // Analysis is written onto nodes in place, so the node keeps its identity
-  // when this position (or the one before) is analysed; the tooltip went on
-  // saying "needs this move and the one before it analyzed" until a move away
-  // and back.
-  const swingSummary = useMemo(() => {
-    void treeVersion;
-    const after = currentNode.analysis?.territory;
-    const baseline = resolveSwingBaseline(currentNode, settings.analysisSwingCompare, (x, y) =>
-      formatMoveLabel(x, y, boardSize)
-    );
-    // Say why there is nothing rather than nothing at all: turning the chip on
-    // and seeing the board unchanged reads as a broken toggle, and each reason
-    // wants something different from the reader -- wait, play a move, or "that
-    // is the answer".
-    if (baseline.kind === 'unavailable') return baseline.reason;
-    if (!after) return 'needs this move analyzed';
-    const against = baseline.kind === 'best' ? `vs ${baseline.label}` : 'vs the move before';
-    const summary = describeTerritorySwing(computeTerritorySwing(baseline.territory, after));
-    return summary ? `${against}: ${summary}` : `${against}: nothing moved`;
-  }, [boardSize, currentNode, settings.analysisSwingCompare, treeVersion]);
+  // The Swing chip's tooltip; see selectSwingSummary.
+  const swingSummary = useGameStore((state) => selectSwingSummary(state, boardSize));
+  const onMainLine = useGameStore(selectIsOnMainLine);
 
   const overlayBtn = (
     keyName: DashboardOverlayKey,
@@ -559,31 +616,41 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
   useDocumentFlag('dashboard-sidebar', sidebarOpen ? 'open' : null);
   useDocumentFlag('dashboard-gamestrip', gamestripOpen ? 'open' : null);
   useDocumentFlag('dashboard-hero', showHero && !showCompactStartStrip ? 'shown' : null);
-  // The install card is fixed above the bottom edge by the shell's bar heights,
-  // and here that sum (two 56px bars) is not what sits below the board: the
-  // navbar is one row, 50px. The card floated 62px above the reserve the board
-  // stage keeps for it, onto the start rail, where it covered Paste SGF and
-  // From photo on every first visit. Publish the navbar's real height instead.
+  // The install / offline card floats in the board stage's bottom corner. It
+  // was placed by the navbar's height alone, which put it over the metrics bar
+  // between the stage and the navbar -- the status line the card covered at
+  // 1024x768. Publish everything below the stage instead: metrics bar, navbar,
+  // whatever else is docked there. The stage resizes whenever any of them do.
   const navbarRef = useRef<HTMLDivElement>(null);
+  const boardStageRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const root = document.documentElement;
-    const navbar = navbarRef.current;
+    const stage = boardStageRef.current;
     const update = () => {
-      const height = navbar?.getBoundingClientRect().height ?? 0;
-      root.style.setProperty('--dashboard-navbar-height', `${Math.ceil(height)}px`);
+      const bottom = stage?.getBoundingClientRect().bottom;
+      const inset = bottom == null ? 0 : Math.max(0, window.innerHeight - bottom);
+      root.style.setProperty('--dashboard-stage-bottom-inset', `${Math.ceil(inset)}px`);
     };
     update();
+    // Each update reads layout and then writes a style; once a frame, rather
+    // than for every resize event and observer callback in it.
+    const throttle = createFrameThrottle(update);
     const ResizeObserverConstructor = getResizeObserverConstructor();
-    const observer = ResizeObserverConstructor && navbar ? new ResizeObserverConstructor(update) : null;
-    if (observer && navbar) observer.observe(navbar);
-    window.addEventListener('resize', update);
+    const observer = ResizeObserverConstructor && stage ? new ResizeObserverConstructor(throttle.schedule) : null;
+    if (observer && stage) observer.observe(stage);
+    if (observer && navbarRef.current) observer.observe(navbarRef.current);
+    window.addEventListener('resize', throttle.schedule);
     return () => {
       observer?.disconnect();
-      window.removeEventListener('resize', update);
-      root.style.removeProperty('--dashboard-navbar-height');
+      throttle.cancel();
+      window.removeEventListener('resize', throttle.schedule);
+      root.style.removeProperty('--dashboard-stage-bottom-inset');
     };
   }, []);
   const practiceDueBadge = practiceDueBadgeText(practiceDueCount);
+  const studyItems = buildStudyMenuItems({
+    onLessons, onPractice, practiceDueCount, onDrillMistakes, onGuessMove, onProblem, onScoreQuiz, onRankLadder, onProGames, onBatchReview, onProgress,
+  }, t.locale);
   const renderStartActions = () => (
     <>
       {onLessons && (
@@ -614,7 +681,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
         <Icon name="clipboard" size={14} /> Paste SGF / OGS
       </button>
       <button type="button" className="tbtn" onClick={() => { dismissHero(); onScanBoard(); }}>
-        <Icon name="camera" size={14} /> From photo
+        <Icon name="camera" size={14} /> Board from photo
       </button>
     </>
   );
@@ -642,14 +709,14 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
         </div>
         <div className="header-divider" />
         <div className="iconcluster" id="wk-file-actions">
-          <button type="button" className="iconbtn" title="New game" aria-label="New game" onClick={onNewGame}><Icon name="plus" /></button>
-          <button type="button" className="iconbtn" title="Open game, board photo, or model weights" aria-label="Open game, board photo, or model weights" onClick={onLoadSgf}><Icon name="folder" /></button>
-          <button type="button" className="iconbtn" title="Save SGF" aria-label="Save SGF" onClick={onSaveSgf}><Icon name="save" /></button>
+          <button type="button" className="iconbtn" title={t('home.action.newGame')} aria-label={t('home.action.newGame')} onClick={onNewGame}><Icon name="plus" /></button>
+          <button type="button" className="iconbtn" title={t('dashboard.openGame')} aria-label={t('dashboard.openGame')} onClick={onLoadSgf}><Icon name="folder" /></button>
+          <button type="button" className="iconbtn" title={t('dashboard.saveSgf')} aria-label={t('dashboard.saveSgf')} onClick={onSaveSgf}><Icon name="save" /></button>
           <button
             type="button"
             className={`iconbtn${pop?.id === 'file' ? ' active' : ''}`}
-            title="More file actions"
-            aria-label="More file actions"
+            title={t('dashboard.moreFile')}
+            aria-label={t('dashboard.moreFile')}
             aria-haspopup="dialog"
             aria-expanded={pop?.id === 'file'}
             onClick={(e) => openPop('file', e)}
@@ -658,15 +725,15 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           </button>
         </div>
         <div className="iconcluster" id="wk-util-actions">
-          <button type="button" className="iconbtn" title="Command palette" aria-label="Command palette" onClick={onCommandPalette}><Icon name="search" /></button>
+          {surfaces.headerPowerTools && <button type="button" className="iconbtn" title={t('dashboard.commandPalette')} aria-label={t('dashboard.commandPalette')} onClick={onCommandPalette}><Icon name="search" /></button>}
           {/* Always here, unlike the start surface's button: this is where a
               player who has dismissed "Get started" sees cards fall due. */}
           {onPractice && (
             <button
               type="button"
               className="iconbtn"
-              title={practiceDueCount > 0 ? `Practice: ${practiceDueCount} due` : 'Practice'}
-              aria-label={practiceActionLabel('Practice', practiceDueCount)}
+              title={practiceDueCount > 0 ? t('dashboard.practiceDue', { count: practiceDueCount }) : t('home.action.practice')}
+              aria-label={practiceActionLabel(t('home.action.practice'), practiceDueCount, t.locale)}
               onClick={onPractice}
               data-dashboard-practice="true"
             >
@@ -678,12 +745,12 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
               )}
             </button>
           )}
-          <button type="button" className="iconbtn" title="Settings" aria-label="Settings" onClick={onSettings}><Icon name="settings" /></button>
+          <button type="button" className="iconbtn" title={t('home.action.settings')} aria-label={t('home.action.settings')} onClick={onSettings}><Icon name="settings" /></button>
           <button
             type="button"
             className={`iconbtn${pop?.id === 'help' ? ' active' : ''}`}
-            title="Help"
-            aria-label="Help"
+            title={t('dashboard.help')}
+            aria-label={t('dashboard.help')}
             aria-haspopup="dialog"
             aria-expanded={pop?.id === 'help'}
             onClick={(e) => openPop('help', e)}
@@ -699,11 +766,11 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
 
         <LanguageSwitcher
           appLocale={settings.appLocale}
-          onLocaleChange={(appLocale) => updateSettings({ appLocale })}
+          onLocaleChange={changeLocale}
           className="dashboard-language-switcher"
         />
 
-        <button
+        {(surfaces.headerPowerTools || engineState === 'loading' || engineState === 'error') && <button
           type="button"
           className="engine-pill"
           id="wk-engine-pill"
@@ -719,22 +786,41 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
               "status · backend" and the popover carries the full identity. */}
           {engineBackend ? (
             <span className="meta" id="wk-engine-pill-meta">
-              {formatEngineBackendLabel(engineBackend)}
+              {formatEngineBackendLabel(engineBackend, t.locale)}
             </span>
           ) : null}
-        </button>
-        <button
-          type="button"
-          className="analyze-toggle"
-          aria-pressed={isContinuousAnalysis}
-          onClick={() => {
-            if (!isContinuousAnalysis) setMode('analyze');
-            toggleContinuousAnalysis();
-          }}
-        >
-          <span className="dot" />
-          Analyze
-        </button>
+        </button>}
+        {surfaces.analysisShortcuts && (
+          <button
+            type="button"
+            className="analyze-toggle"
+            aria-pressed={isContinuousAnalysis}
+            onClick={() => {
+              if (!isContinuousAnalysis) setMode('analyze');
+              toggleContinuousAnalysis();
+            }}
+          >
+            <span className="dot" />
+            {t('dashboard.analyze')}
+          </button>
+        )}
+        {/* Score quiz, rank ladder, guess the move, problems and the pro
+            games were only in the command palette on desktop; the phone
+            menu has carried them all along. */}
+        {studyItems.length > 0 && (
+          <button
+            type="button"
+            className="tbtn"
+            id="wk-study-menu-btn"
+            aria-haspopup="dialog"
+            aria-expanded={pop?.id === 'study'}
+            title={t('dashboard.study')}
+            aria-label={t('dashboard.study')}
+            onClick={(e) => openPop('study', e)}
+          >
+            <Icon name="target" size={14} /> <span className="vlabel">{t('dashboard.study')}</span>
+          </button>
+        )}
         <button
           type="button"
           className="tbtn"
@@ -743,7 +829,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           aria-expanded={pop?.id === 'view'}
           onClick={(e) => openPop('view', e)}
         >
-          <Icon name="sliders" size={14} /> <span className="vlabel">View</span>
+          <Icon name="sliders" size={14} /> <span className="vlabel">{t('dashboard.view')}</span>
         </button>
       </header>
 
@@ -818,7 +904,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                 <span className="gs-sep gs-sep-file" />
                 <div className="gs-file">
                   <Icon name="book" size={13} />
-                  <span className="fn" title={loadedFileName || 'Untitled'}>{loadedFileName || 'Untitled'}</span>
+                  <span className="fn" title={loadedFileName || gameTitle || 'Untitled'}>{gameTitle || loadedFileName || 'Untitled'}</span>
                 </div>
                 <span className={`gs-save ${dirty ? 'dirty' : 'saved'}`}>
                   <Icon name={dirty ? 'alert' : 'check'} size={11} />{dirty ? 'Unsaved' : 'Saved'}
@@ -831,7 +917,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           </div>
           )}
 
-          <div className="board-stage" data-board-tooltip-boundary="true">
+          <div className="board-stage" ref={boardStageRef} data-board-tooltip-boundary="true">
             {/* Panel toggles: named for the panel, as their label reads, with
                 aria-expanded for open or closed. A "Hide …"/"Show …" name that
                 was also aria-pressed said the state twice, and contradicted
@@ -912,35 +998,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           <div className="commandbar">
             <div className="cb-metrics">
               {showAnalysis ? (
-                <>
-                  <div className="cb-metric">
-                    <div className="k">Black win</div>
-                    <div className="v win">{winRate != null ? `${(winRate * 100).toFixed(1)}%` : '—'}</div>
-                    <div className="sub">{formatWinRateFavorLabel(winRate)}</div>
-                  </div>
-                  <div className="cb-metric">
-                    <div className="k">Score</div>
-                    <div className="v score">{formatReadableScoreLead(scoreLead)}</div>
-                  </div>
-                  <div className="cb-metric">
-                    <div className="k">Best move</div>
-                    <div className="v best">{bestMove ? formatMoveLabel(bestMove.x, bestMove.y, boardSize) : '—'}</div>
-                    <div className="sub" title={bestMove && isProDetail ? `${(bestMove.winRate * 100).toFixed(1)}% Black win rate · ${bestMove.visits} visits` : undefined}>
-                      {bestMove ? (isProDetail ? `${(bestMove.winRate * 100).toFixed(0)}% Black win · ${formatVisitCount(bestMove.visits)} visits` : "Engine's pick") : ''}
-                    </div>
-                  </div>
-                  <div className="cb-metric">
-                    <div className="k">Played</div>
-                    <div className="v">
-                      {pointsLost != null ? (
-                        <><span className="cb-quality-dot" aria-hidden="true" style={{ background: evalColorForPointsLost(pointsLost, evalThresholds, settings.trainerTheme) }} />{playedBand && <MoveQualityIcon band={playedBand} size={13} label={MOVE_QUALITY_BAND_INFO[playedBand].label} className="cb-quality-icon" />}{pointsLostLabel}</>
-                      ) : '—'}
-                    </div>
-                    <div className={`sub ${pointsLost != null && pointsLost > 1.5 ? 'delta-bad' : 'delta-good'}`}>
-                      {pointsLost != null ? (pointsLost > 0.05 ? `−${pointsLost.toFixed(1)} pts` : 'optimal') : ''}
-                    </div>
-                  </div>
-                </>
+                <DashboardMetrics boardSize={boardSize} drillHidesAnswer={drillHidesAnswer} settings={settings} />
               ) : (
                 <>
                   <div className="cb-metric"><div className="k">Analysis</div><div className="v">Off</div><div className="sub">enable to evaluate</div></div>
@@ -1095,7 +1153,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                     className="tbtn primary"
                     disabled={!bestMove}
                     title={bestMove
-                      ? `Play ${formatMoveLabel(bestMove.x, bestMove.y, boardSize)}, the move the engine ranked first`
+                      ? `Play ${bestMove}, the move the engine ranked first`
                       : 'Analyze this position first, so there is a best move to play'}
                     onClick={onPlayBest}
                   >
@@ -1180,7 +1238,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                       </span>
                     </span>
                     <button type="button" className="pbtn pico" title="Back to branch point" aria-label="Back to branch point" onClick={undoToBranchPoint}><Icon name="levelUp" size={12} /></button>
-                    {!isOnMainLine(currentNode) ? (
+                    {!onMainLine ? (
                       <button type="button" className="pbtn pico" title="Make main branch" aria-label="Make current move the main branch" onClick={() => { makeCurrentNodeMainBranch(); if (!isInsertMode) toast('Set as main branch.', 'success'); }}><Icon name="star" size={12} /></button>
                     ) : null}
                   </div>
@@ -1209,18 +1267,17 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
               ))}
               <div className="section-body flush">
                 {showAnalysis && (
-                  <div className="mx-3 my-2">
-                    <AnalysisModelNotice modelUrl={settings.katagoModelUrl} modelName={engineModelLabel} onChooseModel={chooseModel} />
-                  </div>
+                  <AnalysisModelNotice modelUrl={settings.katagoModelUrl} modelName={engineModelLabel} onChooseModel={chooseModel} once className="mx-3 my-2" />
                 )}
                 {/* Review game is this section's one prominent action; the
                     analyst's passes and the report wait under More, in the
-                    same three columns they always had. */}
+                    same three columns they always had. Simple has no More:
+                    Review game alone fills the graph and the report. */}
                 {mode === 'analyze' && (
                   <ReviewGameEntry
                     variant="dashboard"
                     onReview={onReviewGame}
-                    more={(
+                    more={surfaces.analysisShortcuts && (
                     <div className="overlay-row overlay-row--actions">
                       <button
                         type="button"
@@ -1328,12 +1385,12 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                     Play tab stays focused on the game itself. */}
                 {mode === 'analyze' && (
                 <div className="overlay-row overlay-row--toggles">
-                  {overlayBtn('analysisShowChildren', 'Children', 'sitemap')}
+                  {(surfaces.advancedOverlayToggles || settings.analysisShowChildren) && overlayBtn('analysisShowChildren', 'Children', 'sitemap')}
                   {overlayBtn('analysisShowEval', 'Dots', 'circle')}
                   {overlayBtn('analysisShowHints', 'Top moves', 'layers', settings.analysisShowPolicy)}
-                  {overlayBtn('analysisShowPolicy', 'Heatmap', 'grid')}
+                  {(surfaces.advancedOverlayToggles || settings.analysisShowPolicy) && overlayBtn('analysisShowPolicy', 'Heatmap', 'grid')}
                   {overlayBtn('analysisShowOwnership', 'Territory', 'map')}
-                  {overlayBtn('analysisShowSwing', 'Swing', 'chart', false, swingSummary)}
+                  {(surfaces.advancedOverlayToggles || settings.analysisShowSwing) && overlayBtn('analysisShowSwing', 'Swing', 'chart', false, swingSummary)}
                 </div>
                 )}
                 {legendOpen && (
@@ -1352,7 +1409,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                   </div>
                 )}
                 {mode === 'analyze' && <TenukiRow className="tenuki-row" />}
-                {!showAnalysis && (
+                {!showAnalysis && surfaces.analysisShortcuts && (
                   <div className="coach-card">
                     <div className="cc-head">
                       <div className="cc-title">Live analysis is off</div>
@@ -1422,7 +1479,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           engineState={engineState}
           backend={engineBackend}
           model={engineModelLabel}
-          modelSource={getEngineModelSource(settings.katagoModelUrl)}
+          modelSource={formatEngineModelSource(getEngineModelSource(settings.katagoModelUrl), t.locale)}
           modelUrl={settings.katagoModelUrl}
           onChooseModel={chooseModel}
           cacheSize={analysisCacheSize}
@@ -1439,47 +1496,75 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           onClick={(e) => e.stopPropagation()}
           role="dialog"
           aria-modal="false"
-          aria-label="File actions"
+          aria-label={t('dashboard.file.label')}
           tabIndex={-1}
           data-dashboard-popover="true"
         >
           {/* The section said Export and offered two of the six ways this app
               can hand out a position; the other four were reachable only from
               the command palette, which is not where someone looks for them. */}
-          <div className="menu-section-label">Export</div>
+          <div className="menu-section-label">{t('dashboard.file.export')}</div>
           <button type="button" className="menu-item" onClick={() => { closePop(); onCopySgf(); }}>
-            <Icon name="copy" size={14} /><span className="mi-label">Copy SGF</span>
+            <Icon name="copy" size={14} /><span className="mi-label">{t('home.action.copySgf')}</span>
           </button>
           <button type="button" className="menu-item" onClick={() => { closePop(); onCopyBoardText(); }}>
-            <Icon name="copy" size={14} /><span className="mi-label">Copy position as text</span>
+            <Icon name="copy" size={14} /><span className="mi-label">{t('dashboard.file.copyText')}</span>
           </button>
           <button type="button" className="menu-item" onClick={() => { closePop(); onCopyShareLink(); }}>
-            <Icon name="link" size={14} /><span className="mi-label">Copy share link</span>
+            <Icon name="link" size={14} /><span className="mi-label">{t('dashboard.file.copyLink')}</span>
           </button>
           <button type="button" className="menu-item" onClick={() => { closePop(); onCopyBoardImage(); }}>
-            <Icon name="image" size={14} /><span className="mi-label">Copy board image</span>
+            <Icon name="image" size={14} /><span className="mi-label">{t('dashboard.file.copyImage')}</span>
           </button>
           <button type="button" className="menu-item" onClick={() => { closePop(); onExportBoardImage(); }}>
-            <Icon name="download" size={14} /><span className="mi-label">Export board image (PNG)</span>
+            <Icon name="download" size={14} /><span className="mi-label">{t('dashboard.file.exportImage')}</span>
           </button>
           <button type="button" className="menu-item" onClick={() => { closePop(); onPrintKifu(); }}>
-            <Icon name="file" size={14} /><span className="mi-label">Print kifu (PDF)</span>
+            <Icon name="file" size={14} /><span className="mi-label">{t('dashboard.file.print')}</span>
           </button>
           <button type="button" className="menu-item" onClick={() => { const trigger = popTriggerRef.current; closePop(); onSaveToLibrary(trigger); }}>
-            <Icon name="book" size={14} /><span className="mi-label">Save to library</span>
+            <Icon name="book" size={14} /><span className="mi-label">{t('dashboard.file.saveLibrary')}</span>
           </button>
           <div className="menu-divider" />
-          <div className="menu-section-label">Import</div>
+          <div className="menu-section-label">{t('dashboard.file.import')}</div>
           <button type="button" className="menu-item" onClick={() => { const trigger = popTriggerRef.current; closePop(); onPasteSgf(trigger); }}>
-            <Icon name="clipboard" size={14} /><span className="mi-label">Paste SGF / OGS</span>
+            <Icon name="clipboard" size={14} /><span className="mi-label">{t('home.action.pasteSgf')}</span>
           </button>
           {/* No aria-label: the visible "Board from photo" is the name, the way
-              the Paste item above it works. The label it used to carry said
-              "Photo Board", so the item answered to a name that is nowhere on
-              screen. */}
+              the Paste item above it works, and the name every other surface
+              uses for this action. The label it used to carry was another
+              name, nowhere on screen. */}
           <button type="button" className="menu-item" onClick={() => { const trigger = popTriggerRef.current; closePop(); onScanBoard(trigger); }}>
-            <Icon name="camera" size={14} /><span className="mi-label">Board from photo</span>
+            <Icon name="camera" size={14} /><span className="mi-label">{t('home.action.photoBoard')}</span>
           </button>
+        </div>
+      )}
+      {pop?.id === 'study' && (
+        <div
+          className="popover menu"
+          style={popoverStyle(pop.rect, 250)}
+          onClick={(e) => e.stopPropagation()}
+          role="dialog"
+          aria-modal="false"
+          aria-label={t('dashboard.study')}
+          tabIndex={-1}
+          data-dashboard-popover="true"
+          data-dashboard-study-menu="true"
+        >
+          {studyItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="menu-item"
+              title={item.title}
+              aria-label={item.ariaLabel}
+              data-study-item={item.id}
+              onClick={() => { closePop(); item.run(); }}
+            >
+              <Icon name={item.icon} size={14} /><span className="mi-label">{item.label}</span>
+              {item.badge ? <span className="practice-due-badge" aria-hidden="true">{item.badge}</span> : null}
+            </button>
+          ))}
         </div>
       )}
       {pop?.id === 'help' && (
@@ -1489,15 +1574,15 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           onClick={(e) => e.stopPropagation()}
           role="dialog"
           aria-modal="false"
-          aria-label="Help"
+          aria-label={t('dashboard.help')}
           tabIndex={-1}
           data-dashboard-popover="true"
         >
           <button type="button" className="menu-item" onClick={() => { const trigger = popTriggerRef.current; closePop(); onKeyboardHelp(trigger); }}>
-            <Icon name="keyboard" size={14} /><span className="mi-label">Keyboard shortcuts</span>
+            <Icon name="keyboard" size={14} /><span className="mi-label">{t('dashboard.help.shortcuts')}</span>
           </button>
           <button type="button" className="menu-item" onClick={() => { const trigger = popTriggerRef.current; closePop(); onAbout(trigger); }}>
-            <Icon name="info" size={14} /><span className="mi-label">About Web KaTrain</span>
+            <Icon name="info" size={14} /><span className="mi-label">{t('dashboard.help.about')}</span>
           </button>
           <div className="menu-divider" />
           <a
@@ -1505,13 +1590,13 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
             href={APP_ISSUE_REPORT_URL}
             target="_blank"
             rel="noopener noreferrer"
-            title="Report an issue on GitHub"
-            aria-label="Report an issue on GitHub"
+            title={t('dashboard.help.reportIssueLabel')}
+            aria-label={t('dashboard.help.reportIssueLabel')}
             data-dashboard-report-issue="true"
             onClick={closePop}
           >
             <Icon name="bug" />
-            <span className="mi-label">Report an issue</span>
+            <span className="mi-label">{t('dashboard.help.reportIssue')}</span>
           </a>
         </div>
       )}
@@ -1552,11 +1637,12 @@ const EnginePopover: React.FC<{
   onVisitsChange: (visits: number) => void;
   onClearCache: () => void;
 }> = ({ rect, engineState, backend, model, modelSource, modelUrl, onChooseModel, cacheSize, visits, visitsDisabled, onVisitsChange, onClearCache }) => {
+  const t = useT();
   const states: Record<EngineState, [string, string]> = {
-    ready: ['Ready', 'var(--green)'],
-    running: ['Analyzing', 'var(--live)'],
-    loading: ['Loading', 'var(--live)'],
-    error: ['Error', 'var(--red)'],
+    ready: [t('engine.state.ready'), 'var(--green)'],
+    running: [t('dashboard.engine.running'), 'var(--live)'],
+    loading: [t('engine.state.loading'), 'var(--live)'],
+    error: [t('engine.state.error'), 'var(--red)'],
   };
   const [label, color] = states[engineState];
   const left = Math.max(8, Math.min(rect.left, window.innerWidth - 300 - 8));
@@ -1567,23 +1653,23 @@ const EnginePopover: React.FC<{
       onClick={(e) => e.stopPropagation()}
       role="dialog"
       aria-modal="false"
-      aria-label="Engine details"
+      aria-label={t('dashboard.engine.label')}
       tabIndex={-1}
       data-dashboard-popover="true"
     >
-      <div className="pop-head"><div className="pop-eyebrow">Engine</div><div className="pop-title">KataGo · in-browser</div></div>
+      <div className="pop-head"><div className="pop-eyebrow">{t('dashboard.engine.eyebrow')}</div><div className="pop-title">{t('dashboard.engine.title')}</div></div>
       <div className="engine-detail">
         <AnalysisModelNotice modelUrl={modelUrl} modelName={model} onChooseModel={onChooseModel} />
         <dl className="ed-grid">
-          <div><dt>State</dt><dd style={{ color }}>{label}</dd></div>
-          <div><dt>Backend</dt><dd>{formatEngineBackendLabel(backend)}</dd></div>
-          <div><dt>Model</dt><dd>{model || '—'}</dd></div>
-          <div><dt>Source</dt><dd>{modelSource}</dd></div>
+          <div><dt>{t('dashboard.engine.state')}</dt><dd style={{ color }}>{label}</dd></div>
+          <div><dt>{t('dashboard.engine.backend')}</dt><dd>{formatEngineBackendLabel(backend, t.locale)}</dd></div>
+          <div><dt>{t('dashboard.engine.model')}</dt><dd>{model || '—'}</dd></div>
+          <div><dt>{t('dashboard.engine.source')}</dt><dd>{modelSource}</dd></div>
         </dl>
         <div className="ed-row ed-row-depth" data-analysis-live-visit-presets="true">
           <div className="ed-depth-heading">
-            <span>Analysis depth</span>
-            <span>{clampAnalysisVisits(visits)} visits</span>
+            <span>{t('dashboard.engine.depth')}</span>
+            <span>{t.plural('dashboard.engine.visits', clampAnalysisVisits(visits), { count: clampAnalysisVisits(visits) })}</span>
           </div>
           <div className="depth-presets">
             {ANALYSIS_VISIT_PRESETS.map((preset) => (
@@ -1595,16 +1681,16 @@ const EnginePopover: React.FC<{
                 disabled={visitsDisabled}
                 aria-pressed={clampAnalysisVisits(visits) === preset}
                 data-analysis-live-depth-option={preset}
-                title={visitsDisabled ? 'Stop game analysis before changing live visits' : `Set live analysis to ${preset} visits`}
+                title={visitsDisabled ? t('dashboard.engine.depthLocked') : t('dashboard.engine.setDepth', { count: preset })}
               >
                 <span className="dp-v">{preset}</span>
-                <span className="dp-l">{visitPresetLabel(preset)}</span>
+                <span className="dp-l">{visitPresetLabel(preset, undefined, t.locale)}</span>
               </button>
             ))}
           </div>
         </div>
         <div className="ed-row">
-          <span style={{ color: 'var(--faint)', fontSize: 12 }}>Cached positions</span>
+          <span style={{ color: 'var(--faint)', fontSize: 12 }}>{t('dashboard.engine.cache')}</span>
           {/* The count is the only text here, so without a label the button
               announced as just a number -- and it throws away every cached
               evaluation. */}
@@ -1612,8 +1698,8 @@ const EnginePopover: React.FC<{
             type="button"
             className="pbtn"
             onClick={onClearCache}
-            aria-label={`Clear ${cacheSize} cached position${cacheSize === 1 ? '' : 's'}`}
-            title="Clear cached positions"
+            aria-label={t.plural('dashboard.engine.clearCache', cacheSize, { count: cacheSize })}
+            title={t('dashboard.engine.clearCacheTitle')}
           ><Icon name="trash" size={12} /> {cacheSize}</button>
         </div>
       </div>
@@ -1630,6 +1716,7 @@ const ViewMenu: React.FC<{
   onToggleLibrary: () => void;
   onToggleSidebar: () => void;
 }> = ({ rect, showCoords, onToggleCoords, libraryOpen, sidebarOpen, onToggleLibrary, onToggleSidebar }) => {
+  const t = useT();
   const item = (label: string, on: boolean | null, kbd: string, onClick: () => void, iconName?: IconName) => (
     <button
       type="button"
@@ -1639,7 +1726,7 @@ const ViewMenu: React.FC<{
     >
       {iconName ? <Icon name={iconName} size={14} /> : null}
       <span className="mi-label">{label}</span>
-      {typeof on === 'boolean' ? <span className="mi-state">{on ? 'on' : 'off'}</span> : null}
+      {typeof on === 'boolean' ? <span className="mi-state">{on ? t('dashboard.view.on') : t('dashboard.view.off')}</span> : null}
       {kbd ? <span className="mi-kbd">{kbd}</span> : null}
     </button>
   );
@@ -1650,16 +1737,16 @@ const ViewMenu: React.FC<{
       onClick={(e) => e.stopPropagation()}
       role="dialog"
       aria-modal="false"
-      aria-label="View options"
+      aria-label={t('dashboard.view.label')}
       tabIndex={-1}
       data-dashboard-popover="true"
     >
-      <div className="menu-section-label">Display</div>
-      {item('Coordinates', showCoords, 'C', onToggleCoords)}
+      <div className="menu-section-label">{t('dashboard.view.display')}</div>
+      {item(t('dashboard.view.coordinates'), showCoords, 'C', onToggleCoords)}
       <div className="menu-divider" />
-      <div className="menu-section-label">Layout</div>
-      {item('Library panel', libraryOpen, '[', onToggleLibrary, 'book')}
-      {item('Analysis panel', sidebarOpen, ']', onToggleSidebar, 'chart')}
+      <div className="menu-section-label">{t('dashboard.view.layout')}</div>
+      {item(t('dashboard.view.library'), libraryOpen, '[', onToggleLibrary, 'book')}
+      {item(t('dashboard.view.analysis'), sidebarOpen, ']', onToggleSidebar, 'chart')}
       <div className="menu-divider" />
       {/* The only place build metadata lives now that the header chip is gone. */}
       {APP_COMMIT_URL ? (
@@ -1668,8 +1755,8 @@ const ViewMenu: React.FC<{
           target="_blank"
           rel="noopener noreferrer"
           className="menu-build"
-          title={`Open build commit: ${APP_BUILD_LABEL}`}
-          aria-label={`Open build commit ${APP_BUILD_LABEL}`}
+          title={t('dashboard.view.buildTitle', { build: APP_BUILD_LABEL })}
+          aria-label={t('dashboard.view.buildLabel', { build: APP_BUILD_LABEL })}
           data-dashboard-build-link="true"
         >
           <Icon name="info" size={12} />

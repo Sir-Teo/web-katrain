@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { loadLocaleCatalog } from '../src/i18n/translate';
 import type { AnalysisResult, CandidateMove, GameNode, GameState, Move } from '../src/types';
 import { resolveSwingBaseline } from '../src/utils/territorySwing';
 import {
   collectDrillMistakes,
+  drillEvaluatingText,
   drillPromptText,
   drillSummaryText,
   drillVerdictText,
@@ -221,6 +223,16 @@ describe('drill copy', () => {
     expect(drillSummaryText(3, 3)).toContain('all 3');
     expect(drillSummaryText(1, 3)).toContain('1 of 3');
     expect(drillSummaryText(0, 0)).toContain('No mistakes');
+  });
+
+  it('asks and tallies in the reader\'s language', async () => {
+    await Promise.all((['zh', 'ko'] as const).map((locale) => loadLocaleCatalog(locale)));
+    const { root } = line();
+    const mistake = collectDrillMistakes({ rootNode: root, threshold: 3 })[0]!;
+
+    expect(drillPromptText(mistake, 0, 3, 'zh')).toBe('1/3 · 第 1 手：黑方损失 6.0 目 — 请找一手更好的棋。');
+    expect(drillSummaryText(1, 3, 'ko')).toBe('훈련 완료: 3문제 중 1문제를 찾았습니다.');
+    expect(drillEvaluatingText('ko')).toBe('내 수를 평가하는 중…');
   });
 });
 

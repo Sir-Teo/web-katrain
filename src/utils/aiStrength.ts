@@ -184,7 +184,10 @@ export const estimateAiRank = (
 export const describeAiStrength = (estimate: AiStrengthEstimate): string => {
   if (estimate.imitates && estimate.label) return `Plays like a ${estimate.label} player, from KataGo's human network.`;
   if (!estimate.label) return 'No calibrated strength for this style.';
+  // The fixed figures are KaTrain's for a full search with a strong network.
+  // The think time and the network here decide how much of that a move gets,
+  // and the bundled test network on a short think time is far weaker.
   return estimate.calibrated
     ? `Estimated strength: about ${estimate.label}.`
-    : `Estimated strength: ${estimate.label} (full strength).`;
+    : `Estimated strength: ${estimate.label} at full strength, with a strong network and a long think time; weaker with less.`;
 };

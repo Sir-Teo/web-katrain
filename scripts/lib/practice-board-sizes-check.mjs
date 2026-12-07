@@ -67,6 +67,12 @@ export async function assertPracticeBoardSizes(devtoolsPort, appUrl, runDir, scr
           const options = await evaluate(cdp, '[...document.querySelector("#new-game-board-size").options].map(o=>Number(o.value))');
           assert.deepEqual(options, [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
           await evaluate(cdp, `(()=>{const s=document.querySelector('#new-game-board-size');s.value='${size}';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+          // New Game starts against the AI by default. These boards are played
+          // by hand: a reply landing after the save below would mark the game
+          // unsaved and hold the re-import behind a Save/Discard prompt.
+          assert.equal(await evaluate(cdp, 'document.querySelector("#new-game-opponent").value'), 'white', 'New Game no longer defaults to playing the AI');
+          await evaluate(cdp, `(()=>{const s=document.querySelector('#new-game-opponent');s.value='none';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+          await wait('document.querySelector("#new-game-opponent").value==="none"');
           await click(`[...document.querySelectorAll('.new-game-modal-footer button')].find(b=>b.textContent.trim()==='Start')`);
           await wait(`!document.querySelector('#new-game-title')&&Number(document.querySelector('[data-board-snapshot=true]')?.dataset.boardSize)===${size}`);
           // Size changes and modal dismissal also resize the board container.
@@ -136,6 +142,13 @@ export async function assertPracticeBoardSizes(devtoolsPort, appUrl, runDir, scr
         // Escape removes the dialog before the mobile Back marker is popped.
         // Reloading in that window races history.back() and gets ERR_ABORTED.
         await wait('!document.querySelector("#settings-title")&&!history.state?.webKatrainOverlay');
+        // A reload puts back the game the tab was showing (Recent games), so
+        // the imported board came back whenever that restore beat the check
+        // below. Move on to an empty board first, which a reload leaves
+        // empty: it is the new default's size, and so is the board after it.
+        await palette('quick-new-game');
+        // The palette is an overlay too: let its Back marker go before reloading.
+        await wait('practiceSizeStore.getState().board.length===5&&practiceSizeStore.getState().rootNode.children.length===0&&!history.state?.webKatrainOverlay');
         // This private fixture intentionally discards its imported game. A
         // native touch activates the unsaved-game beforeunload confirmation.
         await navigate(cdp, appUrl, 15_000, { acceptBeforeUnload: true });

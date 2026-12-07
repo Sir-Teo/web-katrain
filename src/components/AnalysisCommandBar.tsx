@@ -13,10 +13,13 @@ import {
   FaThLarge,
   FaTimes,
   FaCopy,
+  FaChevronDown,
+  FaChevronUp,
 } from 'react-icons/fa';
 import type { AnalysisControlsState, UiMode } from './layout/types';
 import { formatAnalysisScoreLead, formatAnalysisWinRate, summarizePointsLost } from '../utils/analysisSummary';
 import { useGameStore } from '../store/gameStore';
+import { useLiveEvaluation } from '../store/derivedSelectors';
 import {
   getPolicyHeatmapMetricLabel,
   getTopMoveMetricLabel,
@@ -78,6 +81,16 @@ interface AnalysisCommandBarProps {
   onOpenGameReport: () => void;
   /** Test/embedding override; the application normally uses the persisted setting. */
   analysisExperienceOverride?: AnalysisExperience;
+  /**
+   * Phone portrait: render one 44px row -- win rate, score and `compactSlot`
+   * (the candidate chips) -- instead of the full bar. See
+   * shouldCompactMobileAnalysis.
+   */
+  compact?: boolean;
+  /** Shown beside the readouts in the compact row. */
+  compactSlot?: React.ReactNode;
+  /** When given, the bar offers a control that switches between the two. */
+  onToggleCompact?: () => void;
 }
 
 type HorizontalScrollEdges = { overflow: boolean; atStart: boolean; atEnd: boolean };
@@ -160,6 +173,9 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
   stopGameAnalysis,
   onOpenGameReport,
   analysisExperienceOverride,
+  compact = false,
+  compactSlot = null,
+  onToggleCompact,
 }) => {
   const topMoveMetric = useGameStore((state) => state.settings.trainerTopMovesShow);
   const policyHeatmapMetric = useGameStore((state) => state.settings.analysisPolicyMetric);
@@ -172,6 +188,8 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
   const currentNode = useGameStore((state) => state.currentNode);
   const drillHidesAnswer = useGameStore((state) => areEngineHintsHidden(state, state.currentNode.id));
   const treeVersion = useGameStore((state) => state.treeVersion);
+  // Progress replaces this while the node's own record changes in place.
+  const liveAnalysis = useGameStore((state) => state.analysisData);
   const activeBranchChildIds = useGameStore((state) => state.activeBranchChildIds);
   const updateSettings = useGameStore((state) => state.updateSettings);
   const depthButtonRef = React.useRef<HTMLButtonElement>(null);
@@ -302,12 +320,14 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
     [activeBranchChildIds, currentNode]
   );
   const bestMoveSummary = React.useMemo(() => {
-    // Node analysis mutates in place; treeVersion bumps whenever it changes.
+    // Node analysis mutates in place: treeVersion bumps when a search settles,
+    // and the live result changes with every progress report before that.
     void treeVersion;
+    void liveAnalysis;
     // A drill asking about this position is asking for this exact move.
     if (drillHidesAnswer) return null;
     return getCurrentNodeBestMoveSummary(currentNode);
-  }, [currentNode, drillHidesAnswer, treeVersion]);
+  }, [currentNode, drillHidesAnswer, liveAnalysis, treeVersion]);
   const displayedMoveQuality = playedMoveQuality ?? nextMoveQuality;
   const moveQualityKind = playedMoveQuality ? 'played' : nextMoveQuality ? 'next' : 'quality';
   const moveQualityTone = displayedMoveQuality?.tone ?? pointsSummary.tone;
@@ -543,6 +563,61 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
 
   if (!shouldShow) return null;
 
+  // An engine error carries a Copy control and needs its words, so it opens
+  // the full bar whatever the row was asked to be.
+  if (compact && !engineError) {
+    const hasReadout = typeof winRate === 'number' || typeof scoreLead === 'number';
+    const summaryLabel = hasReadout
+      ? `Black win ${formatAnalysisWinRate(winRate)}, score ${formatAnalysisScoreLead(scoreLead)}`
+      : `Engine ${engineSummary.compactLabel}`;
+    return (
+      <div
+        className="analysis-command-bar analysis-command-bar--compact"
+        data-analysis-command-bar="true"
+        data-mobile-analysis-row="true"
+      >
+        <button
+          type="button"
+          className="analysis-command-bar__summary"
+          onClick={onToggleCompact}
+          disabled={!onToggleCompact}
+          aria-expanded={false}
+          aria-label={`${summaryLabel}. Show analysis details`}
+          title={[engineStatusTitle, 'Show analysis details'].filter(Boolean).join('\n\n')}
+          data-analysis-expand="true"
+          data-analysis-engine-status={engineStatus}
+        >
+          <span className={['analysis-command-bar__dot', engineDot].join(' ')} aria-hidden="true" />
+          <span className="analysis-command-bar__summary-values" aria-hidden="true">
+            {hasReadout ? (
+              <>
+                <span className="analysis-command-bar__summary-win">{formatAnalysisWinRate(winRate)}</span>
+                <span className="analysis-command-bar__summary-score">{formatAnalysisScoreLead(scoreLead)}</span>
+              </>
+            ) : (
+              <span className="analysis-command-bar__summary-state">{engineSummary.stateLabel}</span>
+            )}
+          </span>
+          <FaChevronDown size={10} aria-hidden="true" />
+        </button>
+        <div className="analysis-command-bar__compact-candidates">{compactSlot}</div>
+        {isGameAnalysisRunning && gameAnalysisTotal > 0 && (
+          <div className="analysis-command-bar__progress" aria-hidden="true">
+            <span
+              className="analysis-command-bar__progress-fill"
+              style={{ width: `${Math.min(100, Math.round((gameAnalysisDone / gameAnalysisTotal) * 100))}%` }}
+            />
+          </div>
+        )}
+        {gameAnalysisType === 'fast' && (
+          <div className="analysis-command-bar__sr" aria-live="polite">
+            Fast review in progress {gameProgress?.captionLabel}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="analysis-command-bar" data-analysis-command-bar="true">
       <div
@@ -555,9 +630,11 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
         <span className={['analysis-command-bar__dot', engineDot].join(' ')} aria-hidden="true" />
         <span className="analysis-command-bar__status-text">
           <span className="analysis-command-bar__status-state">{engineSummary.stateLabel}</span>
-          <span className="analysis-command-bar__status-detail" aria-hidden="true">
-            {engineSummary.isFallback ? ' fallback' : ''}{' · '}{engineSummary.activeBackendLabel}
-          </span>
+          {engineSummary.backendKnown && (
+            <span className="analysis-command-bar__status-detail" aria-hidden="true">
+              {engineSummary.isFallback ? ' fallback' : ''}{' · '}{engineSummary.activeBackendLabel}
+            </span>
+          )}
         </span>
         {engineError && (
           <button
@@ -638,6 +715,19 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
         aria-label="Analysis controls"
         data-analysis-actions-overflow={horizontalOverflowLabel(actionScrollEdges)}
       >
+        {onToggleCompact && (
+          <button
+            type="button"
+            className="analysis-command-bar__button analysis-command-bar__button--collapse"
+            onClick={onToggleCompact}
+            aria-expanded={true}
+            aria-label="Hide analysis details"
+            title="Hide analysis details"
+            data-analysis-expand="true"
+          >
+            <FaChevronUp size={12} aria-hidden="true" />
+          </button>
+        )}
         {showLiveToggle && (
           <button
             type="button"
@@ -825,4 +915,13 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
       )}
     </div>
   );
+};
+
+/**
+ * The bar with its figures read from the store, so the shell that places it
+ * does not re-render for every analysis update to pass them down.
+ */
+export const LiveAnalysisCommandBar: React.FC<Omit<AnalysisCommandBarProps, 'winRate' | 'scoreLead' | 'pointsLost'>> = (props) => {
+  const evaluation = useLiveEvaluation();
+  return <AnalysisCommandBar {...props} {...evaluation} />;
 };

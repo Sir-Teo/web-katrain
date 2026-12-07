@@ -2,7 +2,7 @@ import type { AnalysisResult, CandidateMove, GameNode, BoardState, Player, Float
 import { DEFAULT_BOARD_SIZE } from "../types";
 import { encodeKaTrainKtFromAnalysis, KATRAIN_ANALYSIS_FORMAT_VERSION } from './katrainSgfAnalysis';
 import { encodeKayaKaFromAnalysis } from './kayaSgfAnalysis';
-import { createEmptyBoard, normalizeBoardSize } from './boardSize';
+import { MAX_BOARD_SIZE, createEmptyBoard, normalizeBoardSize } from './boardSize';
 import { DEFAULT_EVAL_THRESHOLDS, getEvaluationClass } from './nodeAnalysis';
 import { downloadBlob } from './objectUrl';
 import { stripUnsafeFilenameControls } from './filename';
@@ -59,6 +59,21 @@ type KaTrainSgfExportTrainerConfig = {
 
 export type KaTrainSgfExportOptions = {
     trainer?: Partial<KaTrainSgfExportTrainerConfig>;
+    /**
+     * The game as the player made it: moves, setup, properties and notes, and
+     * nothing the engine contributed -- no analysis blobs, no feedback comments,
+     * no marks -- and no date stamped in for a record that lacks one. This is
+     * what "unsaved changes" compares. With "Save analysis" on, browsing a game
+     * while analysis ran turned it "unsaved", because each new evaluation went
+     * into the SGF the comparison read, and Save then prompted on a game nobody
+     * had touched.
+     */
+    contentOnly?: boolean;
+};
+
+type ResolvedTrainerConfig = KaTrainSgfExportTrainerConfig & {
+    /** KaTrain's feedback text after a move, built from its analysis. */
+    autoComments: boolean;
 };
 
 const DEFAULT_TRAINER_CONFIG: KaTrainSgfExportTrainerConfig = {
@@ -69,14 +84,16 @@ const DEFAULT_TRAINER_CONFIG: KaTrainSgfExportTrainerConfig = {
     saveMarks: false,
 };
 
-function normalizeTrainerConfig(opts: KaTrainSgfExportOptions | undefined): KaTrainSgfExportTrainerConfig {
+function normalizeTrainerConfig(opts: KaTrainSgfExportOptions | undefined): ResolvedTrainerConfig {
     const t = opts?.trainer;
+    const contentOnly = !!opts?.contentOnly;
     return {
         evalThresholds: t?.evalThresholds?.length ? t.evalThresholds : DEFAULT_TRAINER_CONFIG.evalThresholds,
         saveFeedback: t?.saveFeedback?.length ? t.saveFeedback : DEFAULT_TRAINER_CONFIG.saveFeedback,
         saveCommentsPlayer: t?.saveCommentsPlayer ?? DEFAULT_TRAINER_CONFIG.saveCommentsPlayer,
-        saveAnalysis: typeof t?.saveAnalysis === 'boolean' ? t.saveAnalysis : DEFAULT_TRAINER_CONFIG.saveAnalysis,
-        saveMarks: typeof t?.saveMarks === 'boolean' ? t.saveMarks : DEFAULT_TRAINER_CONFIG.saveMarks,
+        saveAnalysis: !contentOnly && (typeof t?.saveAnalysis === 'boolean' ? t.saveAnalysis : DEFAULT_TRAINER_CONFIG.saveAnalysis),
+        saveMarks: !contentOnly && (typeof t?.saveMarks === 'boolean' ? t.saveMarks : DEFAULT_TRAINER_CONFIG.saveMarks),
+        autoComments: !contentOnly,
     };
 }
 
@@ -457,7 +474,7 @@ function encodedKt(entry: EncodedAnalysisProps, analysis: AnalysisResult): strin
     return [...entry.kt];
 }
 
-function serializeMoveNode(node: GameNode, trainer: KaTrainSgfExportTrainerConfig): string {
+function serializeMoveNode(node: GameNode, trainer: ResolvedTrainerConfig): string {
     const move = node.move;
     const boardSize = normalizeBoardSize(node.gameState.board.length, DEFAULT_BOARD_SIZE);
     const props = cloneProps(node.properties);
@@ -486,7 +503,7 @@ function serializeMoveNode(node: GameNode, trainer: KaTrainSgfExportTrainerConfi
 
     let internalSegments: string[] | undefined;
     const parent = node.parent;
-    if (move && parent?.analysis && node.analysis) {
+    if (trainer.autoComments && move && parent?.analysis && node.analysis) {
         const pointsLost = computePointsLost(node);
         const cls = typeof pointsLost === 'number'
             ? getEvaluationClass(pointsLost, trainer.evalThresholds, trainer.evalThresholds.length)
@@ -526,7 +543,7 @@ function serializeMoveNode(node: GameNode, trainer: KaTrainSgfExportTrainerConfi
  * of the root is lifted like any other: wrapped per child, its branches came
  * out double-parenthesized.
  */
-function serializeVariationsBelow(root: GameNode, trainer: KaTrainSgfExportTrainerConfig): string {
+function serializeVariationsBelow(root: GameNode, trainer: ResolvedTrainerConfig): string {
     // First identify the nonempty subtrees. Empty annotation nodes are omitted,
     // and only surviving siblings need variation parentheses. Using an explicit
     // stack here lets every record the importer accepts be saved again without
@@ -604,7 +621,7 @@ export const generateSgfFromTree = (rootNode: GameNode, opts?: KaTrainSgfExportO
     props.KTV = props.KTV?.length ? props.KTV : [KATRAIN_ANALYSIS_FORMAT_VERSION];
     props.SZ = [String(boardSize)];
     props.KM = [formatSgfNumber(rootNode.gameState.komi)];
-    if (!props.DT?.length) props.DT = [date];
+    if (!props.DT?.length && !opts?.contentOnly) props.DT = [date];
 
     const placements = rootPlacementsFromBoard(rootNode.gameState.board);
     if (placements.AB) props.AB = placements.AB;
@@ -654,7 +671,13 @@ export interface ParsedSgf {
     initialBoard: BoardState;
     komi: number;
     tree: ParsedSgfNode;
+    /** The text stopped before the game closed; `tree` is what came before. */
+    truncated?: boolean;
 }
+
+/** Said when a cut-off file is opened anyway; see `truncated` above. */
+export const SGF_TRUNCATED_WARNING =
+    'This file is cut off before the end of the game. The part that could be read was opened.';
 
 
 export const parseSgf = (sgfContent: string): ParsedSgf => {
@@ -675,7 +698,13 @@ export const parseSgf = (sgfContent: string): ParsedSgf => {
         while (i < len && /\s/.test(sgfContent[i]!)) i++;
     };
 
-    const parseValue = (): string => {
+    // A file that stops partway -- an interrupted download, a copy cut short --
+    // keeps everything before the break. It used to be refused whole, with the
+    // parser's own `expected ")"` as the only explanation.
+    let truncated = false;
+
+    /** Null when the text ends inside the value, which is then not used. */
+    const parseValue = (): string | null => {
         if (sgfContent[i] !== '[') return '';
         i++; // skip [
         let value = '';
@@ -704,7 +733,11 @@ export const parseSgf = (sgfContent: string): ParsedSgf => {
             value += char;
             i++;
         }
-        if (sgfContent[i] === ']') i++; // skip ]
+        if (sgfContent[i] !== ']') {
+            truncated = true;
+            return null;
+        }
+        i++; // skip ]
         return value;
     };
 
@@ -737,14 +770,19 @@ export const parseSgf = (sgfContent: string): ParsedSgf => {
             if (!raw) break;
             skipWhitespace();
             const values: string[] = [];
+            let cut = false;
             while (i < len && sgfContent[i] === '[') {
-                values.push(parseValue());
+                const value = parseValue();
+                if (value === null) cut = true;
+                else values.push(value);
                 skipWhitespace();
             }
+            if (i >= len && values.length === 0) cut = true;
             // An identifier that normalized away is consumed and dropped, values
             // and all. Skipping one property we cannot name beats refusing the
-            // game it belongs to.
-            if (!key) continue;
+            // game it belongs to. So is one whose only value the file cut off:
+            // `B[p` is no move, and must not read as a pass.
+            if (!key || (cut && values.length === 0)) continue;
             if (values.length > 0) {
                 props[key] = props[key] ? props[key]!.concat(values) : values;
             } else if (!props[key]) {
@@ -782,8 +820,17 @@ export const parseSgf = (sgfContent: string): ParsedSgf => {
         const endpoints: SgfNode[] = [last];
         while (endpoints.length > 0) {
             skipWhitespace();
+            if (i >= len) {
+                truncated = true;
+                break;
+            }
             if (sgfContent[i] === '(') {
                 i++;
+                skipWhitespace();
+                if (i >= len) {
+                    truncated = true;
+                    break;
+                }
                 const child = parseSequence();
                 endpoints[endpoints.length - 1]!.children.push(child.root);
                 endpoints.push(child.last);
@@ -816,6 +863,11 @@ export const parseSgf = (sgfContent: string): ParsedSgf => {
     const rootSize = root.props['SZ']?.[0];
     if (rootSize) {
         const sz = Number.parseInt(rootSize, 10);
+        // Read as 19x19, such a game failed on its first move past line 19
+        // with "B move ... is outside the 19x19 board", which blamed the file.
+        if (sz > MAX_BOARD_SIZE) {
+            throw new Error(`Boards larger than ${MAX_BOARD_SIZE}×${MAX_BOARD_SIZE} are not supported; this game is ${sz}×${sz}.`);
+        }
         boardSize = normalizeBoardSize(sz, boardSize);
         initialBoard = createEmptyBoard(boardSize);
     }
@@ -882,5 +934,5 @@ export const parseSgf = (sgfContent: string): ParsedSgf => {
         node = node.children[0] ?? null;
     }
 
-    return { moves, initialBoard, komi, tree: root };
+    return { moves, initialBoard, komi, tree: root, ...(truncated ? { truncated } : {}) };
 };

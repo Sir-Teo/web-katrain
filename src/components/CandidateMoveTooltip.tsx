@@ -3,14 +3,14 @@ import { createPortal } from 'react-dom';
 import type { BoardSize, CandidateMove } from '../types';
 import { formatBoardMoveLabel } from '../lib/gtp';
 import { formatCandidatePointsLost, formatCandidateScore, formatCandidateWinRate } from '../utils/candidateMoveFormat';
-import { getAnalysisTooltipHorizontal, getAnalysisTooltipTop } from '../utils/analysisTooltipPlacement';
+import { chooseAnalysisTooltipPosition, getAnalysisTooltipHorizontal, getAnalysisTooltipTop } from '../utils/analysisTooltipPlacement';
 import { getResizeObserverConstructor } from '../utils/resizeObserver';
 
-type Placement = { target: HTMLElement; left: number; top: number; width: number; compact: boolean; columns: 1 | 2; ready: boolean; outside: boolean };
+type Placement = { target: HTMLElement; left: number; top: number; width: number; compact: boolean; columns: 1 | 2; ready: boolean; outside: boolean; covered: number };
 type Metric = { label: string; value: string; description?: string };
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
-export function CandidateMoveTooltip({ boardRef, anchorX, anchorY, cellSize, boardSize, move, pvScrollHint = null }: {
+export function CandidateMoveTooltip({ boardRef, anchorX, anchorY, cellSize, boardSize, move, pvScrollHint = null, pvPoints = [] }: {
   boardRef: React.RefObject<HTMLDivElement | null>;
   anchorX: number;
   anchorY: number;
@@ -18,10 +18,14 @@ export function CandidateMoveTooltip({ boardRef, anchorX, anchorY, cellSize, boa
   boardSize: BoardSize;
   move: CandidateMove;
   pvScrollHint?: { shown: number; total: number } | null;
+  /** Where the board shows this candidate's line, in board pixels: a card over the board keeps off them. */
+  pvPoints?: ReadonlyArray<{ x: number; y: number }>;
 }) {
   const cardRef = React.useRef<HTMLDivElement>(null);
   const fullHeight = React.useRef<{ signature: string; height: number } | null>(null);
   const compactHeight = React.useRef<{ signature: string; height: number } | null>(null);
+  // The full card could not be placed clear of the line: the compact one is tried.
+  const crowded = React.useRef<string | null>(null);
   const [placement, setPlacement] = React.useState<Placement | null>(null);
   const [, resize] = React.useReducer(value => value + 1, 0);
   const pv = move.pv?.join(' ') ?? '';
@@ -55,7 +59,7 @@ export function CandidateMoveTooltip({ boardRef, anchorX, anchorY, cellSize, boa
     const normal = getAnalysisTooltipHorizontal(args);
     const signature = `${normal.width}|${metrics.length}|${pv}|${style.fontSize}|${!!pvScrollHint}`;
     const update = (next: Placement) => setPlacement(previous => previous && Object.keys(next).every(key => previous[key as keyof Placement] === next[key as keyof Placement]) ? previous : next);
-    const base: Placement = { target, ...normal, top: 8, compact: false, columns: 1, ready: false };
+    const base: Placement = { target, ...normal, top: 8, compact: false, columns: 1, ready: false, covered: 0 };
     if (!placement || placement.target !== target || (placement.compact && fullHeight.current?.signature !== signature)) {
       update(base);
       return;
@@ -68,7 +72,8 @@ export function CandidateMoveTooltip({ boardRef, anchorX, anchorY, cellSize, boa
     const height = cardRef.current.getBoundingClientRect().height;
     if (!placement.compact) fullHeight.current = { signature, height };
     else if (placement.columns === 1) compactHeight.current = { signature, height };
-    const compact = (fullHeight.current?.height ?? height) > availableHeight;
+    const crowdKey = `${signature}|${anchorX},${anchorY}|${pvPoints.map((point) => `${Math.round(point.x)},${Math.round(point.y)}`).join(' ')}`;
+    const compact = (fullHeight.current?.height ?? height) > availableHeight || crowded.current === crowdKey;
     const needsColumns = compactHeight.current?.signature === signature && compactHeight.current.height > availableHeight;
     const columns = compact && needsColumns ? 2 : 1;
     const nextHorizontal = columns === 2 ? getAnalysisTooltipHorizontal({ ...args, minimumWidth: 320, maximumWidth: 320 }) : normal;
@@ -76,7 +81,32 @@ export function CandidateMoveTooltip({ boardRef, anchorX, anchorY, cellSize, boa
       update({ ...base, ...nextHorizontal, compact, columns });
       return;
     }
-    update({ ...base, ...horizontal, compact, columns, ready: true, top: getAnalysisTooltipTop(rect.top - bounds.top + anchorY, height, bounds.height, topInset, bottomInset) });
+    const top = getAnalysisTooltipTop(rect.top - bounds.top + anchorY, height, bounds.height, topInset, bottomInset);
+    if (horizontal.outside) {
+      update({ ...base, ...horizontal, compact, columns, ready: true, top });
+      return;
+    }
+    const boardLeft = rect.left - bounds.left;
+    const boardTop = rect.top - bounds.top;
+    const position = chooseAnalysisTooltipPosition({
+      boundaryWidth: bounds.width,
+      boundaryHeight: bounds.height,
+      topInset,
+      bottomInset,
+      width: horizontal.width,
+      height,
+      preferred: { left: horizontal.left, top },
+      anchor: { x: boardLeft + anchorX, y: boardTop + anchorY },
+      board: { left: boardLeft, top: boardTop, width: rect.width, height: rect.height },
+      stones: pvPoints.map((point) => ({ x: boardLeft + point.x, y: boardTop + point.y })),
+      cellSize,
+    });
+    if (position.covered > 0 && !compact) {
+      crowded.current = crowdKey;
+      update({ ...base, ...normal, compact: true, columns: 1 });
+      return;
+    }
+    update({ ...base, ...horizontal, compact, columns, ready: true, left: position.left, top: position.top, covered: position.covered });
   });
 
   React.useEffect(() => {
@@ -103,6 +133,7 @@ export function CandidateMoveTooltip({ boardRef, anchorX, anchorY, cellSize, boa
       data-tooltip-outside-board={placement.outside}
       data-tooltip-compact={placement.compact}
       data-tooltip-columns={placement.columns}
+      data-tooltip-covered-stones={placement.ready ? placement.covered : undefined}
       className={`pointer-events-none absolute z-20 rounded-lg border border-[var(--ui-border-strong)] bg-[var(--ui-panel)] text-[var(--ui-text)] shadow-xl ${placement.compact ? 'p-1.5 text-[0.6875rem] leading-[0.875rem]' : 'p-2 text-xs leading-4'}`}
       style={{ left: placement.left, top: placement.top, width: placement.width, visibility: placement.ready ? 'visible' : 'hidden' }}
     >

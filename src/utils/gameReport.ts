@@ -1,8 +1,10 @@
-import type { CandidateMove, FloatArray, GameNode, Player } from '../types';
+import type { AppLocaleId, CandidateMove, FloatArray, GameNode, Player } from '../types';
+import { translate, translatePlural } from '../i18n/translate';
 import { isReportReadyAnalysis } from './analysisCoverage';
 import { getCurrentLineNodes, type ActiveBranchMap } from './branchNavigation';
 import { DEFAULT_EVAL_THRESHOLDS, getEvaluationClass } from './nodeAnalysis';
 import { formatGtpMove } from '../lib/gtp';
+import { labelMoves, type MoveLabel } from './moveLabels';
 
 const ADDITIONAL_MOVE_ORDER = 999; // KaTrain core/constants.py
 const KAYA_PHASE_THRESHOLDS: Record<number, { openingEnd: number; middleEnd: number }> = {
@@ -52,8 +54,8 @@ export const GAME_REPORT_PHASES: Array<{ key: GameReportPhaseFilter; label: stri
  * reads as a rendering fault rather than as missing data. Ranks are 1-based, so
  * 0 counts as absent.
  */
-export function formatPolicyRank(rank: number | null | undefined): string {
-  return rank ? `#${rank}` : 'unranked';
+export function formatPolicyRank(rank: number | null | undefined, locale: AppLocaleId = 'en'): string {
+  return rank ? `#${rank}` : translate(locale, 'report.policy.rankUnranked');
 }
 
 /**
@@ -94,8 +96,21 @@ export function getMovePhase(moveNumber: number, boardSize: number): GameReportP
   return 'endgame';
 }
 
-export function getPhaseLabel(phase: GameReportPhaseFilter): string {
-  return GAME_REPORT_PHASES.find((item) => item.key === phase)?.label ?? 'Entire Game';
+/** A policy category's name: the move-quality band's, except for the engine's own choice. */
+export function formatPolicyCategory(category: MovePolicyCategory | undefined, locale: AppLocaleId = 'en'): string {
+  if (!category) return translate(locale, 'report.policy.unranked');
+  if (category === 'aiMove') return translate(locale, 'report.policy.aiMove');
+  return translate(locale, `moveQuality.label.${category}`);
+}
+
+/** A phase's name in `locale`; GAME_REPORT_PHASES keeps the English ones. */
+export function getPhaseLabel(phase: GameReportPhaseFilter, locale: AppLocaleId = 'en'): string {
+  return translate(locale, `report.phase.${phase}`);
+}
+
+/** The short name a narrow phase tab shows. */
+export function getPhaseCompactLabel(phase: GameReportPhaseFilter, locale: AppLocaleId = 'en'): string {
+  return translate(locale, `report.phaseShort.${phase}`);
 }
 
 export function getPhaseMoveRange(
@@ -266,7 +281,25 @@ export type PlayerReportStats = {
   aiApprovedMove?: number;
   policyAccuracy?: number;
   policyDistribution?: MovePolicyDistribution;
+  /** Moves labelled Only move and Miss (utils/moveLabels). */
+  onlyMoves?: number;
+  misses?: number;
 };
+
+/**
+ * The report's accuracy from a player's weighted mean point loss, KaTrain's
+ * formula: `100 * 0.75 ^ loss`. Each point of weighted loss costs a quarter of
+ * what is left: 0 points is 100, 1 point 75, 2 points 56, 4 points 32.
+ *
+ * The weighted loss is `sum(loss * adj) / sum(adj)` over the player's moves,
+ * with `adj = clamp(max(complexity, loss / 4), 0.05, 1)` and `complexity` the
+ * policy-weighted mean loss of the engine's candidates, capped at 1. A move in
+ * a position with nothing to get wrong barely counts, and a big loss always
+ * counts in full (docs/engine.md, "Game report accuracy").
+ */
+export function accuracyFromWeightedPointLoss(weightedPtLoss: number): number {
+  return 100 * Math.pow(0.75, Math.max(0, weightedPtLoss));
+}
 
 /**
  * Where the played move sits in the human network's policy: how often a player of
@@ -327,6 +360,8 @@ export type MoveReportEntry = {
     relativePrior: number;
     category: MovePolicyCategory;
   };
+  /** Only move or Miss, when the move earns one (utils/moveLabels). */
+  label?: MoveLabel;
 };
 
 export type GameReport = {
@@ -357,12 +392,53 @@ type GameReportStudyFocus = {
   proTip: string;
 };
 
-function playerLabel(player: Player): string {
-  return player === 'black' ? 'Black' : 'White';
+function playerLabel(player: Player, locale: AppLocaleId = 'en'): string {
+  return translate(locale, player === 'black' ? 'common.black' : 'common.white');
 }
 
-export function describeReportSwing(entry: MoveReportEntry): string {
-  const player = playerLabel(entry.player);
+/**
+ * The engine's suggested line for a report entry: its first choice, then that
+ * candidate's principal variation. KataGo's PV usually starts with the
+ * candidate itself; when it does not, the candidate is put in front.
+ */
+export function getEntryContinuation(entry: Pick<MoveReportEntry, 'topMove' | 'pv'>): string[] {
+  const pv = entry.pv ?? [];
+  return entry.topMove && (pv.length === 0 || pv[0] !== entry.topMove) ? [entry.topMove, ...pv] : [...pv];
+}
+
+/** One position of the printed graph: Black's win rate (0-1) and score lead, or null where unanalysed. */
+export type ReportGraphPoint = { moveNumber: number; winRate: number | null; scoreLead: number | null };
+
+/**
+ * The win rate and score lead of every position on the line, from whatever
+ * analysis it has -- the quick graph's value-only sweep included, since a
+ * graph is what that sweep is for. `range` keeps moves by move number, as the
+ * on-screen graph's phase view does.
+ */
+export function collectReportGraphPoints(
+  lineNodes: readonly GameNode[],
+  range?: { start: number; end: number } | null
+): ReportGraphPoint[] {
+  const points: ReportGraphPoint[] = [];
+  for (const node of lineNodes) {
+    const moveNumber = node.gameState.moveHistory.length;
+    if (range && (moveNumber < range.start || moveNumber > range.end)) continue;
+    // Setup and comment nodes share a move number with the move before them;
+    // the graph keeps one point per number, the latest.
+    if (points.length > 0 && points[points.length - 1]!.moveNumber === moveNumber) points.pop();
+    const winRate = node.analysis?.rootWinRate;
+    const scoreLead = node.analysis?.rootScoreLead;
+    points.push({
+      moveNumber,
+      winRate: typeof winRate === 'number' && Number.isFinite(winRate) ? winRate : null,
+      scoreLead: typeof scoreLead === 'number' && Number.isFinite(scoreLead) ? scoreLead : null,
+    });
+  }
+  return points;
+}
+
+export function describeReportSwing(entry: MoveReportEntry, locale: AppLocaleId = 'en'): string {
+  const player = playerLabel(entry.player, locale);
   const wasLeadingBefore =
     (entry.player === 'black' && entry.scoreBefore > 0) ||
     (entry.player === 'white' && entry.scoreBefore < 0);
@@ -370,13 +446,13 @@ export function describeReportSwing(entry: MoveReportEntry): string {
     (entry.player === 'black' && entry.scoreAfter > 0) ||
     (entry.player === 'white' && entry.scoreAfter < 0);
 
-  if (!wasLeadingBefore && isLeadingAfter) return `${player} takes the lead`;
-  if (wasLeadingBefore && !isLeadingAfter) return `${player} loses the lead`;
-  if (entry.pointsLost > 0) return `${player} loses ${entry.pointsLost.toFixed(1)} points`;
-  if (entry.pointsGained > 0) return `${player} gains ${entry.pointsGained.toFixed(1)} points`;
+  if (!wasLeadingBefore && isLeadingAfter) return translate(locale, 'report.swing.takesLead', { player });
+  if (wasLeadingBefore && !isLeadingAfter) return translate(locale, 'report.swing.losesLead', { player });
+  if (entry.pointsLost > 0) return translate(locale, 'report.swing.loses', { player, points: entry.pointsLost.toFixed(1) });
+  if (entry.pointsGained > 0) return translate(locale, 'report.swing.gains', { player, points: entry.pointsGained.toFixed(1) });
 
-  const side = entry.scoreDelta >= 0 ? 'Black' : 'White';
-  return `${side} gains ${entry.scoreSwing.toFixed(1)} points`;
+  const side = playerLabel(entry.scoreDelta >= 0 ? 'black' : 'white', locale);
+  return translate(locale, 'report.swing.gains', { player: side, points: entry.scoreSwing.toFixed(1) });
 }
 
 
@@ -389,7 +465,7 @@ export function describeReportSwing(entry: MoveReportEntry): string {
  * and the line "Engine preferred R16" under a move that *was* R16: a loss of
  * "-0.00" and a correction that corrected nothing.
  */
-export function describeStudyFocusEntry(entry: MoveReportEntry): {
+export function describeStudyFocusEntry(entry: MoveReportEntry, locale: AppLocaleId = 'en'): {
   /** What the move cost, or a plain statement that it cost nothing. */
   lossLabel: string;
   /** Whether that cost is real, so the caller knows to paint it as a loss. */
@@ -401,13 +477,13 @@ export function describeStudyFocusEntry(entry: MoveReportEntry): {
   const lostPoints = entry.pointsLost >= 0.005;
   const isTopMove = entry.isTopMove === true || (!!entry.topMove && entry.topMove === entry.move);
   return {
-    lossLabel: lostPoints ? `\u2212${entry.pointsLost.toFixed(2)}` : 'No points lost',
+    lossLabel: lostPoints ? `\u2212${entry.pointsLost.toFixed(2)}` : translate(locale, 'report.focus.noLoss'),
     lostPoints,
     engineLabel: isTopMove
-      ? "The engine's own move"
+      ? translate(locale, 'report.focus.engineOwn')
       : entry.topMove
-        ? `Engine preferred ${entry.topMove}`
-        : 'No engine preference recorded',
+        ? translate(locale, 'report.focus.enginePreferred', { move: entry.topMove })
+        : translate(locale, 'report.focus.noPreference'),
   };
 }
 
@@ -508,42 +584,57 @@ function studyFocusIssueLabel(args: {
   topEntry: MoveReportEntry | undefined;
   policyProblem: GameReportStudyFocus['policyProblem'];
   weightedPtLoss: number;
+  locale: AppLocaleId;
 }): string {
-  const { topEntry, policyProblem, weightedPtLoss } = args;
+  const { topEntry, policyProblem, weightedPtLoss, locale } = args;
   if (topEntry && topEntry.pointsLost >= 3) {
-    return `Review move ${topEntry.moveNumber}: ${topEntry.pointsLost.toFixed(1)} points lost`;
+    return translate(locale, 'report.focus.issue.reviewMove', {
+      move: topEntry.moveNumber,
+      points: topEntry.pointsLost.toFixed(1),
+    });
   }
   if (policyProblem && policyProblem.category !== 'inaccuracy') {
-    const label = policyProblem.category === 'blunder' ? 'blunders' : 'mistakes';
-    return `Fix candidate generation: ${policyProblem.count} ${label}`;
+    return translatePlural(
+      locale,
+      policyProblem.category === 'blunder' ? 'report.focus.issue.blunders' : 'report.focus.issue.mistakes',
+      policyProblem.count,
+      { count: policyProblem.count }
+    );
   }
-  return `Tighten consistency: ${weightedPtLoss.toFixed(1)} weighted loss`;
+  return translate(locale, 'report.focus.issue.consistency', { loss: weightedPtLoss.toFixed(1) });
 }
 
-function studyFocusBeginnerTip(topEntry: MoveReportEntry | undefined): string {
-  if (!topEntry) return 'Review this phase slowly and explain each move before checking the engine.';
-  const topMove = topEntry.topMove ? `, then compare with ${topEntry.topMove}` : '';
-  return `Replay move ${topEntry.moveNumber} from the previous position, name two candidate moves${topMove}.`;
+function studyFocusBeginnerTip(topEntry: MoveReportEntry | undefined, locale: AppLocaleId): string {
+  if (!topEntry) return translate(locale, 'report.focus.tip.slowly');
+  return topEntry.topMove
+    ? translate(locale, 'report.focus.tip.replayCompare', { move: topEntry.moveNumber, best: topEntry.topMove })
+    : translate(locale, 'report.focus.tip.replay', { move: topEntry.moveNumber });
 }
 
 function studyFocusProTip(args: {
   phase: GameReportPhaseFilter;
   player: Player;
   policyProblem: GameReportStudyFocus['policyProblem'];
+  locale: AppLocaleId;
 }): string {
-  const phaseLabel = getPhaseLabel(args.phase).toLowerCase();
-  const playerLabel = args.player === 'black' ? 'Black' : 'White';
+  const { locale } = args;
+  // Mid-sentence in English, so lower case there; the other scripts have none.
+  const phase = getPhaseLabel(args.phase, locale).toLowerCase();
+  const player = playerLabel(args.player, locale);
   if (args.policyProblem) {
-    return `Filter ${playerLabel} in ${phaseLabel} by ${args.policyProblem.category} quality and check why the played prior fell behind.`;
+    const category = formatPolicyCategory(args.policyProblem.category, locale).toLowerCase();
+    return translate(locale, 'report.focus.tip.policy', { player, phase, category });
   }
-  return `Filter ${playerLabel} in ${phaseLabel} by Loss and compare score lead before and after each swing.`;
+  return translate(locale, 'report.focus.tip.loss', { player, phase });
 }
 
 export function getReportStudyFocus(args: {
   reportsByPhase: Partial<Record<GameReportPhaseFilter, GameReport>>;
   phaseFilter?: GameReportPhaseFilter;
   playerFilter?: 'all' | Player;
+  locale?: AppLocaleId;
 }): GameReportStudyFocus | null {
+  const locale = args.locale ?? 'en';
   const requestedPhase = args.phaseFilter ?? 'all';
   const phaseGroups: GameReportPhaseFilter[][] =
     requestedPhase === 'all' ? [['opening', 'middleGame', 'endgame'], ['all']] : [[requestedPhase]];
@@ -582,9 +673,9 @@ export function getReportStudyFocus(args: {
           policyAccuracy: stats.policyAccuracy,
           topEntry,
           policyProblem,
-          issueLabel: studyFocusIssueLabel({ topEntry, policyProblem, weightedPtLoss }),
-          beginnerTip: studyFocusBeginnerTip(topEntry),
-          proTip: studyFocusProTip({ phase, player, policyProblem }),
+          issueLabel: studyFocusIssueLabel({ topEntry, policyProblem, weightedPtLoss, locale }),
+          beginnerTip: studyFocusBeginnerTip(topEntry, locale),
+          proTip: studyFocusProTip({ phase, player, policyProblem, locale }),
         };
 
         if (
@@ -608,6 +699,12 @@ export function computeGameReport(args: {
   activeBranchChildIds?: ActiveBranchMap;
   depthFilter?: [number, number] | null;
   phaseFilter?: GameReportPhaseFilter;
+  /**
+   * The ladder Only move and Miss are judged on, when it differs from the one
+   * the bands use: the report grades on the trainer ladder but labels at the
+   * student's level.
+   */
+  labelThresholds?: readonly number[];
 }): GameReport {
   const thresholds = args.thresholds?.length ? args.thresholds : DEFAULT_EVAL_THRESHOLDS;
   const depthFilter = args.depthFilter ?? null;
@@ -736,6 +833,18 @@ export function computeGameReport(args: {
     });
   }
 
+  const moveLabels = labelMoves(moveEntries, args.labelThresholds?.length ? args.labelThresholds : thresholds);
+  const labelCounts: Record<Player, Record<MoveLabel, number>> = {
+    black: { onlyMove: 0, miss: 0 },
+    white: { onlyMove: 0, miss: 0 },
+  };
+  for (const entry of moveEntries) {
+    const label = moveLabels.get(entry.node.id);
+    if (!label) continue;
+    entry.label = label;
+    labelCounts[entry.player][label] += 1;
+  }
+
   const stats = (['black', 'white'] as const).reduce<Record<Player, PlayerReportStats>>((acc, player) => {
     const pts = playerPtLoss[player];
     if (pts.length === 0) {
@@ -752,7 +861,7 @@ export function computeGameReport(args: {
     const swings = playerPtSwing[player];
     const totalPtSwing = swings.reduce((a, pt) => a + pt, 0);
     const meanPtSwing = totalPtSwing / pts.length;
-    const accuracy = 100 * Math.pow(0.75, weightedPtLoss);
+    const accuracy = accuracyFromWeightedPointLoss(weightedPtLoss);
     const policy = policyScores[player];
     acc[player] = {
       numMoves: pts.length,
@@ -769,6 +878,8 @@ export function computeGameReport(args: {
       aiApprovedMove: aiApprovedMoveCount[player] / pts.length,
       policyAccuracy: policy.length > 0 ? policy.reduce((a, score) => a + score, 0) / policy.length : undefined,
       policyDistribution: { ...policyDistributions[player] },
+      onlyMoves: labelCounts[player].onlyMove,
+      misses: labelCounts[player].miss,
     };
     return acc;
   }, { black: { numMoves: 0 }, white: { numMoves: 0 } });

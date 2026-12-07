@@ -31,7 +31,7 @@ describe('CommandPaletteModal', () => {
         onClose={() => undefined}
         commands={[
           { id: 'save-library', label: 'Save copy to library', category: 'File', shortcutId: 'save-library', run: () => undefined },
-          { id: 'photo', label: 'Open photo board', category: 'File', run: () => undefined },
+          { id: 'photo', label: 'Board from photo', category: 'File', run: () => undefined },
         ]}
       />,
     );

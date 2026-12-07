@@ -75,19 +75,33 @@ function makeMatBias(bias: ParsedMatBias): TfMatBias {
   return { channels: bias.channels, b };
 }
 
+/**
+ * Mish, x * tanh(softplus(x)), written as x * n / (n + 2) with
+ * n = e^x (e^x + 2). That is the same function, since
+ * tanh(softplus(x)) = ((1 + e^x)^2 - 1) / ((1 + e^x)^2 + 1), in plain
+ * elementwise ops: TensorFlow.js's Softplus and Tanh kernels took about a
+ * quarter of a b18 network's WASM time, and this form ran it 1.16x faster
+ * (docs/runtime-decision.md). x is clamped at 20 inside the exp only: there
+ * n / (n + 2) is already 1 in float32, and e^x (e^x + 2) stays finite.
+ */
+export function mish<T extends tf.Tensor>(x: T): T {
+  const e = tf.exp(tf.minimum(x, 20));
+  const n = tf.mul(e, tf.add(e, 2));
+  return tf.mul(x, tf.div(n, tf.add(n, 2))) as T;
+}
+
 function applyActivation4D(x: tf.Tensor4D, kind: ActivationKind): tf.Tensor4D {
   if (kind === 'identity') return x;
   if (kind === 'relu') return tf.relu(x) as tf.Tensor4D;
   if (kind === 'silu') return tf.mul(x, tf.sigmoid(x)) as tf.Tensor4D;
-  // mish: x * tanh(softplus(x))
-  return tf.mul(x, tf.tanh(tf.softplus(x))) as tf.Tensor4D;
+  return mish(x);
 }
 
 function applyActivation2D(x: tf.Tensor2D, kind: ActivationKind): tf.Tensor2D {
   if (kind === 'identity') return x;
   if (kind === 'relu') return tf.relu(x) as tf.Tensor2D;
   if (kind === 'silu') return tf.mul(x, tf.sigmoid(x)) as tf.Tensor2D;
-  return tf.mul(x, tf.tanh(tf.softplus(x))) as tf.Tensor2D;
+  return mish(x);
 }
 
 function bnAct(x: tf.Tensor4D, bn: TfBn, activation: ActivationKind): tf.Tensor4D {

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { FirstRunChooserView } from '../src/components/FirstRunChooser';
+import { SettingsModal } from '../src/components/SettingsModal';
 import { FIRST_RUN_OPTIONS, getFirstRunOptionText } from '../src/utils/firstRun';
 import { layoutSource } from './helpers/sourceFiles';
 
@@ -62,6 +63,7 @@ describe('FirstRunChooser', () => {
     expect(layout).toContain('firstRunAnswerToRecord(firstRunDecision, readFirstRunAnswer())');
     expect(layout).toContain("setFirstRunChooser('reopened')");
     expect(settingsModal).toContain('onChooseLevel');
-    expect(settingsModal).toContain('Choose your level again');
+    const settingsHtml = renderToStaticMarkup(<SettingsModal onClose={noop} onChooseLevel={noop} />);
+    expect(settingsHtml).toContain('Choose your level again');
   });
 });

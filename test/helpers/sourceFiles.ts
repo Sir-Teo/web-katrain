@@ -15,8 +15,14 @@ export const COMMAND_PALETTE_COMMANDS_PATH = 'src/components/layout/commandPalet
 /** The palette's command list: the body of buildCommandPaletteCommands. */
 export const commandPaletteSource = (): string => read(COMMAND_PALETTE_COMMANDS_PATH);
 
-/** Layout and the command list it builds. */
-export const layoutSource = (): string => `${read(LAYOUT_PATH)}\n${commandPaletteSource()}`;
+export const DIALOG_HOST_PATH = 'src/components/layout/DialogHost.tsx';
+export const DIALOG_CHUNKS_PATH = 'src/components/layout/dialogChunks.ts';
+
+/** The dialogs: how each is drawn (DialogHost) and the lazy chunks they load from. */
+export const dialogSource = (): string => `${read(DIALOG_HOST_PATH)}\n${read(DIALOG_CHUNKS_PATH)}`;
+
+/** Layout, the command list it builds, and the dialogs it opens. */
+export const layoutSource = (): string => `${read(LAYOUT_PATH)}\n${commandPaletteSource()}\n${dialogSource()}`;
 
 /** The store and the modules it was split into. */
 export const storeSource = (): string =>

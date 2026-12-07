@@ -51,6 +51,39 @@
     <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
     <link rel="canonical" href="https://sir-teo.github.io/web-katrain/" />
     <title>Web KaTrain</title>
+    <!--
+      The saved theme, applied before the first paint. Until React mounted,
+      the page painted in the stylesheet's default dark theme, so Light users
+      saw a dark flash on every load. Same key and values as
+      settingsPersistence.ts and uiThemes.ts; test/themeBootstrap.test.ts runs
+      this script and holds it to them.
+    -->
+    <script data-theme-bootstrap>
+      (function () {
+        var theme = 'system';
+        var density = 'comfortable';
+        try {
+          var saved = JSON.parse(localStorage.getItem('web-katrain:settings:v3') || 'null');
+          if (saved && typeof saved === 'object') {
+            if (['system', 'noir', 'kaya', 'studio', 'light'].indexOf(saved.uiTheme) >= 0) theme = saved.uiTheme;
+            if (['compact', 'comfortable', 'large'].indexOf(saved.uiDensity) >= 0) density = saved.uiDensity;
+          }
+        } catch (error) {
+          // Unreadable storage leaves the defaults.
+        }
+        if (theme === 'system') {
+          var dark = true;
+          try {
+            if (window.matchMedia) dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+          } catch (error) {
+            // Dark when unknown, as getResolvedUiTheme does.
+          }
+          theme = dark ? 'noir' : 'light';
+        }
+        document.documentElement.setAttribute('data-ui-theme', theme);
+        document.documentElement.setAttribute('data-ui-density', density);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

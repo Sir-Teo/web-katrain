@@ -169,3 +169,36 @@ export const sgfTrailingGames = (sgf: string): string => {
   }
   return '';
 };
+
+/**
+ * Each game tree in the text, as it was written: one string for an ordinary
+ * file, several for a collection. A tree the text cuts off before it closes
+ * is kept, up to the end, for `parseSgf` to recover what it can.
+ */
+export const splitSgfGames = (sgf: string): string[] => {
+  const games: string[] = [];
+  let depth = 0;
+  let inValue = false;
+  let start = -1;
+  for (let i = 0; i < sgf.length; i += 1) {
+    const ch = sgf[i]!;
+    if (inValue) {
+      if (ch === '\\') i += 1;
+      else if (ch === ']') inValue = false;
+      continue;
+    }
+    if (ch === '[') inValue = true;
+    else if (ch === '(') {
+      if (depth === 0) start = i;
+      depth += 1;
+    } else if (ch === ')' && depth > 0) {
+      depth -= 1;
+      if (depth === 0) {
+        games.push(sgf.slice(start, i + 1));
+        start = -1;
+      }
+    }
+  }
+  if (start >= 0) games.push(sgf.slice(start).trimEnd());
+  return games;
+};

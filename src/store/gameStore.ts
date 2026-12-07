@@ -18,12 +18,32 @@ import {
 import { findMistakeNavigationTarget } from '../utils/mistakeNavigation';
 import { applyCapturesInPlace, applySelfCaptureInPlace, boardsEqual, getLiberties, getLegalMoves, isEye, isValidMove } from '../utils/gameLogic';
 import { playStoneSound, playCaptureSound, playPassSound, playNewGameSound } from '../utils/sound';
-import { coordinateToSgf, extractKaTrainUserNoteFromSgfComment, formatSgfDate, type ParsedSgf } from '../utils/sgf';
+import { coordinateToSgf, extractKaTrainUserNoteFromSgfComment, formatSgfDate, SGF_TRUNCATED_WARNING, type ParsedSgf } from '../utils/sgf';
 import { getKataGoEngineClient, isKataGoCanceledError } from '../engine/katago/client';
 import { setKataGoEngineSource } from '../engine/katago/engineSource';
 import type { KataGoAnalysisPayload } from '../engine/katago/types';
 import { ENGINE_MAX_TIME_MS, ENGINE_MAX_VISITS } from '../engine/katago/limits';
 import { clampAnalysisVisits } from '../utils/visitPresets';
+import { aiMoveBudget } from '../utils/aiMoveBudget';
+import { computeGameReport } from '../utils/gameReport';
+import {
+  clearPersistedEvaluations,
+  fromPersistedEvaluation,
+  loadPersistedEvaluations,
+  persistEvaluations,
+  persistedEvaluationKey,
+  persistedEvaluationModelId,
+  toPersistedEvaluation,
+  type PersistedEvaluation,
+} from '../utils/analysisPersistence';
+import { gameNodeAnalyzeArgs } from '../utils/gameNodeSearch';
+import {
+  REVIEW_KEY_SATISFIED_VISITS,
+  reviewKeyMoveBudget,
+  reviewPassBudget,
+  selectReviewKeyMoves,
+  type GameReviewPhase,
+} from '../utils/progressiveReview';
 import { computeNodePointsLost } from '../utils/nodeAnalysis';
 import { getEffectiveEvalThresholds, getEffectiveMistakeThreshold } from '../utils/studentLevel';
 import { decodeKaTrainKt, kaTrainAnalysisToAnalysisResult } from '../utils/katrainSgfAnalysis';
@@ -66,7 +86,7 @@ import {
   type GuidedReviewSession,
 } from '../utils/guidedReview';
 import { DEFAULT_KEY_MOMENT_COUNT, type KeyMomentPlayerFilter } from '../utils/keyMoments';
-import { isReportReadyAnalysis, summarizeAnalysisCoverage } from '../utils/analysisCoverage';
+import { isReportReadyAnalysis } from '../utils/analysisCoverage';
 import {
   analysisQueue,
   isAnalysisQueueCanceledError,
@@ -175,6 +195,8 @@ import {
   rebuildDescendants,
 } from './gameTree';
 import { loadStoredSettings, saveStoredSettings, defaultSettings } from './settingsPersistence';
+import { appendMove, EMPTY_MOVE_HISTORY } from '../utils/moveHistory';
+import { detectBrowserLocale, readBrowserLanguages } from '../utils/locales';
 
 type ApplyEditToolOptions = {
   paintOnly?: boolean;
@@ -220,7 +242,9 @@ interface GameStore extends GameState {
   /** Progress of a KaTrain-style "set up position" generation, or null when idle. */
   setupPositionProgress: { move: number; untilMove: number } | null;
   isGameAnalysisRunning: boolean;
-  gameAnalysisType: 'quick' | 'fast' | 'full' | null;
+  gameAnalysisType: 'quick' | 'fast' | 'full' | 'review' | null;
+  /** Which phase of "Review game" is running (utils/progressiveReview); null for any other run. */
+  gameAnalysisPhase: GameReviewPhase | null;
   gameAnalysisDone: number;
   gameAnalysisTotal: number;
   isAiPlaying: boolean;
@@ -278,6 +302,12 @@ interface GameStore extends GameState {
    * See `utils/guidedReview.ts` for the flow.
    */
   guidedReview: GuidedReviewSession | null;
+  /**
+   * The root id of a game just loaded from an SGF that the board offers to
+   * review; the offer shows only while that game is open. See `loadGame`.
+   */
+  reviewOffer: string | null;
+  dismissReviewOffer: () => void;
   /** Open the guided review, running a fast review first when the line lacks analysis. */
   startGuidedReview: (opts?: { player?: KeyMomentPlayerFilter; count?: number }) => void;
   /** Called when the fast review the guided review started has stopped. */
@@ -439,6 +469,14 @@ interface GameStore extends GameState {
   stopSetupPositionGeneration: () => void;
   startQuickGameAnalysis: () => void;
   startFastGameAnalysis: (opts?: { moveRange?: [number, number] | null }) => void;
+  /** "Review game": a shallow pass over every move, then the key moves deeper (utils/progressiveReview). */
+  startGameReview: () => void;
+  /**
+   * Fills the open line from stored evaluations without searching, as Batch
+   * review left them. With `reviewed`, a line it fills completely counts as
+   * reviewed, and "Review game" is not offered for it again.
+   */
+  restorePersistedReview: (opts?: { reviewed?: boolean }) => Promise<number>;
   startFullGameAnalysis: (opts: { visits: number; moveRange?: [number, number] | null; mistakesOnly?: boolean }) => void;
   stopGameAnalysis: () => void;
   updateSettings: (newSettings: Partial<GameSettings>) => void;
@@ -561,17 +599,18 @@ const restoreEditHistory = (entry: EditHistoryEntry, state: GameStore) => {
     setupPositionProgress: null,
     isGameAnalysisRunning: false,
     gameAnalysisType: null,
+    gameAnalysisPhase: null,
   };
 };
 
 const initialSettings: GameSettings = {
   ...defaultSettings,
-  // English until the player picks otherwise. Guessed from the browser, a
-  // French system marked the whole (English) UI French, and screen readers
-  // read it with French pronunciation (WCAG 3.1.1). Only a few surfaces are
-  // translated yet (src/i18n), so the guess would still be wrong for most of
-  // the app even in a language that has a catalog.
-  appLocale: 'en',
+  // A first visit opens in the browser's language when it is one of the
+  // translated ones (zh, zh-TW, ja, ko) and in English otherwise; a stored
+  // setting, English included, is the reader's own choice and wins. Guessing
+  // every language marked a French system's English UI French, and screen
+  // readers read it with French pronunciation (WCAG 3.1.1).
+  appLocale: detectBrowserLocale(readBrowserLanguages()),
   ...(loadStoredSettings() ?? {}),
 };
 setKataGoEngineSource(initialSettings.engineSource, initialSettings.localEngineUrl);
@@ -584,7 +623,7 @@ if (initialHandicap > 0) applyHandicapStones(initialBoard, initialBoardSize, ini
 const initialGameState: GameState = {
   board: initialBoard,
   currentPlayer: initialHandicap > 0 ? 'white' : 'black',
-  moveHistory: [],
+  moveHistory: EMPTY_MOVE_HISTORY,
   capturedBlack: 0,
   capturedWhite: 0,
   komi: 6.5,
@@ -673,7 +712,7 @@ const createChildForMove = (parent: GameNode, move: Move, suicideLegal = false, 
     const nextState: GameState = {
       board: st.board,
       currentPlayer: nextPlayer,
-      moveHistory: [...st.moveHistory, move],
+      moveHistory: appendMove(st.moveHistory, move),
       capturedBlack: st.capturedBlack,
       capturedWhite: st.capturedWhite,
       komi: st.komi,
@@ -712,7 +751,7 @@ const createChildForMove = (parent: GameNode, move: Move, suicideLegal = false, 
   const nextState: GameState = {
     board: newBoard,
     currentPlayer: nextPlayer,
-    moveHistory: [...st.moveHistory, move],
+    moveHistory: appendMove(st.moveHistory, move),
     capturedBlack: newCapturedBlack,
     capturedWhite: newCapturedWhite,
     komi: st.komi,
@@ -786,11 +825,332 @@ const analyzeForPlayout = (
       maxTimeMs,
       batchSize: s.settings.katagoBatchSize,
       maxChildren: s.settings.katagoMaxChildren,
-      reuseTree: false,
+      // Play-to-end and set-up walk forward one move at a time, so the next
+      // position is a child of this one and its subtree is already searched.
+      reuseTree: true,
       ownershipMode: 'none',
       analysisGroup: 'background',
     }),
   });
+};
+
+type GameStoreGet = () => GameStore;
+type GameStoreSet = (partial: Partial<GameStore> | ((state: GameStore) => Partial<GameStore>)) => void;
+type GameAnalysisType = NonNullable<GameStore['gameAnalysisType']>;
+
+/** Visits a node's stored analysis stands for: what was searched, or what was asked for. */
+const gameNodeSearchedVisits = (node: GameNode): number =>
+  Math.max(nodeAnalysisVisitCount(node), Math.floor(node.analysisVisitsRequested ?? 0) || 0);
+
+/**
+ * One search of a position on the game line, as the fast review and "Review
+ * game" run them: in line order with the tree carried from each position to
+ * the next (the worker re-roots onto the played move when the previous search
+ * was the parent, and searches afresh otherwise).
+ */
+const searchGameNode = (
+  s: GameStore,
+  node: GameNode,
+  opts: { id: string; label: string; kind: string; priority: number; visits: number; maxTimeMs: number }
+): Promise<KataGoAnalysisPayload> => {
+  const args = gameNodeAnalyzeArgs(s.settings, s.rootNode.gameState.board, node, opts);
+  return analysisQueue.enqueue<KataGoAnalysisPayload>({
+    id: opts.id,
+    label: opts.label,
+    group: 'game-analysis',
+    priority: opts.priority,
+    cacheKey: analysisCacheKey(
+      opts.kind,
+      node.id,
+      args.positionKey,
+      args.modelUrl,
+      args.backend,
+      args.rules,
+      opts.visits,
+      opts.maxTimeMs,
+      args.batchSize,
+      args.maxChildren,
+      args.topK,
+      args.analysisPvLen,
+      args.wideRootNoise,
+      args.rootPolicyTemperature,
+      args.nnRandomize,
+      args.conservativePass
+    ),
+    run: (ctx) => getKataGoEngineClient().analyze({ ...args, signal: ctx.signal }),
+  });
+};
+
+/** Stores a game-analysis search on its node, unless something deeper landed meanwhile. */
+export const storeGameNodeAnalysis = (node: GameNode, analysis: KataGoAnalysisPayload, visitsRequested: number): void => {
+  if (node.analysis && isReportReadyAnalysis(node.analysis) && gameNodeSearchedVisits(node) >= Math.max(visitsRequested, analysis.rootVisits)) {
+    return;
+  }
+  const boardSize = getBoardSizeFromBoard(node.gameState.board);
+  node.analysis = {
+    rootWinRate: analysis.rootWinRate,
+    rootScoreLead: analysis.rootScoreLead,
+    rootScoreSelfplay: analysis.rootScoreSelfplay,
+    rootScoreStdev: analysis.rootScoreStdev,
+    rootVisits: analysis.rootVisits,
+    rawWinRate: analysis.rawWinRate,
+    rawScoreLead: analysis.rawScoreLead,
+    rawScoreSelfplay: analysis.rawScoreSelfplay,
+    rawScoreSelfplayStdev: analysis.rawScoreSelfplayStdev,
+    rawNoResultProb: analysis.rawNoResultProb,
+    rawStWrError: analysis.rawStWrError,
+    rawStScoreError: analysis.rawStScoreError,
+    rawVarTimeLeft: analysis.rawVarTimeLeft,
+    moves: analysis.moves,
+    territory: analysis.ownership?.length
+      ? ownershipToTerritoryGrid(analysis.ownership, boardSize)
+      : createEmptyTerritory(boardSize),
+    policy: undefined,
+    ownershipStdev: undefined,
+    ownershipMode: analysis.ownership?.length ? 'root' : 'none',
+  };
+  node.analysisVisitsRequested = Math.max(node.analysisVisitsRequested ?? 0, visitsRequested);
+};
+
+/** The network a stored evaluation was made with: the engine and its model setting. */
+const persistedModelId = (s: Pick<GameStore, 'settings'>): string => persistedEvaluationModelId(s.settings);
+
+const persistedKeyForNode = (s: Pick<GameStore, 'settings'>, node: GameNode): string =>
+  persistedEvaluationKey(persistedModelId(s), nodeAnalysisPositionKey(node, s.settings.gameRules));
+
+let pendingEvaluations: PersistedEvaluation[] = [];
+let pendingEvaluationTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Writes what game analysis found since the last write (utils/analysisPersistence). */
+const flushPersistedEvaluations = (): Promise<boolean> => {
+  if (pendingEvaluationTimer !== null) clearTimeout(pendingEvaluationTimer);
+  pendingEvaluationTimer = null;
+  const batch = pendingEvaluations;
+  pendingEvaluations = [];
+  return persistEvaluations(batch);
+};
+
+/**
+ * Keeps a game-analysis result for the next session, in batches: a write
+ * per position would cost a transaction each, a few hundred per review.
+ */
+const queuePersistedEvaluation = (s: Pick<GameStore, 'settings'>, node: GameNode, visitsRequested: number): void => {
+  if (!node.analysis) return;
+  const record = toPersistedEvaluation({ key: persistedKeyForNode(s, node), analysis: node.analysis, visitsRequested });
+  if (!record) return;
+  pendingEvaluations.push(record);
+  if (pendingEvaluations.length >= 32) {
+    void flushPersistedEvaluations();
+    return;
+  }
+  if (pendingEvaluationTimer === null) pendingEvaluationTimer = setTimeout(() => void flushPersistedEvaluations(), 2000);
+};
+
+/**
+ * Puts back what an earlier session's game analysis found for `nodes`, where
+ * it is deeper than what they hold now. Returns how many positions it filled.
+ */
+const restorePersistedEvaluations = async (get: GameStoreGet, nodes: readonly GameNode[]): Promise<number> => {
+  const s = get();
+  const wanted = nodes.filter((node) => !isReportReadyAnalysis(node.analysis));
+  if (wanted.length === 0) return 0;
+  const keys = wanted.map((node) => persistedKeyForNode(s, node));
+  const records = await loadPersistedEvaluations(keys);
+  let restored = 0;
+  wanted.forEach((node, index) => {
+    const record = records.get(keys[index]!);
+    // A position the user edited, or analysed meanwhile, keeps what it has.
+    if (!record || isReportReadyAnalysis(node.analysis)) return;
+    if (persistedKeyForNode(get(), node) !== record.key) return;
+    node.analysis = fromPersistedEvaluation(record);
+    node.analysisVisitsRequested = Math.max(node.analysisVisitsRequested ?? 0, record.visitsRequested);
+    restored++;
+  });
+  return restored;
+};
+
+/**
+ * How often a game-analysis run redraws the app with what it has found. Each
+ * redraw re-renders everything that reads the tree, on the thread that also
+ * has to receive the engine's next answer: at 120 ms "Review game" spent
+ * 123 ms between searches (median) and took 266 s on a 232-position game;
+ * at 1 s the gap was 39 ms and the run 148 s (WASM, 4 shared cores).
+ */
+const GAME_SEARCH_UI_UPDATE_MS = 1000;
+
+/**
+ * Searches `nodes` in order for a game-analysis run, skipping those
+ * `satisfied` already covers, and keeps the run's progress up to date.
+ *
+ * A node whose job was preempted by the user's own live analysis is retried,
+ * not skipped: skipping left holes in the graph at exactly the moves they
+ * looked at, and a count that ended short of the total. Returns null once the
+ * run is no longer this one's (stopped, or replaced by another).
+ */
+const runGamePositionSearches = async (
+  get: GameStoreGet,
+  set: GameStoreSet,
+  args: {
+    token: number;
+    type: GameAnalysisType;
+    nodes: readonly GameNode[];
+    satisfied: (node: GameNode) => boolean;
+    budget: { visits: number; maxTimeMs: number };
+    kind: string;
+    label: string;
+    priority: number;
+    onStored?: (node: GameNode, analysis: KataGoAnalysisPayload) => void;
+  }
+): Promise<{ done: number; failed: number; lastFailure: string | null } | null> => {
+  const { token, type, nodes, budget } = args;
+  const ownsRun = () => token === gameAnalysisToken && get().isGameAnalysisRunning && get().gameAnalysisType === type;
+  const total = nodes.length;
+  let done = 0;
+  let failed = 0;
+  let lastFailure: string | null = null;
+  let lastUiUpdate = getAnimationNow();
+  let metaSynced = false;
+  const retries = new Map<string, number>();
+  const retry = (node: GameNode): boolean => {
+    const tries = retries.get(node.id) ?? 0;
+    if (tries >= 3) return false;
+    retries.set(node.id, tries + 1);
+    return true;
+  };
+
+  for (let index = 0; index < nodes.length; index++) {
+    const node = nodes[index]!;
+    if (!ownsRun()) return null;
+    if (!args.satisfied(node)) {
+      try {
+        const s = get();
+        const rules = s.settings.gameRules;
+        const positionKey = nodeAnalysisPositionKey(node, rules);
+        const analysis = await searchGameNode(s, node, {
+          id: `${args.kind}:${token}:${node.id}`,
+          label: args.label,
+          kind: args.kind,
+          priority: args.priority,
+          visits: budget.visits,
+          maxTimeMs: budget.maxTimeMs,
+        });
+        if (!ownsRun()) return null;
+        if (!metaSynced) {
+          const engineInfo = getKataGoEngineClient().getEngineInfo();
+          set({ engineBackend: engineInfo.backend, engineModelName: engineInfo.modelName, engineBackendNote: engineInfo.backendNote });
+          metaSynced = true;
+        }
+        // A setup edit while this was in flight changed the position: storing
+        // the old one's result would mark the new one analysed.
+        if (nodeAnalysisPositionKey(node, rules) !== positionKey) {
+          if (retry(node)) {
+            index -= 1;
+            continue;
+          }
+          throw new Error('The position kept changing during analysis.');
+        }
+        storeGameNodeAnalysis(node, analysis, budget.visits);
+        queuePersistedEvaluation(get(), node, budget.visits);
+        args.onStored?.(node, analysis);
+      } catch (err) {
+        if (isAnalysisCanceled(err)) {
+          // Queue-level preemption (e.g. live analysis while the user
+          // navigates) aborts the active job without bumping the token.
+          if (!ownsRun()) return null;
+          if (retry(node)) {
+            await sleep(25);
+            index -= 1;
+            continue;
+          }
+          // Out of retries: reported, not silently skipped.
+          failed++;
+          lastFailure = 'Interrupted repeatedly by other analysis.';
+        } else {
+          failed++;
+          lastFailure = errorMessage(err);
+        }
+      }
+    }
+    if (!ownsRun()) return null;
+    done++;
+    const now = getAnimationNow();
+    if (now - lastUiUpdate > GAME_SEARCH_UI_UPDATE_MS || done === total) {
+      set((s) => ({
+        gameAnalysisDone: done,
+        gameAnalysisTotal: total,
+        analysisCacheSize: getAnalysisCacheSize(s.rootNode),
+        treeVersion: s.treeVersion + 1,
+      }));
+      lastUiUpdate = now;
+    }
+    await sleep(0);
+  }
+  void flushPersistedEvaluations();
+  return { done, failed, lastFailure };
+};
+
+const reviewEngineOf = (state: Pick<GameStore, 'settings' | 'engineBackend'>) => ({
+  engineSource: state.settings.engineSource,
+  backend: state.engineBackend,
+});
+
+/** The pass has nothing to add to a position already searched at least as deep. */
+const reviewPassSatisfied = (node: GameNode, passVisits: number): boolean =>
+  isReportReadyAnalysis(node.analysis) && gameNodeSearchedVisits(node) >= passVisits;
+
+const reviewKeySatisfied = (node: GameNode, keyVisits: number): boolean =>
+  isReportReadyAnalysis(node.analysis) && gameNodeSearchedVisits(node) >= Math.min(keyVisits, REVIEW_KEY_SATISFIED_VISITS);
+
+/** The positions phase 2 searches: before and after each key move, in line order. */
+const reviewKeyNodes = (state: GameStore, lineNodes: readonly GameNode[]): GameNode[] => {
+  const report = computeGameReport({
+    currentNode: state.rootNode,
+    thresholds: getEffectiveEvalThresholds(state.settings),
+    activeBranchChildIds: state.activeBranchChildIds,
+  });
+  const ids = new Set<string>();
+  for (const entry of selectReviewKeyMoves(report.moveEntries)) {
+    if (entry.node.parent) ids.add(entry.node.parent.id);
+    ids.add(entry.node.id);
+  }
+  return lineNodes.filter((node) => ids.has(node.id));
+};
+
+/**
+ * Positions of lines whose review ran to the end. The deeper search changes
+ * the figures it ranks by, so the costliest twelve afterwards are not always
+ * the twelve it searched; asking again would chase that forever, and call a
+ * finished review preliminary.
+ */
+const reviewedLineNodes = new WeakSet<GameNode>();
+
+/**
+ * True when "Review game" has something left to do on the current line: a
+ * position the pass has not covered, or a key move not yet searched deeper.
+ */
+export const gameReviewHasWork = (state: GameStore): boolean => {
+  const lineNodes = getCurrentLineNodes(state.rootNode, state.activeBranchChildIds);
+  if (lineNodes.length <= 1) return false;
+  const engine = reviewEngineOf(state);
+  const passVisits = reviewPassBudget(state.settings, engine).visits;
+  if (lineNodes.some((node) => !reviewPassSatisfied(node, passVisits))) return true;
+  const keyVisits = reviewKeyMoveBudget(state.settings, engine).visits;
+  return reviewKeyNodes(state, lineNodes).some((node) => !reviewKeySatisfied(node, keyVisits) && !reviewedLineNodes.has(node));
+};
+
+/** Moves a loaded line needs before the board offers to review it: a game, not a problem or a joseki. */
+export const REVIEW_OFFER_MIN_MOVES = 20;
+
+/**
+ * Whether the board offers "Review game" for the game just loaded: one long
+ * enough to be a game, that a review would still add to, with no review or
+ * drill already running.
+ */
+const shouldOfferGameReview = (state: GameStore): boolean => {
+  if (state.guidedReview || state.mistakeDrill) return false;
+  const lineNodes = getCurrentLineNodes(state.rootNode, state.activeBranchChildIds);
+  const moves = lineNodes.filter((node) => node.move && node.move.x >= 0).length;
+  return moves >= REVIEW_OFFER_MIN_MOVES && gameReviewHasWork(state);
 };
 
 /** Black-positive score lead as "B+3.5" / "W+3.5" / "even". */
@@ -987,8 +1347,12 @@ const ANALYSIS_QUEUE_PRIORITY = {
   // are not being asked about. Preempting it costs that search a restart; it
   // resumes as soon as the check is done (see `enqueue`'s preempt rule).
   guessCheck: 110,
+  // Above live analysis too, as in KaTrain: the AI owes the player a move. Below
+  // it, every live request cancelled the AI's search, and continuous analysis
+  // asks again 50 ms after each search ends, so a searching bot never moved
+  // while analysis was on. Live analysis waits, then resumes on the new position.
+  aiMove: 105,
   interactive: 100,
-  aiMove: 70,
   // Asked for explicitly, so it should feel responsive -- but not at the cost
   // of stalling a move the AI owes the user in a live game.
   tenuki: 60,
@@ -1009,6 +1373,7 @@ export const isAnalysisCanceled = (err: unknown): boolean =>
 const gameAnalysisTypeLabel = (type: NonNullable<GameStore['gameAnalysisType']>): string => {
   if (type === 'quick') return 'Quick game analysis';
   if (type === 'fast') return 'Fast game review';
+  if (type === 'review') return 'Game review';
   return 'Full game analysis';
 };
 
@@ -1084,6 +1449,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   setupPositionProgress: null,
   isGameAnalysisRunning: false,
   gameAnalysisType: null,
+  gameAnalysisPhase: null,
   gameAnalysisDone: 0,
   gameAnalysisTotal: 0,
   isAiPlaying: false,
@@ -1099,6 +1465,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
   punishQuizArmedNodeId: null,
   readFirst: null,
   guidedReview: null,
+  reviewOffer: null,
+  dismissReviewOffer: () => {
+    if (get().reviewOffer !== null) set({ reviewOffer: null });
+  },
   setPunishQuizArmedNodeId: (nodeId) => {
     if (useGameStore.getState().punishQuizArmedNodeId !== nodeId) useGameStore.setState({ punishQuizArmedNodeId: nodeId });
   },
@@ -1373,7 +1743,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     // A pass leaves the stones alone, so the post-pass position sees the same
     // board with the turn handed over and one more entry in the history.
-    const moveHistory = [...state.moveHistory, passMove];
+    const moveHistory = appendMove(state.moveHistory, passMove);
     const beforePassHistory = repetitionHistoryForNode(node, rules);
     const repetitionHistory = beforePassHistory
       ? [...new Set([...beforePassHistory, situationalKey(state.board, opponent)])].sort()
@@ -1519,6 +1889,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       continuousToken++;
       selfplayToken++;
       gameAnalysisToken++;
+      pendingEvaluations = [];
+      void clearPersistedEvaluations();
       analysisQueue.cancelWhere(() => true, 'Cleared analysis cache');
       analysisQueue.clearCache();
       set((state) => {
@@ -1532,6 +1904,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
           setupPositionProgress: null,
           isGameAnalysisRunning: false,
           gameAnalysisType: null,
+          gameAnalysisPhase: null,
           engineStatus: 'idle',
           engineError: null,
           treeVersion: state.treeVersion + 1,
@@ -2248,9 +2621,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
         if (token !== selfplayToken) return;
         if (!s.isSelfplayToEnd) return;
 
-        const mh = s.moveHistory;
-        const last = mh[mh.length - 1];
-        const prev = mh[mh.length - 2];
+        const last = s.moveHistory.at(-1);
+        const prev = s.moveHistory.at(-2);
         if (isPassMove(last) && isPassMove(prev)) {
           set((cur) => ({ isSelfplayToEnd: false, ...collapseFinishedSelfplay(cur) }));
           return;
@@ -2443,11 +2815,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     const total = nodes.length;
     if (total <= 1) {
-      set({ isGameAnalysisRunning: false, gameAnalysisType: null, gameAnalysisDone: 0, gameAnalysisTotal: total });
+      set({ isGameAnalysisRunning: false, gameAnalysisType: null, gameAnalysisPhase: null, gameAnalysisDone: 0, gameAnalysisTotal: total });
       return;
     }
 
-    set({ isGameAnalysisRunning: true, gameAnalysisType: 'quick', gameAnalysisDone: 0, gameAnalysisTotal: total });
+    set({ isGameAnalysisRunning: true, gameAnalysisType: 'quick', gameAnalysisPhase: null, gameAnalysisDone: 0, gameAnalysisTotal: total });
 
     void (async () => {
       let done = 0;
@@ -2594,6 +2966,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       set((s) => ({
         isGameAnalysisRunning: false,
         gameAnalysisType: null,
+        gameAnalysisPhase: null,
         gameAnalysisDone: done,
         gameAnalysisTotal: total,
         analysisCacheSize: getAnalysisCacheSize(s.rootNode),
@@ -2619,201 +2992,127 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     const total = nodes.length;
     if (total <= 1) {
-      set({ isGameAnalysisRunning: false, gameAnalysisType: null, gameAnalysisDone: 0, gameAnalysisTotal: total });
+      set({ isGameAnalysisRunning: false, gameAnalysisType: null, gameAnalysisPhase: null, gameAnalysisDone: 0, gameAnalysisTotal: total });
       return;
     }
 
-    set({ isGameAnalysisRunning: true, gameAnalysisType: 'fast', gameAnalysisDone: 0, gameAnalysisTotal: total });
+    set({ isGameAnalysisRunning: true, gameAnalysisType: 'fast', gameAnalysisPhase: null, gameAnalysisDone: 0, gameAnalysisTotal: total });
 
     void (async () => {
-      const boardSize = getBoardSizeFromBoard(state.board);
       const fastVisits = clampAnalysisVisits(get().settings.katagoFastVisits);
       const maxTimeMs = Math.max(50, Math.min(600, Math.floor(get().settings.katagoMaxTimeMs * 0.15)));
-      const batchSize = Math.max(1, Math.min(get().settings.katagoBatchSize, 64));
-      const maxChildren = Math.max(4, Math.min(get().settings.katagoMaxChildren, boardSize * boardSize));
-      const topK = Math.max(1, Math.min(get().settings.katagoTopK, 10));
-      const analysisPvLen = Math.max(0, Math.min(get().settings.katagoAnalysisPvLen, 15));
-
-      let done = 0;
-      let failed = 0;
-      let lastFailure: string | null = null;
-      let lastUiUpdate = getAnimationNow();
-      let metaSynced = false;
-      const stillOwnsRun = () =>
-        token === gameAnalysisToken && get().isGameAnalysisRunning && get().gameAnalysisType === 'fast';
-      // A node whose job was preempted by the user's own live analysis is
-      // retried, not skipped: skipping left holes in the graph at exactly the
-      // moves they looked at, and a count that ended short of the total.
-      const preemptedRetries = new Map<string, number>();
-
-      for (let nodeIndex = 0; nodeIndex < nodes.length; nodeIndex++) {
-        const node = nodes[nodeIndex]!;
-        if (token !== gameAnalysisToken) return;
-        if (!get().isGameAnalysisRunning) return;
-        if (get().gameAnalysisType !== 'fast') return;
-
-        const already = node.analysis && nodeAnalysisVisitCount(node) >= fastVisits;
-        if (!already) {
-          try {
-            const s = get();
-            const { previousBoard: parentBoard, previousPreviousBoard: grandparentBoard } = engineHistoryBoards(node);
-            const modelUrl = resolveModelUrlForFetch(s.settings.katagoModelUrl);
-            const rules = s.settings.gameRules;
-            const positionKey = nodeAnalysisPositionKey(node, rules);
-            const analysis = await analysisQueue.enqueue<KataGoAnalysisPayload>({
-              id: `fast-game:${token}:${node.id}`,
-              label: 'Fast game analysis',
-              group: 'game-analysis',
-              priority: ANALYSIS_QUEUE_PRIORITY.fastGame,
-              cacheKey: analysisCacheKey(
-                'fast-game',
-                node.id,
-                nodeAnalysisPositionKey(node, rules),
-                modelUrl,
-                s.settings.katagoBackend,
-                rules,
-                fastVisits,
-                maxTimeMs,
-                batchSize,
-                maxChildren,
-                topK,
-                analysisPvLen,
-                s.settings.katagoWideRootNoise,
-                s.settings.katagoRootPolicyTemperature,
-                s.settings.katagoNnRandomize,
-                s.settings.katagoConservativePass
-              ),
-              run: (ctx) => getKataGoEngineClient().analyze({
-              signal: ctx.signal,
-              positionId: node.id,
-              parentPositionId: node.parent?.id,
-              positionKey: nodeAnalysisPositionKey(node, rules),
-              parentPositionKey: parentAnalysisPositionKey(node, rules),
-              modelUrl,
-              backend: s.settings.katagoBackend,
-              board: node.gameState.board,
-              previousBoard: parentBoard,
-              previousPreviousBoard: grandparentBoard,
-              currentPlayer: node.gameState.currentPlayer,
-              moveHistory: node.gameState.moveHistory,
-              repetitionHistory: repetitionHistoryForNode(node, rules),
-              komi: komiWithHandicapBonus(s.rootNode.gameState.board, rules, node.gameState.komi),
-              rules,
-              topK,
-              analysisPvLen,
-              includeMovesOwnership: false,
-              wideRootNoise: s.settings.katagoWideRootNoise,
-              rootPolicyTemperature: s.settings.katagoRootPolicyTemperature,
-              fillDameBeforePass: s.settings.katagoFillDameBeforePass,
-              nnRandomize: s.settings.katagoNnRandomize,
-              conservativePass: s.settings.katagoConservativePass,
-              visits: fastVisits,
-              maxTimeMs,
-              batchSize,
-              maxChildren,
-              reuseTree: false,
-              // Root ownership is the network's own output for the position, so
-              // it costs nothing extra -- and a review's explanations read
-              // where the territory went from it (utils/momentExplanation).
-              ownershipMode: 'root',
-              analysisGroup: 'background',
-              }),
-            });
-            if (token !== gameAnalysisToken) return;
-            if (!get().isGameAnalysisRunning) return;
-            if (get().gameAnalysisType !== 'fast') return;
-            if (!metaSynced) {
-              const engineInfo = getKataGoEngineClient().getEngineInfo();
-              set({ engineBackend: engineInfo.backend, engineModelName: engineInfo.modelName, engineBackendNote: engineInfo.backendNote });
-              metaSynced = true;
-            }
-
-            // A setup edit while this was in flight changed the position:
-            // storing the old one's result would mark the new one analysed.
-            if (nodeAnalysisPositionKey(node, rules) !== positionKey) {
-              const tries = preemptedRetries.get(node.id) ?? 0;
-              if (tries < 3) {
-                preemptedRetries.set(node.id, tries + 1);
-                nodeIndex -= 1;
-                continue;
-              }
-              throw new Error('The position kept changing during analysis.');
-            }
-            // Live analysis can land a deeper result while this waits; keep it.
-            if (!(node.analysis && nodeAnalysisVisitCount(node) >= fastVisits)) node.analysis = {
-              rootWinRate: analysis.rootWinRate,
-              rootScoreLead: analysis.rootScoreLead,
-              rootScoreSelfplay: analysis.rootScoreSelfplay,
-              rootScoreStdev: analysis.rootScoreStdev,
-              rawWinRate: analysis.rawWinRate,
-              rawScoreLead: analysis.rawScoreLead,
-              rawScoreSelfplay: analysis.rawScoreSelfplay,
-              rawScoreSelfplayStdev: analysis.rawScoreSelfplayStdev,
-              rawNoResultProb: analysis.rawNoResultProb,
-              rawStWrError: analysis.rawStWrError,
-              rawStScoreError: analysis.rawStScoreError,
-              rawVarTimeLeft: analysis.rawVarTimeLeft,
-              moves: analysis.moves,
-              territory: analysis.ownership?.length
-                ? ownershipToTerritoryGrid(analysis.ownership, getBoardSizeFromBoard(node.gameState.board))
-                : createEmptyTerritory(getBoardSizeFromBoard(node.gameState.board)),
-              policy: undefined,
-              ownershipStdev: undefined,
-              ownershipMode: analysis.ownership?.length ? 'root' : 'none',
-            };
-            node.analysisVisitsRequested = Math.max(node.analysisVisitsRequested ?? 0, fastVisits);
-          } catch (err) {
-            if (isAnalysisCanceled(err)) {
-              // Queue-level preemption (e.g. live analysis while the user
-              // navigates) aborts the active job without bumping the token.
-              if (!stillOwnsRun()) return;
-              const tries = preemptedRetries.get(node.id) ?? 0;
-              if (tries < 3) {
-                preemptedRetries.set(node.id, tries + 1);
-                await sleep(25);
-                nodeIndex -= 1;
-                continue;
-              }
-              // Out of retries: reported, not silently skipped.
-              failed++;
-              lastFailure = 'Interrupted repeatedly by other analysis.';
-            } else {
-              failed++;
-              lastFailure = errorMessage(err);
-            }
-          }
-        }
-        if (token !== gameAnalysisToken) return;
-        if (!get().isGameAnalysisRunning) return;
-        if (get().gameAnalysisType !== 'fast') return;
-
-        done++;
-
-        const now = getAnimationNow();
-        if (now - lastUiUpdate > 120 || done === total) {
-          set((s) => ({
-            gameAnalysisDone: done,
-            gameAnalysisTotal: total,
-            analysisCacheSize: getAnalysisCacheSize(s.rootNode),
-            treeVersion: s.treeVersion + 1,
-          }));
-          lastUiUpdate = now;
-        }
-
-        await sleep(0);
+      if (await restorePersistedEvaluations(get, nodes) > 0 && token === gameAnalysisToken) {
+        set((cur) => ({ treeVersion: cur.treeVersion + 1, analysisCacheSize: getAnalysisCacheSize(cur.rootNode) }));
       }
-
       if (token !== gameAnalysisToken) return;
+      const result = await runGamePositionSearches(get, set, {
+        token,
+        type: 'fast',
+        nodes,
+        // Live analysis can land a deeper result while this waits; keep it.
+        satisfied: (node) => !!node.analysis && gameNodeSearchedVisits(node) >= fastVisits,
+        budget: { visits: fastVisits, maxTimeMs },
+        kind: 'fast-game',
+        label: 'Fast game analysis',
+        priority: ANALYSIS_QUEUE_PRIORITY.fastGame,
+      });
+      if (!result || token !== gameAnalysisToken) return;
       set((s) => ({
         isGameAnalysisRunning: false,
         gameAnalysisType: null,
-        gameAnalysisDone: done,
+        gameAnalysisPhase: null,
+        gameAnalysisDone: result.done,
         gameAnalysisTotal: total,
         analysisCacheSize: getAnalysisCacheSize(s.rootNode),
         treeVersion: s.treeVersion + 1,
-        ...gameAnalysisFailureUpdate('fast', failed, total, lastFailure),
+        ...gameAnalysisFailureUpdate('fast', result.failed, total, result.lastFailure),
       }));
     })();
+  },
+
+  startGameReview: () => {
+    const token = ++gameAnalysisToken;
+    analysisQueue.cancelGroup('game-analysis');
+    const state = get();
+    const nodes = getCurrentLineNodes(state.rootNode, state.activeBranchChildIds);
+    const total = nodes.length;
+    if (total <= 1) {
+      set({ isGameAnalysisRunning: false, gameAnalysisType: null, gameAnalysisPhase: null, gameAnalysisDone: 0, gameAnalysisTotal: total });
+      return;
+    }
+    const passBudget = reviewPassBudget(state.settings, reviewEngineOf(state));
+    set({ isGameAnalysisRunning: true, gameAnalysisType: 'review', gameAnalysisPhase: 'pass', gameAnalysisDone: 0, gameAnalysisTotal: total });
+
+    void (async () => {
+      // What an earlier session already found for these positions.
+      const restored = await restorePersistedEvaluations(get, nodes);
+      if (token !== gameAnalysisToken) return;
+      if (restored > 0) set((cur) => ({ treeVersion: cur.treeVersion + 1, analysisCacheSize: getAnalysisCacheSize(cur.rootNode) }));
+
+      // Phase 1: every position, shallow, in order.
+      const pass = await runGamePositionSearches(get, set, {
+        token,
+        type: 'review',
+        nodes,
+        satisfied: (node) => reviewPassSatisfied(node, passBudget.visits),
+        budget: passBudget,
+        kind: 'review-pass',
+        label: 'Review game: first pass',
+        priority: ANALYSIS_QUEUE_PRIORITY.fastGame,
+      });
+      if (!pass || token !== gameAnalysisToken) return;
+
+      // Phase 2: the costliest moves the pass found, deeper, before and after.
+      const s = get();
+      const keyBudget = reviewKeyMoveBudget(s.settings, reviewEngineOf(s));
+      const keyNodes = reviewKeyNodes(s, nodes);
+      set({ gameAnalysisPhase: 'keyMoves', gameAnalysisDone: 0, gameAnalysisTotal: keyNodes.length });
+      const deep = await runGamePositionSearches(get, set, {
+        token,
+        type: 'review',
+        nodes: keyNodes,
+        satisfied: (node) => reviewKeySatisfied(node, keyBudget.visits),
+        budget: keyBudget,
+        kind: 'review-key',
+        label: 'Review game: key moves',
+        priority: ANALYSIS_QUEUE_PRIORITY.fastGame,
+      });
+      if (!deep || token !== gameAnalysisToken) return;
+      for (const node of nodes) reviewedLineNodes.add(node);
+      const failed = pass.failed + deep.failed;
+      set((cur) => ({
+        isGameAnalysisRunning: false,
+        gameAnalysisType: null,
+        gameAnalysisPhase: null,
+        gameAnalysisDone: keyNodes.length,
+        gameAnalysisTotal: keyNodes.length,
+        analysisCacheSize: getAnalysisCacheSize(cur.rootNode),
+        treeVersion: cur.treeVersion + 1,
+        ...gameAnalysisFailureUpdate('review', failed, total + keyNodes.length, deep.lastFailure ?? pass.lastFailure),
+      }));
+    })();
+  },
+
+  restorePersistedReview: async (opts) => {
+    const start = get();
+    const rootId = start.rootNode.id;
+    const nodes = getCurrentLineNodes(start.rootNode, start.activeBranchChildIds);
+    if (nodes.length <= 1) return 0;
+    const restored = await restorePersistedEvaluations(get, nodes);
+    const state = get();
+    if (state.rootNode.id !== rootId) return restored;
+    const passVisits = reviewPassBudget(state.settings, reviewEngineOf(state)).visits;
+    const reviewed = opts?.reviewed === true && nodes.every((node) => reviewPassSatisfied(node, passVisits));
+    if (reviewed) for (const node of nodes) reviewedLineNodes.add(node);
+    if (restored > 0 || reviewed) {
+      set((cur) => ({
+        treeVersion: cur.treeVersion + 1,
+        analysisCacheSize: getAnalysisCacheSize(cur.rootNode),
+        analysisData: cur.currentNode.analysis ?? cur.analysisData,
+        ...(cur.reviewOffer === rootId && !gameReviewHasWork(cur) ? { reviewOffer: null } : {}),
+      }));
+    }
+    return restored;
   },
 
   startFullGameAnalysis: (opts) => {
@@ -2841,11 +3140,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
     });
     const total = nodes.length;
     if (total <= 1) {
-      set({ isGameAnalysisRunning: false, gameAnalysisType: null, gameAnalysisDone: 0, gameAnalysisTotal: total });
+      set({ isGameAnalysisRunning: false, gameAnalysisType: null, gameAnalysisPhase: null, gameAnalysisDone: 0, gameAnalysisTotal: total });
       return;
     }
 
-    set({ isGameAnalysisRunning: true, gameAnalysisType: 'full', gameAnalysisDone: 0, gameAnalysisTotal: total });
+    set({ isGameAnalysisRunning: true, gameAnalysisType: 'full', gameAnalysisPhase: null, gameAnalysisDone: 0, gameAnalysisTotal: total });
 
     void (async () => {
       let done = 0;
@@ -2936,7 +3235,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
               maxTimeMs,
               batchSize,
               maxChildren,
-              reuseTree: false,
+              // Positions run in line order, so each one's subtree is already
+              // in the previous search; the worker re-roots onto it.
+              reuseTree: true,
               ownershipMode: s.settings.katagoOwnershipMode,
               analysisGroup: 'background',
               }),
@@ -3027,6 +3328,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       set((s) => ({
         isGameAnalysisRunning: false,
         gameAnalysisType: null,
+        gameAnalysisPhase: null,
         gameAnalysisDone: done,
         gameAnalysisTotal: total,
         analysisCacheSize: getAnalysisCacheSize(s.rootNode),
@@ -3039,7 +3341,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   stopGameAnalysis: () => {
     gameAnalysisToken++;
     analysisQueue.cancelGroup('game-analysis');
-    set({ isGameAnalysisRunning: false, gameAnalysisType: null });
+    set({ isGameAnalysisRunning: false, gameAnalysisType: null, gameAnalysisPhase: null });
   },
 
   runAnalysis: async (opts) => {
@@ -3094,9 +3396,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
           const progressApplyMinMs = reportEveryMs > 0 ? Math.max(reportEveryMs, PROGRESS_APPLY_MIN_MS) : 0;
           let lastProgressVisits = -1;
           let lastProgressApplyAt = 0;
-          let lastTreeUpdateAt = 0;
           let lastTerritoryUpdateAt = 0;
-          const treeUpdateEveryMs = reportEveryMs > 0 ? reportEveryMs : 0;
 
           const buildAnalysisResult = (
             analysis: KataGoAnalysisPayload,
@@ -3169,12 +3469,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
             const latest = get();
             const isCurrent = latest.currentNode.id === node.id;
-            const updateNow = getAnimationNow();
-            const shouldBumpTree =
-              isFinal || (isCurrent && treeUpdateEveryMs > 0 && updateNow - lastTreeUpdateAt >= treeUpdateEveryMs);
-            if (shouldBumpTree) lastTreeUpdateAt = updateNow;
+            // Progress reaches the screen through analysisData, which the
+            // board, the graph and the analysis surfaces read. The tree's
+            // version moves when the search settles: bumping it with every
+            // report re-rendered the move tree and the panels, and re-ran the
+            // autosave, twice a second for figures still being refined.
+            const shouldBumpTree = isFinal;
 
-            if (!isCurrent && !isFinal && !shouldBumpTree) return;
+            if (!isCurrent && !isFinal) return;
 
             // A valid progress result proves the model is loaded. Waiting for
             // completion left “Loading model” beside live evaluations for the
@@ -3454,6 +3756,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         setupPositionProgress: null,
         isGameAnalysisRunning: false,
         gameAnalysisType: null,
+        gameAnalysisPhase: null,
         ...history,
         // Every node's analysis was just nulled in place; the graph, the tree
         // markers and the report key their reads on treeVersion and kept
@@ -3507,6 +3810,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         setupPositionProgress: null,
         isGameAnalysisRunning: false,
         gameAnalysisType: null,
+        gameAnalysisPhase: null,
         engineStatus: 'idle',
         engineError: null,
         ...history,
@@ -3585,7 +3889,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         ...root.gameState,
         board: nextBoard,
         currentPlayer: nextPlayer,
-        moveHistory: [],
+        moveHistory: EMPTY_MOVE_HISTORY,
         capturedBlack: 0,
         capturedWhite: 0,
       };
@@ -3612,6 +3916,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         setupPositionProgress: null,
         isGameAnalysisRunning: false,
         gameAnalysisType: null,
+        gameAnalysisPhase: null,
         engineStatus: 'idle',
         engineError: null,
         ...history,
@@ -3802,7 +4107,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const newGameState: GameState = {
         board: newBoard,
         currentPlayer: nextPlayer,
-        moveHistory: [...state.moveHistory, move],
+        moveHistory: appendMove(state.moveHistory, move),
         capturedBlack: newCapturedBlack,
         capturedWhite: newCapturedWhite,
         komi: state.komi,
@@ -3906,8 +4211,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
           state.settings.aiStrategy === 'default'
             ? state.settings.katagoTopK
             : Math.max(state.settings.katagoTopK, 30);
-        const visits = clampAnalysisVisits(state.settings.katagoVisits);
-        const maxTimeMs = Math.max(25, Math.min(state.settings.katagoMaxTimeMs, ENGINE_MAX_TIME_MS));
+        // Its own budget, not the analysis one: a policy bot needs one
+        // evaluation, a searching bot the AI think time (utils/aiMoveBudget).
+        const budget = aiMoveBudget(state.settings, { engineSource: state.settings.engineSource, backend: state.engineBackend });
+        const visits = budget.visits;
+        const maxTimeMs = budget.maxTimeMs;
         const batchSize = state.settings.katagoBatchSize;
         const maxChildren = state.settings.katagoMaxChildren;
         const positionKey = nodeAnalysisPositionKey(node, rules);
@@ -3991,6 +4299,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
           reuseTree: state.settings.katagoReuseTree,
           ownershipMode: aiOwnershipMode,
           analysisGroup: 'background',
+          // As KataGo's genmove: the net sees the moves that led here.
+          ignorePreRootHistory: false,
           }),
         })
         .then((analysis) => {
@@ -4800,13 +5110,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   navigateEnd: () => set((state) => {
       let node = state.currentNode;
-      let activeBranchChildIds = state.activeBranchChildIds;
-      while (node.children.length > 0) {
-          const child = getActiveChild(node, activeBranchChildIds);
-          if (!child) break;
-          activeBranchChildIds = rememberActiveBranchPath(activeBranchChildIds, child);
+      // Remember the path once, at the end: it records every ancestor, and
+      // doing it at each step copied the map per move (27 s on 10,000 moves).
+      for (let child = getActiveChild(node, state.activeBranchChildIds); child; child = getActiveChild(node, state.activeBranchChildIds)) {
           node = child;
       }
+      const activeBranchChildIds = node === state.currentNode
+          ? state.activeBranchChildIds
+          : rememberActiveBranchPath(state.activeBranchChildIds, node);
       return {
           currentNode: node,
           board: node.gameState.board,
@@ -5554,7 +5865,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       return {
         mistakeDrill: null,
         notification: attempted > 0
-          ? { message: drillSummaryText(drill.solvedIds.length, attempted), type: 'info' as const }
+          ? { message: drillSummaryText(drill.solvedIds.length, attempted, state.settings.appLocale), type: 'info' as const }
           : state.notification,
       };
     });
@@ -5566,6 +5877,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   }),
 
   startGuidedReview: (opts) => {
+    if (get().reviewOffer !== null) set({ reviewOffer: null });
     const state = get();
     // Two quizzes cannot both own the board's next click; the review is the
     // one just asked for. Quietly: the drill's closing tally would read as a
@@ -5575,14 +5887,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const readFirstBefore = previous ? previous.readFirstBefore : !!state.readFirst;
     const player = opts?.player ?? previous?.player ?? 'all';
     const count = opts?.count ?? previous?.count ?? DEFAULT_KEY_MOMENT_COUNT;
-    const lineNodes = getCurrentLineNodes(state.rootNode, state.activeBranchChildIds);
-    const coverage = summarizeAnalysisCoverage(lineNodes, { isAnalyzed: (node) => isReportReadyAnalysis(node.analysis) });
-    if (lineNodes.length > 1 && coverage.tone !== 'complete') {
-      // A review needs every move graded, which only a pass with candidate
-      // moves gives; run the same fast review the panel offers, and pick the
-      // moments when it stops (see the subscriber below the store).
+    if (gameReviewHasWork(state)) {
+      // A review needs every move graded and its key moves searched deeper:
+      // run "Review game" (utils/progressiveReview), and pick the moments when
+      // it stops (see the subscriber below the store).
       set({ guidedReview: createGuidedReviewSession({ phase: 'analyzing', player, count, readFirstBefore }) });
-      if (!(state.isGameAnalysisRunning && state.gameAnalysisType === 'fast')) get().startFastGameAnalysis();
+      if (!(state.isGameAnalysisRunning && state.gameAnalysisType === 'review')) get().startGameReview();
       if (!get().isGameAnalysisRunning) get().finishGuidedReviewAnalysis();
       return;
     }
@@ -5749,7 +6059,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const rootState: GameState = {
       board,
       currentPlayer: safeHandicap > 0 ? 'white' : 'black',
-      moveHistory: [],
+      moveHistory: EMPTY_MOVE_HISTORY,
       capturedBlack: 0,
       capturedWhite: 0,
       komi,
@@ -5816,7 +6126,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const rootState: GameState = {
       board: createEmptyBoard(boardSize),
       currentPlayer: 'black',
-      moveHistory: [],
+      moveHistory: EMPTY_MOVE_HISTORY,
       capturedBlack: 0,
       capturedWhite: 0,
       komi: 6.5,
@@ -5901,7 +6211,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const rootState: GameState = {
       board: currentBoard,
       currentPlayer: rootPlayer,
-      moveHistory: [],
+      moveHistory: EMPTY_MOVE_HISTORY,
       capturedBlack: 0,
       capturedWhite: 0,
       komi: sgf.komi ?? 6.5,
@@ -6028,7 +6338,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         const newGameState: GameState = {
           board: parentState.board,
           currentPlayer: nextPlayer,
-          moveHistory: [...parentState.moveHistory, passMove],
+          moveHistory: appendMove(parentState.moveHistory, passMove),
           capturedBlack: parentState.capturedBlack,
           capturedWhite: parentState.capturedWhite,
           komi: parentState.komi,
@@ -6073,7 +6383,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       const newGameState: GameState = {
         board: newBoard,
         currentPlayer: nextPlayer,
-        moveHistory: [...parentState.moveHistory, newMove],
+        moveHistory: appendMove(parentState.moveHistory, newMove),
         capturedBlack: newCapturedBlack,
         capturedWhite: newCapturedWhite,
         komi: parentState.komi,
@@ -6243,7 +6553,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       // survive the replacement; nor can a guided review.
       mistakeDrill: null,
       ...guidedReviewTeardown(get()),
-      sgfLoadWarning: describeRejected(),
+      sgfLoadWarning: [sgf.truncated ? SGF_TRUNCATED_WARNING : null, describeRejected()].filter(Boolean).join(' ') || null,
       rootNode: newRoot,
       currentNode: current,
       pinnedVariations: restorePinnedVariations(newRoot),
@@ -6275,6 +6585,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
 		    if (typeof window !== 'undefined' && typeof Worker !== 'undefined' && get().settings.loadSgfFastAnalysis) {
 		      setTimeout(() => get().startFastGameAnalysis(), 0);
 		    }
+		    // Offer "Review game" on the board for a whole game that has not had one.
+		    const loaded = get();
+		    set({ reviewOffer: shouldOfferGameReview(loaded) ? loaded.rootNode.id : null });
 		  },
 
   passTurn: () => {
@@ -6311,7 +6624,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       const newGameState: GameState = {
         board: state.board, // No change
         currentPlayer: nextPlayer,
-        moveHistory: [...state.moveHistory, move],
+        moveHistory: appendMove(state.moveHistory, move),
         capturedBlack: state.capturedBlack,
         capturedWhite: state.capturedWhite,
         komi: state.komi
@@ -6644,7 +6957,7 @@ const makeHeuristicMove = (store: GameStore) => {
         }
 
         // F. Proximity to last move (Local response)
-        const lastMove = store.moveHistory.length > 0 ? store.moveHistory[store.moveHistory.length - 1] : null;
+        const lastMove = store.moveHistory.at(-1) ?? null;
         if (lastMove && lastMove.x !== -1) {
             const dist = Math.abs(lastMove.x - x) + Math.abs(lastMove.y - y);
             if (dist <= 3) score += 5;

@@ -2,6 +2,7 @@ import type { GameNode, GameRules, Player } from '../types';
 import type { ScoredPosition } from '../engine/katago/humanLikelihood';
 import { komiWithHandicapBonus } from './handicap';
 import { engineHistoryBoards } from './positionHistory';
+import { moveHistoryToArray } from './moveHistory';
 import { RANK_ESTIMATE_GRID, curveFromMoves, pickMovesForEstimate, rankProfileFor, type RankCurve } from './rankEstimate';
 import { repetitionHistoryForNode } from './treeSuperko';
 
@@ -33,7 +34,7 @@ export function scoredPositionFor(node: Pick['node'], rootBoard: GameNode['gameS
     board: parent.gameState.board,
     ...engineHistoryBoards(parent),
     currentPlayer: node.move.player,
-    moveHistory: parent.gameState.moveHistory,
+    moveHistory: moveHistoryToArray(parent.gameState.moveHistory),
     repetitionHistory: repetitionHistoryForNode(parent, rules),
     komi: komiWithHandicapBonus(rootBoard, rules, parent.gameState.komi),
     move: { x: node.move.x, y: node.move.y },

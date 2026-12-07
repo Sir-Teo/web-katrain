@@ -8,7 +8,7 @@ import type { Move } from '../types';
  * Independent of the "show move numbers" display toggle so features like
  * modifier-click-to-jump work regardless of what overlays are enabled.
  */
-export function buildStonePlacementGrid(moveHistory: Move[], boardSize: number): Array<Array<number | null>> {
+export function buildStonePlacementGrid(moveHistory: readonly Move[], boardSize: number): Array<Array<number | null>> {
   const grid: Array<Array<number | null>> = Array.from({ length: boardSize }, () =>
     Array<number | null>(boardSize).fill(null)
   );

@@ -60,21 +60,37 @@ describe('the short-search skip', () => {
 
   it('skips when the search did not reach its budget, and says by how much', () => {
     const ctx = fake();
-    skipIfSearchWasCutShort(ctx, 484, 800, 180_000);
+    skipIfSearchWasCutShort(ctx, 484, 800, 180_000, {});
     expect(ctx.calls[0]!.condition).toBe(true);
     expect(ctx.calls[0]!.note).toBe('search reached 484 of 800 visits inside 180000ms');
   });
 
   it('does not skip when the search got what it asked for', () => {
     const ctx = fake();
-    skipIfSearchWasCutShort(ctx, 800, 800, 180_000);
+    skipIfSearchWasCutShort(ctx, 800, 800, 180_000, {});
     expect(ctx.calls[0]!.condition).toBe(false);
   });
 
   it('does not skip a search that overshot', () => {
     // Batched playouts can land a visit or two past the budget.
     const ctx = fake();
-    skipIfSearchWasCutShort(ctx, 803, 800, 180_000);
+    skipIfSearchWasCutShort(ctx, 803, 800, 180_000, {});
+    expect(ctx.calls[0]!.condition).toBe(false);
+  });
+
+  it('fails a cut-short search when the engine suites were asked for', () => {
+    // The nightly run sets ENGINE_TESTS=1 to get the full searches; a skip
+    // there would keep it green while testing nothing.
+    const ctx = fake();
+    expect(() => skipIfSearchWasCutShort(ctx, 484, 800, 180_000, { ENGINE_TESTS: '1' })).toThrow(
+      /^search reached 484 of 800 visits inside 180000ms; ENGINE_TESTS is set/,
+    );
+    expect(ctx.calls).toEqual([]);
+  });
+
+  it('still passes a full search when the engine suites were asked for', () => {
+    const ctx = fake();
+    skipIfSearchWasCutShort(ctx, 800, 800, 180_000, { ENGINE_TESTS: '1' });
     expect(ctx.calls[0]!.condition).toBe(false);
   });
 });

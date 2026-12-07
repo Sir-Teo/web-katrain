@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countSgfGames, countSgfMoves, scanSgf, sgfHeaderText } from '../src/utils/sgfScan';
+import { countSgfGames, countSgfMoves, scanSgf, sgfHeaderText, splitSgfGames } from '../src/utils/sgfScan';
 import { parseSgf, type ParsedSgfNode } from '../src/utils/sgf';
 import { PRELOADED_GAMES } from '../src/data/preloadedGames';
 
@@ -108,5 +108,28 @@ describe('countSgfGames', () => {
 
   it('reads every bundled game as the single game it is', () => {
     for (const game of PRELOADED_GAMES) expect(countSgfGames(game.sgf), game.name).toBe(1);
+  });
+});
+
+describe('splitSgfGames', () => {
+  it('returns each game of a collection as it was written', () => {
+    const first = '(;GM[1]SZ[9]PB[Alice];B[aa](;W[bb])(;W[cc]))';
+    const second = '(;GM[1]SZ[9]C[a (joseki) \\] here];B[dd])';
+    expect(splitSgfGames(`${first}\n${second}\n`)).toEqual([first, second]);
+    for (const game of splitSgfGames(`${first}${second}`)) expect(parseSgf(game).tree.props.GM).toEqual(['1']);
+  });
+
+  it('returns an ordinary file whole', () => {
+    expect(splitSgfGames('(;GM[1]SZ[19];B[pd])')).toEqual(['(;GM[1]SZ[19];B[pd])']);
+    expect(splitSgfGames('')).toEqual([]);
+  });
+
+  it('keeps a last game the file cuts off, for the parser to recover', () => {
+    expect(splitSgfGames('(;SZ[9];B[aa])(;SZ[9];B[bb]\n')).toEqual(['(;SZ[9];B[aa])', '(;SZ[9];B[bb]']);
+  });
+
+  it('agrees with countSgfGames', () => {
+    const text = '(;SZ[9];B[aa])(;SZ[9];B[bb])(;SZ[9];B[cc])';
+    expect(splitSgfGames(text)).toHaveLength(countSgfGames(text));
   });
 });

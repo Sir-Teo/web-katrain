@@ -8,13 +8,14 @@ describe('PasteSgfModal', () => {
   it('keeps modal-owned failures local instead of announcing a duplicate toast', () => {
     const layoutSource = readFileSync('src/components/Layout.tsx', 'utf8');
 
-    expect(layoutSource).toContain('onSubmit={(text) => handleOpenSgfFromText(text, { notifyFailure: false })}');
+    // DialogHost passes this loader to the dialog as is (dialogHost.test.tsx).
+    expect(layoutSource).toContain('submitPastedSgf: (text) => handleOpenSgfFromText(text, { notifyFailure: false }),');
     // The guard is what matters, not the line it is written on: the dialog
     // shows its own status inline, so a toast on top of it says the same thing
     // twice. Anchored on the guard and the call it wraps.
     const guard = layoutSource.indexOf('if (options.notifyFailure !== false)');
     expect(guard, 'the notifyFailure guard is gone').toBeGreaterThan(-1);
-    expect(layoutSource.slice(guard, guard + 220)).toContain('toast(');
+    expect(layoutSource.slice(guard, guard + 220)).toMatch(/toast(Open)?\(/);
   });
 
   it('explains supported SGF and OGS inputs in the empty state', () => {
@@ -32,7 +33,7 @@ describe('PasteSgfModal', () => {
     expect(html).toContain('aria-label="Open pasted SGF or OGS URL"');
     expect(html).toContain('https://online-go.com/game/12345');
     expect(html).toContain('data-paste-sgf-photo-board="true"');
-    expect(html).toContain('Photo Board');
+    expect(html).toContain('Board from photo');
     expect(html).toContain('Use a board screenshot or camera photo');
   });
 

@@ -16,6 +16,7 @@ import { botPersonaAiPatch, type BotPersona } from '../data/botPersonas';
 import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
 import { KATAGO_HUMAN_PROFILES } from '../engine/katago/searchParams';
 import { describeHumanProfile, humanProfileOptions } from '../utils/humanProfileLabel';
+import { useT } from '../i18n/useT';
 
 export type GameInfoValues = {
   blackName: string;
@@ -156,6 +157,8 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   const aiStrength = estimateAiRank(aiConfig.aiStrategy, aiConfig as unknown as GameSettings);
   const [personaId, setPersonaId] = React.useState<string | null>(() => defaultPersonaId);
   const [showAdvancedAi, setShowAdvancedAi] = React.useState(false);
+  const t = useT();
+  const colorName = (player: Player) => t(player === 'black' ? 'common.black' : 'common.white');
   const updateAiConfig = (patch: Partial<AiConfigValues>) =>
     setAiConfig((prev) => ({ ...prev, ...patch }));
   const selectPersona = (persona: BotPersona) => {
@@ -167,8 +170,12 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   const aiColor = aiConfig.opponent === 'none' ? null : aiConfig.opponent;
   const humanColor = aiColor === 'black' ? 'white' : aiColor === 'white' ? 'black' : null;
   const timerSummary = timerConfig.mode === 'none'
-    ? 'No timer'
-    : `${timerConfig.mainTimeMinutes > 0 ? `${timerConfig.mainTimeMinutes} min + ` : ''}${timerConfig.byoPeriods} × ${timerConfig.byoLengthSeconds}s`;
+    ? t('newGame.noTimer')
+    : t(timerConfig.mainTimeMinutes > 0 ? 'newGame.timer.withMain' : 'newGame.timer.byoOnly', {
+      minutes: timerConfig.mainTimeMinutes,
+      periods: timerConfig.byoPeriods,
+      seconds: timerConfig.byoLengthSeconds,
+    });
 
   React.useEffect(() => {
     setHandicap((prev) => Math.max(0, Math.min(prev, maxHandicap)));
@@ -200,12 +207,12 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
         aria-labelledby="new-game-title"
       >
         <div className="new-game-modal-header flex items-center justify-between px-4 py-3 border-b border-[var(--ui-border)] ui-bar">
-          <h2 id="new-game-title" className="text-lg font-semibold text-[var(--ui-text)]">New Game</h2>
+          <h2 id="new-game-title" className="text-lg font-semibold text-[var(--ui-text)]">{t('home.action.newGame')}</h2>
           <button
             type="button"
             onClick={onClose}
             className="ui-control grid shrink-0 place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
-            aria-label="Close new game"
+            aria-label={t('newGame.close')}
           >
             ✕
           </button>
@@ -216,15 +223,15 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
             data-new-game-info-details="true"
           >
             <summary className="min-h-11 cursor-pointer select-none py-3 text-sm font-semibold text-[var(--ui-text)]">
-              Players &amp; game info
-              <span className="float-right text-xs font-normal ui-text-faint">Optional</span>
+              {t('newGame.info')}
+              <span className="float-right text-xs font-normal ui-text-faint">{t('newGame.optional')}</span>
             </summary>
             <div className="space-y-3 pb-3 pt-1">
             {showAiOptions && humanColor ? (
               <>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label htmlFor="new-game-human-name" className="text-[var(--ui-text-muted)] text-sm">Your name ({humanColor === 'black' ? 'Black' : 'White'})</label>
+                    <label htmlFor="new-game-human-name" className="text-[var(--ui-text-muted)] text-sm">{t('newGame.yourName', { color: colorName(humanColor) })}</label>
                     <input
                       id="new-game-human-name"
                       value={humanColor === 'black' ? gameInfo.blackName : gameInfo.whiteName}
@@ -235,11 +242,11 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                         }))
                       }
                       className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
-                      placeholder="Your name"
+                      placeholder={t('newGame.yourNamePlaceholder')}
                     />
                   </div>
                   <div className="space-y-1">
-                    <label htmlFor="new-game-ai-name" className="text-[var(--ui-text-muted)] text-sm">AI name ({aiColor === 'black' ? 'Black' : 'White'})</label>
+                    <label htmlFor="new-game-ai-name" className="text-[var(--ui-text-muted)] text-sm">{t('newGame.aiName', { color: colorName(aiColor ?? 'white') })}</label>
                     <input
                       id="new-game-ai-name"
                       value={aiColor === 'black' ? gameInfo.blackName : gameInfo.whiteName}
@@ -254,7 +261,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                     />
                   </div>
                   <div className="space-y-1 col-span-2">
-                    <label htmlFor="new-game-human-rank" className="text-[var(--ui-text-muted)] text-sm">Your rank (optional)</label>
+                    <label htmlFor="new-game-human-rank" className="text-[var(--ui-text-muted)] text-sm">{t('newGame.yourRank')}</label>
                     <input
                       id="new-game-human-rank"
                       value={humanColor === 'black' ? gameInfo.blackRank : gameInfo.whiteRank}
@@ -265,7 +272,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                         }))
                       }
                       className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
-                      placeholder="e.g. 3d"
+                      placeholder={t('newGame.rankPlaceholder')}
                     />
                   </div>
                 </div>
@@ -273,59 +280,59 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
             ) : (
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label htmlFor="new-game-black-name" className="text-[var(--ui-text-muted)] text-sm">Black</label>
+                  <label htmlFor="new-game-black-name" className="text-[var(--ui-text-muted)] text-sm">{t('common.black')}</label>
                   <input
                     id="new-game-black-name"
                     value={gameInfo.blackName}
                     onChange={(e) => setGameInfo((prev) => ({ ...prev, blackName: e.target.value }))}
                     className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
-                    placeholder="Black player"
+                    placeholder={t('newGame.blackPlaceholder')}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="new-game-white-name" className="text-[var(--ui-text-muted)] text-sm">White</label>
+                  <label htmlFor="new-game-white-name" className="text-[var(--ui-text-muted)] text-sm">{t('common.white')}</label>
                   <input
                     id="new-game-white-name"
                     value={gameInfo.whiteName}
                     onChange={(e) => setGameInfo((prev) => ({ ...prev, whiteName: e.target.value }))}
                     className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
-                    placeholder="White player"
+                    placeholder={t('newGame.whitePlaceholder')}
                   />
                 </div>
                 <div className="space-y-1">
                   {/* "Rank" alone reads fine under the Black/White column heads (and
                       matches GameInfoPanel's edit form); aria-label keeps the two
                       fields distinguishable out of visual context. */}
-                  <label htmlFor="new-game-black-rank" className="text-[var(--ui-text-muted)] text-sm">Rank</label>
+                  <label htmlFor="new-game-black-rank" className="text-[var(--ui-text-muted)] text-sm">{t('newGame.rank')}</label>
                   <input
                     id="new-game-black-rank"
-                    aria-label="Black rank"
+                    aria-label={t('newGame.blackRank')}
                     value={gameInfo.blackRank}
                     onChange={(e) => setGameInfo((prev) => ({ ...prev, blackRank: e.target.value }))}
                     className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
-                    placeholder="e.g. 3d"
+                    placeholder={t('newGame.rankPlaceholder')}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="new-game-white-rank" className="text-[var(--ui-text-muted)] text-sm">Rank</label>
+                  <label htmlFor="new-game-white-rank" className="text-[var(--ui-text-muted)] text-sm">{t('newGame.rank')}</label>
                   <input
                     id="new-game-white-rank"
-                    aria-label="White rank"
+                    aria-label={t('newGame.whiteRank')}
                     value={gameInfo.whiteRank}
                     onChange={(e) => setGameInfo((prev) => ({ ...prev, whiteRank: e.target.value }))}
                     className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
-                    placeholder="e.g. 3d"
+                    placeholder={t('newGame.rankPlaceholder')}
                   />
                 </div>
               </div>
             )}
             <details className="rounded-lg border border-[var(--ui-border)] ui-panel px-3 py-2">
               <summary className="text-sm text-[var(--ui-text)] cursor-pointer select-none">
-                Event details (optional)
+                {t('newGame.eventDetails')}
               </summary>
               <div className="mt-3 grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label htmlFor="new-game-event" className="text-[var(--ui-text-muted)] text-sm">Event</label>
+                  <label htmlFor="new-game-event" className="text-[var(--ui-text-muted)] text-sm">{t('newGame.event')}</label>
                   <input
                     id="new-game-event"
                     value={gameInfo.event}
@@ -334,7 +341,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="new-game-date" className="text-[var(--ui-text-muted)] text-sm">Date</label>
+                  <label htmlFor="new-game-date" className="text-[var(--ui-text-muted)] text-sm">{t('newGame.date')}</label>
                   <input
                     id="new-game-date"
                     value={gameInfo.date}
@@ -344,17 +351,17 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="new-game-place" className="text-[var(--ui-text-muted)] text-sm">Place</label>
+                  <label htmlFor="new-game-place" className="text-[var(--ui-text-muted)] text-sm">{t('newGame.place')}</label>
                   <input
                     id="new-game-place"
                     value={gameInfo.place}
                     onChange={(e) => setGameInfo((prev) => ({ ...prev, place: e.target.value }))}
                     className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
-                    placeholder="Location"
+                    placeholder={t('newGame.placePlaceholder')}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="new-game-name" className="text-[var(--ui-text-muted)] text-sm">Game Name</label>
+                  <label htmlFor="new-game-name" className="text-[var(--ui-text-muted)] text-sm">{t('newGame.gameName')}</label>
                   <input
                     id="new-game-name"
                     value={gameInfo.gameName}
@@ -368,7 +375,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
           </details>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label htmlFor="new-game-board-size" className="text-[var(--ui-text-muted)] text-sm">Board Size</label>
+              <label htmlFor="new-game-board-size" className="text-[var(--ui-text-muted)] text-sm">{t('newGame.boardSize')}</label>
               <select
                 id="new-game-board-size"
                 value={boardSize}
@@ -381,7 +388,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
               </select>
             </div>
             <div className="space-y-1">
-              <label htmlFor="new-game-rules" className="text-[var(--ui-text-muted)] text-sm">Rules</label>
+              <label htmlFor="new-game-rules" className="text-[var(--ui-text-muted)] text-sm">{t('newGame.rules')}</label>
               <select
                 id="new-game-rules"
                 value={rules}
@@ -389,19 +396,19 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                 className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
               >
                 {RULES_OPTIONS.map((option) => (
-                  <option key={option.id} value={option.id}>
+                  <option key={option.id} value={option.id} lang="en">
                     {option.label}
                   </option>
                 ))}
               </select>
-              <p className="text-xs ui-text-faint">{rulesOf(rules).summary}</p>
+              <p className="text-xs ui-text-faint" lang="en">{rulesOf(rules).summary}</p>
             </div>
           </div>
           {/* Both hold 1–3 characters, so they pair up even on a phone — matching
               the name and rank rows above instead of taking a full row each. */}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label htmlFor="new-game-komi" className="text-[var(--ui-text-muted)] text-sm">Komi</label>
+              <label htmlFor="new-game-komi" className="text-[var(--ui-text-muted)] text-sm">{t('newGame.komi')}</label>
               <input
                 id="new-game-komi"
                 type="number"
@@ -414,12 +421,12 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
               />
               {komi === null && (
                 <div id="new-game-komi-error" className="text-[0.6875rem] text-[var(--ui-danger)]">
-                  Enter a komi, such as 6.5.
+                  {t('newGame.komiError')}
                 </div>
               )}
             </div>
             <div className="space-y-1">
-              <label htmlFor="new-game-handicap" className="text-[var(--ui-text-muted)] text-sm">Handicap Stones</label>
+              <label htmlFor="new-game-handicap" className="text-[var(--ui-text-muted)] text-sm">{t('newGame.handicap')}</label>
               <DraftNumberInput
                 id="new-game-handicap"
                 min={0}
@@ -433,34 +440,34 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                 className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
               />
               <div className="text-[0.6875rem] ui-text-faint">
-                {handicap > 0 ? 'Placed on star points; White plays first.' : 'Black plays first.'}
+                {handicap > 0 ? t('newGame.handicapNote') : t('newGame.evenNote')}
               </div>
             </div>
           </div>
           <div className="space-y-3">
-            <div className="text-xs uppercase tracking-wide ui-text-faint">Opponent</div>
+            <div className="text-xs uppercase tracking-wide ui-text-faint">{t('newGame.opponent')}</div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1 col-span-2">
-                <label htmlFor="new-game-opponent" className="text-[var(--ui-text-muted)] text-sm">Play against</label>
+                <label htmlFor="new-game-opponent" className="text-[var(--ui-text-muted)] text-sm">{t('newGame.playAgainst')}</label>
                 <select
                   id="new-game-opponent"
                   value={aiConfig.opponent}
                   onChange={(e) => updateAiConfig({ opponent: e.target.value as AiOpponent })}
                   className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
                 >
-                  <option value="none">Human (local)</option>
-                  <option value="black">AI as Black</option>
-                  <option value="white">AI as White</option>
+                  <option value="none">{t('newGame.opponent.none')}</option>
+                  <option value="black">{t('newGame.opponent.black')}</option>
+                  <option value="white">{t('newGame.opponent.white')}</option>
                 </select>
               </div>
             </div>
             {showAiOptions && (
               <>
                 <div className="text-xs ui-text-faint">
-                  You play as {humanColor === 'black' ? 'Black' : 'White'}.
+                  {t(humanColor === 'black' ? 'newGame.youPlay.black' : 'newGame.youPlay.white')}
                 </div>
                 <div className="space-y-2">
-                  <div className="text-[var(--ui-text-muted)] text-sm">Choose a bot</div>
+                  <div className="text-[var(--ui-text-muted)] text-sm">{t('newGame.chooseBot')}</div>
                   <BotPersonaPicker selectedId={personaId} onSelect={selectPersona} />
                 </div>
                 {/* Offered here because this is the moment it is wanted: the
@@ -475,9 +482,9 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                     data-new-game-teach-mode="true"
                   />
                   <span>
-                    Teach me as I play
+                    {t('newGame.teach')}
                     <span className="block text-xs ui-text-faint">
-                      Offers to take back a move that costs too much, and says what it cost.
+                      {t('newGame.teachHint')}
                     </span>
                   </span>
                 </label>
@@ -487,9 +494,9 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                   className="text-xs font-semibold text-[var(--ui-accent)] hover:underline"
                   aria-expanded={showAdvancedAi}
                 >
-                  {showAdvancedAi ? 'Hide advanced strategy options' : 'Advanced strategy options'}
+                  {showAdvancedAi ? t('newGame.advancedHide') : t('newGame.advancedShow')}
                 </button>
-                <div className={showAdvancedAi ? 'space-y-1' : 'hidden'}>
+                <div className={showAdvancedAi ? 'space-y-1' : 'hidden'} lang="en">
                   <label htmlFor="new-game-ai-strategy" className="text-[var(--ui-text-muted)] text-sm">Strategy</label>
                   <select
                     id="new-game-ai-strategy"
@@ -522,7 +529,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                   </p>
                 </div>
                 {aiConfig.aiStrategy === 'human' && (
-                  <div className="space-y-1">
+                  <div className="space-y-1" lang="en">
                     <label htmlFor="new-game-human-profile" className="text-[var(--ui-text-muted)] text-sm">Plays like</label>
                     <select
                       id="new-game-human-profile"
@@ -542,7 +549,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                   </div>
                 )}
                 {aiConfig.aiStrategy === 'rank' && (
-                  <div className="space-y-1">
+                  <div className="space-y-1" lang="en">
                     <label htmlFor="new-game-ai-rank-target" className="text-[var(--ui-text-muted)] text-sm">Strength (rank target)</label>
                     <DraftNumberInput
                       id="new-game-ai-rank-target"
@@ -561,7 +568,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                   </div>
                 )}
                 {aiConfig.aiStrategy === 'scoreloss' && (
-                  <div className="space-y-1">
+                  <div className="space-y-1" lang="en">
                     <label htmlFor="new-game-ai-scoreloss-strength" className="text-[var(--ui-text-muted)] text-sm">Strength (c)</label>
                     <DraftNumberInput
                       id="new-game-ai-scoreloss-strength"
@@ -575,7 +582,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                   </div>
                 )}
                 {aiConfig.aiStrategy === 'jigo' && (
-                  <div className="space-y-1">
+                  <div className="space-y-1" lang="en">
                     <label htmlFor="new-game-ai-target-score" className="text-[var(--ui-text-muted)] text-sm">Target Score</label>
                     <DraftNumberInput
                       id="new-game-ai-target-score"
@@ -588,7 +595,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                   </div>
                 )}
                 {aiConfig.aiStrategy === 'default' && (
-                  <div className="text-xs ui-text-faint">
+                  <div className="text-xs ui-text-faint" lang="en">
                     Strength is fixed by the engine for this strategy.
                   </div>
                 )}
@@ -601,7 +608,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                   aiConfig.aiStrategy === 'influence' ||
                   aiConfig.aiStrategy === 'simple' ||
                   aiConfig.aiStrategy === 'settle') && (
-                  <div className="text-xs ui-text-faint">
+                  <div className="text-xs ui-text-faint" lang="en">
                     Strength depends on strategy settings below.
                   </div>
                 )}
@@ -614,7 +621,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                   aiConfig.aiStrategy === 'tenuki' ||
                   aiConfig.aiStrategy === 'territory' ||
                   aiConfig.aiStrategy === 'influence') && (
-                  <details className="rounded-lg border border-[var(--ui-border)] ui-panel px-3 py-2">
+                  <details className="rounded-lg border border-[var(--ui-border)] ui-panel px-3 py-2" lang="en">
                     <summary className="text-sm text-[var(--ui-text)] cursor-pointer select-none">
                       Advanced AI settings
                     </summary>
@@ -1029,12 +1036,12 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
             data-new-game-clock-details="true"
           >
             <summary className="min-h-11 cursor-pointer select-none py-3 text-sm font-semibold text-[var(--ui-text)]">
-              Clock
+              {t('newGame.clock')}
               <span className="float-right text-xs font-normal ui-text-faint">{timerSummary}</span>
             </summary>
             <div className="space-y-3 pb-3 pt-1">
               <div className="space-y-1">
-                <label htmlFor="new-game-time-system" className="text-[var(--ui-text-muted)] text-sm">Time system</label>
+                <label htmlFor="new-game-time-system" className="text-[var(--ui-text-muted)] text-sm">{t('newGame.timeSystem')}</label>
                 <select
                   id="new-game-time-system"
                   value={timerConfig.mode}
@@ -1053,15 +1060,15 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                   }}
                   className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
                 >
-                  <option value="none">No timer</option>
-                  <option value="byo-yomi">Byo-yomi (Japanese)</option>
+                  <option value="none">{t('newGame.noTimer')}</option>
+                  <option value="byo-yomi">{t('newGame.byoYomiOption')}</option>
                 </select>
               </div>
               {timerConfig.mode === 'byo-yomi' && (
                 <>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="space-y-1">
-                      <label htmlFor="new-game-main-time" className="text-[var(--ui-text-muted)] text-sm">Main time (min)</label>
+                      <label htmlFor="new-game-main-time" className="text-[var(--ui-text-muted)] text-sm">{t('newGame.mainTime')}</label>
                       <DraftNumberInput
                         id="new-game-main-time"
                         min={0}
@@ -1076,7 +1083,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                       />
                     </div>
                     <div className="space-y-1">
-                      <label htmlFor="new-game-byo-yomi" className="text-[var(--ui-text-muted)] text-sm">Byo-yomi (sec)</label>
+                      <label htmlFor="new-game-byo-yomi" className="text-[var(--ui-text-muted)] text-sm">{t('newGame.byoYomi')}</label>
                       <DraftNumberInput
                         id="new-game-byo-yomi"
                         min={1}
@@ -1091,7 +1098,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                       />
                     </div>
                     <div className="space-y-1">
-                      <label htmlFor="new-game-byo-periods" className="text-[var(--ui-text-muted)] text-sm">Periods</label>
+                      <label htmlFor="new-game-byo-periods" className="text-[var(--ui-text-muted)] text-sm">{t('newGame.periods')}</label>
                       <DraftNumberInput
                         id="new-game-byo-periods"
                         min={1}
@@ -1107,7 +1114,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                     </div>
                   </div>
                   <div className="text-xs ui-text-faint">
-                    Main time then {timerConfig.byoPeriods} periods of {timerConfig.byoLengthSeconds} seconds.
+                    {t('newGame.timerHint', { periods: timerConfig.byoPeriods, seconds: timerConfig.byoLengthSeconds })}
                   </div>
                 </>
               )}
@@ -1116,7 +1123,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
           <div className="new-game-setup-position space-y-3 border-t border-[var(--ui-border)] pt-3">
             <div className="flex items-center justify-between gap-3">
               <label htmlFor="new-game-setup-position" className="text-sm font-semibold text-[var(--ui-text)]">
-                Start from a generated position
+                {t('newGame.setup')}
               </label>
               <input
                 id="new-game-setup-position"
@@ -1127,14 +1134,13 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
               />
             </div>
             <p className="text-xs ui-text-faint">
-              The engine plays both sides to a realistic middlegame, aiming for the score you pick — practice
-              from a position that matters instead of an empty board.
+              {t('newGame.setupHint')}
             </p>
             {setupPosition.enabled && (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
                   <label htmlFor="new-game-setup-until" className="text-[var(--ui-text-muted)] text-sm">
-                    Generate until move
+                    {t('newGame.setupUntil')}
                   </label>
                   <DraftNumberInput
                     id="new-game-setup-until"
@@ -1153,7 +1159,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                 </div>
                 <div className="space-y-1">
                   <label htmlFor="new-game-setup-advantage" className="text-[var(--ui-text-muted)] text-sm">
-                    Target score for Black
+                    {t('newGame.setupTarget')}
                   </label>
                   <DraftNumberInput
                     id="new-game-setup-advantage"
@@ -1170,7 +1176,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                     className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
                   />
                 </div>
-                <div className="text-xs ui-text-faint sm:col-span-2">
+                <div className="text-xs ui-text-faint sm:col-span-2" lang="en">
                   {setupPositionSummary(setupPosition)}
                 </div>
               </div>
@@ -1182,12 +1188,12 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
             className="px-3 py-2 rounded bg-[var(--ui-surface-2)] text-[var(--ui-text)] hover:brightness-110"
             onClick={onClose}
           >
-            Cancel
+            {t('common.cancel')}
           </button>
           <button type="button"
             className="px-3 py-2 rounded ui-accent-bg not-disabled:hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed"
             disabled={komi === null}
-            title={komi === null ? 'Enter a komi first' : undefined}
+            title={komi === null ? t('newGame.komiFirst') : undefined}
             onClick={() =>
               komi !== null &&
               onStart({
@@ -1203,7 +1209,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
               })
             }
           >
-            {setupPosition.enabled ? 'Generate' : 'Start'}
+            {setupPosition.enabled ? t('newGame.generate') : t('newGame.start')}
           </button>
         </div>
       </div>

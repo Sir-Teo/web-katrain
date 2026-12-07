@@ -2,6 +2,7 @@ import React from 'react';
 import { FaChevronDown, FaEyeSlash, FaGraduationCap } from 'react-icons/fa';
 import { shallow } from 'zustand/shallow';
 import { useGameStore } from '../store/gameStore';
+import type { GameReviewPhase } from '../utils/progressiveReview';
 
 /**
  * "Review game": the one prominent way into analysis for someone who has just
@@ -20,7 +21,8 @@ type ReviewGameEntryStatus = 'idle' | 'analyzing' | 'active';
 export interface ReviewGameEntryViewProps {
   variant: 'panel' | 'dashboard';
   status: ReviewGameEntryStatus;
-  progress?: { done: number; total: number } | null;
+  /** The review's analysis progress; `phase` names "Review game"'s current pass. */
+  progress?: { done: number; total: number; phase?: GameReviewPhase | null } | null;
   readFirst: boolean;
   onReview: () => void;
   onToggleReadFirst: () => void;
@@ -37,7 +39,8 @@ function primaryLabel(status: ReviewGameEntryStatus, progress: ReviewGameEntryVi
   if (status === 'active') return 'Continue review';
   if (status === 'analyzing') {
     const total = progress?.total ?? 0;
-    return total > 0 ? `Analyzing… ${Math.round(((progress?.done ?? 0) / total) * 100)}%` : 'Analyzing…';
+    const label = progress?.phase === 'pass' ? 'First pass' : progress?.phase === 'keyMoves' ? 'Key moves' : 'Analyzing';
+    return total > 0 ? `${label}… ${Math.round(((progress?.done ?? 0) / total) * 100)}%` : `${label}…`;
   }
   return 'Review game';
 }
@@ -154,12 +157,13 @@ export const ReviewGameEntryView: React.FC<ReviewGameEntryViewProps> = ({
 export const ReviewGameEntry: React.FC<
   Pick<ReviewGameEntryViewProps, 'variant' | 'more'> & { onReview: () => void }
 > = ({ variant, more, onReview }) => {
-  const { guidedReview, readFirst, done, total, setReadFirst, stopGuidedReview } = useGameStore(
+  const { guidedReview, readFirst, done, total, phase, setReadFirst, stopGuidedReview } = useGameStore(
     (state) => ({
       guidedReview: state.guidedReview,
       readFirst: state.readFirst,
       done: state.gameAnalysisDone,
       total: state.gameAnalysisTotal,
+      phase: state.gameAnalysisPhase,
       setReadFirst: state.setReadFirst,
       stopGuidedReview: state.stopGuidedReview,
     }),
@@ -170,7 +174,7 @@ export const ReviewGameEntry: React.FC<
     <ReviewGameEntryView
       variant={variant}
       status={status}
-      progress={status === 'analyzing' ? { done, total } : null}
+      progress={status === 'analyzing' ? { done, total, phase } : null}
       readFirst={!!readFirst}
       onReview={onReview}
       onToggleReadFirst={() => setReadFirst(!readFirst)}

@@ -76,7 +76,8 @@ describe('Review game is the single prominent way in', () => {
     expect(block).toContain('variant="dashboard"');
     // Before the graph, and the three review actions inside its More.
     expect(entry).toBeLessThan(source.indexOf('<ScoreWinrateGraph'));
-    expect(block).toContain('more={(');
+    // Pro's More; Simple has none (test/reviewGameOnly.test.tsx).
+    expect(block).toContain('more={surfaces.analysisShortcuts && (');
     expect(block).toContain('className="overlay-row overlay-row--actions"');
     expect(block).toContain('aria-label="Run quick graph analysis"');
     expect(block).toContain('aria-label="Open game report"');

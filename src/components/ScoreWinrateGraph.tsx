@@ -13,6 +13,7 @@ import { getScoreWinrateGraphTheme } from '../utils/scoreWinrateGraphTheme';
 import { useResolvedUiTheme } from '../hooks/useResolvedUiTheme';
 import { formatAnalysisScoreLead } from '../utils/analysisSummary';
 import { getEffectiveEvalThresholds } from '../utils/studentLevel';
+import { getLayoutSurfaces } from '../utils/layoutPreset';
 
 const SCORE_GRANULARITY = 5;
 const WINRATE_GRANULARITY = 10;
@@ -71,7 +72,7 @@ function formatPointLoss(pointsLost: number): string {
   return pointsLost < 0 ? `Gain ${Math.abs(pointsLost).toFixed(1)}` : `Loss ${pointsLost.toFixed(1)}`;
 }
 
-export const ScoreWinrateGraph: React.FC<{
+const ScoreWinrateGraphView: React.FC<{
   showScore: boolean;
   showWinrate: boolean;
   /** Per-move thinking time from the SGF clock, drawn as bars along the foot. */
@@ -88,10 +89,12 @@ export const ScoreWinrateGraph: React.FC<{
     trainerEvalThresholds,
     trainerShowDots,
     treeVersion,
+    liveAnalysis,
     gameAnalysisDone,
     gameAnalysisTotal,
     isGameAnalysisRunning,
     startFastGameAnalysis,
+    analysisShortcuts,
   } = useGameStore(
     (state) => ({
       currentNode: state.currentNode,
@@ -103,10 +106,14 @@ export const ScoreWinrateGraph: React.FC<{
       trainerEvalThresholds: getEffectiveEvalThresholds(state.settings),
       trainerShowDots: state.settings.trainerShowDots,
       treeVersion: state.treeVersion,
+      // The current position's point moves with every progress report, before
+      // the search settles and the tree's version follows.
+      liveAnalysis: state.analysisData,
       gameAnalysisDone: state.gameAnalysisDone,
       gameAnalysisTotal: state.gameAnalysisTotal,
       isGameAnalysisRunning: state.isGameAnalysisRunning,
       startFastGameAnalysis: state.startFastGameAnalysis,
+      analysisShortcuts: getLayoutSurfaces(state.settings.layoutPreset).analysisShortcuts,
     }),
     shallow
   );
@@ -146,6 +153,7 @@ export const ScoreWinrateGraph: React.FC<{
 
   const { scoreValues, winrateValues } = useMemo(() => {
     void treeVersion;
+    void liveAnalysis;
     void gameAnalysisDone;
     const scores: number[] = [];
     const winrates: number[] = [];
@@ -155,7 +163,7 @@ export const ScoreWinrateGraph: React.FC<{
       winrates.push(typeof rawWin === 'number' ? (rawWin - 0.5) * 100 : Number.NaN);
     }
     return { scoreValues: scores, winrateValues: winrates };
-  }, [displayNodes, treeVersion, gameAnalysisDone]);
+  }, [displayNodes, liveAnalysis, treeVersion, gameAnalysisDone]);
 
   const smoothedScoreValues = useMemo(() => smoothAnalysisGraphValues(scoreValues), [scoreValues]);
   const smoothedWinrateValues = useMemo(() => smoothAnalysisGraphValues(winrateValues), [winrateValues]);
@@ -224,6 +232,7 @@ export const ScoreWinrateGraph: React.FC<{
   const evalThresholds = trainerEvalThresholds?.length ? trainerEvalThresholds : DEFAULT_EVAL_THRESHOLDS;
   const qualityMarkers = useMemo(() => {
     void treeVersion;
+    void liveAnalysis;
     void gameAnalysisDone;
     return displayNodes
       .map((node, index) => {
@@ -247,7 +256,7 @@ export const ScoreWinrateGraph: React.FC<{
         };
       })
       .filter((marker): marker is NonNullable<typeof marker> => marker !== null);
-  }, [displayNodes, evalColors, evalThresholds, gameAnalysisDone, trainerShowDots, treeVersion, xScale]);
+  }, [displayNodes, evalColors, evalThresholds, gameAnalysisDone, liveAnalysis, trainerShowDots, treeVersion, xScale]);
 
   const indexAtClientX = (clientX: number): number | null => {
     if (!hasGraphData || !svgRef.current) return null;
@@ -556,10 +565,18 @@ export const ScoreWinrateGraph: React.FC<{
                   data-analysis-graph-empty-cta="true"
                   onClick={(event) => {
                     event.stopPropagation();
-                    startFastGameAnalysis();
+                    if (analysisShortcuts) {
+                      startFastGameAnalysis();
+                      return;
+                    }
+                    // Simple's one way in: the guided review, which fills
+                    // this graph on its way (see utils/layoutPreset).
+                    const store = useGameStore.getState();
+                    if (!store.guidedReview) store.startGuidedReview();
+                    else if (store.guidedReview.phase !== 'analyzing') store.resumeGuidedReview();
                   }}
                 >
-                  Analyze game
+                  {analysisShortcuts ? 'Analyze game' : 'Review game'}
                 </button>
               </>
             )}
@@ -620,3 +637,10 @@ export const ScoreWinrateGraph: React.FC<{
     </div>
   );
 };
+
+/**
+ * Memoized: the app shell re-renders for its own state (menus, hover, the
+ * save indicator), and this has nothing to redraw for those. It reads the
+ * store itself for what it shows.
+ */
+export const ScoreWinrateGraph = React.memo(ScoreWinrateGraphView);

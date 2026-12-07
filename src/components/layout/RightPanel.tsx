@@ -19,6 +19,7 @@ import {
 } from 'react-icons/fa';
 import type { Player, GameNode, CandidateMove } from '../../types';
 import { useGameStore } from '../../store/gameStore';
+import { useLiveEvaluation } from '../../store/derivedSelectors';
 import { AnalysisPanel, AnalysisStatsActions } from '../AnalysisPanel';
 import { ReviewGameEntry } from '../ReviewGameEntry';
 import { isReportReadyAnalysis, summarizeAnalysisCoverage } from '../../utils/analysisCoverage';
@@ -82,6 +83,12 @@ function getNodeMoveNumberLabel(node: GameNode): string {
   return '-';
 }
 
+/** The panel with its figures read from the store as analysis refines them. */
+function LiveAnalysisPanel(props: Omit<React.ComponentProps<typeof AnalysisPanel>, 'winRate' | 'scoreLead' | 'pointsLost'>) {
+  const evaluation = useLiveEvaluation();
+  return <AnalysisPanel {...props} {...evaluation} />;
+}
+
 interface RightPanelProps {
   open: boolean;
   onClose: () => void;
@@ -99,7 +106,6 @@ interface RightPanelProps {
   ) => void;
   updateControls: (partial: Partial<AnalysisControlsState>) => void;
   rootNode: GameNode;
-  treeVersion: number;
   // Game analysis actions
   isGameAnalysisRunning: boolean;
   gameAnalysisType: string | null;
@@ -131,9 +137,6 @@ interface RightPanelProps {
   /** `${x},${y}` of the candidate whose variation is on the board, or null. */
   hoveredCandidateKey: string | null;
   onHoverCandidate: (move: CandidateMove | null) => void;
-  winRate: number | null;
-  scoreLead: number | null;
-  pointsLost: number | null;
   // Engine status
   engineDot: string;
   engineMeta: string;
@@ -170,7 +173,6 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   updatePanels,
   updateControls,
   rootNode,
-  treeVersion,
   isGameAnalysisRunning,
   gameAnalysisType,
   gameAnalysisDone,
@@ -196,9 +198,6 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   toast,
   hoveredCandidateKey,
   onHoverCandidate,
-  winRate,
-  scoreLead,
-  pointsLost,
   engineDot,
   engineMeta,
   engineMetaTitle,
@@ -235,6 +234,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   };
 
   const activeBranchChildIds = useGameStore((state) => state.activeBranchChildIds);
+  // Analysis is written onto nodes in place, which the move list's markers read;
+  // the version says when to look again.
+  const treeVersion = useGameStore((state) => state.treeVersion);
   // The same threshold the graphical tree marks its nodes with, so the two
   // views never disagree about what counted as a mistake.
   const mistakeThreshold = useGameStore((state) => getEffectiveMistakeThreshold(state.settings));
@@ -528,28 +530,33 @@ export const RightPanel: React.FC<RightPanelProps> = ({
     analysisCoverage: summarizeAnalysisCoverage(treeListNodes, { isAnalyzed: (node) => isReportReadyAnalysis(node.analysis) }),
   });
   const quickGraphRunning = isGameAnalysisRunning && gameAnalysisType === 'quick';
+  // Simple keeps the drill and leaves Review game the one way into analysis.
   const reviewMoreActions = (
     <div className="flex flex-col gap-1.5" data-review-more-actions="true">
       <div className="flex flex-wrap items-center gap-1.5">
-        <button
-          type="button"
-          className={['panel-action-button', fastReviewButton.state === 'running' ? 'danger active' : ''].join(' ')}
-          onClick={() => (fastReviewButton.state === 'running' ? stopGameAnalysis() : startFastGameAnalysis())}
-          disabled={fastReviewButton.disabled}
-          title={fastReviewButton.title}
-          aria-label={fastReviewButton.ariaLabel}
-        >
-          {fastReviewButton.label}
-        </button>
-        <button
-          type="button"
-          className={['panel-action-button', quickGraphRunning ? 'danger active' : ''].join(' ')}
-          onClick={() => (quickGraphRunning ? stopGameAnalysis() : startQuickGameAnalysis())}
-          title={quickGraphRunning ? 'Stop quick graph analysis' : 'Run a quick policy graph pass'}
-          aria-label={quickGraphRunning ? 'Stop quick graph analysis' : 'Run quick graph analysis'}
-        >
-          {quickGraphRunning ? `Stop quick (${gameAnalysisDone}/${gameAnalysisTotal})` : 'Quick graph'}
-        </button>
+        {surfaces.analysisShortcuts && (
+          <>
+            <button
+              type="button"
+              className={['panel-action-button', fastReviewButton.state === 'running' ? 'danger active' : ''].join(' ')}
+              onClick={() => (fastReviewButton.state === 'running' ? stopGameAnalysis() : startFastGameAnalysis())}
+              disabled={fastReviewButton.disabled}
+              title={fastReviewButton.title}
+              aria-label={fastReviewButton.ariaLabel}
+            >
+              {fastReviewButton.label}
+            </button>
+            <button
+              type="button"
+              className={['panel-action-button', quickGraphRunning ? 'danger active' : ''].join(' ')}
+              onClick={() => (quickGraphRunning ? stopGameAnalysis() : startQuickGameAnalysis())}
+              title={quickGraphRunning ? 'Stop quick graph analysis' : 'Run a quick policy graph pass'}
+              aria-label={quickGraphRunning ? 'Stop quick graph analysis' : 'Run quick graph analysis'}
+            >
+              {quickGraphRunning ? `Stop quick (${gameAnalysisDone}/${gameAnalysisTotal})` : 'Quick graph'}
+            </button>
+          </>
+        )}
         <button
           type="button"
           className="panel-action-button"
@@ -563,7 +570,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           Drill my mistakes
         </button>
       </div>
-      <AnalysisStatsActions onOpenGameAnalysis={onOpenGameAnalysis} onOpenGameReport={onOpenGameReport} />
+      {surfaces.analysisShortcuts && (
+        <AnalysisStatsActions onOpenGameAnalysis={onOpenGameAnalysis} onOpenGameReport={onOpenGameReport} />
+      )}
     </div>
   );
 
@@ -918,7 +927,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               wrapperClassName: 'flex flex-col min-h-0',
               contentClassName: 'panel-section-content p-0',
               children: (
-                <AnalysisPanel
+                <LiveAnalysisPanel
                   analysisControls={analysisControls}
                   updateControls={updateControls}
                   statusText={statusText}
@@ -944,9 +953,6 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                   onOpenGameReport={onOpenGameReport}
                   onChooseModel={onChooseModel}
                   currentMoveNumber={currentMoveNumber}
-                  winRate={winRate}
-                  scoreLead={scoreLead}
-                  pointsLost={pointsLost}
                   compact={isMobile}
                 />
               ),

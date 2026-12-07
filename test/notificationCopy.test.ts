@@ -44,9 +44,9 @@ const literalEnd = (source: string, start: number): number => {
   return -1;
 };
 
-// The two ways a notification's text is written: passed to toast(), or set as
-// the `message` of a queued notification.
-const MESSAGE_OPENERS = [/toast\(\s*(['`])/g, /message:\s*(['`])/g];
+// The ways a notification's text is written: passed to toast() or Layout's
+// toastOpen(), or set as the `message` of a queued notification.
+const MESSAGE_OPENERS = [/toast(?:Open)?\(\s*(['`])/g, /message:\s*(['`])/g];
 
 type Message = { where: string; text: string };
 

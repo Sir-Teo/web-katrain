@@ -2,19 +2,19 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MobileHome } from '../src/components/MobileHome';
-import type { LibraryFile } from '../src/utils/library';
+import type { RecentGame } from '../src/utils/recentGames';
 
-const recentFile: LibraryFile = {
+const recentFile: RecentGame = {
   id: 'recent-1',
-  type: 'file',
   name: 'Teaching Game',
-  parentId: null,
   createdAt: Date.UTC(2026, 0, 1),
   updatedAt: Date.UTC(2026, 0, 2, 12, 30),
   sgf: '(;GM[1]SZ[19])',
   moveCount: 42,
   size: 1536,
   metadata: {},
+  contentHash: 'teaching-game',
+  libraryFileId: null,
 };
 
 const baseProps = {
@@ -101,7 +101,7 @@ describe('MobileHome', () => {
   it('makes the scan action discoverable as camera or image import', () => {
     const html = renderToStaticMarkup(<MobileHome {...baseProps} />);
 
-    expect(html).toContain('Photo Board');
+    expect(html).toContain('Board from photo');
     expect(html).toContain('Camera or image');
   });
 
@@ -117,6 +117,12 @@ describe('MobileHome', () => {
 
     expect(html).toContain('Teaching Game');
     expect(html).toContain('42 moves · 1.5 KB');
+  });
+
+  it('names a recent game that names nobody in the reader’s language', () => {
+    const html = renderToStaticMarkup(<MobileHome {...baseProps} recentItems={[{ ...recentFile, name: '' }]} />);
+
+    expect(html).toContain('Untitled game');
   });
 
   it('caps recent games so management actions stay near the first screen', () => {

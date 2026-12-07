@@ -36,6 +36,12 @@ interface PracticeStore {
    * ('lapse', for a drill the player got wrong again).
    */
   addCard: (card: PracticeCard, options?: { onExisting?: 'keep' | 'lapse' }) => Promise<AddPracticeCardResult>;
+  /**
+   * Add several cards in one write, leaving any position that already has a
+   * card as it is (puzzles from a reviewed game: a position drilled before
+   * keeps its schedule). Resolves to how many were new.
+   */
+  addCards: (cards: readonly PracticeCard[]) => Promise<number>;
   recordOutcome: (id: string, outcome: PracticeOutcome, now?: number) => Promise<PracticeCard | null>;
   removeCard: (id: string) => Promise<void>;
   importCards: (cards: readonly PracticeCard[]) => Promise<{ added: number; updated: number; unchanged: number }>;
@@ -92,6 +98,21 @@ export const usePracticeStore = create<PracticeStore>((set, get) => {
       set((state) => ({ cards: state.cards.map((item) => (item.id === existing.id ? lapsed : item)) }));
       await persist({ put: [lapsed] });
       return 'lapsed';
+    },
+
+    addCards: async (incoming) => {
+      await get().load();
+      const known = new Set(get().cards.map((card) => card.positionKey));
+      const added: PracticeCard[] = [];
+      for (const card of incoming) {
+        if (known.has(card.positionKey)) continue;
+        known.add(card.positionKey);
+        added.push(card);
+      }
+      if (added.length === 0) return 0;
+      set((state) => ({ cards: [...state.cards, ...added] }));
+      await persist({ put: added });
+      return added.length;
     },
 
     recordOutcome: async (id, outcome, now = Date.now()) => {

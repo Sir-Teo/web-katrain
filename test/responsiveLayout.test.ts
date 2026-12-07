@@ -6,6 +6,7 @@ import {
   isMobileLayoutSize,
   isMobileLayoutViewport,
   MOBILE_LAYOUT_MEDIA,
+  shouldCompactMobileAnalysis,
   shouldShowMobileMatchStrip,
 } from '../src/utils/responsiveLayout';
 
@@ -87,5 +88,26 @@ describe('mobile match strip gate', () => {
   it('never shows on the desktop shell', () => {
     expect(shouldShowMobileMatchStrip(1024, 1400)).toBe(false);
     expect(shouldShowMobileMatchStrip(1280, 800)).toBe(false);
+  });
+});
+
+describe('phone analysis row gate', () => {
+  it('folds live analysis on a phone too short for the full bar', () => {
+    // iPhone 13 with Safari's bars: the full bar left a 203px 19x19 board.
+    expect(shouldCompactMobileAnalysis(390, 664)).toBe(true);
+    expect(shouldCompactMobileAnalysis(320, 568)).toBe(true);
+    expect(shouldCompactMobileAnalysis(375, 667)).toBe(true);
+  });
+
+  it('keeps the full bar where the board keeps its width anyway', () => {
+    expect(shouldCompactMobileAnalysis(412, 915)).toBe(false);
+    expect(shouldCompactMobileAnalysis(390, 844)).toBe(false);
+    expect(shouldCompactMobileAnalysis(360, 800)).toBe(false);
+  });
+
+  it('leaves tablets, landscape and the desktop shell alone', () => {
+    expect(shouldCompactMobileAnalysis(768, 1024)).toBe(false);
+    expect(shouldCompactMobileAnalysis(844, 390)).toBe(false);
+    expect(shouldCompactMobileAnalysis(1280, 800)).toBe(false);
   });
 });

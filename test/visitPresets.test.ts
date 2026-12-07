@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { ENGINE_MAX_VISITS } from '../src/engine/katago/limits';
 import { describe, expect, it } from 'vitest';
+import { loadLocaleCatalog } from '../src/i18n/translate';
 import {
   ANALYSIS_VISIT_PRESETS,
   ANALYSIS_VISIT_SLIDER_MAX,
@@ -34,6 +35,12 @@ describe('visit preset utilities', () => {
     expect(visitPresetLabel(250, 5000)).toBe('Balanced');
     expect(visitPresetLabel(1000, 5000)).toBe('Deep');
     expect(visitPresetLabel(5000)).toBe('Thorough');
+  });
+
+  it('labels the bands in the reader\'s language', async () => {
+    await loadLocaleCatalog('zh-TW');
+    expect(visitPresetLabel(5000, 5000, 'zh-TW')).toBe('預設');
+    expect(visitPresetLabel(250, undefined, 'zh-TW')).toBe('均衡');
   });
 
   it('describes preset depth tradeoffs for the live selector', () => {

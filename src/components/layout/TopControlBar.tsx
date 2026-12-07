@@ -49,7 +49,41 @@ import { useShortcutLabels } from '../../hooks/useShortcutLabels';
 import { useBackGestureToClose } from '../../hooks/useEscapeToClose';
 import { isFullscreenActive, subscribeFullscreenChange, toggleAppFullscreen } from '../../utils/fullscreen';
 import { getQuickNewGameWarning } from '../../utils/quickNewGame';
+import { getLayoutSurfaces } from '../../utils/layoutPreset';
 import type { InsertProgress } from '../../utils/insertMode';
+import { useLiveEvaluation } from '../../store/derivedSelectors';
+import { formatResultScoreLead } from '../../utils/manualScore';
+import { summarizePointsLost } from '../../utils/analysisSummary';
+
+/**
+ * The evaluation badges. They follow live analysis, so they read the store
+ * themselves: the bar around them stays put while the figures refine.
+ */
+const EvaluationBadges: React.FC = () => {
+  const { winRate, scoreLead, pointsLost } = useLiveEvaluation();
+  const winRateLabel = typeof winRate === 'number' ? `${(winRate * 100).toFixed(1)}%` : null;
+  const scoreLeadLabel = typeof scoreLead === 'number' ? formatResultScoreLead(scoreLead) : null;
+  const pointsLostLabel = typeof pointsLost === 'number' ? summarizePointsLost(pointsLost).label : null;
+  return (
+    <div className="hidden 2xl:flex items-center gap-1.5 text-xs shrink-0">
+      {winRateLabel && (
+        <div className="px-2 py-0.5 rounded-md ui-success-soft border text-[var(--ui-success)] font-medium">
+          B win {winRateLabel}
+        </div>
+      )}
+      {scoreLeadLabel && (
+        <div className="px-2 py-0.5 rounded-md bg-[var(--ui-warning-soft)] border border-[var(--ui-warning)] text-[var(--ui-warning)] font-medium">
+          Score {scoreLeadLabel}
+        </div>
+      )}
+      {pointsLostLabel && (
+        <div className="px-2 py-0.5 rounded-md ui-danger-soft border text-[var(--ui-danger)] font-medium">
+          Δ {pointsLostLabel}
+        </div>
+      )}
+    </div>
+  );
+};
 
 const TOP_CONTROL_SHORTCUT_IDS = [
   'settings-modal',
@@ -150,9 +184,6 @@ interface TopControlBarProps {
   onCommandPalette: () => void;
   onKeyboardHelp: () => void;
   onAbout: () => void;
-  winRateLabel?: string | null;
-  scoreLeadLabel?: string | null;
-  pointsLostLabel?: string | null;
   engineMeta?: string | null;
   engineMetaTitle?: string;
   engineError?: string | null;
@@ -213,9 +244,6 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
   onCommandPalette,
   onKeyboardHelp,
   onAbout,
-  winRateLabel,
-  scoreLeadLabel,
-  pointsLostLabel,
   engineMeta = null,
   engineMetaTitle,
   engineError,
@@ -227,6 +255,10 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
   const withShortcut = (label: string, id: TopControlShortcutId) => `${label} (${shortcutLabels[id]})`;
   const saveControlTitle = withShortcut(stripShortcutSuffix(saveTitle), 'save-sgf');
   const quickNewGameTitle = getQuickNewGameWarning(settings.defaultBoardSize, settings.defaultHandicap);
+  // Simple leaves "Review game" (on the Review tab) the one way into analysis.
+  const analysisShortcuts = getLayoutSurfaces(settings.layoutPreset).analysisShortcuts;
+  // Simple keeps the board theme in Settings rather than the top bar.
+  const headerPowerTools = getLayoutSurfaces(settings.layoutPreset).headerPowerTools;
   const boardThemeIndex = BOARD_THEME_OPTIONS.findIndex((theme) => theme.value === settings.boardTheme);
   const activeBoardThemeIndex = boardThemeIndex >= 0 ? boardThemeIndex : 0;
   const activeBoardThemeOption = BOARD_THEME_OPTIONS[activeBoardThemeIndex] ?? BOARD_THEME_OPTIONS[0]!;
@@ -467,7 +499,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
           className="mobile-tools-redundant w-full px-3 py-2 text-left hover:bg-[var(--ui-surface-2)] flex items-center justify-between"
           onClick={() => { onScanBoard(); closeViewMenu(); }}
         >
-          <span className="flex items-center gap-2"><FaCamera /> Photo Board</span>
+          <span className="flex items-center gap-2"><FaCamera /> Board from photo</span>
         </button>
         <div className="mobile-tools-redundant h-px bg-[var(--ui-border)] w-full" />
         {viewToggleRow({
@@ -704,7 +736,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
             <span className="text-sm font-medium">Rotate board</span>
             <span className="text-[0.6875rem] ui-text-faint">{shortcutLabels['rotate-board']}</span>
           </button>
-          {/* No Photo Board tile: the mobile sheet appends desktopViewMenu below,
+          {/* No Board from photo tile: the mobile sheet appends desktopViewMenu below,
               which already lists it beside Copy/Paste SGF where importing a game
               belongs — two tiles for one action in a single open menu. */}
           <button type="button" className={mobileToolsGridBtn} onClick={() => { toggleTeachMode(); closeMobileToolsAfterAction(); }} aria-pressed={isTeachMode}>
@@ -717,19 +749,23 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
       <div className="border-t border-[var(--ui-border)]">
         <div className={mobileToolsSectionLabel}>Reports</div>
         <div className={mobileToolsActionGrid} data-mobile-tools-action-grid="true" data-mobile-tools-section="reports">
-          <button type="button" className={mobileToolsGridBtn} onClick={() => { if (isGameAnalysisRunning && gameAnalysisType === 'quick') stopGameAnalysis(); else startQuickGameAnalysis(); closeMobileToolsAfterAction(); }}>
-            <FaChartLine size={18} className="text-[var(--ui-text-muted)]" />
-            <span className="text-sm font-medium">{isGameAnalysisRunning && gameAnalysisType === 'quick' ? 'Stop' : 'Quick graph'}</span>
-          </button>
-          <button type="button" className={mobileToolsGridBtn} onClick={() => { if (isGameAnalysisRunning && gameAnalysisType === 'fast') stopGameAnalysis(); else startFastGameAnalysis(); closeMobileToolsAfterAction(); }}>
-            <FaFastForward size={18} className="text-[var(--ui-text-muted)]" />
-            <span className="text-sm font-medium">{isGameAnalysisRunning && gameAnalysisType === 'fast' ? 'Stop' : 'Fast review'}</span>
-          </button>
-          <button type="button" className={mobileToolsGridBtn} onClick={() => { setIsGameAnalysisOpen(true); closeViewMenu(); }}>
-            <FaRedoAlt size={18} className="text-[var(--ui-text-muted)]" />
-            <span className="text-sm font-medium">Re-analyze</span>
-            <span className="text-[0.6875rem] ui-text-faint">{shortcutLabels['game-analysis-modal']}</span>
-          </button>
+          {analysisShortcuts && (
+            <>
+              <button type="button" className={mobileToolsGridBtn} onClick={() => { if (isGameAnalysisRunning && gameAnalysisType === 'quick') stopGameAnalysis(); else startQuickGameAnalysis(); closeMobileToolsAfterAction(); }}>
+                <FaChartLine size={18} className="text-[var(--ui-text-muted)]" />
+                <span className="text-sm font-medium">{isGameAnalysisRunning && gameAnalysisType === 'quick' ? 'Stop' : 'Quick graph'}</span>
+              </button>
+              <button type="button" className={mobileToolsGridBtn} onClick={() => { if (isGameAnalysisRunning && gameAnalysisType === 'fast') stopGameAnalysis(); else startFastGameAnalysis(); closeMobileToolsAfterAction(); }}>
+                <FaFastForward size={18} className="text-[var(--ui-text-muted)]" />
+                <span className="text-sm font-medium">{isGameAnalysisRunning && gameAnalysisType === 'fast' ? 'Stop' : 'Fast review'}</span>
+              </button>
+              <button type="button" className={mobileToolsGridBtn} onClick={() => { setIsGameAnalysisOpen(true); closeViewMenu(); }}>
+                <FaRedoAlt size={18} className="text-[var(--ui-text-muted)]" />
+                <span className="text-sm font-medium">Re-analyze</span>
+                <span className="text-[0.6875rem] ui-text-faint">{shortcutLabels['game-analysis-modal']}</span>
+              </button>
+            </>
+          )}
           <button type="button" className={mobileToolsGridBtn} onClick={() => { setIsGameReportOpen(true); closeViewMenu(); }}>
             <FaFileAlt size={18} className="text-[var(--ui-text-muted)]" />
             <span className="text-sm font-medium">Game report</span>
@@ -793,13 +829,13 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
         <IconButton title={withShortcut('Save copy to Library', 'save-library')} onClick={onSaveToLibrary} className={topIconClass}>
           <FaBook />
         </IconButton>
-        <IconButton title={withShortcut('Load game, board photo, or model weights', 'open-sgf')} onClick={onLoadSgf} className={topIconClass}>
+        <IconButton title={withShortcut('Open game (SGF, board photo or model weights)', 'open-sgf')} onClick={onLoadSgf} className={topIconClass}>
           <FaFolderOpen />
         </IconButton>
         <IconButton title={withShortcut('Paste SGF / OGS', 'paste-sgf')} onClick={onPasteSgf} className={topIconClass}>
           <FaPaste />
         </IconButton>
-        <IconButton title="Photo Board" onClick={onScanBoard} className={topIconClass}>
+        <IconButton title="Board from photo" onClick={onScanBoard} className={topIconClass}>
           <FaCamera />
         </IconButton>
       </div>
@@ -828,23 +864,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
       )}
 
       {/* Analysis badges */}
-      <div className="hidden 2xl:flex items-center gap-1.5 text-xs shrink-0">
-        {winRateLabel && (
-          <div className="px-2 py-0.5 rounded-md ui-success-soft border text-[var(--ui-success)] font-medium">
-            B win {winRateLabel}
-          </div>
-        )}
-        {scoreLeadLabel && (
-          <div className="px-2 py-0.5 rounded-md bg-[var(--ui-warning-soft)] border border-[var(--ui-warning)] text-[var(--ui-warning)] font-medium">
-            Score {scoreLeadLabel}
-          </div>
-        )}
-        {pointsLostLabel && (
-          <div className="px-2 py-0.5 rounded-md ui-danger-soft border text-[var(--ui-danger)] font-medium">
-            Δ {pointsLostLabel}
-          </div>
-        )}
-      </div>
+      <EvaluationBadges />
 
       {/* Mode badges */}
       <div className="hidden 2xl:flex items-center gap-1.5 shrink-0">
@@ -884,7 +904,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
       </div>
 
       <div className="flex items-center gap-1.5" style={{ marginLeft: "auto" }}>
-        {isMobile && (
+        {isMobile && analysisShortcuts && (
           <button
             type="button"
             className={[
@@ -922,7 +942,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
             >
               {settings.soundEnabled ? <FaVolumeUp aria-hidden="true" /> : <FaVolumeMute aria-hidden="true" />}
             </button>
-            <button
+            {headerPowerTools && <button
               type="button"
               className={mobileHeaderToggleClass}
               onClick={cycleBoardTheme}
@@ -950,7 +970,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
                   style={{ backgroundColor: activeBoardTheme.board.foregroundColor ?? 'var(--ui-border-strong)' }}
                 />
               </span>
-            </button>
+            </button>}
           </>
         )}
         <div className="hidden 2xl:flex items-center gap-1.5">

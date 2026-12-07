@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { en } from '../src/i18n/messages/en';
 import { APP_ISSUE_REPORT_URL } from '../src/utils/appInfo';
 import { layoutSource } from './helpers/sourceFiles';
 
@@ -10,7 +11,8 @@ describe('DesktopDashboard', () => {
 
     expect(source).toContain('APP_ISSUE_REPORT_URL');
     expect(source).toContain('data-dashboard-report-issue="true"');
-    expect(source).toContain('aria-label="Report an issue on GitHub"');
+    expect(source).toContain("aria-label={t('dashboard.help.reportIssueLabel')}");
+    expect(en['dashboard.help.reportIssueLabel']).toBe('Report an issue on GitHub');
     expect(source).toContain('rel="noopener noreferrer"');
     expect(source).toContain('<Icon name="bug" />');
     expect(icons).toContain('bug:');
@@ -95,7 +97,8 @@ describe('DesktopDashboard', () => {
   });
 
   it('tells the Swing chip what it is measuring against, and why not', () => {
-    const source = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
+    // The dashboard subscribes to the summary; the store module words it.
+    const source = readFileSync('src/store/derivedSelectors.ts', 'utf8');
     const swing = readFileSync('src/utils/territorySwing.ts', 'utf8');
 
     // Turning a toggle on and seeing no change reads as broken, and each reason
@@ -149,7 +152,10 @@ describe('DesktopDashboard', () => {
 
     expect(source).toContain("import { LanguageSwitcher } from '../layout/LanguageSwitcher';");
     expect(source).toContain('className="dashboard-language-switcher"');
-    expect(source).toContain('onLocaleChange={(appLocale) => updateSettings({ appLocale })}');
+    // Through a stable handler, so the memoized switcher skips the dashboard's
+    // own re-renders; it still writes the setting.
+    expect(source).toContain('onLocaleChange={changeLocale}');
+    expect(source).toContain('const changeLocale = useCallback((appLocale: GameSettings[\'appLocale\']) => updateSettings({ appLocale }), [updateSettings]);');
     expect(readFileSync('src/index.css', 'utf8')).toContain('@media (min-width: 1280px)');
     expect(css).toContain('.wk-dashboard .dashboard-language-switcher');
     expect(css).toContain('.wk-dashboard[data-layout="compact"] .dashboard-language-switcher');
@@ -163,10 +169,19 @@ describe('DesktopDashboard', () => {
     expect(source).toContain('(firstControl ?? popover)?.focus({ preventScroll: true })');
     expect(source).toContain('popTriggerRef.current?.focus({ preventScroll: true })');
     expect(source).toContain('closePopWithFocus();');
-    expect(source.match(/^\s+data-dashboard-popover="true"/gm) ?? []).toHaveLength(4);
-    expect(source.match(/aria-modal="false"/g) ?? []).toHaveLength(4);
-    for (const label of ['File actions', 'Help', 'Engine details', 'View options']) {
-      expect(source).toContain(`aria-label="${label}"`);
+    expect(source.match(/^\s+data-dashboard-popover="true"/gm) ?? []).toHaveLength(5);
+    expect(source.match(/aria-modal="false"/g) ?? []).toHaveLength(5);
+    // Each popover is named, in the reader's language.
+    const popoverNames = {
+      'dashboard.file.label': 'File actions',
+      'dashboard.help': 'Help',
+      'dashboard.engine.label': 'Engine details',
+      'dashboard.view.label': 'View options',
+      'dashboard.study': 'Study',
+    } as const;
+    for (const [key, label] of Object.entries(popoverNames)) {
+      expect(source).toContain(`aria-label={t('${key}')}`);
+      expect(en[key as keyof typeof popoverNames]).toBe(label);
     }
   });
 

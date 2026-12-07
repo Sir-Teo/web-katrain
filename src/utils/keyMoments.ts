@@ -2,6 +2,7 @@ import type { Player } from '../types';
 import type { MoveReportEntry } from './gameReport';
 import { classifyMoveQuality, moveQualityBandFloor, type MoveQualityBand } from './moveQuality';
 import { formatBoardMoveLabel } from '../lib/gtp';
+import type { MoveLabel } from './moveLabels';
 
 /**
  * The handful of moments in a game worth a student's attention.
@@ -52,6 +53,8 @@ export interface KeyMoment {
   pv: string[];
   /** Other moves of the same fight that were folded into this moment. */
   mergedMoveNumbers: number[];
+  /** Miss, when the move let the opponent's mistake go (utils/moveLabels). */
+  label?: MoveLabel;
 }
 
 export const DEFAULT_KEY_MOMENT_COUNT = 3;
@@ -145,6 +148,7 @@ function toCandidate(entry: MoveReportEntry, thresholds: readonly number[], boar
     best: { x: best.x, y: best.y },
     bestLabel: formatBoardMoveLabel(best, boardSize),
     pv: entry.pv?.length ? [...entry.pv] : [formatBoardMoveLabel(best, boardSize)],
+    ...(entry.label ? { label: entry.label } : {}),
   };
 }
 

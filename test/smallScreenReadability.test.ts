@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { en } from '../src/i18n/messages/en';
 
 const read = (path: string) => readFileSync(path, 'utf8');
 
@@ -23,7 +24,9 @@ describe('Settings on a short landscape phone', () => {
     const css = read('src/index.css');
     // 101px of settings on a 320px-tall screen with both bars shown.
     expect(css).toMatch(/@media \(max-height: 520px\) and \(orientation: landscape\) \{[\s\S]{0,400}?\.settings-modal \.settings-modal-footer \{\s*display: none !important;/);
-    expect(read('src/components/SettingsModal.tsx')).toContain('aria-label="Close settings"');
+    // The header close button stays, named for what it closes.
+    expect(read('src/components/SettingsModal.tsx')).toContain("aria-label={t('settings.close')}");
+    expect(en['settings.close']).toBe('Close settings');
   });
 });
 

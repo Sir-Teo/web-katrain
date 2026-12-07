@@ -239,8 +239,11 @@ const ENTRY_ASSET_PATTERN =
   /(?:src|href)=["']([^"']+\.(?:js|css))["']|add\(\s*"(?:modulepreload|preload)"\s*,\s*"([^"]+\.(?:js|css))"\s*\)/g;
 
 // The engine is lazy: a page that has never analyzed cannot report its worker
-// among used assets. The build names it here without downloading or starting it.
-const OFFLINE_ENGINE_PATTERN = /<meta\s+name="web-katrain-offline-worker"\s+content="([^"]+\.js)"\s*\/?\s*>/g;
+// among used assets. The build names it here without downloading or starting it,
+// and names the chunks it imports on demand -- its TensorFlow.js backends and
+// pako -- since an offline first analysis needs whichever one that browser picks.
+const OFFLINE_ENGINE_PATTERN =
+  /<meta\s+name="web-katrain-offline-(?:worker|engine-chunk)"\s+content="([^"]+\.js)"\s*\/?\s*>/g;
 
 const indexAssetUrls = async (cache, pattern) => {
   const response = (await cache.match('./index.html')) || (await cache.match('./'));

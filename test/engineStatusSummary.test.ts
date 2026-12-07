@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { loadLocaleCatalog } from '../src/i18n/translate';
 import {
   getEngineActivityPresentation,
   formatEngineBackendLabel,
+  formatEngineModelSource,
   getEngineModelSource,
   getEngineStatusSummary,
 } from '../src/utils/engineStatusSummary';
@@ -100,7 +102,11 @@ describe('engine status summary', () => {
       modelUrl: '/models/kata1-b18.bin.gz',
     });
 
-    expect(summary.compactLabel).toBe('Ready · WebGPU');
+    // The requested backend is not named as if it ran: the engine may yet
+    // start on WASM.
+    expect(summary.compactLabel).toBe('Ready');
+    expect(summary.backendKnown).toBe(false);
+    expect(summary.title).toContain('Backend: not started yet (WebGPU requested)');
     expect(summary.title).toContain('State: Ready');
     expect(summary.title).toContain('Activity: Idle');
     expect(summary.dotClass).toBe('bg-green-400');
@@ -112,7 +118,7 @@ describe('engine status summary', () => {
       requestedBackend: 'webgpu',
     });
 
-    expect(summary.compactLabel).toBe('Idle · WebGPU');
+    expect(summary.compactLabel).toBe('Idle');
     expect(summary.title).toContain('State: Idle');
     expect(summary.title).not.toContain('Activity: Idle');
     expect(summary.reasonLabel).toBe('Analysis engine will start when analysis runs.');
@@ -164,5 +170,48 @@ describe('engine status summary', () => {
     });
 
     expect(summary.reasonLabel).toBe('WebGPU was requested; CPU (WASM) is running.');
+  });
+
+  it('names the backend once the engine reports it, even when it fell back', () => {
+    const loading = getEngineStatusSummary({ status: 'loading', requestedBackend: 'webgpu', modelLabel: 'kata1-b18' });
+    expect(loading.compactLabel).toBe('Loading');
+    expect(loading.reasonLabel).toBe('Starting the analysis engine (WebGPU requested).');
+
+    const running = getEngineStatusSummary({ status: 'ready', requestedBackend: 'webgpu', activeBackend: 'wasm', modelLabel: 'kata1-b18' });
+    expect(running.backendKnown).toBe(true);
+    expect(running.compactLabel).toBe('Ready fallback · CPU (WASM)');
+  });
+});
+
+describe('the engine status line in a translated locale', () => {
+  it('says the state, the tooltip and the pill in the chosen language, names left as reported', async () => {
+    await loadLocaleCatalog('ja');
+    const summary = getEngineStatusSummary({
+      status: 'ready',
+      requestedBackend: 'webgpu',
+      activeBackend: 'wasm',
+      modelLabel: 'kata1-b18',
+      modelUrl: '/models/kata1-b18.bin.gz',
+      locale: 'ja',
+    });
+
+    expect(summary.compactLabel).toBe('準備完了（代替） · CPU (WASM)');
+    expect(summary.title).toContain('状態：準備完了');
+    expect(summary.title).toContain('モデル：kata1-b18');
+    expect(summary.title).toContain('入手元：同梱');
+    // The id the components compare against stays English.
+    expect(summary.stateLabel).toBe('Ready');
+    const pill = getEngineActivityPresentation({
+      status: 'ready',
+      isAiThinking: false,
+      isGameAnalysisRunning: true,
+      isContinuousAnalysis: false,
+      isAnalysisMode: false,
+      locale: 'ja',
+    });
+    expect(pill.label).toBe('解析中…');
+    // The engine popover's Source row.
+    expect(formatEngineModelSource('Bundled', 'ja')).toBe('同梱');
+    expect(formatEngineModelSource('Uploaded')).toBe('Uploaded');
   });
 });

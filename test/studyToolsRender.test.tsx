@@ -39,7 +39,7 @@ describe('study tool components render without crashing', () => {
 
   it('keeps compact study inputs and filters touch-sized', () => {
     const guessMoveSource = readFileSync('src/components/GuessMoveModal.tsx', 'utf8');
-    const layoutSource = readFileSync('src/components/Layout.tsx', 'utf8');
+    const hostSource = readFileSync('src/components/layout/DialogHost.tsx', 'utf8');
 
     expect(guessMoveSource).toContain('className={`min-h-11 px-3 py-1 text-xs font-semibold');
     expect(guessMoveSource).toContain('No moves to guess');
@@ -49,8 +49,9 @@ describe('study tool components render without crashing', () => {
     expect(guessMoveSource).toContain('onClick={onOpenSgf}');
     expect(guessMoveSource).toContain('data-guess-move-phase={phase}');
     expect(guessMoveSource).toContain('className="guess-move-label-compact"');
-    expect(layoutSource).toContain('setIsProGamesOpen(true);');
-    expect(layoutSource).toContain('handleLoadClick();');
+    // Where those two buttons go is checked in dialogHost.test.tsx.
+    expect(hostSource).toContain("openDialog('proGames');");
+    expect(hostSource).toContain('actions.openSgfFile();');
     const styles = readFileSync('src/index.css', 'utf8');
     expect(styles).toMatch(/\.guess-move-footer \{[\s\S]*?flex-wrap: nowrap !important;[\s\S]*?data-guess-move-phase='revealed'[\s\S]*?\.guess-move-board \{[\s\S]*?max-width: 11rem !important;/);
   });

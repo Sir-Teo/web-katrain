@@ -25,6 +25,7 @@ import {
   FaRegStar,
   FaTag,
   FaEllipsisH,
+  FaTasks,
 } from 'react-icons/fa';
 import {
   LIBRARY_CURRENT_FOLDER_STORAGE_KEY,
@@ -51,8 +52,11 @@ import {
   nextLibraryGameSaveRequestId,
   moveLibraryItems,
   prependLibraryImports,
+  splitLibraryCollection,
   parseLibraryBackup,
   saveLibrary,
+  loadLibrary,
+  subscribeToLibraryChanges,
   suggestLibraryItemNameFromSgf,
   updateLibraryFileSgf,
   updateLibraryItem,
@@ -66,6 +70,8 @@ import {
   compareLibraryNames,
 } from '../utils/library';
 import { applyLibraryChanges, getLibraryChanges, type LibraryEditBatch } from '../utils/libraryEdits';
+import { OPEN_GAME_NOTIFICATION } from '../utils/notificationQueue';
+import { withFailureReason } from '../utils/importSummary';
 import { tagsFromResult } from '../utils/narrativeTags';
 
 /**
@@ -77,7 +83,6 @@ import { createLibraryZipBlob, importLibraryItemsFromZip } from '../utils/librar
 import { assertValidLibrarySgfImport } from '../utils/libraryImportValidation';
 import { describeLibraryImport, describeLibraryImportFailure } from '../utils/libraryImportSummary';
 import { describeLibraryClear, describeLibraryReplacement } from '../utils/libraryPrompts';
-import { countSgfGames } from '../utils/sgfScan';
 import { stripUnsafeFilenameControls } from '../utils/filename';
 import {
   PHOTO_BOARD_IMAGE_ACCEPT,
@@ -105,10 +110,14 @@ import { MAX_SEARCH_QUERY_LENGTH } from '../utils/searchTerms';
 import { isComposingKeyEvent } from '../utils/keyboardComposition';
 import { getLibraryFolderPath } from '../utils/libraryNavigation';
 import { MobilePanelRegion } from './layout/MobilePanelRegion';
+import { RecentGamesSection } from './RecentGamesSection';
+import type { RecentGame } from '../utils/recentGames';
 import { getSgfImportSizeError } from '../utils/sgfImportLimits';
 import { normalizeSgfUtf8 } from '../utils/sgfEncoding';
 import { GAME_RECORD_ACCEPT, GAME_RECORD_EXTENSION, isGameRecordFile, readGameRecordFile, type LegacyGameEncoding } from '../utils/gameRecordImport';
 import { usePracticeStore } from '../store/practiceStore';
+import { useStudyDialogs } from '../store/studyDialogsStore';
+import { describeBatchQueued } from '../utils/batchReviewQueue';
 import type { ZipPracticeCardsResult } from '../utils/libraryZip';
 import type { PracticeCard } from '../utils/practiceCards';
 
@@ -119,9 +128,12 @@ type LibraryItemsState = { items: LibraryItem[]; revision: number; edits: Librar
 type LibraryItemsAction =
   | { type: 'edit' | 'sync'; update: React.SetStateAction<LibraryItem[]> }
   | { type: 'saved'; items: LibraryItem[]; revision: number }
-  | { type: 'restore'; items: LibraryItem[] };
+  | { type: 'external'; items: LibraryItem[] };
 const reduceLibraryItems = (state: LibraryItemsState, action: LibraryItemsAction): LibraryItemsState => {
-  if (action.type === 'restore') return { ...state, items: action.items, edits: [] };
+  // Another tab's save: show it, with this panel's unsaved edits still on top.
+  if (action.type === 'external') {
+    return { ...state, items: state.edits.reduce((current, batch) => applyLibraryChanges(current, batch.changes), action.items) };
+  }
   if (action.type === 'saved') {
     const edits = state.edits.filter(batch => batch.revision > action.revision);
     const items = edits.reduce((current, batch) => applyLibraryChanges(current, batch.changes), action.items);
@@ -401,8 +413,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   const [{ items, revision: itemsRevision, edits }, dispatchItems] = useReducer(reduceLibraryItems, { items: [], revision: 0, edits: [] });
   const setItems = useCallback((update: React.SetStateAction<LibraryItem[]>) => dispatchItems({ type: 'edit', update }), []);
   const syncItems = useCallback((update: React.SetStateAction<LibraryItem[]>) => dispatchItems({ type: 'sync', update }), []);
-  const saveStateRef = useRef({ items, edits });
-  useLayoutEffect(() => { saveStateRef.current = { items, edits }; }, [items, edits]);
+  const saveStateRef = useRef({ items, edits, revision: itemsRevision });
+  useLayoutEffect(() => { saveStateRef.current = { items, edits, revision: itemsRevision }; }, [items, edits, itemsRevision]);
   const saveEdits = useMemo(createLibraryEditSaver, []);
   const saveCallbacksRef = useRef({ getCurrentSgf, onCurrentSaved, onLoadedFileChange, onLibraryUpdated, onToast });
   useLayoutEffect(() => {
@@ -451,6 +463,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   const [textDialog, setTextDialog] = useState<LibraryTextDialogState | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<LibraryConfirmDialogState | null>(null);
   const [showOgsSync, setShowOgsSync] = useState(false);
+  /** The games the last OGS sync added, for its "Review these games". */
+  const lastOgsImportRef = useRef<LibraryFile[]>([]);
   const [pendingOgsFileId, setPendingOgsFileId] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<LibraryContextMenuState | null>(null);
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
@@ -535,6 +549,19 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       cancelled = true;
     };
   }, [hadStoredFolderExpansion, syncItems]);
+
+  // Another tab -- the installed app beside a browser tab -- saved to the
+  // library. Read it again, or this panel goes on showing, and then saving
+  // edits against, a library that no longer exists.
+  useEffect(() => subscribeToLibraryChanges(() => {
+    if (!didLoadLibraryRef.current) return;
+    void loadLibrary()
+      .then((loaded) => {
+        dispatchItems({ type: 'external', items: loaded });
+        saveCallbacksRef.current.onLibraryUpdated?.();
+      })
+      .catch(() => undefined);
+  }), []);
 
   useEffect(() => {
     if (!didLoadLibraryRef.current || (itemsRevision === 0 && saveRetry === 0)) return;
@@ -652,6 +679,14 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') close();
     };
+    // The menu scrolls itself when it is taller than the space below the row
+    // -- a game's menu on a 568px phone -- and scrolling it to reach Duplicate
+    // or Delete closed it before they could be tapped.
+    const closeOnScroll = (event: Event) => {
+      const target = event.target;
+      if (target instanceof Node && contextMenuRef.current?.contains(target)) return;
+      close();
+    };
 
     // Capture, so a scroll inside any of the panel's own scrollers closes the
     // menu too -- scroll does not bubble. Passive because it never prevents
@@ -660,12 +695,12 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     // path for as long as the menu is open.
     const scrollOptions = { capture: true, passive: true } as const;
     window.addEventListener('pointerdown', close);
-    window.addEventListener('scroll', close, scrollOptions);
+    window.addEventListener('scroll', closeOnScroll, scrollOptions);
     window.addEventListener('resize', close);
     window.addEventListener('keydown', closeOnEscape);
     return () => {
       window.removeEventListener('pointerdown', close);
-      window.removeEventListener('scroll', close, { capture: true });
+      window.removeEventListener('scroll', closeOnScroll, { capture: true });
       window.removeEventListener('resize', close);
       window.removeEventListener('keydown', closeOnEscape);
     };
@@ -1137,11 +1172,46 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     });
   };
 
+  /**
+   * Hands games to Batch review, linked to their library items so a reviewed
+   * game opens with its review, and shows the queue. The queue's code loads
+   * on first use.
+   */
+  const queueForBatchReview = async (files: readonly LibraryFile[]) => {
+    if (files.length === 0) {
+      onToast('There are no games here to review.', 'info');
+      return;
+    }
+    try {
+      const { useBatchReviewStore } = await import('../store/batchReviewStore');
+      const result = await useBatchReviewStore.getState().addSgfs(
+        files.map((file) => ({ sgf: file.sgf, title: file.name, libraryItemId: file.id }))
+      );
+      const { message, type } = describeBatchQueued(result);
+      onToast(message, type);
+      if (result.added > 0) useStudyDialogs.getState().openDialog('batch-review');
+    } catch {
+      onToast('Could not queue these games for Batch review.', 'error');
+    }
+  };
+
+  /** The games among these items, folders' contents included, in library order. */
+  const filesWithin = (ids: Iterable<string>): LibraryFile[] => {
+    const included = getLibrarySelectionIds(items, ids);
+    return items.filter((item): item is LibraryFile => isFile(item) && included.has(item.id));
+  };
+
+  const handleBulkReview = () => {
+    if (visibleSelectedIds.size === 0) return;
+    void queueForBatchReview(filesWithin(visibleSelectedIds));
+  };
+
   const handleOgsSyncImport = (username: string, games: OgsSyncedGame[]) => {
     if (games.length === 0) return;
     const folderName = ogsSyncFolderName(username);
     const folder = createLibraryFolder(folderName, null);
     const files = games.map((game) => createLibraryItem(ogsSyncFileName(game.summary), game.sgf, folder.id));
+    lastOgsImportRef.current = files;
     setItems((prev) => mergeOgsLibraryImports(prev, folder, files));
     setPendingOgsFileId(files[0]!.id);
     onToast(`Synced ${games.length} OGS game${games.length === 1 ? '' : 's'} into "${folderName}".`, 'success');
@@ -1292,19 +1362,44 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     let restored: LibraryItem[];
     try {
       restored = parseLibraryBackup(await file.text());
-    } catch {
-      onToast('Failed to restore library backup.', 'error');
+    } catch (error) {
+      onToast(withFailureReason('Failed to restore library backup.', error), 'error');
       if (backupInputRef.current) backupInputRef.current.value = '';
       return;
     }
     if (backupInputRef.current) backupInputRef.current.value = '';
 
-    const applyRestore = async () => {
+    /**
+     * Replaces the library with the backup. With `onlyIfEmpty` it does so only
+     * if the stored library is empty, checked and written under the library's
+     * cross-tab lock: a panel that shows nothing can be stale, another tab
+     * having saved a game it has not displayed yet. Resolves 0 once restored,
+     * the stored library's size when it was not empty (nothing written), and
+     * null when the write failed.
+     */
+    const applyRestore = async (onlyIfEmpty = false): Promise<number | null> => {
+      const restoreRevision = saveStateRef.current.revision;
+      const pendingGameSave = pendingGameSaveRef.current;
       try {
-        await saveLibrary(restored);
+        if (onlyIfEmpty) {
+          const existing = await updateStoredLibrary((current) => ({
+            items: current.length === 0 ? restored : current,
+            result: current.length > 0 ? current : null,
+          }));
+          if (existing) {
+            dispatchItems({ type: 'saved', items: existing, revision: 0 });
+            return existing.length;
+          }
+        } else {
+          await saveLibrary(restored);
+        }
         didLoadLibraryRef.current = true;
-        dispatchItems({ type: 'restore', items: restored });
-        pendingGameSaveRef.current = null;
+        // Saves asked for while the replacement was pending run after it in
+        // the storage queue: keep their rows and their acknowledgements. A
+        // bare replace dropped the newer game's row and left its "unsaved"
+        // prompt behind.
+        dispatchItems({ type: 'saved', items: restored, revision: restoreRevision });
+        if (pendingGameSaveRef.current === pendingGameSave) pendingGameSaveRef.current = null;
         setLibraryStatus('ready');
         setLibraryError(null);
         onLibraryUpdated?.();
@@ -1312,19 +1407,25 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         onLoadedFileChange?.(null);
         setCurrentFolderId(null);
         onToast(`Restored ${restored.length} library item${restored.length === 1 ? '' : 's'}.`, 'success');
+        return 0;
       } catch {
         onToast('Failed to restore library backup.', 'error');
+        return null;
       }
     };
 
-    // Nothing to lose, so nothing to ask about.
-    if (items.length === 0) {
-      await applyRestore();
-      return;
+    // A save or import can finish while the file is read, so count the
+    // library as it is now. With nothing to lose there is nothing to ask --
+    // unless another tab saved meanwhile, which applyRestore finds and reports.
+    let currentItemCount = saveStateRef.current.items.length;
+    if (currentItemCount === 0) {
+      const storedItemCount = await applyRestore(true);
+      if (storedItemCount === null || storedItemCount === 0) return;
+      currentItemCount = storedItemCount;
     }
     setConfirmDialog({
       title: 'Restore Backup',
-      message: describeLibraryReplacement(items.length, restored.length),
+      message: describeLibraryReplacement(currentItemCount, restored.length),
       confirmLabel: 'Replace',
       danger: true,
       onConfirm: () => void applyRestore(),
@@ -1426,6 +1527,23 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     onToast(`Moved "${item.name}" to Root.`, 'success');
   };
 
+  const handleOpenRecentGame = async (game: RecentGame) => {
+    const name = game.name || 'Untitled game';
+    // Linked only while the Library still holds it, so Save goes somewhere.
+    const libraryFileId = game.libraryFileId && items.some((item) => item.id === game.libraryFileId)
+      ? game.libraryFileId
+      : null;
+    try {
+      const loaded = await onLoadSgf(game.sgf, libraryFileId ?? undefined);
+      if (!loaded) return;
+      onLoadedFileChange?.(libraryFileId, libraryFileId ? name : null);
+      onToast(`Loaded "${name}".`, 'success', undefined, OPEN_GAME_NOTIFICATION);
+      if (isMobileLayoutViewport()) onClose();
+    } catch {
+      onToast('Could not open that recent game.', 'error', undefined, OPEN_GAME_NOTIFICATION);
+    }
+  };
+
   const handleLoad = async (item: LibraryItem) => {
     if (!isFile(item)) return;
     try {
@@ -1433,12 +1551,12 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       if (!loaded) return;
       onLoadedFileChange?.(item.id, item.name);
       setCurrentFolderId(item.parentId ?? null);
-      onToast(`Loaded "${item.name}".`, 'success');
+      onToast(`Loaded "${item.name}".`, 'success', undefined, OPEN_GAME_NOTIFICATION);
       if (isMobileLayoutViewport()) {
         onClose();
       }
     } catch {
-      onToast('Failed to load SGF from Library.', 'error');
+      onToast('Failed to load SGF from Library.', 'error', undefined, OPEN_GAME_NOTIFICATION);
     }
   };
 
@@ -1454,6 +1572,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     let skippedOversizedSgfFiles = 0;
     let unreadableFiles = 0;
     let skippedArchiveGames = 0;
+    let collectionFiles = 0;
+    let collectionGames = 0;
     let firstFailure: string | undefined;
     const archivePracticeCards: PracticeCard[] = [];
     let unreadablePracticeFiles = 0;
@@ -1501,7 +1621,13 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           skippedInvalidSgfFiles += 1;
           continue;
         }
-        imported.push(createLibraryItem(file.name.replace(GAME_RECORD_EXTENSION, ''), text, folderId));
+        // A collection becomes a folder of its games; see splitLibraryCollection.
+        const added = splitLibraryCollection(createLibraryItem(file.name.replace(GAME_RECORD_EXTENSION, ''), text, folderId));
+        if (added.length > 1) {
+          collectionFiles += 1;
+          collectionGames += added.length - 1;
+        }
+        imported.push(...added);
       } catch (error) {
         rememberFailure(file.name, error);
         // A file that throws here -- unreadable, or a ZIP that will not open --
@@ -1550,10 +1676,11 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     setItems((prev) => prependLibraryImports(prev, imported));
     const report = describeLibraryImport({
       importedEntries: imported.length,
-      importedFiles: imported.filter(isFile).length,
-      // A collection keeps every game in the stored text, but only the first
-      // one opens, so say so rather than let the others be present and unseen.
-      collectionFiles: imported.filter(isFile).filter((item) => countSgfGames(item.sgf) > 1).length,
+      // Counted as the files they came from, with the collections' games told
+      // apart below.
+      importedFiles: imported.filter(isFile).length - collectionGames + collectionFiles,
+      collectionFiles,
+      collectionGames,
       openedPhotoBoard,
       skippedUnsupportedPhotoImages,
       skippedOversizedSgfFiles,
@@ -1594,19 +1721,23 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         folderId,
         nextUntitledGameName(items)
       );
+      // Dropped text holding several games becomes a folder of them, as an
+      // imported collection file does.
+      const added = splitLibraryCollection({ ...result.item, name: 'Dropped games' });
+      if (added.length > 1) {
+        const named = prependLibraryImports(items, added);
+        setItems((prev) => prependLibraryImports(prev, added));
+        onToast(`Imported ${added.length - 1} games to the folder "${named[0]!.name}".`, 'success');
+        return true;
+      }
       const uniqueName = getUniqueLibraryItemName(result.item.name, items, result.item.parentId ?? null);
       const item = uniqueName === result.item.name ? result.item : { ...result.item, name: uniqueName };
       setItems((prev) => [item, ...prev]);
-      // A pasted or dropped collection opens at its first game like an
-      // imported one does, so it says so here too -- with the count, which
-      // this path knows because it made exactly one item.
-      const games = isFile(item) ? countSgfGames(item.sgf) : 1;
-      const heldMore = games > 1 ? ` It holds ${games} games; only the first opens.` : '';
       onToast(
-        (result.source === 'ogs' && result.gameId
+        result.source === 'ogs' && result.gameId
           ? `Imported OGS game ${result.gameId} to Library.`
-          : `Imported "${item.name}" to Library.`) + heldMore,
-        heldMore ? 'info' : 'success'
+          : `Imported "${item.name}" to Library.`,
+        'success'
       );
     } catch {
       onToast('Failed to import dropped SGF or OGS URL.', 'error');
@@ -2138,6 +2269,14 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
             >
               <FaDownload size={12} /> Export selected as ZIP
             </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={menuButtonClass}
+              onClick={() => runContextAction(handleBulkReview)}
+            >
+              <FaTasks size={12} /> Review selected
+            </button>
             <div className="library-context-menu-separator" />
             <button
               type="button"
@@ -2170,6 +2309,14 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 <FaPlus size={12} /> New folder inside
               </button>
             )}
+            <button
+              type="button"
+              role="menuitem"
+              className={menuButtonClass}
+              onClick={() => runContextAction(() => void queueForBatchReview(filesWithin([contextMenuItem.id])))}
+            >
+              <FaTasks size={12} /> {isFolder(contextMenuItem) ? 'Review folder' : 'Add to Batch review'}
+            </button>
             {/* Starring and tagging a game were on the row's hover strip and
                 nowhere else. That strip is display:none under `hover: none`,
                 and this menu -- the only other way to a file's actions on a
@@ -2292,7 +2439,15 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       {textDialog && <LibraryTextDialog dialog={textDialog} onClose={() => setTextDialog(null)} />}
       {confirmDialog && <LibraryConfirmDialog dialog={confirmDialog} onClose={() => setConfirmDialog(null)} />}
       {showOgsSync && (
-        <OgsSyncModal items={items} onClose={() => setShowOgsSync(false)} onImport={handleOgsSyncImport} />
+        <OgsSyncModal
+          items={items}
+          onClose={() => setShowOgsSync(false)}
+          onImport={handleOgsSyncImport}
+          onReview={() => {
+            setShowOgsSync(false);
+            void queueForBatchReview(lastOgsImportRef.current);
+          }}
+        />
       )}
       <div className="fixed inset-0 bg-black/60 z-30 lg:hidden" onClick={onClose} />
       <MobilePanelRegion isMobile={isMobile} label="Game library">
@@ -2506,6 +2661,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
 
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
           <div className="flex flex-col min-h-0">
+            {!isSearching && <RecentGamesSection onOpen={(game) => void handleOpenRecentGame(game)} />}
             {renderSection({
               title: 'Library',
               open: true,
@@ -2701,6 +2857,15 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                     aria-label="Export selected as ZIP"
                   >
                     <FaDownload size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    className={bulkActionClass}
+                    onClick={handleBulkReview}
+                    title="Review selected"
+                    aria-label="Review selected"
+                  >
+                    <FaTasks size={12} />
                   </button>
                   <button
                     type="button"

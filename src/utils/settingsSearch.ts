@@ -85,6 +85,8 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
   { id: 'settings-analysis-last-n-eval-dots', tab: 'analysis', label: "Show Last N Eval Dots" },
   { id: 'settings-analysis-mistake-threshold', tab: 'analysis', label: "Mistake Threshold (Points)" },
   { id: 'settings-ai-strategy', tab: 'ai', label: "Strategy" },
+  // Searching bots only; the policy bots need one evaluation and show no control.
+  { id: 'settings-ai-think-time', tab: 'ai', label: "Think time", keywords: ['ai speed', 'thinking time', 'time per move', 'slow ai', 'fast ai'] },
   { id: 'settings-ai-handicap-automatic', tab: 'ai', label: "Set automatically from handicap" },
   { id: 'settings-ai-handicap-pda', tab: 'ai', label: "Search advantage" },
   { id: 'settings-ai-rank-kyu', tab: 'ai', label: "Kyu Rank" },
@@ -155,6 +157,7 @@ export const SETTINGS_TAB_LABELS: Record<SettingsTabId, string> = {
 };
 
 const STRATEGY_SPECIFIC_SETTING_GROUPS: ReadonlyArray<readonly [string, readonly GameSettings['aiStrategy'][]]> = [
+  ['settings-ai-think-', ['default', 'human', 'handicap', 'antimirror', 'scoreloss', 'jigo', 'simple', 'settle']],
   ['settings-ai-rank-', ['rank']],
   ['settings-ai-scoreloss-', ['scoreloss']],
   ['settings-ai-jigo-', ['jigo']],

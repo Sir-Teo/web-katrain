@@ -85,7 +85,7 @@ export async function assertDraftSaveSnapshots(devtoolsPort, appUrl, runDir, scr
         assert.equal(names.length, previousCount + 1, 'Save did not download one SGF');
         return fs.readFileSync(path.join(downloads, names.sort((a, b) => fs.statSync(path.join(downloads, b)).mtimeMs - fs.statSync(path.join(downloads, a)).mtimeMs)[0]), 'utf8');
       };
-      const recovery = 'JSON.parse(localStorage.getItem("web-katrain:auto_saved_game:v1")??"null")?.sgf';
+      const recovery = 'JSON.parse(localStorage.getItem("web-katrain:tab_auto_saved_game."+sessionStorage.getItem("web-katrain:tab_id:v1")+":v1")??"null")?.sgf';
       try {
         await cdp.send('Page.enable');
         await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });

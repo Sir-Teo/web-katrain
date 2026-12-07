@@ -74,7 +74,7 @@ export async function assertDraftReplacement(devtoolsPort, appUrl, runDir, scree
         delete actual.id;
         assert.deepEqual(actual, { black: 'Incoming Black', white: 'Incoming White', note: 'Incoming note', komi: 0.5, size: 13, undo: 0, moves: [{ x: 3, y: 3, player: 'black' }, { x: 5, y: 5, player: 'white' }] });
       };
-      const recovery = 'JSON.parse(localStorage.getItem("web-katrain:auto_saved_game:v1")??"null")?.sgf';
+      const recovery = 'JSON.parse(localStorage.getItem("web-katrain:tab_auto_saved_game."+sessionStorage.getItem("web-katrain:tab_id:v1")+":v1")??"null")?.sgf';
       try {
         await cdp.send('Page.enable');
         await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
