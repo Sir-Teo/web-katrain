@@ -30,11 +30,29 @@ describe('unpacking a gzipped network', () => {
   });
 
   it('falls back to pako for a file the stream refuses', async () => {
-    // Two gzip members back to back: pako reads both, which the stream need not.
-    const twice = new Uint8Array([...packed, ...packed]);
-    const unpacked = await gunzipBytes(twice);
-    expect(unpacked.length).toBe(original.length * 2);
-    expect(unpacked.subarray(original.length)).toEqual(original);
+    // As Chrome refuses anything after the gzip member.
+    class RefusingStream extends TransformStream<Uint8Array, Uint8Array> {
+      constructor() {
+        super({ transform: (_chunk, controller) => controller.error(new TypeError('Junk found after end of compressed data.')) });
+      }
+    }
+    const globals = { DecompressionStream: RefusingStream as unknown as typeof DecompressionStream };
+    expect(await gunzipBytes(packed, globals)).toEqual(original);
+  });
+
+  it('reads a file padded with zeros after the gzip member', async () => {
+    // The stream may refuse the padding or not, depending on the runtime;
+    // either way the network comes out whole.
+    const padded = new Uint8Array([...packed, 0, 0, 0, 0]);
+    expect(await gunzipBytes(padded)).toEqual(original);
+    expect(await gunzipBytes(padded, {})).toEqual(original);
+  });
+
+  it("gives an Error, not pako's bare string, for a corrupt file", async () => {
+    const corrupt = packed.slice();
+    corrupt.fill(0xff, 20, 60);
+    await expect(gunzipBytes(corrupt, {})).rejects.toBeInstanceOf(Error);
+    await expect(gunzipBytes(corrupt, {})).rejects.toThrow(/gzip file is corrupt/);
   });
 
   it('rejects a file that is not gzip after all', async () => {

@@ -4,8 +4,9 @@
  * Every browser the engine runs in has `DecompressionStream('gzip')`, which
  * inflates natively and kept 46 KB of pako out of the worker chunk. pako is
  * still there, loaded on demand, for a browser without the stream and for a
- * file the stream refuses (trailing data after the gzip member, for one, which
- * pako reads as further members).
+ * file the stream refuses (zero padding after the gzip member, for one, which
+ * pako skips). pako 2.1 does not reliably read a second gzip member: it fails
+ * with "invalid distance too far back" for most encoder settings.
  */
 export function isGzip(data: Uint8Array): boolean {
   // gzip magic bytes 0x1f8b
@@ -31,8 +32,14 @@ export async function gunzipBytes(data: Uint8Array, globals: StreamGlobals = glo
     }
   }
   const { ungzip } = await import('pako');
-  // pako returns nothing, rather than throwing, for a stream that stops short.
-  const out = ungzip(data) as Uint8Array | undefined;
+  let out: Uint8Array | undefined;
+  try {
+    // pako returns nothing, rather than throwing, for a stream that stops short.
+    out = ungzip(data) as Uint8Array | undefined;
+  } catch (error) {
+    // And it throws its message as a bare string for a corrupt one.
+    throw error instanceof Error ? error : new Error(`The gzip file is corrupt: ${String(error)}`);
+  }
   if (!(out instanceof Uint8Array)) throw new Error('The gzip file is truncated or corrupt');
   return out;
 }
