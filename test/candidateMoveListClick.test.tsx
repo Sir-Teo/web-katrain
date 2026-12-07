@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reviewedTwelveMoveGame } from './helpers/reviewedGame';
