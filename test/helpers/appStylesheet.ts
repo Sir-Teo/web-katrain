@@ -12,7 +12,8 @@ import postcss, { type AtRule, type ChildNode } from 'postcss';
  * unwrapped in cascade order (base, components, utilities, then unlayered
  * rules), which keeps their precedence for normal declarations. Tailwind's
  * utility classes are not generated: what a test sees is the app's own CSS.
- * Container queries are not evaluated (nothing is laid out).
+ * Container queries are not evaluated (nothing is laid out), except by
+ * `containerStyle`, which is told each container's width.
  */
 
 export const APP_STYLESHEETS = ['src/index.css', 'src/components/dashboard/dashboard.css'] as const;
@@ -141,10 +142,43 @@ export function pseudoElementStyle(element: Element, pseudo: string, property: s
  * are matched as if the element were in it: happy-dom never is.
  */
 export function declaredStyle(element: Element, property: string, state?: string): string {
+  return lastDeclared(element, property, state);
+}
+
+/**
+ * Whether a `@container` query holds, given the inline size of each named size
+ * container: `boardcol (max-width: 940px)`, with `and` between conditions. A
+ * query on an unnamed or unlisted container, or one this cannot read, does not.
+ */
+const containerQueryHolds = (params: string, containers: Record<string, number>): boolean => {
+  const query = /^([A-Za-z_][\w-]*)\s+(.+)$/.exec(params.trim());
+  if (!query) return false;
+  const width = containers[query[1]!];
+  if (width === undefined) return false;
+  return query[2]!.split(/\s+and\s+/).every((condition) => {
+    const bound = /^\((min|max)-width:\s*([\d.]+)px\)$/.exec(condition.trim());
+    if (!bound) return false;
+    const limit = Number(bound[2]);
+    return bound[1] === 'max' ? width <= limit : width >= limit;
+  });
+};
+
+/**
+ * `declaredStyle` with container queries evaluated, which happy-dom does not
+ * do (it lays nothing out): `containers` gives the inline size in px of each
+ * named size container the element sits in, `{ boardcol: 909 }`.
+ */
+export function containerStyle(element: Element, property: string, containers: Record<string, number>): string {
+  return lastDeclared(element, property, undefined, containers);
+}
+
+function lastDeclared(element: Element, property: string, state?: string, containers?: Record<string, number>): string {
   let value = '';
   const inMatchingMedia = (node: ChildNode): boolean => {
     for (let parent = node.parent as ChildNode | undefined; parent && parent.type === 'atrule'; parent = parent.parent as ChildNode | undefined) {
-      if ((parent as AtRule).name === 'media' && !window.matchMedia((parent as AtRule).params).matches) return false;
+      const atRule = parent as AtRule;
+      if (atRule.name === 'media' && !window.matchMedia(atRule.params).matches) return false;
+      if (containers && atRule.name === 'container' && !containerQueryHolds(atRule.params, containers)) return false;
     }
     return true;
   };
