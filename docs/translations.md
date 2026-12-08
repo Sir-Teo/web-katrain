@@ -46,7 +46,7 @@ translated (`language.coverage`) and that they are drafts.
 | Board from photo | `PhotoBoardModal`, `CameraCaptureModal`, `utils/photoBoard.ts` | Translated; the recognizer's own errors and the SGF it writes (`GN`, `C`) stay English |
 | Smaller dialogs | About, auto-save recovery, unsaved changes, resign, clear analysis cache, paste SGF, keyboard help, game notes search, tsumego frame, kifu print, game analysis, the lazy-loading fallback (`layout/DialogHost`) | Translated; shortcut names and groups come from `utils/shortcuts.ts`, which is English |
 | Study dialogs | `BatchReviewPanel`, `utils/batchReviewQueue.ts`, `ProGamesModal`, `LessonsModal`, `ProblemModal`, `GuessMoveModal`, `ScoreQuizModal` | Translated; player names, events and the lessons' own text are content |
-| Toasts | `Layout`, `hooks/useKeyboardShortcuts.ts`, `NotificationToast`, the board and analysis panels, `store/batchReviewStore.ts` | Translated; a failure's reason from the parser or the browser follows in English, and messages raised by `store/gameStore.ts` are English |
+| Toasts | `Layout`, `hooks/useKeyboardShortcuts.ts`, `NotificationToast`, the board and analysis panels, `store/batchReviewStore.ts`, and the game store's own messages (`store/slices`: edit, insert, branch, variation, pin, analysis, game review, self-play, drill, guess and practice-card messages, the SGF load warning and the rank ladder's note after a result) | Translated; a failure's reason from the engine, the parser or the browser follows in English, as do rule set names and a pinned line's stored name ("Move 12 B Q16") |
 
 Still English, each a follow-up:
 
@@ -61,10 +61,7 @@ Still English, each a follow-up:
   `TournamentModal`, `ProgressModal`, `ProgressCharts`) and the lessons' text
   (`data/lessons`);
 - the notes, game info and scoring panels (`NotesPanel`, `GameInfoPanel`,
-  `ManualScorePanel`);
-- messages raised by `store/gameStore.ts` (edit, branch, insert, pin, analysis
-  and practice-card messages, the SGF load warnings and the rank ladder's
-  note after a result).
+  `ManualScorePanel`), with the AI's move notes they show (`aiThoughts`).
 
 Toasts raised outside a render (a store, a module-level guard) read the
 locale when they are raised, through `currentTranslator()` in `i18n/useT.ts`.
