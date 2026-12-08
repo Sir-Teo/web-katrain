@@ -18,8 +18,9 @@ import { appendNoteBlock, formatShapeCoachNoteBlock } from '../utils/shapeCoachN
 import { formatBoardNoteBlock } from '../utils/boardTextDiagram';
 import { getCurrentLineMoveNumber, isGameNodeStep } from '../utils/branchNavigation';
 import { describeHumanProfile } from '../utils/humanProfileLabel';
-import { ENGINE_LOADING_LABEL } from '../utils/engineStatusSummary';
 import { formatBoardMoveLabel } from '../lib/gtp';
+import { useT } from '../i18n/useT';
+import type { Translator } from '../i18n/translate';
 
 /**
  * A device with no hover and only a coarse pointer has no keys to press, so
@@ -39,20 +40,28 @@ const clampNoteFontScale = (value: number): number => {
   return Math.min(NOTE_FONT_SCALE_MAX, Math.max(NOTE_FONT_SCALE_MIN, Math.round(value * 100) / 100));
 };
 
-function moveToLabel(move: Move | null, boardSize: number): string {
-  if (!move) return 'Root';
-  return formatBoardMoveLabel(move, boardSize);
+/** A point's name, with a pass named in the reader's language. */
+function pointLabel(point: Pick<Move, 'x' | 'y'>, boardSize: number, t: Translator): string {
+  if (point.x < 0 || point.y < 0) return t('nav.pass');
+  return formatBoardMoveLabel(point, boardSize);
 }
 
-function noMoveNodeLabel(currentNode: GameNode): string {
-  if (!currentNode.parent) return 'Root';
-  if (isGameNodeStep(currentNode)) return `Setup ${getCurrentLineMoveNumber(currentNode)}`;
-  return 'Node';
+function moveToLabel(move: Move | null, boardSize: number, t: Translator): string {
+  if (!move) return t('notes.panel.root');
+  return pointLabel(move, boardSize, t);
 }
 
-function playerToShort(player: Player): string {
-  return player === 'black' ? 'B' : 'W';
+function noMoveNodeLabel(currentNode: GameNode, t: Translator): string {
+  if (!currentNode.parent) return t('notes.panel.root');
+  if (isGameNodeStep(currentNode)) return t('notes.panel.setup', { number: getCurrentLineMoveNumber(currentNode) });
+  return t('notes.panel.node');
 }
+
+function playerToShort(player: Player, t: Translator): string {
+  return player === 'black' ? t('bottomBar.b') : t('bottomBar.w');
+}
+
+const formatPercent = (probability: number): string => (probability * 100).toFixed(2);
 
 function bestMoveFromCandidates(moves: CandidateMove[] | undefined): CandidateMove | null {
   if (!moves || moves.length === 0) return null;
@@ -258,6 +267,7 @@ function NotePreview({ note }: { note: string }) {
 }
 
 const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNotes, showShapeCoach = true, focusRequest = 0 }) => {
+  const t = useT();
   const {
     rootNode,
     currentNode,
@@ -314,10 +324,10 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
   const parent = currentNode.parent;
   const parentPolicy = parent?.analysis?.policy;
   const parentHumanPolicy = parent?.analysis?.humanPolicy;
-  const humanProfileLabel = describeHumanProfile(humanSlProfile);
+  const humanProfileLabel = describeHumanProfile(humanSlProfile, t.locale);
   const depth = getCurrentLineMoveNumber(currentNode);
-  const label = moveToLabel(move, boardSize);
-  const currentNoMoveLabel = noMoveNodeLabel(currentNode);
+  const label = moveToLabel(move, boardSize, t);
+  const currentNoMoveLabel = noMoveNodeLabel(currentNode, t);
   const policyStats = useMemo(() => {
     if (!showProDetails) return null;
     if (!move || !parentPolicy) return null;
@@ -354,7 +364,7 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
   }, [boardSize, move, parentHumanPolicy, showProDetails]);
 
   const topMove = useMemo(() => bestMoveFromCandidates(parent?.analysis?.moves), [parent?.analysis?.moves]);
-  const topMoveLabel = topMove?.x == null ? null : formatBoardMoveLabel(topMove, boardSize);
+  const topMoveLabel = topMove?.x == null ? null : pointLabel(topMove, boardSize, t);
 
   const showInfoBlock = showInfo || detailed;
   const showNotesBlock = showNotes;
@@ -362,9 +372,12 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
   const shortcutLabels = useShortcutLabels(NOTE_SHORTCUT_IDS);
   const currentNote = currentNode.note ?? '';
   const noteHasContent = currentNote.trim().length > 0;
-  const noteActionLabel = noteHasContent ? 'Edit note' : 'Add note';
+  const noteActionLabel = noteHasContent ? t('notes.panel.editNote') : t('notes.panel.addNote');
   const noteShortcutLabel = shortcutLabels['edit-note'];
-  const noteActionTitle = noteShortcutLabel === 'Disabled' ? noteActionLabel : `${noteActionLabel} (${noteShortcutLabel})`;
+  const noteActionTitle =
+    noteShortcutLabel === 'Disabled'
+      ? noteActionLabel
+      : t('shortcut.title', { label: noteActionLabel, shortcut: noteShortcutLabel });
   const [isEditingNote, setIsEditingNote] = React.useState(false);
   const [noteDraft, setNoteDraft] = React.useState(currentNote);
   const noteTextareaRef = React.useRef<HTMLTextAreaElement>(null);
@@ -582,25 +595,27 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
   const touchOnly = useMemo(() => mediaQueryMatches(TOUCH_ONLY_MEDIA), []);
 
   const analysisStatusText = useMemo(() => {
-    if (!isAnalysisMode) return touchOnly ? 'Analysis off' : 'Analysis off (Tab to enable)';
-    if (engineStatus === 'error') return engineError ? `Engine error: ${engineError}` : 'Engine error';
+    if (!isAnalysisMode) return touchOnly ? t('notes.panel.analysisOff') : t('notes.panel.analysisOffTab');
+    if (engineStatus === 'error') {
+      return engineError ? t('notes.panel.engineErrorDetail', { error: engineError }) : t('notes.panel.engineError');
+    }
     // Turning analysis on before the engine is up left this saying "Analyzing
     // move..." while a ~30MB model was still downloading and compiling —
     // nothing was being analyzed, and the wait reads as a stall. Say what the
     // header pill says, from the same constant, rather than a third wording.
-    if (engineStatus === 'loading') return `${ENGINE_LOADING_LABEL}…`;
-    return 'Analyzing move...';
-  }, [engineError, engineStatus, isAnalysisMode, touchOnly]);
+    if (engineStatus === 'loading') return `${t('engine.activity.loading')}…`;
+    return t('notes.panel.analyzing');
+  }, [engineError, engineStatus, isAnalysisMode, t, touchOnly]);
 
   const infoText = (() => {
     if (!showInfoBlock) return '';
 
     if (!parent) {
-      return formatRootInfoText({ rootNode, currentNode, gameRules });
+      return formatRootInfoText({ rootNode, currentNode, gameRules }, t.locale);
     }
 
     if (!move) {
-      return `${currentNoMoveLabel}\n${playerToShort(currentNode.gameState.currentPlayer)} to play`;
+      return `${currentNoMoveLabel}\n${t('notes.panel.toPlay', { player: playerToShort(currentNode.gameState.currentPlayer, t) })}`;
     }
 
     // The move line needs nothing from the engine — it is the move that was
@@ -608,7 +623,7 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
     // with analysis off got a status string where the move should be, under a
     // heading that already says the analysis is off. Lead with the move either
     // way and let the status follow it.
-    const moveLine = `Move ${depth}: ${playerToShort(move.player)} ${label}\n`;
+    const moveLine = `${t('notes.panel.moveLine', { number: depth, player: playerToShort(move.player, t), move: label })}\n`;
 
     if (!currentNode.analysis) return `${moveLine}${analysisStatusText}`;
 
@@ -616,30 +631,35 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
 
     if (showProDetails && topMove && topMoveLabel) {
       const topScore = typeof topMove.scoreLead === 'number' ? `${topMove.scoreLead > 0 ? '+' : ''}${topMove.scoreLead.toFixed(1)}` : '?';
-      if (topMoveLabel !== label) text += `Top move: ${topMoveLabel} (${topScore})\n`;
-      else text += 'Best move\n';
-      if (topMove.pv && topMove.pv.length > 0) text += `PV: ${playerToShort(move.player)} ${topMove.pv.join(' ')}\n`;
+      if (topMoveLabel !== label) text += `${t('notes.panel.topMove', { move: topMoveLabel, score: topScore })}\n`;
+      else text += `${t('notes.panel.bestMove')}\n`;
+      if (topMove.pv && topMove.pv.length > 0) {
+        text += `${t('notes.panel.pv', { player: playerToShort(move.player, t), moves: topMove.pv.join(' ') })}\n`;
+      }
     }
 
     if (showProDetails && policyStats?.rank) {
-      text += `Policy rank: #${policyStats.rank} (${(policyStats.prob * 100).toFixed(2)}%)\n`;
+      text += `${t('notes.panel.policyRank', { rank: policyStats.rank, percent: formatPercent(policyStats.prob) })}\n`;
       if (policyStats.rank !== 1 && policyStats.best) {
-        text += `Policy best: ${policyStats.best.isPass ? 'Pass' : moveToLabel({ x: policyStats.best.x, y: policyStats.best.y, player: move.player }, boardSize)} (${(policyStats.best.prob * 100).toFixed(2)}%)\n`;
+        const bestLabel = pointLabel(policyStats.best, boardSize, t);
+        text += `${t('notes.panel.policyBest', { move: bestLabel, percent: formatPercent(policyStats.best.prob) })}\n`;
       }
     }
 
     if (showProDetails && humanStats) {
-      const rankPart = humanStats.rank ? ` #${humanStats.rank}` : '';
-      text += `Human ${humanProfileLabel}${rankPart}: ${(humanStats.prob * 100).toFixed(2)}%\n`;
+      const percent = formatPercent(humanStats.prob);
+      text += `${
+        humanStats.rank
+          ? t('notes.panel.humanRanked', { profile: humanProfileLabel, rank: humanStats.rank, percent })
+          : t('notes.panel.human', { profile: humanProfileLabel, percent })
+      }\n`;
       if (humanStats.rank !== 1 && humanStats.best) {
-        const bestLabel = humanStats.best.isPass
-          ? 'Pass'
-          : moveToLabel({ x: humanStats.best.x, y: humanStats.best.y, player: move.player }, boardSize);
-        text += `Human pick: ${bestLabel} (${(humanStats.best.prob * 100).toFixed(2)}%)\n`;
+        const bestLabel = pointLabel(humanStats.best, boardSize, t);
+        text += `${t('notes.panel.humanPick', { move: bestLabel, percent: formatPercent(humanStats.best.prob) })}\n`;
       }
     }
 
-    if (showProDetails && currentNode.aiThoughts) text += `\nAI thoughts: ${currentNode.aiThoughts}`;
+    if (showProDetails && currentNode.aiThoughts) text += `\n${t('notes.panel.aiThoughts', { text: currentNode.aiThoughts })}`;
 
     return text;
   })();
@@ -670,26 +690,33 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
         >
           <div className="mb-1.5 flex min-w-0 items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">Shape coach</div>
-              <div className="truncate font-semibold text-[var(--ui-text)]">{moveInsight.label}</div>
+              <div className="text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">{t('notes.panel.shapeCoach')}</div>
+              {/* The shape library and its coaching are written in English. */}
+              <div className="truncate font-semibold text-[var(--ui-text)]" lang="en">{moveInsight.label}</div>
             </div>
             <span className="shrink-0 rounded border border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] px-1.5 py-0.5 text-[0.625rem] font-semibold capitalize text-[var(--ui-accent)]">
-              {moveInsight.tone}
+              {t(`notes.panel.tone.${moveInsight.tone}`)}
             </span>
           </div>
           <div className="grid gap-1.5">
             <div>
-              <span className="font-semibold text-[var(--ui-text)]">Beginner: </span>
-              <span className="ui-text-muted">{moveInsightCoach.beginner}</span>
+              <span className="font-semibold text-[var(--ui-text)]">
+                {t('notes.panel.beginner')}
+                {t.sentenceGap}
+              </span>
+              <span className="ui-text-muted" lang="en">{moveInsightCoach.beginner}</span>
             </div>
             {showProDetails && (
               <div>
-                <span className="font-semibold text-[var(--ui-text)]">Pro: </span>
-                <span className="ui-text-muted">{moveInsightCoach.pro}</span>
+                <span className="font-semibold text-[var(--ui-text)]">
+                  {t('notes.panel.pro')}
+                  {t.sentenceGap}
+                </span>
+                <span className="ui-text-muted" lang="en">{moveInsightCoach.pro}</span>
               </div>
             )}
           </div>
-          <div className="mt-2 flex flex-wrap gap-1">
+          <div className="mt-2 flex flex-wrap gap-1" lang="en">
             {moveInsightCoach.checks.map((check) => (
               <span key={check} className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-1.5 py-0.5 text-[0.625rem] ui-text-faint">
                 {check}
@@ -702,13 +729,13 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
               className="panel-action-button"
               onClick={addShapeCoachToNote}
               disabled={hasShapeCoachNoteBlock}
-              title={hasShapeCoachNoteBlock ? 'Shape Coach is already in this note' : 'Add Shape Coach to note'}
+              title={hasShapeCoachNoteBlock ? t('notes.panel.coachInNoteTitle') : t('notes.panel.coachAddTitle')}
               aria-label={hasShapeCoachNoteBlock
-                ? `In note: ${moveInsight.label} Shape Coach is already in this note`
-                : `Add to note: ${moveInsight.label} Shape Coach`}
+                ? t('notes.panel.coachInNoteLabel', { shape: moveInsight.label })
+                : t('notes.panel.coachAddLabel', { shape: moveInsight.label })}
             >
               <FaStickyNote size={11} aria-hidden="true" />
-              <span>{hasShapeCoachNoteBlock ? 'In note' : 'Add to note'}</span>
+              <span>{hasShapeCoachNoteBlock ? t('notes.panel.inNote') : t('notes.panel.addToNote')}</span>
             </button>
             {moveInsight.learnMoreUrl ? (
               <a
@@ -716,9 +743,9 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
                 target="_blank"
                 rel="noopener noreferrer"
                 className="panel-action-button font-semibold text-[var(--ui-accent)]"
-                aria-label={`Learn more about ${moveInsight.label}`}
+                aria-label={t('notes.panel.learnMoreAbout', { shape: moveInsight.label })}
               >
-                Learn more
+                {t('notes.panel.learnMore')}
               </a>
             ) : null}
           </div>
@@ -734,18 +761,18 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
-              <div className="text-xs font-semibold ui-text-faint" title="Saved as an SGF comment (C property) with the game">Note</div>
+              <div className="text-xs font-semibold ui-text-faint" title={t('notes.panel.noteTitle')}>{t('notes.panel.note')}</div>
               {/* Nothing to size until there is text: the steppers only stood
                   next to an empty placeholder. */}
               {(noteHasContent || isEditingNote) && (
-              <div className="flex items-center rounded border border-[var(--ui-border)] bg-[var(--ui-surface)]" role="group" aria-label="Note text size">
+              <div className="flex items-center rounded border border-[var(--ui-border)] bg-[var(--ui-surface)]" role="group" aria-label={t('notes.panel.textSize')}>
                 <button
                   type="button"
                   className="grid h-11 w-11 place-items-center text-[var(--ui-text-muted)] not-disabled:hover:text-[var(--ui-text)] disabled:opacity-40 desktop-shell:h-7 desktop-shell:w-7"
                   onClick={() => adjustNoteFontScale(-NOTE_FONT_SCALE_STEP)}
                   disabled={fontScale <= NOTE_FONT_SCALE_MIN + 0.001}
-                  title="Smaller note text"
-                  aria-label="Decrease note text size"
+                  title={t('notes.panel.smallerTitle')}
+                  aria-label={t('notes.panel.smallerLabel')}
                 >
                   <FaMinus size={9} aria-hidden="true" />
                 </button>
@@ -754,8 +781,8 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
                   className="grid h-11 w-11 place-items-center text-[var(--ui-text-muted)] not-disabled:hover:text-[var(--ui-text)] disabled:opacity-40 desktop-shell:h-7 desktop-shell:w-7"
                   onClick={() => adjustNoteFontScale(NOTE_FONT_SCALE_STEP)}
                   disabled={fontScale >= NOTE_FONT_SCALE_MAX - 0.001}
-                  title="Larger note text"
-                  aria-label="Increase note text size"
+                  title={t('notes.panel.largerTitle')}
+                  aria-label={t('notes.panel.largerLabel')}
                 >
                   <FaPlus size={9} aria-hidden="true" />
                 </button>
@@ -769,36 +796,37 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
                   className="panel-action-button"
                   onClick={addBoardToNote}
                   disabled={hasBoardNoteBlock}
-                  title={hasBoardNoteBlock ? 'This position is already in the note' : 'Add the position to the note as a text diagram'}
-                  aria-label={hasBoardNoteBlock
-                    ? 'This position is already in the note'
-                    : 'Add the position to the note as a text diagram'}
+                  title={hasBoardNoteBlock ? t('notes.panel.boardInNoteTitle') : t('notes.panel.addBoardTitle')}
+                  aria-label={hasBoardNoteBlock ? t('notes.panel.boardInNoteTitle') : t('notes.panel.addBoardTitle')}
                   data-note-add-board="true"
                 >
                   <FaTh size={11} aria-hidden="true" />
-                  <span>{hasBoardNoteBlock ? 'Board in note' : 'Add board'}</span>
+                  <span>{hasBoardNoteBlock ? t('notes.panel.boardInNote') : t('notes.panel.addBoard')}</span>
                 </button>
                 <button
                   type="button"
                   className="panel-action-button"
                   onClick={saveNote}
-                  title="Save note (Enter, Ctrl+S, Cmd+S)"
-                  aria-label="Save note, keyboard shortcut Enter, Control+S, or Command+S"
+                  title={t('shortcut.title', { label: t('notes.panel.saveNote'), shortcut: 'Enter, Ctrl+S, Cmd+S' })}
+                  aria-label={t('shortcut.keyboardLabel', {
+                    label: t('notes.panel.saveNote'),
+                    shortcut: t('notes.panel.saveKeysSpoken'),
+                  })}
                   data-note-save="true"
                 >
                   <FaSave size={11} aria-hidden="true" />
-                  <span>Save</span>
+                  <span>{t('notes.panel.save')}</span>
                 </button>
                 <button
                   type="button"
                   className="panel-action-button"
                   onClick={cancelNoteEdit}
-                  title="Cancel note edit (Escape)"
-                  aria-label="Cancel note edit, keyboard shortcut Escape"
+                  title={t('shortcut.title', { label: t('notes.panel.cancelEdit'), shortcut: 'Escape' })}
+                  aria-label={t('shortcut.keyboardLabel', { label: t('notes.panel.cancelEdit'), shortcut: 'Escape' })}
                   data-note-cancel="true"
                 >
                   <FaTimes size={11} aria-hidden="true" />
-                  <span>Cancel</span>
+                  <span>{t('common.cancel')}</span>
                 </button>
               </div>
             ) : noteHasContent ? (
@@ -810,12 +838,12 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
                 aria-label={
                   noteShortcutLabel === 'Disabled'
                     ? noteActionLabel
-                    : `${noteActionLabel}, keyboard shortcut ${noteShortcutLabel}`
+                    : t('shortcut.keyboardLabel', { label: noteActionLabel, shortcut: noteShortcutLabel })
                 }
                 data-note-edit="true"
               >
                 <FaEdit size={11} aria-hidden="true" />
-                <span>Edit</span>
+                <span>{t('notes.panel.edit')}</span>
                 {noteShortcutLabel !== 'Disabled' && (
                   <kbd className="font-mono text-[0.625rem] ui-text-faint">{noteShortcutLabel}</kbd>
                 )}
@@ -829,11 +857,11 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
               onChange={(e) => changeNoteDraft(e.target.value)}
               onKeyDown={handleNoteKeyDown}
               onFocus={scrollNoteEditorIntoView}
-              aria-label="User note"
+              aria-label={t('notes.panel.userNote')}
               aria-keyshortcuts="Enter Control+S Meta+S Escape"
               data-note-editor="true"
               data-note-keyboard-aware="true"
-              placeholder="Write a note for this position..."
+              placeholder={t('notes.panel.placeholder')}
               className="w-full min-h-[88px] max-h-44 ui-input rounded p-2 border focus:border-[var(--ui-accent)] outline-none text-sm font-mono resize-y"
               style={{
                 fontSize: `${fontScale * 0.875}rem`,
@@ -859,8 +887,12 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
                 <NotePreview note={currentNote} />
               ) : (
                 <div className="flex h-full min-h-[4.5rem] flex-col items-center justify-center text-xs ui-text-faint">
-                  <span className="font-semibold text-[var(--ui-text-muted)]">Add a note</span>
-                  <span>{noteShortcutLabel === 'Disabled' || touchOnly ? 'Select this area to start writing' : `Select this area or press ${noteShortcutLabel}`}</span>
+                  <span className="font-semibold text-[var(--ui-text-muted)]">{t('notes.panel.emptyTitle')}</span>
+                  <span>
+                    {noteShortcutLabel === 'Disabled' || touchOnly
+                      ? t('notes.panel.emptySelect')
+                      : t('notes.panel.emptySelectOrPress', { shortcut: noteShortcutLabel })}
+                  </span>
                 </div>
               )}
             </div>
