@@ -1,7 +1,7 @@
 import { joinSentences, translate, translatePlural } from '../i18n/translate';
 import type { AppLocaleId } from '../types';
 import { getIndexedDB } from './storage';
-import { DEVICE_HOLD_TEXT, type DeviceHold } from './deviceLoad';
+import type { DeviceHold } from './deviceLoad';
 
 /**
  * Batch review's queue: the games waiting to be reviewed in the background,
@@ -160,16 +160,20 @@ export function estimateBatchRemainingMs(
 }
 
 /** "about 3 minutes", "under a minute", for the panel. */
-export function formatBatchEta(ms: number): string {
-  if (!Number.isFinite(ms) || ms <= 0) return 'nearly done';
+export function formatBatchEta(ms: number, locale: AppLocaleId = 'en'): string {
+  if (!Number.isFinite(ms) || ms <= 0) return translate(locale, 'batch.eta.nearlyDone');
   const minutes = Math.round(ms / 60_000);
-  if (minutes < 1) return 'under a minute';
-  if (minutes < 60) return `about ${minutes} minute${minutes === 1 ? '' : 's'}`;
+  if (minutes < 1) return translate(locale, 'batch.eta.underMinute');
+  if (minutes < 60) return translatePlural(locale, 'batch.eta.minutes', minutes, { count: minutes });
   const hours = Math.round(minutes / 6) / 10;
-  return `about ${hours} hour${hours === 1 ? '' : 's'}`;
+  return translatePlural(locale, 'batch.eta.hours', hours, { count: hours });
 }
 
-const games = (count: number): string => `${count} game${count === 1 ? '' : 's'}`;
+const HOLD_KEYS = {
+  hidden: 'batch.state.hidden',
+  'save-data': 'batch.state.saveData',
+  battery: 'batch.state.battery',
+} as const satisfies Record<DeviceHold, string>;
 
 /** The toast for games handed to the queue. */
 export function describeBatchQueued(
@@ -200,34 +204,48 @@ export function describeBatchQueue(view: {
   otherTab: boolean;
   error: string | null;
   rates: { passMs: number; keyMs: number };
-}): string {
+}, locale: AppLocaleId = 'en'): string {
   const active = view.jobs.filter(isActive);
   if (view.error) return view.error;
-  if (active.length === 0) return view.jobs.length > 0 ? 'Every game in the queue is done.' : 'Nothing queued yet.';
-  const left = `${games(active.length)} left, ${formatBatchEta(estimateBatchRemainingMs(view.jobs, view.rates))}.`;
-  if (view.paused) return `Paused. ${left}`;
-  if (view.hold) return `${DEVICE_HOLD_TEXT[view.hold]} ${left}`;
-  if (view.otherTab) return `Running in another tab or window. ${left}`;
-  if (view.waitingForEngine) return `Waiting while the engine works on your own analysis. ${left}`;
-  return `Reviewing in the background. ${left}`;
+  if (active.length === 0) return translate(locale, view.jobs.length > 0 ? 'batch.allDone' : 'batch.empty');
+  const left = translatePlural(locale, 'batch.left', active.length, {
+    count: active.length,
+    eta: formatBatchEta(estimateBatchRemainingMs(view.jobs, view.rates), locale),
+  });
+  const state = view.paused
+    ? 'batch.state.paused'
+    : view.hold
+      ? HOLD_KEYS[view.hold]
+      : view.otherTab
+        ? 'batch.state.otherTab'
+        : view.waitingForEngine
+          ? 'batch.state.waiting'
+          : 'batch.state.running';
+  return joinSentences(locale, [translate(locale, state), left]);
 }
 
 /** One job's state, for its row in the panel. */
-export function describeBatchJob(job: Pick<BatchReviewJob, 'status' | 'phase' | 'done' | 'total' | 'error' | 'puzzles'>): string {
+export function describeBatchJob(
+  job: Pick<BatchReviewJob, 'status' | 'phase' | 'done' | 'total' | 'error' | 'puzzles'>,
+  locale: AppLocaleId = 'en'
+): string {
+  const progress = { done: job.done, total: job.total };
   switch (job.status) {
     case 'queued':
-      return 'Waiting';
+      return translate(locale, 'batch.job.waiting');
     case 'running':
-      if (job.phase === 'pass') return `First pass: ${job.done} of ${job.total} positions`;
-      if (job.phase === 'keyMoves') return `Key moves: ${job.done} of ${job.total} positions`;
-      if (job.phase === 'puzzles') return `Puzzle positions: ${job.done} of ${job.total}`;
-      return 'Starting';
+      if (job.phase === 'pass') return translate(locale, 'batch.job.pass', progress);
+      if (job.phase === 'keyMoves') return translate(locale, 'batch.job.keyMoves', progress);
+      if (job.phase === 'puzzles') return translate(locale, 'batch.job.puzzles', progress);
+      return translate(locale, 'batch.job.starting');
     case 'done':
-      return job.puzzles > 0 ? `Reviewed, ${job.puzzles} new puzzle${job.puzzles === 1 ? '' : 's'}` : 'Reviewed';
+      return job.puzzles > 0
+        ? translatePlural(locale, 'batch.job.reviewedPuzzles', job.puzzles, { count: job.puzzles })
+        : translate(locale, 'batch.job.reviewed');
     case 'failed':
-      return job.error ? `Failed: ${job.error}` : 'Failed';
+      return job.error ? translate(locale, 'batch.job.failedWith', { error: job.error }) : translate(locale, 'batch.job.failed');
     case 'canceled':
-      return 'Canceled';
+      return translate(locale, 'batch.job.canceled');
   }
 }
 
