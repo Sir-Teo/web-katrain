@@ -3022,6 +3022,37 @@ export const en = {
   'gameInfo.handicap': 'Handicap',
   'gameInfo.editing': 'Editing game info',
   'gameInfo.sgfRoot': 'SGF root metadata',
+  // The move tree (components/MoveTree, utils/moveTreeNodeMarkers). moveTree.join
+  // links two parts of a node's spoken name ("Move D4, Mistake, current move");
+  // {label} in moveTree.move is a board coordinate.
+  'moveTree.layoutVertical': 'Switch tree to vertical layout',
+  'moveTree.layoutHorizontal': 'Switch tree to horizontal layout',
+  'moveTree.center': 'Center current move',
+  'moveTree.hideMap': 'Hide tree map',
+  'moveTree.showMap': 'Show tree map',
+  'moveTree.layingOut': 'Laying out move tree',
+  'moveTree.layingOutNodes': 'Laying out {count} nodes',
+  'moveTree.expandAll': 'Expand all collapsed branches',
+  'moveTree.join': '{first}, {next}',
+  'moveTree.root': 'Root',
+  'moveTree.setup': 'Setup {count}',
+  'moveTree.node': 'Node',
+  'moveTree.move': 'Move {label}',
+  'moveTree.currentMove': 'current move',
+  'moveTree.expandHidden.one': 'Expand {count} hidden move',
+  'moveTree.expandHidden.other': 'Expand {count} hidden moves',
+  'moveTree.hiddenMoves.one': '{count} hidden move',
+  'moveTree.hiddenMoves.other': '{count} hidden moves',
+  'moveTree.nodeTitle': '{label} - {marks}',
+  'moveTree.mark.setup': 'Set-up move',
+  'moveTree.mark.best': 'Top move',
+  'moveTree.mark.note': 'Comment',
+  'moveTree.mark.analysis': 'Analysis',
+  'moveTree.emptyTitle': 'No moves yet',
+  'moveTree.emptyBody': 'Play on the board to start the game tree.',
+  'moveTree.playFirst': 'Play first move',
+  'moveTree.minimapRole': 'interactive minimap',
+  'moveTree.minimapLabel': 'Move tree minimap. Arrow keys pan, Enter centers current move.',
 } as const;
 
 export type MessageKey = keyof typeof en;

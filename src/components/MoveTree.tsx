@@ -6,6 +6,7 @@ import type { GameNode } from '../types';
 import {
   MOVE_TREE_LAYOUT_WORKER_THRESHOLD,
   computeMoveTreeLayout,
+  moveTreeSetupStoneCount,
   moveTreeStructureKey,
   flattenMoveTree,
   getMoveTreeMinimapViewportRect,
@@ -22,10 +23,7 @@ import { getWorkerConstructor } from '../utils/browserWorker';
 import { getResizeObserverConstructor } from '../utils/resizeObserver';
 import { preferredScrollBehavior } from '../utils/mediaQuery';
 import { cancelAnimationFrameSafe, requestAnimationFrameSafe, type AnimationFrameHandle } from '../utils/animationFrame';
-import {
-  getMoveTreeNodeMarkers,
-  MOVE_TREE_NODE_MARKER_LABELS,
-} from '../utils/moveTreeNodeMarkers';
+import { getMoveTreeNodeMarkers, moveTreeNodeMarkerLabel } from '../utils/moveTreeNodeMarkers';
 import {
   getMoveTreeKeyboardTarget,
   isMoveTreeKeyboardNavigationKey,
@@ -39,6 +37,7 @@ import { getMoveTreeCommandFromEvent, MOVE_TREE_COMMAND_EVENT } from '../utils/m
 import { getEffectiveMistakeThreshold } from '../utils/studentLevel';
 import { hasCollapsedMoveTreeBranches } from '../utils/moveTreeCollapse';
 import { useShortcutLabels } from '../hooks/useShortcutLabels';
+import { useT } from '../i18n/useT';
 
 type LayoutWorkerResponse =
   | { requestId: number; ok: true; layout: MoveTreeLayout }
@@ -133,8 +132,13 @@ const MoveTreeView: React.FC<{ onSelectNode?: (node: GameNode) => void }> = ({ o
     return readLocalStorage(LAYOUT_DIRECTION_STORAGE_KEY) === 'vertical' ? 'vertical' : 'horizontal';
   });
   const [keyboardFocusedNodeId, setKeyboardFocusedNodeId] = useState<string | null>(null);
+  const t = useT();
   const shortcutLabels = useShortcutLabels(MOVE_TREE_SHORTCUT_IDS);
-  const withShortcut = (label: string, id: MoveTreeShortcutId) => `${label} (${shortcutLabels[id]})`;
+  const withShortcut = (label: string, id: MoveTreeShortcutId) =>
+    t('shortcut.title', { label, shortcut: shortcutLabels[id] });
+  /** Parts of a node's name joined the way the reader's language lists them. */
+  const joinParts = (parts: string[]): string =>
+    parts.length === 0 ? '' : parts.reduce((first, next) => t('moveTree.join', { first, next }));
 
   const hasCollapsedBranches = useMemo(() => {
     void treeVersion;
@@ -514,16 +518,16 @@ const MoveTreeView: React.FC<{ onSelectNode?: (node: GameNode) => void }> = ({ o
   };
   const nextLayoutDirection = layoutDirection === 'horizontal' ? 'vertical' : 'horizontal';
   const layoutDirectionLabel =
-    layoutDirection === 'horizontal' ? 'Switch tree to vertical layout' : 'Switch tree to horizontal layout';
-  const centerCurrentLabel = withShortcut('Center current move', 'center-move-tree');
+    layoutDirection === 'horizontal' ? t('moveTree.layoutVertical') : t('moveTree.layoutHorizontal');
+  const centerCurrentLabel = withShortcut(t('moveTree.center'), 'center-move-tree');
   const layoutShortcutLabel = withShortcut(layoutDirectionLabel, 'toggle-move-tree-layout');
-  const minimapLabel = withShortcut(showMinimap ? 'Hide tree map' : 'Show tree map', 'toggle-move-tree-map');
+  const minimapLabel = withShortcut(showMinimap ? t('moveTree.hideMap') : t('moveTree.showMap'), 'toggle-move-tree-map');
 
   if (!layout || !visible) {
     return (
       <div ref={setContainerRef} className="relative w-full h-full min-h-28 overflow-auto ui-surface">
         <div className="absolute inset-0 grid place-items-center text-[0.6875rem] uppercase tracking-wide ui-text-muted">
-          Laying out move tree
+          {t('moveTree.layingOut')}
         </div>
       </div>
     );
@@ -565,8 +569,8 @@ const MoveTreeView: React.FC<{ onSelectNode?: (node: GameNode) => void }> = ({ o
             type="button"
             className="move-tree-control-button"
             onClick={() => expandAllBranches()}
-            title="Expand all collapsed branches"
-            aria-label="Expand all collapsed branches"
+            title={t('moveTree.expandAll')}
+            aria-label={t('moveTree.expandAll')}
           >
             <FaExpandArrowsAlt size={11} />
           </button>
@@ -594,7 +598,7 @@ const MoveTreeView: React.FC<{ onSelectNode?: (node: GameNode) => void }> = ({ o
         height={layout.height}
         viewBox={`0 0 ${layout.width} ${layout.height}`}
         role="tree"
-        aria-label="Game tree"
+        aria-label={t('sidebar.tree')}
         data-move-tree="true"
       >
         {visible.edges.map((l) => (
@@ -631,23 +635,32 @@ const MoveTreeView: React.FC<{ onSelectNode?: (node: GameNode) => void }> = ({ o
           const markerGap = markerRadius * 2.35;
           const markerY = layoutNode.y + layout.radius * 0.62;
           const markerStartX = layoutNode.x - ((markers.length - 1) * markerGap) / 2;
-          const markerTitle = markers.map((marker) => MOVE_TREE_NODE_MARKER_LABELS[marker]).join(', ');
+          const markerLabels = markers.map((marker) => moveTreeNodeMarkerLabel(marker, t.locale));
+          const markerTitle = joinParts(markerLabels);
+          // What the node is called on screen; `layoutNode.label` is the
+          // layout's own English name, kept as the test hook below.
+          const setupStones = node ? moveTreeSetupStoneCount(node) : 0;
+          const nodeLabel = isRoot
+            ? t('moveTree.root')
+            : isSetupNode
+              ? setupStones > 0 ? t('moveTree.setup', { count: setupStones }) : t('moveTree.node')
+              : layoutNode.label;
 
           const selectableNode = !isInsertMode && node ? node : null;
           const collapsedCount = layoutNode.collapsedCount;
           const isCollapsed = collapsedCount > 0;
           const collapsedLabel = isCollapsed
-            ? `Expand ${collapsedCount} hidden move${collapsedCount === 1 ? '' : 's'}`
+            ? t.plural('moveTree.expandHidden', collapsedCount, { count: collapsedCount })
             : '';
           const stubLength = Math.max(10, layout.xStep * 0.62);
           const stubX = layoutDirection === 'horizontal' ? layoutNode.x + stubLength : layoutNode.x;
           const stubY = layoutDirection === 'horizontal' ? layoutNode.y : layoutNode.y + stubLength;
-          const keyboardLabel = [
-            isRoot ? 'Root' : isSetupNode ? layoutNode.label : `Move ${layoutNode.label}`,
+          const keyboardLabel = joinParts([
+            isRoot || isSetupNode ? nodeLabel : t('moveTree.move', { label: layoutNode.label }),
             markerTitle,
-            isCurrent ? 'current move' : '',
-            isCollapsed ? `${collapsedCount} hidden move${collapsedCount === 1 ? '' : 's'}` : '',
-          ].filter(Boolean).join(', ');
+            isCurrent ? t('moveTree.currentMove') : '',
+            isCollapsed ? t.plural('moveTree.hiddenMoves', collapsedCount, { count: collapsedCount }) : '',
+          ].filter(Boolean));
 
           const handleKeyDown = (event: React.KeyboardEvent<SVGGElement>) => {
             if (!selectableNode) return;
@@ -718,7 +731,7 @@ const MoveTreeView: React.FC<{ onSelectNode?: (node: GameNode) => void }> = ({ o
                 style={{ stroke }}
                 strokeWidth="1"
               >
-                <title>{markerTitle ? `${layoutNode.label} - ${markerTitle}` : layoutNode.label}</title>
+                <title>{markerTitle ? t('moveTree.nodeTitle', { label: nodeLabel, marks: markerTitle }) : nodeLabel}</title>
               </circle>
               {markers.map((marker, index) => (
                 <circle
@@ -728,7 +741,7 @@ const MoveTreeView: React.FC<{ onSelectNode?: (node: GameNode) => void }> = ({ o
                   r={markerRadius}
                   className={['move-tree-node-marker', marker].join(' ')}
                 >
-                  <title>{MOVE_TREE_NODE_MARKER_LABELS[marker]}</title>
+                  <title>{markerLabels[index]}</title>
                 </circle>
               ))}
               {isCollapsed && (
@@ -778,15 +791,15 @@ const MoveTreeView: React.FC<{ onSelectNode?: (node: GameNode) => void }> = ({ o
         <div className="move-tree-empty-state" data-move-tree-empty-state="true">
           <div className="move-tree-empty-state-content">
             <FaProjectDiagram size={22} aria-hidden="true" />
-            <div className="move-tree-empty-state-title">No moves yet</div>
-            <p>Play on the board to start the game tree.</p>
+            <div className="move-tree-empty-state-title">{t('moveTree.emptyTitle')}</div>
+            <p>{t('moveTree.emptyBody')}</p>
             {onSelectNode && (
               <button
                 type="button"
                 className="move-tree-empty-state-action"
                 onClick={() => onSelectNode(rootNode)}
               >
-                Play first move
+                {t('moveTree.playFirst')}
               </button>
             )}
           </div>
@@ -800,7 +813,7 @@ const MoveTreeView: React.FC<{ onSelectNode?: (node: GameNode) => void }> = ({ o
       <div className="move-tree-overlay-strip">
       {layoutStatus === 'working' && (
         <div className="move-tree-layout-notice">
-          Laying out {flatTree.length} nodes
+          {t('moveTree.layingOutNodes', { count: flatTree.length })}
         </div>
       )}
       {showMinimap && shouldRenderMinimap && minimapViewport && minimapTransform && (
@@ -817,8 +830,8 @@ const MoveTreeView: React.FC<{ onSelectNode?: (node: GameNode) => void }> = ({ o
             onKeyDown={handleMinimapKeyDown}
             tabIndex={0}
             role="group"
-            aria-roledescription="interactive minimap"
-            aria-label="Move tree minimap. Arrow keys pan, Enter centers current move."
+            aria-roledescription={t('moveTree.minimapRole')}
+            aria-label={t('moveTree.minimapLabel')}
           >
             <rect x="0" y="0" width={MINIMAP_SIZE.width} height={MINIMAP_SIZE.height} rx="6" className="move-tree-minimap-bg" />
             <g transform={`translate(${minimapTransform.offsetX} ${minimapTransform.offsetY}) scale(${minimapTransform.scale})`}>
