@@ -3,7 +3,7 @@ import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { libraryNameRepeatsPlayers, type LibraryFile, type LibraryFolder } from '../src/utils/library';
 import { tagsFromResult } from '../src/utils/narrativeTags';
-import { applyAppStylesheets } from './helpers/appStylesheet';
+import { applyAppStylesheets } from './helpers/happyDomStylesheets';
 import { renderLibraryPanel } from './helpers/libraryDom';
 import { resetViewport, setViewport } from './helpers/viewport';
 

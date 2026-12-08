@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { KeyboardHelpModal } from '../src/components/KeyboardHelpModal';
 import { filterKeyboardReferenceItems } from '../src/utils/keyboardHelp';
-import { applyAppStylesheets } from './helpers/appStylesheet';
+import { applyAppStylesheets } from './helpers/happyDomStylesheets';
 import { resetViewport, setViewport } from './helpers/viewport';
 import { declaredValue } from './helpers/stylesheetRules';
 

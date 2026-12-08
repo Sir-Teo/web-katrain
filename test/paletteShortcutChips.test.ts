@@ -4,7 +4,7 @@ import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CommandPaletteModal } from '../src/components/CommandPaletteModal';
 import { KeyboardHelpModal } from '../src/components/KeyboardHelpModal';
-import { applyAppStylesheets } from './helpers/appStylesheet';
+import { applyAppStylesheets } from './helpers/happyDomStylesheets';
 import { resetViewport, setViewport } from './helpers/viewport';
 
 let removeStylesheets: (() => void) | null = null;

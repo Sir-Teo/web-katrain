@@ -6,7 +6,7 @@ import { EditToolbar } from '../src/components/EditToolbar';
 import { NotificationToast, type NotificationToastMessage } from '../src/components/layout/NotificationToast';
 import { useGameStore } from '../src/store/gameStore';
 import { copyTextToClipboard } from '../src/utils/clipboard';
-import { applyAppStylesheets } from './helpers/appStylesheet';
+import { applyAppStylesheets } from './helpers/happyDomStylesheets';
 import { flushFrames, renderLayout, resetViewport, setViewport } from './helpers/layoutDom';
 import { declaredValue } from './helpers/stylesheetRules';
 

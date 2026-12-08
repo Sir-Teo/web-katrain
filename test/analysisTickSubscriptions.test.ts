@@ -1,3 +1,5 @@
+// @vitest-environment happy-dom
+import { act, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { shallow } from 'zustand/shallow';
 import { useGameStore } from '../src/store/gameStore';
@@ -17,13 +19,14 @@ import {
 } from '../src/store/derivedSelectors';
 import { analysisQueue } from '../src/utils/analysisQueue';
 import { parseSgf } from '../src/utils/sgf';
-import { layoutSource } from './helpers/sourceFiles';
+import { freshTab, renderApp } from './helpers/renderApp';
 import type { KataGoAnalysisPayload } from '../src/engine/katago/types';
 import type { getKataGoEngineClient } from '../src/engine/katago/client';
 
 type KataGoAnalyzeArgs = Parameters<ReturnType<typeof getKataGoEngineClient>['analyze']>[0];
 
 const analyzeMock = vi.fn();
+const shell = vi.hoisted(() => ({ renders: 0 }));
 vi.mock('../src/engine/katago/client', () => ({
   getKataGoEngineClient: () => ({
     analyze: analyzeMock,
@@ -31,6 +34,19 @@ vi.mock('../src/engine/katago/client', () => ({
   }),
   isKataGoCanceledError: () => false,
 }));
+
+// The app shell is the only caller of the gamepad hook, once per render: its
+// calls count the shell's renders.
+vi.mock('../src/hooks/useGamepadNavigation', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/hooks/useGamepadNavigation')>();
+  return {
+    ...actual,
+    useGamepadNavigation: (...args: Parameters<typeof actual.useGamepadNavigation>) => {
+      shell.renders += 1;
+      return actual.useGamepadNavigation(...args);
+    },
+  };
+});
 
 const state = useGameStore.getState;
 const payload = (visits: number, score: number, winRate: number): KataGoAnalysisPayload => ({
@@ -134,18 +150,41 @@ describe('an analysis update', () => {
     expect(node.analysis?.rootScoreLead).toBe(4);
   });
 
-  it('reaches the shell only through narrow reads', () => {
-    const source = layoutSource();
-    const start = source.indexOf('  } = useGameStore(\n    (state) => ({');
-    const end = source.indexOf('    shallow\n  );', start);
-    const selector = source.slice(start, end);
+  it('does not re-render the app shell for an analysis tick', async () => {
+    // Either analysisData or treeVersion in the shell's subscription
+    // re-rendered the whole app for every analysis update: 82 components a
+    // tick on the desktop shell.
+    vi.useRealTimers();
+    await freshTab();
+    await renderApp();
+    // A search reporting every 10ms, as in the tests above.
+    let run: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      run = state().runAnalysis({ force: true, reportEveryMs: 10 });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const search = held[held.length - 1]!;
+    const tick = async (visits: number, score: number, winRate: number) => {
+      // What a continuous search sends twice a second.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        search.args.onProgress?.(payload(visits, score, winRate));
+      });
+      expect(state().analysisData?.rootVisits).toBe(visits);
+    };
+    // The first result changes what the shell shows (there is analysis now).
+    await tick(20, 1.5, 0.55);
+    const rendersBefore = shell.renders;
 
-    expect(start).toBeGreaterThan(-1);
-    expect(end).toBeGreaterThan(start);
-    // Either of these in the shell's object subscription re-rendered the whole
-    // app for every analysis update: 82 components a tick on the desktop shell.
-    expect(selector).not.toContain('state.analysisData');
-    expect(selector).not.toContain('state.treeVersion');
-    expect(source).not.toMatch(/useGameStore\(\(state\) => state\.(treeVersion|analysisData)\)/);
-  });
+    // Further progress on the same position changes only the figures.
+    await tick(40, 2.5, 0.6);
+    await tick(80, 3.5, 0.62);
+    expect(shell.renders).toBe(rendersBefore);
+    await act(async () => {
+      search.resolve(payload(100, 4, 0.63));
+      await run;
+    });
+    cleanup();
+    await freshTab();
+  }, 20_000);
 });

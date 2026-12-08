@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MoveTree } from '../src/components/MoveTree';
 import { useGameStore } from '../src/store/gameStore';
-import { applyAppStylesheets } from './helpers/appStylesheet';
+import { applyAppStylesheets } from './helpers/happyDomStylesheets';
 import { flushFrames, renderLayout, resetViewport, setViewport } from './helpers/layoutDom';
 
 let removeStylesheets: (() => void) | null = null;

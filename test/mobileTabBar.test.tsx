@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MobileTabBar } from '../src/components/layout/MobileTabBar';
-import { applyAppStylesheets } from './helpers/appStylesheet';
+import { applyAppStylesheets } from './helpers/happyDomStylesheets';
 import { renderLayout, resetViewport, setViewport } from './helpers/layoutDom';
 import { declaredValue } from './helpers/stylesheetRules';
 

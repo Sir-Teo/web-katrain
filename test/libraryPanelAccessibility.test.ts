@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { describeLibraryImport } from '../src/utils/libraryImportSummary';
 import type { LibraryFile, LibraryFolder, LibraryItem } from '../src/utils/library';
-import { applyAppStylesheets } from './helpers/appStylesheet';
+import { applyAppStylesheets } from './helpers/happyDomStylesheets';
 import { flushFrames, renderLayout, resetViewport, setViewport } from './helpers/layoutDom';
 import { renderLibraryPanel } from './helpers/libraryDom';
 import { appStyleRules, rulesFor } from './helpers/stylesheetRules';

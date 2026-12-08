@@ -1,5 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { layoutSource } from './helpers/sourceFiles';
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { freshTab, renderApp } from './helpers/renderApp';
 import {
   MAX_RECENT_COMMANDS,
   RECENT_COMMANDS_STORAGE_KEY,
@@ -10,6 +12,9 @@ import {
   scoreCommandMatch,
   writeRecentCommandIds,
 } from '../src/utils/commandPalette';
+
+vi.mock('../src/engine/katago/client', async (importOriginal) =>
+  (await import('./helpers/idleEngine')).withIdleEngine(await importOriginal<object>()));
 
 describe('command palette search', () => {
   const saveCopy = {
@@ -78,31 +83,45 @@ describe('command palette search', () => {
     expect(shortcutScore!).toBeLessThan(keywordScore!);
   });
 
-  it('exposes Shape Coach as a searchable learning command', () => {
-    const source = layoutSource();
+  it('exposes Shape Coach as a searchable learning command', async () => {
+    await freshTab();
+    await renderApp();
+    const optionsFor = async (query: string) => {
+      const box = await screen.findByRole('combobox', { name: 'Search commands' }, { timeout: 5_000 });
+      await act(async () => {
+        fireEvent.change(box, { target: { value: query } });
+      });
+      return screen.queryAllByRole('option').map((option) => option.getAttribute('aria-label') ?? '');
+    };
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
+    });
 
-    expect(source).toContain("id: 'toggle-shape-coach'");
-    expect(source).toContain("label: shapeCoachEnabled ? t('palette.cmd.hideShapeCoach') : t('palette.cmd.showShapeCoach')");
-    expect(source).toContain("'move names'");
-    expect(source).toContain("'joseki'");
-    expect(source).toContain("'sensei'");
-  });
+    // Found by what a learner would type, not only by its name.
+    for (const query of ['shape coach', 'move names', 'joseki', 'sensei']) {
+      expect((await optionsFor(query)).some((label) => /^(Show|Hide) Shape Coach,/.test(label)), query).toBe(true);
+    }
+
+    // It names what it will do, and running it flips the name.
+    const before = (await optionsFor('shape coach')).find((label) => label.includes('Shape Coach'))!;
+    const option = screen.getAllByRole('option').find((element) => element.getAttribute('aria-label') === before)!;
+    await act(async () => {
+      fireEvent.click(option);
+    });
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
+    });
+    const after = (await optionsFor('shape coach')).find((label) => label.includes('Shape Coach'))!;
+    const name = (label: string) => label.split(',')[0];
+    expect(new Set([name(before), name(after)])).toEqual(new Set(['Show Shape Coach', 'Hide Shape Coach']));
+    cleanup();
+    await freshTab();
+  }, 20_000);
 });
 
 describe('command palette recency', () => {
-  // This suite runs without a DOM, and the storage helpers fall back to a
-  // localStorage defined on globalThis, so a tiny in-memory one is enough.
-  const store = new Map<string, string>();
   beforeEach(() => {
-    store.clear();
-    Object.defineProperty(globalThis, 'localStorage', {
-      configurable: true,
-      value: {
-        getItem: (key: string) => store.get(key) ?? null,
-        setItem: (key: string, value: string) => void store.set(key, value),
-        removeItem: (key: string) => void store.delete(key),
-      },
-    });
+    localStorage.clear();
   });
 
   it('keeps the most recent command first and drops duplicates', () => {
@@ -125,10 +144,10 @@ describe('command palette recency', () => {
   });
 
   it('survives corrupt stored data', () => {
-    store.set(RECENT_COMMANDS_STORAGE_KEY, '{not json');
+    localStorage.setItem(RECENT_COMMANDS_STORAGE_KEY, '{not json');
     expect(readRecentCommandIds()).toEqual([]);
 
-    store.set(RECENT_COMMANDS_STORAGE_KEY, '{"a":1}');
+    localStorage.setItem(RECENT_COMMANDS_STORAGE_KEY, '{"a":1}');
     expect(readRecentCommandIds()).toEqual([]);
   });
 

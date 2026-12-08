@@ -1,12 +1,28 @@
-import { readFileSync } from 'node:fs';
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GameAnalysisModal } from '../src/components/GameAnalysisModal';
+import { useGameStore } from '../src/store/gameStore';
+import { DESKTOP, PHONE, PHONE_LANDSCAPE, appStylesheet, lengthPx } from './helpers/appStylesheet';
+
+const sheet = await appStylesheet();
+const original = useGameStore.getState();
+
+afterEach(() => {
+  cleanup();
+  useGameStore.setState({
+    isGameAnalysisRunning: false,
+    gameAnalysisType: null,
+    gameAnalysisDone: 0,
+    gameAnalysisTotal: 0,
+    stopGameAnalysis: original.stopGameAnalysis,
+  });
+});
 
 describe('GameAnalysisModal', () => {
   it('uses explicit labels for re-analysis form controls', () => {
     const html = renderToStaticMarkup(<GameAnalysisModal onClose={() => undefined} />);
-    const css = readFileSync('src/index.css', 'utf8');
 
     for (const id of [
       'game-analysis-max-visits',
@@ -28,26 +44,60 @@ describe('GameAnalysisModal', () => {
     expect(html).toContain('id="game-analysis-depth-presets-label"');
     expect(html).toContain('aria-labelledby="game-analysis-depth-presets-label"');
     expect(html).toContain('game-analysis-modal ui-panel');
-    expect(css).toMatch(/@media \(max-width: 1023px\)[\s\S]*\.game-analysis-modal \{[^}]*max-height: calc\(100dvh - 24px\) !important;/);
-    expect(css).toMatch(/@media \(max-width: 1023px\)[\s\S]*\.game-analysis-modal button,[\s\S]*\.game-analysis-modal input:not\(\[type='checkbox'\]\):not\(\[type='radio'\]\) \{[\s\S]*min-height: 44px;/);
-    expect(css).toMatch(/@media \(min-width: 540px\) and \(max-height: 520px\) and \(orientation: landscape\)[\s\S]*\.game-analysis-modal \{[^}]*max-width: min\(720px, calc\(100vw - 32px\)\) !important;[^}]*max-height: calc\(100dvh - 16px\) !important;/);
-    expect(css).toMatch(/@media \(min-width: 700px\) and \(max-height: 520px\) and \(orientation: landscape\)[\s\S]*\.game-analysis-body > \.game-analysis-column:last-child \{[^}]*display: contents;/);
-    expect(css).toMatch(/\.game-analysis-column \{[^}]*display: flex;[^}]*gap: 8px;/);
-    expect(css).toMatch(/\.game-analysis-range \{[^}]*grid-column: 2;/);
-    expect(css).toMatch(/\.game-analysis-mistakes \{[^}]*grid-column: 3;/);
+  });
+
+  it('fits phones and short landscape screens with touch-sized controls', () => {
+    render(<GameAnalysisModal onClose={() => undefined} />);
+    const modal = screen.getByRole('dialog');
+    const body = modal.querySelector('.game-analysis-body')!;
+    const [, lastColumn] = Array.from(body.querySelectorAll(':scope > .game-analysis-column'));
+
+    expect(sheet.cascaded(modal, 'max-height', PHONE)).toEqual({ value: 'calc(100dvh - 24px)', important: true });
+    expect(sheet.cascaded(modal, 'max-height', DESKTOP)?.important ?? false).toBe(false);
+    for (const control of [screen.getByRole('button', { name: 'Analyze' }), screen.getByLabelText('Max Visits')]) {
+      expect(lengthPx(sheet, control, 'min-height', PHONE)).toBe(44);
+    }
+    expect(sheet.value(screen.getByLabelText(/Mistakes only/i), 'min-height', PHONE)).toBeUndefined();
+
+    // On a phone on its side the dialog widens, gets the height back, and
+    // lays its columns out across instead of down.
+    // min(720px, calc(100vw - 32px)), as the build writes it.
+    expect(sheet.cascaded(modal, 'max-width', PHONE_LANDSCAPE)).toEqual({ value: 'min(720px, 100vw - 32px)', important: true });
+    expect(sheet.cascaded(modal, 'max-height', PHONE_LANDSCAPE)).toEqual({ value: 'calc(100dvh - 16px)', important: true });
+    expect(sheet.value(body, 'display', PHONE_LANDSCAPE)).toBe('grid');
+    expect(sheet.value(body.querySelector('.game-analysis-column')!, 'display', PHONE_LANDSCAPE)).toBe('flex');
+    expect(lengthPx(sheet, body.querySelector('.game-analysis-column')!, 'row-gap', PHONE_LANDSCAPE)).toBe(8);
+    expect(sheet.value(lastColumn!, 'display', PHONE_LANDSCAPE)).toBe('contents');
+    expect(sheet.value(body.querySelector('.game-analysis-range')!, 'grid-column', PHONE_LANDSCAPE)).toBe('2');
+    expect(sheet.value(body.querySelector('.game-analysis-mistakes')!, 'grid-column', PHONE_LANDSCAPE)).toBe('3');
+    // Portrait keeps one column.
+    expect(sheet.value(lastColumn!, 'display', PHONE)).not.toBe('contents');
   });
 
   it('shows live progress and a stop action while full re-analysis is running', () => {
-    const source = readFileSync('src/components/GameAnalysisModal.tsx', 'utf8');
+    const stopGameAnalysis = vi.fn();
+    useGameStore.setState({
+      isGameAnalysisRunning: true,
+      gameAnalysisType: 'full',
+      gameAnalysisDone: 4,
+      gameAnalysisTotal: 10,
+      stopGameAnalysis,
+    });
+    render(<GameAnalysisModal onClose={() => undefined} />);
 
-    expect(source).toContain("const isRunning = isGameAnalysisRunning && gameAnalysisType === 'full';");
-    expect(source).toContain('{isRunning && (');
-    expect(source).toContain("isRunning ? 'grid-cols-2' : 'grid-cols-1'");
-    expect(source).toContain('data-game-analysis-progress="true"');
-    expect(source).toContain(">{t('gameAnalysis.progress')}</div>");
-    expect(source).toContain('role="status"');
-    expect(source).toContain('aria-labelledby={STATUS_LABEL_ID}');
-    expect(source).toContain('{gameAnalysisDone}/{gameAnalysisTotal}');
-    expect(source).toContain('onClick={() => stopGameAnalysis()}');
+    const status = screen.getByRole('status', { name: 'Progress' });
+    expect(status.textContent).toBe('4/10');
+    expect(status.closest('[data-game-analysis-progress="true"]')).not.toBeNull();
+    expect(status.closest('.game-analysis-primary')!.classList.contains('grid-cols-2')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(stopGameAnalysis).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows no progress for a fast review, which is not this dialog\'s run', () => {
+    useGameStore.setState({ isGameAnalysisRunning: true, gameAnalysisType: 'fast', gameAnalysisDone: 4, gameAnalysisTotal: 10 });
+    render(<GameAnalysisModal onClose={() => undefined} />);
+
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
   });
 });

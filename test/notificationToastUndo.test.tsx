@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render as renderDom, screen } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NotificationToast, type NotificationToastMessage } from '../src/components/layout/NotificationToast';
-import { applyAppStylesheets } from './helpers/appStylesheet';
+import { applyAppStylesheets } from './helpers/happyDomStylesheets';
 import { resetViewport, setViewport } from './helpers/layoutDom';
 import { declaredValue } from './helpers/stylesheetRules';
 

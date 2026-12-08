@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { DESKTOP_LAYOUT_MIN_HEIGHT, DESKTOP_LAYOUT_MIN_WIDTH } from '../src/utils/layoutBreakpoints';
-import { applyAppStylesheets } from './helpers/appStylesheet';
+import { applyAppStylesheets } from './helpers/happyDomStylesheets';
 import { resetViewport, setViewport } from './helpers/viewport';
 import { ManualScorePanel } from '../src/components/ManualScorePanel';
 import { computeManualScoreEstimate, type ManualScoreEstimate } from '../src/utils/scoring';

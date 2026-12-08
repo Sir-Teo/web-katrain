@@ -1,5 +1,10 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { GameInfoPanel } from '../src/components/GameInfoPanel';
+import { useGameStore } from '../src/store/gameStore';
+import { parseSgf } from '../src/utils/sgf';
+import { DESKTOP, PHONE, PHONE_LANDSCAPE, appStylesheet } from './helpers/appStylesheet';
 import {
   formatGameInfoPlayer,
   formatGameInfoTitle,
@@ -63,13 +68,35 @@ describe('game info display helpers', () => {
     expect(formatGameInfoTitle({})).toBe('Untitled game');
   });
 
-  it('keeps the mobile edit completion action available while the long form scrolls', () => {
-    const component = readFileSync('src/components/GameInfoPanel.tsx', 'utf8');
-    const css = readFileSync('src/index.css', 'utf8');
+  it('keeps the mobile edit completion action available while the long form scrolls', async () => {
+    const sheet = await appStylesheet();
+    useGameStore.getState().loadGame(parseSgf('(;GM[1]SZ[19]PB[Gu Li]PW[Lee Sedol]EV[LG Cup])'));
+    render(<GameInfoPanel />);
+    try {
+      // Reading, there is no header: the section is labelled and the title is
+      // the next line.
+      expect(screen.queryByText('Editing game info')).toBeNull();
 
-    expect(component).toContain('data-game-info-display-actions={displayMode');
-    expect(component).toContain('<div className="game-info-edit-header');
-    expect(css).toMatch(/@media \(max-width: 1023px\)[\s\S]*\.game-info-edit-header \{[^}]*position: sticky;[^}]*top: 0;/);
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+      });
+      const header = screen.getByText('Editing game info').closest<HTMLElement>('.game-info-edit-header')!;
+      expect(within(header).getByRole('button', { name: 'Done' })).toBeTruthy();
+
+      // Pinned to the top of the scrolling form wherever the phone shell is
+      // up -- a phone upright or on its side, or a window too short for the
+      // desktop shell -- so Done is always in reach; in the desktop shell it
+      // scrolls with the form.
+      const shortWindow = { ...DESKTOP, width: 1280, height: 460 };
+      for (const media of [PHONE, PHONE_LANDSCAPE, shortWindow]) {
+        expect(sheet.value(header, 'position', media)).toBe('sticky');
+        expect(sheet.value(header, 'top', media)).toBe('0');
+      }
+      expect(sheet.value(header, 'position', DESKTOP)).not.toBe('sticky');
+    } finally {
+      cleanup();
+      useGameStore.getState().resetGame();
+    }
   });
 
   it('detects meaningful metadata beyond default rules', () => {

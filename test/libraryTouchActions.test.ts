@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { LibraryFile, LibraryFolder, LibraryItem } from '../src/utils/library';
-import { applyAppStylesheets } from './helpers/appStylesheet';
+import { applyAppStylesheets } from './helpers/happyDomStylesheets';
 import { renderLibraryPanel } from './helpers/libraryDom';
 import { rulesFor } from './helpers/stylesheetRules';
 import { resetViewport, setViewport } from './helpers/viewport';

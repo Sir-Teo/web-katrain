@@ -1,6 +1,15 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { act, cleanup } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { useGameStore } from '../src/store/gameStore';
 import { MODAL_DIALOG_SELECTOR, scheduleThemeRepaint } from '../src/utils/canvasThemeRepaint';
+import { recordCanvas, renderBoard, stubLayout } from './helpers/renderBoard';
+
+/** Let the page run a few animation frames. */
+const nextFrames = () =>
+  act(async () => {
+    for (let i = 0; i < 3; i++) await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  });
 
 /** A page with frames that run on demand and a body whose dialogs can change. */
 function harness() {
@@ -88,11 +97,29 @@ describe('board canvas theme redraw', () => {
     expect(h.observers.every((entry) => entry.disconnected)).toBe(true);
   });
 
-  it('is what the board uses, keyed to the resolved theme', () => {
-    const boardSource = readFileSync('src/components/GoBoard.tsx', 'utf8');
-    expect(boardSource).toContain('useResolvedUiTheme(settings.uiTheme)');
-    expect(boardSource).toContain('useEffect(() => scheduleThemeRepaint({');
-    expect(boardSource).toContain('}), [resolvedUiTheme]);');
-    expect(boardSource).toContain('[boardHeight, boardWidth, canvasThemeVersion]');
+  it('is what the board uses, keyed to the resolved theme', async () => {
+    stubLayout();
+    const canvas = recordCanvas();
+    useGameStore.getState().updateSettings({ uiTheme: 'noir' });
+    const board = renderBoard();
+    await nextFrames();
+    const grid = Array.from(board.container.querySelectorAll('canvas')).find((element) => element.style.zIndex === '2')!;
+    const gridPainted = () => canvas.calls.filter((call) => call.canvas === grid && call.method === 'stroke').length;
+    const before = gridPainted();
+    expect(before).toBeGreaterThan(0);
+
+    act(() => useGameStore.getState().updateSettings({ uiTheme: 'light' }));
+    // Not yet: the new theme's custom properties land with the next frame.
+    expect(gridPainted()).toBe(before);
+    await nextFrames();
+    expect(gridPainted()).toBeGreaterThan(before);
+
+    // Setting the theme it already has does not repaint the grid.
+    const settled = gridPainted();
+    act(() => useGameStore.getState().updateSettings({ uiTheme: 'light' }));
+    await nextFrames();
+    expect(gridPainted()).toBe(settled);
+    cleanup();
+    vi.restoreAllMocks();
   });
 });

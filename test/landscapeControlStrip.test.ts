@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { BottomControlBar } from '../src/components/layout/BottomControlBar';
-import { applyAppStylesheets } from './helpers/appStylesheet';
+import { applyAppStylesheets } from './helpers/happyDomStylesheets';
 import { resetViewport, setViewport } from './helpers/viewport';
 
 const sweep = readFileSync('scripts/check-viewports.mjs', 'utf8');

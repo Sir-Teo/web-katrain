@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { AnalysisCommandBar } from '../src/components/AnalysisCommandBar';
 import { CommandPaletteModal, type CommandPaletteCommand } from '../src/components/CommandPaletteModal';
 import { defaultUiState } from '../src/components/layout/types';
-import { applyAppStylesheets } from './helpers/appStylesheet';
+import { applyAppStylesheets } from './helpers/happyDomStylesheets';
 
 // The viewport sweep's own configuration, not the app's source: these say
 // which dialogs the browser check opens.

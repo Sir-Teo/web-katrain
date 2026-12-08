@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { LibraryFile } from '../src/utils/library';
-import { applyAppStylesheets } from './helpers/appStylesheet';
+import { applyAppStylesheets } from './helpers/happyDomStylesheets';
 import { renderLibraryPanel } from './helpers/libraryDom';
 
 let removeStylesheets: (() => void) | null = null;

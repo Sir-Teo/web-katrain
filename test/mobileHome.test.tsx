@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MobileHome } from '../src/components/MobileHome';
 import type { RecentGame } from '../src/utils/recentGames';
-import { applyAppStylesheets } from './helpers/appStylesheet';
+import { applyAppStylesheets } from './helpers/happyDomStylesheets';
 import { resetViewport, setViewport } from './helpers/viewport';
 
 const recentFile: RecentGame = {

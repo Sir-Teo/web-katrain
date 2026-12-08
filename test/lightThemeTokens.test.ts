@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { GameAnalysisModal } from '../src/components/GameAnalysisModal';
 import { GameReportModal } from '../src/components/GameReportModal';
 import { useGameStore } from '../src/store/gameStore';
-import { applyAppStylesheets } from './helpers/appStylesheet';
+import { applyAppStylesheets } from './helpers/happyDomStylesheets';
 import { loadReviewedGameIntoStore } from './helpers/storeGame';
 
 /*

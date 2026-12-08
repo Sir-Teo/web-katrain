@@ -1,6 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useGameStore } from '../src/store/gameStore';
+import { parseSgf } from '../src/utils/sgf';
+import { freshTab, renderApp } from './helpers/renderApp';
 import { getDroppedSgfOrOgsText, getFirstDraggedFile, hasDraggedFiles, hasPotentialGameImportDrag } from '../src/utils/dragImport';
+
+vi.mock('../src/engine/katago/client', async (importOriginal) =>
+  (await import('./helpers/idleEngine')).withIdleEngine(await importOriginal<object>()));
 
 const transfer = (
   types: string[],
@@ -75,26 +82,44 @@ describe('drag import helpers', () => {
     ))).toBeNull();
   });
 
-  it('keeps a text fallback for file drags whose FileList is empty', () => {
-    const source = readFileSync('src/components/Layout.tsx', 'utf8');
-    const dropStart = source.indexOf('const handleAppDrop = async');
-    const dropEnd = source.indexOf('useEffect(() => () => {', dropStart);
-    const dropBlock = source.slice(dropStart, dropEnd);
+});
 
-    expect(dropBlock).toContain('const file = getFirstDraggedFile<File>(event.dataTransfer)');
-    expect(dropBlock).toContain('if (!file) {');
-    expect(dropBlock).toContain('if (droppedText) {');
-    expect(dropBlock).toContain('await handleOpenSgfFromText(droppedText)');
+describe('dropping on the app', () => {
+  beforeEach(async () => {
+    await freshTab();
+    act(() => useGameStore.getState().loadGame(parseSgf('(;GM[1]SZ[9])')));
+  });
+  afterEach(cleanup);
+
+  const appRoot = (container: HTMLElement) => container.querySelector<HTMLElement>('.app-root')!;
+  const OVERLAY_TEXT = 'Drop SGF, GIB, NGF, OGS URL, board photo, or model weights';
+
+  it('opens the SGF text of a file drag whose FileList is empty', async () => {
+    // Some sources announce Files but hand over only the text; the drop falls
+    // back to it rather than complaining there is no file.
+    const { container } = await renderApp();
+    await act(async () => {
+      fireEvent.drop(appRoot(container), {
+        dataTransfer: transfer(['Files', 'text/plain'], { 'text/plain': '(;GM[1]SZ[9];B[ee];W[cc])' }, 0),
+      });
+    });
+    await waitFor(() => expect(useGameStore.getState().rootNode.children[0]?.move).toMatchObject({ x: 4, y: 4 }));
   });
 
-  it('clears the global app drop overlay when dragging over the library', () => {
-    const source = readFileSync('src/components/Layout.tsx', 'utf8');
-    const dragStart = source.indexOf('const handleAppDragEnter =');
-    const dragEnd = source.indexOf('const handleAppDrop = async', dragStart);
-    const dragBlock = source.slice(dragStart, dragEnd);
+  it('clears the global app drop overlay when dragging over the library', async () => {
+    const { container } = await renderApp();
+    fireEvent.click(container.querySelector<HTMLElement>('button[aria-label="Library"]')!);
+    const library = await waitFor(() => {
+      const zone = container.querySelector<HTMLElement>('[data-dropzone="library"]');
+      if (!zone) throw new Error('the library did not open');
+      return zone;
+    });
 
-    expect(dragBlock).toContain('if (isDragOverLibrary(event.target)) {');
-    expect(dragBlock).toContain('resetFileDragState();');
-    expect(dragBlock).toContain('return;');
+    fireEvent.dragEnter(appRoot(container), { dataTransfer: transfer(['Files'], {}, 1) });
+    expect(container.textContent).toContain(OVERLAY_TEXT);
+
+    // The library takes its own drops; the app-wide overlay would cover it.
+    fireEvent.dragEnter(library, { dataTransfer: transfer(['Files'], {}, 1) });
+    expect(container.textContent).not.toContain(OVERLAY_TEXT);
   });
 });

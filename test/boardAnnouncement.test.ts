@@ -1,6 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { act, cleanup, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useGameStore } from '../src/store/gameStore';
+import { parseSgf } from '../src/utils/sgf';
+import { freshTab, PHONE_VIEWPORT, renderApp } from './helpers/renderApp';
 import { formatBoardAnnouncement } from '../src/components/layout/ui-utils';
+
+vi.mock('../src/engine/katago/client', async (importOriginal) =>
+  (await import('./helpers/idleEngine')).withIdleEngine(await importOriginal<object>()));
 
 describe('formatBoardAnnouncement', () => {
   it('names the move number, colour and point', () => {
@@ -80,24 +87,38 @@ describe('formatBoardAnnouncement evaluation', () => {
 });
 
 describe('board announcer element', () => {
-  it('is a polite, atomic, visually hidden region at the shell root', () => {
-    const layout = readFileSync('src/components/Layout.tsx', 'utf8');
+  beforeEach(freshTab);
+  afterEach(cleanup);
 
-    expect(layout).toContain('data-board-announcer="true"');
-    expect(layout).toMatch(/className="sr-only" aria-live="polite" aria-atomic="true"/);
+  const announcer = (container: HTMLElement) => {
+    const region = container.querySelector<HTMLElement>('[data-board-announcer="true"]');
+    if (!region) throw new Error('no board announcer');
+    return region;
+  };
+
+  it('is a polite, atomic, visually hidden region that speaks each move', async () => {
+    act(() => useGameStore.getState().loadGame(parseSgf('(;GM[1]SZ[9])')));
+    const { container } = await renderApp(PHONE_VIEWPORT);
+    const region = announcer(container);
+
+    expect(region.getAttribute('aria-live')).toBe('polite');
+    expect(region.getAttribute('aria-atomic')).toBe('true');
+    expect(region.classList.contains('sr-only')).toBe(true);
+    expect(region.textContent).toBe('Empty board');
+
+    act(() => useGameStore.getState().playMove(2, 2));
+    await waitFor(() => expect(announcer(container).textContent).toBe('Move 1 of 1, Black C7'));
   });
 
-  it('sits outside the subtree that goes inert behind mobile panels', () => {
-    const layout = readFileSync('src/components/Layout.tsx', 'utf8');
+  it('sits outside the subtree that goes inert behind mobile panels', async () => {
+    // <main> takes inert while a panel covers it; an announcer inside would
+    // stop being announced exactly when the user is navigating from that panel.
+    const { container } = await renderApp(PHONE_VIEWPORT);
+    const region = announcer(container);
+    const main = container.querySelector('main');
 
-    // <main> takes inert while a panel covers it; an announcer inside would stop
-    // being announced exactly when the user is navigating from that panel.
-    // Assert the position against <main> itself rather than the inert
-    // expression, which changes whenever another panel is added to it.
-    const announcer = layout.indexOf('data-board-announcer="true"');
-    const mainStart = layout.indexOf('<main');
-    expect(announcer).toBeGreaterThan(-1);
-    expect(mainStart).toBeGreaterThan(-1);
-    expect(announcer).toBeLessThan(mainStart);
+    expect(main).not.toBeNull();
+    expect(main!.contains(region)).toBe(false);
+    expect(region.closest('[inert]')).toBeNull();
   });
 });

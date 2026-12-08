@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { MoveTree } from '../src/components/MoveTree';
 import { useGameStore } from '../src/store/gameStore';
 import { parseSgf } from '../src/utils/sgf';
-import { applyAppStylesheets } from './helpers/appStylesheet';
+import { applyAppStylesheets } from './helpers/happyDomStylesheets';
 import { flushFrames } from './helpers/layoutDom';
 import { holdLayoutWorker, longGameSgf } from './helpers/moveTreeDom';
 import { resetViewport, setViewport } from './helpers/viewport';
