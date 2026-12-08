@@ -14,6 +14,7 @@ import { ENGINE_MAX_TIME_MS, ENGINE_MAX_VISITS } from '../../engine/katago/limit
 import { clampAnalysisVisits } from '../../utils/visitPresets';
 import { clearPersistedEvaluations } from '../../utils/analysisPersistence';
 import { getEffectiveEvalThresholds } from '../../utils/studentLevel';
+import { computeNodeScoreLoss } from '../../utils/nodeAnalysis';
 import { makeAnalysisPositionKey } from '../../utils/analysisPositionKey';
 import { computeTenukiValue, opponentFollowUp, type TenukiAnalysisState } from '../../utils/tenukiValue';
 import { analysisQueue } from '../../utils/analysisQueue';
@@ -866,11 +867,10 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
             if (current.autoUndo !== null && current.autoUndo !== undefined) return;
             if (latestState.isAiPlaying && latestState.aiColor === move.player) return;
 
-            const parentScore = parent.analysis?.rootScoreLead;
-            const childScore = current.analysis?.rootScoreLead;
-            if (typeof parentScore !== 'number' || typeof childScore !== 'number') return;
-
-            const pointsLost = (move.player === 'black' ? 1 : -1) * (parentScore - childScore);
+            // The same loss the dots and the report show, so the engine's own
+            // top move is never taken back over a score dip between searches.
+            const pointsLost = computeNodeScoreLoss(current);
+            if (pointsLost === null) return;
             const thresholds = getEffectiveEvalThresholds(latestState.settings);
 
             let i = 0;
