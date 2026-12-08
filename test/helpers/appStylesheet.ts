@@ -21,10 +21,42 @@ export const APP_STYLESHEETS = ['src/index.css', 'src/components/dashboard/dashb
 const TAILWIND_AT_RULES = new Set(['import', 'custom-variant', 'theme', 'plugin', 'source', 'utility', 'variant', 'apply', 'config', 'tailwind']);
 const LAYER_ORDER = ['theme', 'base', 'components', 'utilities'];
 
+/** A media query list's queries: `a, b` -> [`a`, `b`]; commas inside brackets stay. */
+const splitQueryList = (params: string): string[] => {
+  const queries: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < params.length; i += 1) {
+    const char = params[i];
+    if (char === '(') depth += 1;
+    else if (char === ')') depth -= 1;
+    else if (char === ',' && depth === 0) {
+      queries.push(params.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  queries.push(params.slice(start).trim());
+  return queries.filter(Boolean);
+};
+
 const prepare = (css: string): string => {
   const root = postcss.parse(css);
   root.walkAtRules((rule) => {
     if (TAILWIND_AT_RULES.has(rule.name)) rule.remove();
+  });
+  // happy-dom applies `@media a, b` only when every query in the list
+  // matches, where a browser needs one. The same block under each query on
+  // its own, in place, reads the same to a browser and right to happy-dom.
+  root.walkAtRules('media', (rule) => {
+    const queries = splitQueryList(rule.params);
+    if (queries.length < 2) return;
+    let anchor: ChildNode = rule;
+    for (const query of queries) {
+      const copy = rule.clone({ params: query });
+      anchor.after(copy);
+      anchor = copy;
+    }
+    rule.remove();
   });
   const layered = new Map<string, ChildNode[]>();
   const unlayered: ChildNode[] = [];
