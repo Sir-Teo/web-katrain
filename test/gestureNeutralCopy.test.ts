@@ -28,7 +28,8 @@ describe('gesture-neutral copy in shared components', () => {
   });
 
   it('keeps the wording that replaced it', () => {
-    const lessons = readFileSync('src/components/LessonsModal.tsx', 'utf8');
+    // The lessons dialog's copy lives in the catalog.
+    const lessons = readFileSync('src/i18n/messages/en.ts', 'utf8');
 
     expect(lessons).toContain('then play on the board when asked');
     expect(lessons).toContain('Choose a point on the board.');

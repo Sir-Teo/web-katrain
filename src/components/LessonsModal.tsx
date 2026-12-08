@@ -4,6 +4,7 @@ import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
 import { StaticBoard, type StaticBoardMarker } from './StaticBoard';
 import { LESSONS, getLessonBoard } from '../data/lessons';
+import { useT } from '../i18n/useT';
 
 interface LessonsModalProps {
   onClose: () => void;
@@ -11,6 +12,7 @@ interface LessonsModalProps {
 
 export const LessonsModal: React.FC<LessonsModalProps> = ({ onClose }) => {
   useEscapeToClose(onClose);
+  const t = useT();
   const dialogRef = useInitialDialogFocus<HTMLDivElement>();
 
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -59,9 +61,9 @@ export const LessonsModal: React.FC<LessonsModalProps> = ({ onClose }) => {
     setClickMark({ x, y, ok });
     if (ok) {
       setSolved(true);
-      setFeedback({ tone: 'var(--ui-success,#38a169)', text: step.successText ?? 'Correct!' });
+      setFeedback({ tone: 'var(--ui-success,#38a169)', text: step.successText ?? t('lessons.correct') });
     } else {
-      setFeedback({ tone: 'var(--ui-warning,#d69e2e)', text: step.hint ?? 'Not quite — try again.' });
+      setFeedback({ tone: 'var(--ui-warning,#d69e2e)', text: step.hint ?? t('lessons.tryAgain') });
     }
   };
 
@@ -95,13 +97,13 @@ export const LessonsModal: React.FC<LessonsModalProps> = ({ onClose }) => {
       >
         <div className="lessons-header ui-bar flex items-center justify-between border-b border-[var(--ui-border)] px-4 py-3">
           <h2 id="lessons-title" className="inline-flex items-center gap-2 text-lg font-semibold text-[var(--ui-text)]">
-            <FaGraduationCap aria-hidden="true" /> {lesson ? lesson.title : 'Lessons'}
+            <FaGraduationCap aria-hidden="true" /> {lesson ? lesson.title : t('lessons.title')}
           </h2>
           <button
             type="button"
             onClick={onClose}
             className="ui-control grid place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
-            aria-label="Close lessons"
+            aria-label={t('lessons.close')}
           >
             <FaTimes aria-hidden="true" />
           </button>
@@ -111,7 +113,7 @@ export const LessonsModal: React.FC<LessonsModalProps> = ({ onClose }) => {
           {!lesson ? (
             <>
               <p className="lessons-intro text-sm text-[var(--ui-text-muted)]">
-                Short, interactive lessons on the fundamentals. Read each step, then play on the board when asked.
+                {t('lessons.intro')}
               </p>
               <ul className="lessons-list space-y-2">
                 {LESSONS.map((l) => (
@@ -134,7 +136,7 @@ export const LessonsModal: React.FC<LessonsModalProps> = ({ onClose }) => {
           ) : (
             <>
               <div className="lessons-step text-xs font-semibold uppercase tracking-wide text-[var(--ui-text-muted)]">
-                Step {stepIndex + 1} of {lesson.steps.length}
+                {t('lessons.step', { step: stepIndex + 1, total: lesson.steps.length })}
               </div>
               <div className="lessons-board mx-auto w-full max-w-[320px]">
                 {board && (
@@ -149,7 +151,7 @@ export const LessonsModal: React.FC<LessonsModalProps> = ({ onClose }) => {
               </div>
               <p className="lessons-copy text-sm leading-6 text-[var(--ui-text)]">{step?.text}</p>
               {isInteractive && !solved && !feedback && (
-                <p className="lessons-hint text-xs italic text-[var(--ui-text-muted)]">Choose a point on the board.</p>
+                <p className="lessons-hint text-xs italic text-[var(--ui-text-muted)]">{t('lessons.choosePoint')}</p>
               )}
               {feedback && (
                 <div
@@ -173,7 +175,7 @@ export const LessonsModal: React.FC<LessonsModalProps> = ({ onClose }) => {
               onClick={() => (stepIndex > 0 ? setStepIndex((i) => i - 1) : setActiveId(null))}
               className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
             >
-              <span className="inline-flex items-center gap-2"><FaChevronLeft aria-hidden="true" /> {stepIndex > 0 ? 'Back' : 'Lessons'}</span>
+              <span className="inline-flex items-center gap-2"><FaChevronLeft aria-hidden="true" /> {stepIndex > 0 ? t('lessons.back') : t('lessons.title')}</span>
             </button>
             <button
               type="button"
@@ -182,7 +184,7 @@ export const LessonsModal: React.FC<LessonsModalProps> = ({ onClose }) => {
               className="min-h-11 rounded-lg border border-[var(--ui-accent)] bg-[var(--ui-accent-soft,var(--ui-surface-2))] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] not-disabled:hover:bg-[var(--ui-surface-2)] disabled:opacity-50"
             >
               <span className="inline-flex items-center gap-2">
-                {isLastStep ? 'Finish' : 'Next'} <FaChevronRight aria-hidden="true" />
+                {isLastStep ? t('lessons.finish') : t('lessons.next')} <FaChevronRight aria-hidden="true" />
               </span>
             </button>
           </div>

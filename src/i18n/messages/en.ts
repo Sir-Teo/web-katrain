@@ -1928,6 +1928,60 @@ export const en = {
   'batch.job.failed': 'Failed',
   'batch.job.failedWith': 'Failed: {error}',
   'batch.job.canceled': 'Canceled',
+
+  // Study dialogs: the pro game library, lessons and problem practice
+  // (components/ProGamesModal, LessonsModal, ProblemModal). Player names, events
+  // and the lessons' own text are content and stay as written.
+  // Pro game library. {black} and {white} are player names with ranks; {result} is an SGF result such as B+R.
+  'proGames.title': 'Pro Game Library',
+  'proGames.close': 'Close pro game library',
+  'proGames.search': 'Search pro games',
+  'proGames.searchPlaceholder': 'Search by player, event, date…',
+  'proGames.random': 'Jump to a random pro game',
+  'proGames.surprise': 'Surprise me',
+  'proGames.featuredLabel': 'Featured games',
+  'proGames.featured': 'Featured',
+  'proGames.players': '{black} vs {white}',
+  'proGames.noMatch': 'No games match “{query}”.',
+  'proGames.preview': 'Final position preview',
+  'proGames.result': 'Result: {result}',
+  'proGames.moves.one': '{count} move',
+  'proGames.moves.other': '{count} moves',
+  'proGames.load': 'Load & study this game',
+  'proGames.select': 'Select a game',
+  // Lessons.
+  'lessons.title': 'Lessons',
+  'lessons.close': 'Close lessons',
+  'lessons.intro': 'Short, interactive lessons on the fundamentals. Read each step, then play on the board when asked.',
+  'lessons.step': 'Step {step} of {total}',
+  'lessons.choosePoint': 'Choose a point on the board.',
+  'lessons.correct': 'Correct!',
+  'lessons.tryAgain': 'Not quite — try again.',
+  'lessons.back': 'Back',
+  'lessons.next': 'Next',
+  'lessons.finish': 'Finish',
+  // Problem practice.
+  'problem.title': 'Problem Practice',
+  'problem.close': 'Close problem practice',
+  'problem.intro':
+    'Open a tsumego SGF to play its recorded variations. Opponent replies and solution verdicts are handled automatically.',
+  'problem.openSgf': 'Open SGF',
+  'problem.blackToPlay': 'Black to play',
+  'problem.whiteToPlay': 'White to play',
+  'problem.replying': 'Opponent replying…',
+  'problem.result': 'Result',
+  'problem.counter': 'Problem {index} / {total}',
+  'problem.position': 'Problem position',
+  'problem.previous': 'Previous problem',
+  'problem.next': 'Next problem',
+  'problem.showSolution': 'Show solution',
+  'problem.retry': 'Retry',
+  'problem.correct': 'Correct — that solves it!',
+  'problem.wrong': 'That line fails. Retry the problem.',
+  'problem.end': 'End of this line.',
+  'problem.notInProblem': "That move isn't part of this problem — try another point.",
+  'problem.solutionShown': 'Solution shown.',
+  'problem.mainLineShown': 'Main line shown.',
 } as const;
 
 export type MessageKey = keyof typeof en;
