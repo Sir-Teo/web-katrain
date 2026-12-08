@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { readEnglishSource } from './helpers/englishSource';
 
 const collectSourceFiles = (dir: string): string[] => {
   const files: string[] = [];
@@ -78,7 +79,7 @@ describe('user-facing copy keeps one dialect', () => {
     // This one is a persisted setting shared with KaTrain, not copy. Only the
     // option's visible text was Americanised; renaming the value would drop
     // the saved preference of anyone already using it.
-    const settings = readFileSync('src/components/SettingsModal.tsx', 'utf8');
+    const settings = readEnglishSource('src/components/SettingsModal.tsx');
 
     expect(settings).toContain('<option value="theme:red-green-colourblind">Red/Green colorblind</option>');
     expect(readFileSync('src/types.ts', 'utf8')).toContain("'theme:red-green-colourblind'");

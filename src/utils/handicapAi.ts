@@ -1,4 +1,5 @@
-import type { GameNode } from '../types';
+import { translate } from '../i18n/translate';
+import type { AppLocaleId, GameNode } from '../types';
 
 /**
  * KataHandicap — KaTrain's handicap bot, ported from `HandicapStrategy` in
@@ -68,8 +69,8 @@ export const handicapPlayoutDoublingAdvantage = (args: {
     : clampHandicapPda(args.manualPda);
 
 /** One-line explanation of what the current setting will do. */
-export const describeHandicapPda = (pda: number): string => {
-  if (Math.abs(pda) < 0.05) return 'Even reading — the bot plays its normal game.';
-  const side = pda > 0 ? 'Black' : 'White';
-  return `Reads the position as if ${side} had ${Math.abs(pda).toFixed(2)} doublings more search.`;
+export const describeHandicapPda = (pda: number, locale: AppLocaleId = 'en'): string => {
+  if (Math.abs(pda) < 0.05) return translate(locale, 'handicap.pda.even');
+  const doublings = Math.abs(pda).toFixed(2);
+  return translate(locale, pda > 0 ? 'handicap.pda.black' : 'handicap.pda.white', { doublings });
 };

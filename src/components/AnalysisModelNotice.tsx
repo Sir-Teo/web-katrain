@@ -3,6 +3,7 @@ import { isSmallKataGoModel } from '../engine/katago/modelDefaults';
 import { useGameStore } from '../store/gameStore';
 import { claimLightModelNotice, dismissLightModelNotice } from '../utils/lightModelNotice';
 import { getLocalStorage } from '../utils/storage';
+import { useT } from '../i18n/useT';
 
 export function AnalysisModelNotice({ modelUrl, modelName, onChooseModel, once = false, className }: {
   modelUrl: string;
@@ -25,16 +26,17 @@ export function AnalysisModelNotice({ modelUrl, modelName, onChooseModel, once =
     [applies, once]
   );
   const [dismissed, setDismissed] = useState(false);
+  const t = useT();
   if (!applies || !firstVisit || dismissed) return null;
   return (
     <div className={['rounded-md border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3 text-xs leading-relaxed text-[var(--ui-text-muted)]', className ?? ''].join(' ')} data-analysis-model-notice="true">
-      <p className="font-semibold text-[var(--ui-text)]">Using the light model</p>
-      <p className="mt-1">It is quick to load and good for trying the app. For serious game review, choose a stronger model; more visits alone cannot make up for it.</p>
+      <p className="font-semibold text-[var(--ui-text)]">{t('modelNotice.title')}</p>
+      <p className="mt-1">{t('modelNotice.body')}</p>
       {(onChooseModel || once) && (
         <div className="mt-2 flex flex-wrap gap-2">
           {onChooseModel && (
             <button type="button" className="min-h-11 rounded-md border border-[var(--ui-border)] px-3 font-semibold text-[var(--ui-accent)] hover:bg-[var(--ui-accent-soft)]" onClick={onChooseModel}>
-              Choose model
+              {t('modelNotice.choose')}
             </button>
           )}
           {once && (
@@ -47,7 +49,7 @@ export function AnalysisModelNotice({ modelUrl, modelName, onChooseModel, once =
                 setDismissed(true);
               }}
             >
-              Got it
+              {t('modelNotice.dismiss')}
             </button>
           )}
         </div>

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { readEnglishSource } from './helpers/englishSource';
 import { SettingsModal } from '../src/components/SettingsModal';
 import { BOARD_THEME_OPTIONS } from '../src/utils/boardThemes';
 
@@ -128,19 +129,21 @@ describe('SettingsModal', () => {
   });
 
   it('binds Analysis settings labels to their controls', () => {
-    const source = readFileSync('src/components/SettingsModal.tsx', 'utf8');
+    const source = readEnglishSource('src/components/SettingsModal.tsx');
+    // Overlay labels name their shortcut through settings.withShortcut.
+    expect(source).toContain("t('settings.withShortcut', { label: 'Show Children', shortcut: shortcutLabels['toggle-children'] })");
 
     [
-      ['settings-analysis-show-children', 'Show Children ('],
-      ['settings-analysis-evaluation-dots', 'Evaluation Dots ('],
-      ['settings-analysis-top-moves', 'Top Moves (Hints) ('],
-      ['settings-analysis-policy', 'Move Heatmap ('],
-      ['settings-analysis-ownership', 'Ownership (Territory) ('],
+      ['settings-analysis-show-children', 'Show Children'],
+      ['settings-analysis-evaluation-dots', 'Evaluation Dots'],
+      ['settings-analysis-top-moves', 'Top Moves (Hints)'],
+      ['settings-analysis-policy', 'Move Heatmap'],
+      ['settings-analysis-ownership', 'Ownership (Territory)'],
       ['settings-analysis-evaluation-theme', 'Evaluation Theme'],
       ['settings-analysis-low-visits-threshold', 'Low Visits Threshold'],
       ['settings-analysis-primary-label', 'Primary Label'],
       ['settings-analysis-secondary-label', 'Secondary Label'],
-      ['settings-analysis-policy-heatmap', 'Heatmap Metric ('],
+      ['settings-analysis-policy-heatmap', 'Heatmap Metric'],
       ['settings-analysis-extra-precision', 'Extra Precision'],
       ['settings-analysis-show-ai-dots', 'Show AI Dots'],
       ['settings-analysis-save-analysis', 'Save analysis in SGF'],
@@ -163,11 +166,11 @@ describe('SettingsModal', () => {
       expect(source).toContain(`htmlFor={\`${id}-${'${i}'}\`}`);
       expect(source).toContain(`id={\`${id}-${'${i}'}\`}`);
     });
-    expect(source).toContain('<span className="sr-only"> row {i + 1}</span>');
+    expect(source).toContain(`<span className="sr-only"> {t('settings.teach.row', { row: i + 1 })}</span>`);
   });
 
   it('binds AI and engine settings labels to their controls', () => {
-    const source = readFileSync('src/components/SettingsModal.tsx', 'utf8');
+    const source = readEnglishSource('src/components/SettingsModal.tsx');
 
     [
       'settings-ai-strategy',
@@ -250,7 +253,7 @@ describe('SettingsModal', () => {
     expect(source).toContain('data-settings-search-id="settings-katago-backend"');
     expect(source).not.toMatch(/<input[^>]*id="settings-katago-backend"/);
     expect(source).toContain('FaCheck aria-hidden="true"');
-    expect(source).toContain('fallback from <span className="font-mono">{requestedBackendLabel}</span>');
+    expect(source).toContain("t('settings.engineStatus.fallback', { backend: activeBackendLabel, requested: requestedBackendLabel })");
     expect(source).toContain("event.key === 'ArrowRight'");
     expect(source).toContain("event.key === 'ArrowLeft'");
     expect(source).toContain('tabIndex={active ? 0 : -1}');
@@ -274,7 +277,7 @@ describe('SettingsModal', () => {
   it('shows a board theme description in full instead of clipping it', () => {
     const source = readFileSync('src/components/SettingsModal.tsx', 'utf8');
 
-    const descIndex = source.indexOf('{theme.config.description}');
+    const descIndex = source.indexOf('{t(`theme.board.${theme.value}.description`)}');
     expect(descIndex).toBeGreaterThan(-1);
     const spanStart = source.lastIndexOf('<span', descIndex);
     const span = source.slice(spanStart, descIndex);

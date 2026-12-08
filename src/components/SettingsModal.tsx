@@ -20,7 +20,7 @@ import { BOARD_THEME_OPTIONS, getBoardTheme } from '../utils/boardThemes';
 import { getEngineModelLabel } from '../utils/engineLabel';
 import { UI_THEME_OPTIONS } from '../utils/uiThemes';
 import { RULES_OPTIONS, rulesOf } from '../utils/goRules';
-import { describeAiStrength, estimateAiRank } from '../utils/aiStrength';
+import { describeAiStrength, estimateAiRank, formatAiStrengthLabel } from '../utils/aiStrength';
 import { AI_THINK_TIME_OPTIONS_MS, automaticAiThinkTimeMs, formatThinkTime, isPolicyOnlyAiStrategy } from '../utils/aiMoveBudget';
 import {
   HANDICAP_PDA_LIMIT,
@@ -31,10 +31,10 @@ import {
 } from '../utils/handicapAi';
 import { getUntranslatedStoredLocale, SWITCHER_LOCALE_OPTIONS } from '../utils/locales';
 import { useT } from '../i18n/useT';
-import { loadLocaleCatalog, resolveRenderedLocale } from '../i18n/translate';
+import { loadLocaleCatalog, resolveRenderedLocale, type PlainMessageKey } from '../i18n/translate';
 import { BOARD_SIZES, getMaxHandicap } from '../utils/boardSize';
 import { useShortcutLabels } from '../hooks/useShortcutLabels';
-import { SETTINGS_TAB_LABELS, searchAvailableSettings, type SettingsSearchEntry } from '../utils/settingsSearch';
+import { searchAvailableSettings, type SettingsSearchEntry } from '../utils/settingsSearch';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
 import { isComposingKeyEvent } from '../utils/keyboardComposition';
@@ -89,52 +89,66 @@ import { DraftNumberInput } from './DraftNumberInput';
 import { ModelTierPicker } from './ModelTierPicker';
 
 const OFFICIAL_MODELS: Array<{
-    label: string;
+    label: PlainMessageKey;
     name: string;
     url: string;
-    badge?: string;
+    badge?: PlainMessageKey;
     uploaded: string;
     size: string;
     downloadAndLoad?: boolean;
     browserLoadable?: boolean;
 }> = [
     {
-        label: 'Latest / Strongest (b40)',
+        label: 'models.official.latestB40',
         name: 'kata1-zhizi-b40c768nbt-fdx6d',
         url: 'https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-zhizi-b40c768nbt-fdx6d.bin.gz',
-        badge: 'Strongest',
+        badge: 'models.badge.strongest',
         uploaded: '2026-05-02',
         size: '~824 MB',
         browserLoadable: false,
     },
     {
-        label: 'Strongest (b28)',
+        label: 'models.official.strongestB28',
         name: 'kata1-zhizi-b28c512nbt-muonfd2',
         url: 'https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-zhizi-b28c512nbt-muonfd2.bin.gz',
-        badge: 'b28',
+        badge: 'models.badge.b28',
         uploaded: '2026-03-22',
         size: '~259 MB',
         browserLoadable: false,
     },
     {
-        label: 'Latest (b28)',
+        label: 'models.official.latestB28',
         name: 'kata1-b28c512nbt-s12763923712-d5805955894',
         url: 'https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-b28c512nbt-s12763923712-d5805955894.bin.gz',
-        badge: 'Latest b28',
+        badge: 'models.badge.latestB28',
         uploaded: '2026-03-28',
         size: '~259 MB',
         browserLoadable: false,
     },
     {
-        label: 'Adam (b28)',
+        label: 'models.official.adamB28',
         name: 'kata1-b28c512nbt-adam-s11387M-d5458M',
         url: 'https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-b28c512nbt-adam-s11387M-d5458M.bin.gz',
-        badge: 'Adam',
+        badge: 'models.badge.adam',
         uploaded: '2025-10-12',
         size: '~280 MB',
         browserLoadable: false,
     },
 ];
+
+/**
+ * A catalog sentence with identifiers set in code type. The tokens are the
+ * values passed into the sentence (setting names, file names, paths); they are
+ * the same in every language, so they can be found in the translated text.
+ */
+const monoTokens = (text: string, tokens: ReadonlyArray<string | null | undefined>): React.ReactNode[] => {
+    const wanted = [...new Set(tokens.filter((token): token is string => !!token))].sort((a, b) => b.length - a.length);
+    if (wanted.length === 0) return [text];
+    const pattern = new RegExp(`(${wanted.map((token) => token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'g');
+    return text.split(pattern).map((part, index) =>
+        index % 2 === 1 ? <span key={index} className="font-mono">{part}</span> : part
+    );
+};
 
 const MIN_ANALYSIS_VISITS = 16;
 const FAST_REVIEW_VISIT_PRESETS = [16, 25, 50, 100] as const;
@@ -254,8 +268,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
     }, [activeTab]);
     const [settingsQuery, setSettingsQuery] = React.useState('');
     const settingsResults = React.useMemo(
-        () => searchAvailableSettings(settingsQuery, settings.aiStrategy),
-        [settingsQuery, settings.aiStrategy]
+        () => searchAvailableSettings(settingsQuery, settings.aiStrategy, undefined, undefined, t.locale),
+        [settingsQuery, settings.aiStrategy, t.locale]
     );
     const [activeSettingsResult, setActiveSettingsResult] = React.useState(-1);
     const [officialModelsOpen, setOfficialModelsOpen] = React.useState(false);
@@ -355,13 +369,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
             : 'border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]',
     ].join(' ');
 
-    const UI_DENSITY_OPTIONS: Array<{ value: GameSettings['uiDensity']; label: string; description: string }> = [
-        { value: 'compact', label: 'Compact', description: 'Tighter bars and smaller controls.' },
-        { value: 'comfortable', label: 'Comfortable', description: 'Balanced sizing for most screens.' },
-        { value: 'large', label: 'Large', description: 'Roomier controls and text.' },
-    ];
+    const UI_DENSITY_OPTIONS: ReadonlyArray<GameSettings['uiDensity']> = ['compact', 'comfortable', 'large'];
     const uiThemeMeta = UI_THEME_OPTIONS.find((theme) => theme.value === settings.uiTheme);
-    const uiDensityMeta = UI_DENSITY_OPTIONS.find((density) => density.value === settings.uiDensity);
     // The select shows the language on screen; a stored language with no
     // translation (see LanguageSwitcher) renders English, and the note says so.
     const renderedLocale = resolveRenderedLocale(settings.appLocale);
@@ -377,13 +386,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
         {
             value: 'webgpu',
             label: 'WebGPU',
-            badge: 'Recommended',
-            description: 'Fast GPU path',
-            unavailableDescription: 'Not available in this browser',
+            badge: t('backend.recommended'),
+            description: t('backend.webgpu.description'),
+            unavailableDescription: t('backend.unavailableHere'),
             icon: <FaBolt aria-hidden="true" />,
         },
-        { value: 'wasm', label: 'WASM', description: 'Reliable CPU path', icon: <FaGlobe aria-hidden="true" /> },
-        { value: 'cpu', label: 'CPU', description: 'Compatibility path', icon: <FaMicrochip aria-hidden="true" /> },
+        { value: 'wasm', label: 'WASM', description: t('backend.wasm.description'), icon: <FaGlobe aria-hidden="true" /> },
+        { value: 'cpu', label: 'CPU', description: t('backend.cpu.description'), icon: <FaMicrochip aria-hidden="true" /> },
     ];
     const activeBackendLabel = formatEngineBackendLabel(engineBackend ?? settings.katagoBackend);
     const requestedBackendLabel = formatEngineBackendLabel(settings.katagoBackend);
@@ -470,7 +479,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
     }, [isUploadedModel, settings.katagoModelUrl]);
 
     const uploadedModelSavedLabel = uploadedModelInfo?.updatedAt
-        ? new Date(uploadedModelInfo.updatedAt).toLocaleString([], {
+        ? new Date(uploadedModelInfo.updatedAt).toLocaleString(t.locale, {
             month: 'short',
             day: 'numeric',
             hour: '2-digit',
@@ -493,10 +502,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
             const persisted = await savePersistedUploadedModel(file);
             setUploadedModelInfo(getUploadedModelInfo());
             if (!persisted) {
-                setModelUploadError('Loaded for this session, but browser storage could not save the upload for reload.');
+                setModelUploadError(t('settings.model.notSavedUpload'));
             }
         } catch (uploadError) {
-            setModelUploadError(uploadError instanceof Error ? uploadError.message : 'Could not load this model file.');
+            setModelUploadError(uploadError instanceof Error ? uploadError.message : t('settings.model.loadFailed'));
         }
         event.target.value = '';
     };
@@ -573,7 +582,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
             const persisted = await savePersistedUploadedModel(downloadedFile);
             setUploadedModelInfo(getUploadedModelInfo());
             if (!persisted) {
-                setDownloadError('Loaded for this session, but browser storage could not save the download for reload.');
+                setDownloadError(t('settings.model.notSavedDownload'));
             }
         } catch (error) {
             setDownloadError(describeModelDownloadError(error));
@@ -650,9 +659,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                             }}
                         />
                         {settingsQuery.trim() !== '' && (
-                            <ul id="settings-search-results" className="settings-search-results" role="listbox" aria-label="Search results">
+                            <ul id="settings-search-results" className="settings-search-results" role="listbox" aria-label={t('settings.searchResults')}>
                                 {settingsResults.length === 0 ? (
-                                    <li className="settings-search-empty wrap-anywhere" data-search-empty="true">No setting matches “{settingsQuery.trim()}”</li>
+                                    <li className="settings-search-empty wrap-anywhere" data-search-empty="true">{t('settings.noMatch', { query: settingsQuery.trim() })}</li>
                                 ) : (
                                     settingsResults.map((entry, index) => (
                                         <li key={entry.id}>
@@ -667,8 +676,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 }}
                                                 onClick={() => goToSetting(entry)}
                                             >
-                                                <span className="settings-search-result-label">{entry.label}</span>
-                                                <span className="settings-search-result-tab">{SETTINGS_TAB_LABELS[entry.tab]}</span>
+                                                <span className="settings-search-result-label">{t(entry.labelKey)}</span>
+                                                <span className="settings-search-result-tab">{t(`settings.tab.${entry.tab}`)}</span>
                                             </button>
                                         </li>
                                     ))
@@ -867,7 +876,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                             role="radio"
                                                             aria-checked={selected}
                                                             tabIndex={selected ? 0 : -1}
-                                                            aria-label={`Board theme ${theme.label}`}
+                                                            aria-label={t('settings.boardThemeChoice', { name: t(`theme.board.${theme.value}`) })}
                                                             data-board-theme-choice={theme.value}
                                                             onClick={() => updateSettings({ boardTheme: theme.value })}
                                                             onKeyDown={(event) => handleBoardThemeChoiceKeyDown(event, theme.value)}
@@ -893,7 +902,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                                 <span className="absolute left-[35%] top-[62%] h-4 w-4 rounded-full" style={stoneStyle('black')} />
                                                             </span>
                                                             <span className="flex min-w-0 items-center justify-between gap-2">
-                                                                <span className="truncate text-xs font-semibold">{theme.label}</span>
+                                                                <span className="truncate text-xs font-semibold">{t(`theme.board.${theme.value}`)}</span>
                                                                 {/* One of a set, not a switch: "On" read as a toggle state and
                                                                     set 10px mono capital O next to a lowercase n. The engine
                                                                     cards below already mark their choice with this chip. */}
@@ -911,9 +920,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                                     // rest is unreachable on touch. Let it wrap — the longest one
                                                                     // we ship takes three lines there and one on desktop.
                                                                     className="mt-1 block text-[0.625rem] leading-tight ui-text-faint"
-                                                                    title={theme.config.description}
+                                                                    title={t(`theme.board.${theme.value}.description`)}
                                                                 >
-                                                                    {theme.config.description}
+                                                                    {t(`theme.board.${theme.value}.description`)}
                                                                 </span>
                                                             ) : null}
                                                         </button>
@@ -1007,11 +1016,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             >
                                                 {UI_THEME_OPTIONS.map((theme) => (
                                                     <option key={theme.value} value={theme.value}>
-                                                        {theme.label}
+                                                        {t(`theme.ui.${theme.value}`)}
                                                     </option>
                                                 ))}
                                             </select>
-                                            {uiThemeMeta ? <p className={subtextClass}>{uiThemeMeta.description}</p> : null}
+                                            {uiThemeMeta ? <p className={subtextClass}>{t(`theme.ui.${uiThemeMeta.value}.description`)}</p> : null}
                                         </div>
 
                                         <div className="space-y-2">
@@ -1023,12 +1032,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 className={selectClass}
                                             >
                                                 {UI_DENSITY_OPTIONS.map((density) => (
-                                                    <option key={density.value} value={density.value}>
-                                                        {density.label}
+                                                    <option key={density} value={density}>
+                                                        {t(`settings.density.${density}`)}
                                                     </option>
                                                 ))}
                                             </select>
-                                            {uiDensityMeta ? <p className={subtextClass}>{uiDensityMeta.description}</p> : null}
+                                            {UI_DENSITY_OPTIONS.includes(settings.uiDensity) ? (
+                                                <p className={subtextClass}>{t(`settings.density.${settings.uiDensity}.description`)}</p>
+                                            ) : null}
                                         </div>
                                     </div>  
                                 </div>
@@ -1063,7 +1074,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
 
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-main-time" className="text-[var(--ui-text-muted)] block text-sm">Main Time (min)</label>
+                                                <label htmlFor="settings-main-time" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.timer.mainTime')}</label>
                                                 <DraftNumberInput
                                                     id="settings-main-time"
                                                     min={0}
@@ -1075,7 +1086,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             </div>
 
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-byo-length" className="text-[var(--ui-text-muted)] block text-sm">Byo Length (sec)</label>
+                                                <label htmlFor="settings-byo-length" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.timer.byoLength')}</label>
                                                 <DraftNumberInput
                                                     id="settings-byo-length"
                                                     min={1}
@@ -1087,7 +1098,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             </div>
 
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-byo-periods" className="text-[var(--ui-text-muted)] block text-sm">Byo Periods</label>
+                                                <label htmlFor="settings-byo-periods" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.timer.byoPeriods')}</label>
                                                 <DraftNumberInput
                                                     id="settings-byo-periods"
                                                     min={1}
@@ -1099,7 +1110,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             </div>
 
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-minimal-use" className="text-[var(--ui-text-muted)] block text-sm">Minimal Use (sec)</label>
+                                                <label htmlFor="settings-minimal-use" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.timer.minimalUse')}</label>
                                                 <DraftNumberInput
                                                     id="settings-minimal-use"
                                                     min={0}
@@ -1112,19 +1123,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         </div>
 
                                         <p className={subtextClass}>
-                                            KaTrain-style clock (main time, then byo-yomi periods). Timer runs only in Play mode and only for human turns.
+                                            {t('settings.timer.help')}
                                         </p>
                                     </div>
                                 </div>  
 
                                 <div className={sectionClass}>
                                     <h3 className={sectionTitleClass}>{t('settings.section.input')}</h3>
-                                    <div className="mt-4 space-y-4" lang="en">
+                                    <div className="mt-4 space-y-4">
                                         <div className={rowClass}>
                                             <div>
-                                                <label htmlFor="settings-gamepad-navigation" className={labelClass}>Gamepad Navigation</label>
+                                                <label htmlFor="settings-gamepad-navigation" className={labelClass}>{t('settings.gamepad')}</label>
                                                 <p className={subtextClass}>
-                                                    Controller input for review navigation.
+                                                    {t('settings.gamepad.help')}
                                                 </p>
                                             </div>
                                             <input
@@ -1137,9 +1148,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         </div>
                                         <div className={rowClass}>
                                             <div>
-                                                <label htmlFor="settings-touch-haptics" className={labelClass}>Touch Haptics</label>
+                                                <label htmlFor="settings-touch-haptics" className={labelClass}>{t('settings.haptics')}</label>
                                                 <p className={subtextClass}>
-                                                    Short vibration on confirmed touch moves and swipe navigation.
+                                                    {t('settings.haptics.help')}
                                                 </p>
                                             </div>
                                             <input
@@ -1156,9 +1167,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                 {/* Rules Section */}  
                                 <div className={sectionClass}>  
                                     <h3 className={sectionTitleClass}>{t('settings.section.rules')}</h3>  
-                                    <div className="mt-4 space-y-4" lang="en">
+                                    <div className="mt-4 space-y-4">
                                         <div className={rowClass}>
-                                            <label htmlFor="settings-load-sgf-rewind" className={labelClass}>Load SGF Rewind</label>
+                                            <label htmlFor="settings-load-sgf-rewind" className={labelClass}>{t('settings.loadRewind')}</label>
                                             <input
                                                 id="settings-load-sgf-rewind"
                                                 type="checkbox"
@@ -1169,7 +1180,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         </div>
 
                                         <div className={rowClass}>
-                                            <label htmlFor="settings-load-sgf-fast-analysis" className={labelClass}>Load SGF Fast Analysis</label>
+                                            <label htmlFor="settings-load-sgf-fast-analysis" className={labelClass}>{t('settings.loadFastAnalysis')}</label>
                                             <input
                                                 id="settings-load-sgf-fast-analysis"
                                                 type="checkbox"
@@ -1179,11 +1190,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             />
                                         </div>
                                         <p className={subtextClass}>
-                                            KaTrain-style: runs a fast engine review on load (uses “Fast Visits”) so graphs/points lost fill in quickly.
+                                            {t('settings.loadFastAnalysis.help')}
                                         </p>
 
                                         <div className="space-y-2 min-w-0">
-                                            <label htmlFor="settings-legacy-game-encoding" className={labelClass}>GIB / NGF encoding</label>
+                                            <label htmlFor="settings-legacy-game-encoding" className={labelClass}>{t('settings.legacyEncoding')}</label>
                                             <select
                                                 id="settings-legacy-game-encoding"
                                                 value={settings.legacyGameEncoding}
@@ -1193,17 +1204,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 aria-describedby="settings-legacy-game-encoding-help"
                                                 className={`${selectClass} w-full min-w-0 max-w-full`}
                                             >
-                                                {LEGACY_GAME_ENCODINGS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                                                {LEGACY_GAME_ENCODINGS.map(({ value }) => <option key={value} value={value}>{t(`encoding.${value}`)}</option>)}
                                             </select>
                                             <p id="settings-legacy-game-encoding-help" className={subtextClass}>
-                                                Auto tries UTF-8, then Korean. If names look wrong, choose the file’s language and import again.
-                                                GIB and NGF records are saved as SGF. SGF files use their own encoding.
+                                                {t('settings.legacyEncoding.help')}
                                             </p>
                                         </div>
 
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-pv-animation-time" className="text-[var(--ui-text-muted)] block text-sm">PV Animation Time (sec)</label>
+                                                <label htmlFor="settings-pv-animation-time" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.pvAnimTime')}</label>
                                                 <DraftNumberInput
                                                     id="settings-pv-animation-time"
                                                     min={0}
@@ -1216,11 +1226,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                     }
                                                     className={inputClass}
                                                 />
-                                                <p className={subtextClass}>KaTrain-style PV animation speed (0 disables animation).</p>
+                                                <p className={subtextClass}>{t('settings.pvAnimTime.help')}</p>
                                             </div>
 
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-pv-animation-moves" className="text-[var(--ui-text-muted)] block text-sm">PV Animation Moves</label>
+                                                <label htmlFor="settings-pv-animation-moves" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.pvAnimMoves')}</label>
                                                 <DraftNumberInput
                                                     id="settings-pv-animation-moves"
                                                     min={0}
@@ -1233,11 +1243,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                     }
                                                     className={inputClass}
                                                 />
-                                                <p className={subtextClass}>How many moves of a variation to lay on the board (0 shows the whole sequence at once).</p>
+                                                <p className={subtextClass}>{t('settings.pvAnimMoves.help')}</p>
                                             </div>
 
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-game-rules" className="text-[var(--ui-text-muted)] block text-sm">Rules</label>
+                                                <label htmlFor="settings-game-rules" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.rules')}</label>
                                                 <select
                                                     id="settings-game-rules"
                                                     value={settings.gameRules}
@@ -1246,11 +1256,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 >
                                                     {RULES_OPTIONS.map((option) => (
                                                         <option key={option.id} value={option.id}>
-                                                            {option.id === 'japanese' ? `${option.label} (KaTrain default)` : option.label}
+                                                            {option.id === 'japanese'
+                                                    ? t('rules.katrainDefault', { rules: t(`rules.label.${option.id}`) })
+                                                    : t(`rules.label.${option.id}`)}
                                                         </option>
                                                     ))}
                                                 </select>
-                                                <p className={subtextClass}>{rulesOf(settings.gameRules).summary}</p>
+                                                <p className={subtextClass}>{t(`rules.summary.${rulesOf(settings.gameRules).id}`)}</p>
                                             </div>
                                         </div>
                                     </div>  
@@ -1291,9 +1303,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                 <div className={sectionClass}>  
                                     <h3 className={sectionTitleClass}>{t('settings.section.overlays')}</h3>
 
-                                    <div className="mt-4 space-y-4" lang="en">
+                                    <div className="mt-4 space-y-4">
                                         <div className={rowClass}>
-                                            <label htmlFor="settings-analysis-show-children" className={labelClass}>Show Children ({shortcutLabels['toggle-children']})</label>
+                                            <label htmlFor="settings-analysis-show-children" className={labelClass}>{t('settings.withShortcut', { label: t('settings.overlay.children'), shortcut: shortcutLabels['toggle-children'] })}</label>
                                             <input
                                                 id="settings-analysis-show-children"
                                                 type="checkbox"
@@ -1304,7 +1316,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         </div>
 
                                         <div className={rowClass}>
-                                            <label htmlFor="settings-analysis-evaluation-dots" className={labelClass}>Evaluation Dots ({shortcutLabels['toggle-eval']})</label>
+                                            <label htmlFor="settings-analysis-evaluation-dots" className={labelClass}>{t('settings.withShortcut', { label: t('settings.overlay.evalDots'), shortcut: shortcutLabels['toggle-eval'] })}</label>
                                             <input
                                                 id="settings-analysis-evaluation-dots"
                                                 type="checkbox"
@@ -1315,7 +1327,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         </div>
 
                                         <div className={rowClass}>
-                                            <label htmlFor="settings-analysis-top-moves" className={labelClass}>Top Moves (Hints) ({shortcutLabels['toggle-hints']})</label>
+                                            <label htmlFor="settings-analysis-top-moves" className={labelClass}>{t('settings.withShortcut', { label: t('settings.overlay.topMoves'), shortcut: shortcutLabels['toggle-hints'] })}</label>
                                             <input
                                                 id="settings-analysis-top-moves"
                                                 type="checkbox"
@@ -1326,7 +1338,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         </div>
 
                                         <div className={rowClass}>
-                                            <label htmlFor="settings-analysis-policy" className={labelClass}>Move Heatmap ({shortcutLabels['toggle-policy']})</label>
+                                            <label htmlFor="settings-analysis-policy" className={labelClass}>{t('settings.withShortcut', { label: t('settings.overlay.heatmap'), shortcut: shortcutLabels['toggle-policy'] })}</label>
                                             <input
                                                 id="settings-analysis-policy"
                                                 type="checkbox"
@@ -1337,7 +1349,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         </div>
 
                                         <div className={rowClass}>
-                                            <label htmlFor="settings-analysis-ownership" className={labelClass}>Ownership (Territory) ({shortcutLabels['toggle-territory']})</label>
+                                            <label htmlFor="settings-analysis-ownership" className={labelClass}>{t('settings.withShortcut', { label: t('settings.overlay.ownership'), shortcut: shortcutLabels['toggle-territory'] })}</label>
                                             <input
                                                 id="settings-analysis-ownership"
                                                 type="checkbox"
@@ -1348,24 +1360,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         </div>
 
                                         <div className="pt-2 border-t border-[var(--ui-border)] space-y-4">
-                                            <h4 className={sectionTitleClass}>KaTrain Hint Labels</h4>
+                                            <h4 className={sectionTitleClass}>{t('settings.hintLabels')}</h4>
 
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                 <div className="space-y-1">
-                                                    <label htmlFor="settings-analysis-evaluation-theme" className="text-[var(--ui-text-muted)] block text-sm">Evaluation Theme</label>
+                                                    <label htmlFor="settings-analysis-evaluation-theme" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.evalTheme')}</label>
                                                     <select
                                                         id="settings-analysis-evaluation-theme"
                                                         value={settings.trainerTheme ?? 'theme:normal'}
                                                         onChange={(e) => updateSettings({ trainerTheme: e.target.value as GameSettings['trainerTheme'] })}
                                                         className={selectClass}
                                                     >
-                                                        <option value="theme:normal">Normal</option>
-                                                        <option value="theme:red-green-colourblind">Red/Green colorblind</option>
+                                                        <option value="theme:normal">{t('settings.evalTheme.normal')}</option>
+                                                        <option value="theme:red-green-colourblind">{t('settings.evalTheme.redGreen')}</option>
                                                     </select>
                                                 </div>
 
                                                 <div className="space-y-1">
-                                                    <label htmlFor="settings-analysis-low-visits-threshold" className="text-[var(--ui-text-muted)] block text-sm">Low Visits Threshold</label>
+                                                    <label htmlFor="settings-analysis-low-visits-threshold" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.lowVisits')}</label>
                                                     <DraftNumberInput
                                                         id="settings-analysis-low-visits-threshold"
                                                         min={1}
@@ -1374,11 +1386,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                         onChange={(e) => updateSettings({ trainerLowVisits: Math.max(1, parseInt(e.target.value || '1', 10)) })}
                                                         className={inputClass}
                                                     />
-                                                    <p className={subtextClass}>Candidates searched fewer times than this are drawn faded: the engine has barely looked at them, so their numbers are rough.</p>
+                                                    <p className={subtextClass}>{t('settings.lowVisits.help')}</p>
                                                 </div>
 
                                                 <div className="space-y-1">
-                                                    <label htmlFor="settings-analysis-primary-label" className="text-[var(--ui-text-muted)] block text-sm">Primary Label</label>
+                                                    <label htmlFor="settings-analysis-primary-label" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.primaryLabel')}</label>
                                                     <select
                                                         id="settings-analysis-primary-label"
                                                         value={settings.trainerTopMovesShow}
@@ -1387,15 +1399,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                     >
                                                         {TOP_MOVE_METRIC_SELECT_OPTIONS.map((o) => (
                                                             <option key={o.value} value={o.value}>
-                                                                {o.label}
+                                                                {t(`metric.top.${o.value}`)}
                                                             </option>
                                                         ))}
                                                     </select>
-                                                    <p className={subtextClass}>The figure written on each top-move hint on the board.</p>
+                                                    <p className={subtextClass}>{t('settings.primaryLabel.help')}</p>
                                                 </div>
 
                                                 <div className="space-y-1">
-                                                    <label htmlFor="settings-analysis-secondary-label" className="text-[var(--ui-text-muted)] block text-sm">Secondary Label</label>
+                                                    <label htmlFor="settings-analysis-secondary-label" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.secondaryLabel')}</label>
                                                     <select
                                                         id="settings-analysis-secondary-label"
                                                         value={settings.trainerTopMovesShowSecondary}
@@ -1406,15 +1418,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                     >
                                                         {TOP_MOVE_METRIC_SELECT_OPTIONS.map((o) => (
                                                             <option key={o.value} value={o.value}>
-                                                                {o.label}
+                                                                {t(`metric.top.${o.value}`)}
                                                             </option>
                                                         ))}
                                                     </select>
-                                                    <p className={subtextClass}>A second, smaller figure under the first on each hint.</p>
+                                                    <p className={subtextClass}>{t('settings.secondaryLabel.help')}</p>
                                                 </div>
 
                                                 <div className="space-y-1">
-                                                    <label htmlFor="settings-analysis-policy-heatmap" className="text-[var(--ui-text-muted)] block text-sm">Heatmap Metric ({shortcutLabels['cycle-policy-metric']})</label>
+                                                    <label htmlFor="settings-analysis-policy-heatmap" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.withShortcut', { label: t('settings.heatmapMetric'), shortcut: shortcutLabels['cycle-policy-metric'] })}</label>
                                                     <select
                                                         id="settings-analysis-policy-heatmap"
                                                         value={settings.analysisPolicyMetric ?? 'policy'}
@@ -1423,7 +1435,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                     >
                                                         {POLICY_HEATMAP_METRIC_SELECT_OPTIONS.map((o) => (
                                                             <option key={o.value} value={o.value}>
-                                                                {o.label}
+                                                                {t(`metric.policy.${o.value}`)}
                                                             </option>
                                                         ))}
                                                     </select>
@@ -1433,8 +1445,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                 <div className={rowClass}>
                                                     <div>
-                                                        <label htmlFor="settings-analysis-extra-precision" className={labelClass}>Extra Precision</label>
-                                                        <p className={subtextClass}>Show points lost to two decimals instead of one.</p>
+                                                        <label htmlFor="settings-analysis-extra-precision" className={labelClass}>{t('settings.extraPrecision')}</label>
+                                                        <p className={subtextClass}>{t('settings.extraPrecision.help')}</p>
                                                     </div>
                                                     <input
                                                         id="settings-analysis-extra-precision"
@@ -1447,8 +1459,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
 
                                                 <div className={rowClass}>
                                                     <div>
-                                                        <label htmlFor="settings-analysis-show-ai-dots" className={labelClass}>Show AI Dots</label>
-                                                        <p className={subtextClass}>Draw the quality dot on moves the AI played, not only on yours.</p>
+                                                        <label htmlFor="settings-analysis-show-ai-dots" className={labelClass}>{t('settings.showAiDots')}</label>
+                                                        <p className={subtextClass}>{t('settings.showAiDots.help')}</p>
                                                     </div>
                                                     <input
                                                         id="settings-analysis-show-ai-dots"
@@ -1463,9 +1475,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                     <label
                                                         htmlFor="settings-analysis-save-analysis"
                                                         className={labelClass}
-                                                        title="Embed KT and KA analysis data when exporting SGF so reviewed games reopen with cached analysis."
+                                                        title={t('settings.saveAnalysis.help')}
                                                     >
-                                                        Save analysis in SGF
+                                                        {t('settings.saveAnalysis')}
                                                     </label>
                                                     <input
                                                         id="settings-analysis-save-analysis"
@@ -1477,7 +1489,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 </div>
 
                                                 <div className={rowClass}>
-                                                    <label htmlFor="settings-analysis-save-sgf-marks" className={labelClass}>Save SGF marks (X / square)</label>
+                                                    <label htmlFor="settings-analysis-save-sgf-marks" className={labelClass}>{t('settings.saveMarks')}</label>
                                                     <input
                                                         id="settings-analysis-save-sgf-marks"
                                                         type="checkbox"
@@ -1490,8 +1502,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
 
                                             <div className={rowClass}>
                                                 <div>
-                                                    <label htmlFor="settings-analysis-lock-ai-details" className={labelClass}>Lock AI details (Play mode)</label>
-                                                    <p className={subtextClass}>In Play mode, hide the engine's move-by-move detail (PV, policy, top move) so a game against the AI is played without it.</p>
+                                                    <label htmlFor="settings-analysis-lock-ai-details" className={labelClass}>{t('settings.lockAi')}</label>
+                                                    <p className={subtextClass}>{t('settings.lockAi.help')}</p>
                                                 </div>
                                                 <input
                                                     id="settings-analysis-lock-ai-details"
@@ -1519,7 +1531,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             const level = isStudentLevel(settings.studentLevel) ? settings.studentLevel : REFERENCE_STUDENT_LEVEL;
                                             return (
                                                 <div className="space-y-2">
-                                                    <label htmlFor="settings-student-level" className="text-[var(--ui-text-muted)] block">Student Level</label>
+                                                    <label htmlFor="settings-student-level" className="text-[var(--ui-text-muted)] block">{t('settings.studentLevel')}</label>
                                                     <select
                                                         id="settings-student-level"
                                                         value={level}
@@ -1529,17 +1541,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                         className={selectClass}
                                                     >
                                                         {STUDENT_LEVELS.map((option) => (
-                                                            <option key={option} value={option}>{formatStudentLevel(option)}</option>
+                                                            <option key={option} value={option}>{formatStudentLevel(option, t.locale)}</option>
                                                         ))}
                                                     </select>
                                                     <p className={subtextClass}>
-                                                        How strictly moves are judged: the eval dots, quality icons, mistake
-                                                        navigation and Game review all scale with it.
-                                                        {mistakeFloor !== null && blunderFloor !== null && (
-                                                            <> At {formatStudentLevel(level)} a mistake gives up {formatEvalThreshold(mistakeFloor)}+ points and a blunder {formatEvalThreshold(blunderFloor)}+.</>
-                                                        )}
-                                                        {studentLevelScale(level) !== 1 && (
-                                                            <> The point values below are for {formatStudentLevel(REFERENCE_STUDENT_LEVEL)}.</>
+                                                        {t.sentences(
+                                                            t('settings.studentLevel.help'),
+                                                            mistakeFloor !== null && blunderFloor !== null &&
+                                                                t('settings.studentLevel.bands', {
+                                                                    level: formatStudentLevel(level, t.locale),
+                                                                    mistake: formatEvalThreshold(mistakeFloor),
+                                                                    blunder: formatEvalThreshold(blunderFloor),
+                                                                }),
+                                                            studentLevelScale(level) !== 1 &&
+                                                                t('settings.studentLevel.reference', {
+                                                                    level: formatStudentLevel(REFERENCE_STUDENT_LEVEL, t.locale),
+                                                                })
                                                         )}
                                                     </p>
                                                 </div>
@@ -1547,7 +1564,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         })()}
 
                                         <div className="space-y-2">
-                                            <label htmlFor="settings-analysis-last-n-eval-dots" className="text-[var(--ui-text-muted)] block">Show Last N Eval Dots</label>
+                                            <label htmlFor="settings-analysis-last-n-eval-dots" className="text-[var(--ui-text-muted)] block">{t('settings.lastDots')}</label>
                                             <div className="flex items-center gap-2">
                                                 <input
                                                     id="settings-analysis-last-n-eval-dots"
@@ -1561,12 +1578,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 <span className="text-[var(--ui-text)] font-mono w-8 text-right">{settings.showLastNMistakes}</span>
                                             </div>
                                             <p className={subtextClass}>
-                                                Shows KaTrain-style colored dots on the last {settings.showLastNMistakes} moves.
+                                                {t.plural('settings.lastDots.help', settings.showLastNMistakes, { count: settings.showLastNMistakes })}
                                             </p>
                                         </div>
 
                                         <div className="space-y-2">
-                                            <label htmlFor="settings-analysis-mistake-threshold" className="text-[var(--ui-text-muted)] block">Mistake Threshold (Points)</label>
+                                            <label htmlFor="settings-analysis-mistake-threshold" className="text-[var(--ui-text-muted)] block">{t('settings.mistakeThreshold')}</label>
                                             <div className="flex items-center gap-2">
                                                 <input
                                                     id="settings-analysis-mistake-threshold"
@@ -1581,9 +1598,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 <span className="text-[var(--ui-text)] font-mono w-10 text-right">{(settings.mistakeThreshold ?? 3.0).toFixed(1)}</span>
                                             </div>
                                             <p className={subtextClass}>
-                                                Minimum points lost to consider a move a mistake for navigation.
-                                                {getEffectiveMistakeThreshold(settings) !== (settings.mistakeThreshold ?? 3.0) && (
-                                                    <> At your level that is {formatEvalThreshold(getEffectiveMistakeThreshold(settings))}.</>
+                                                {t.sentences(
+                                                    t('settings.mistakeThreshold.help'),
+                                                    getEffectiveMistakeThreshold(settings) !== (settings.mistakeThreshold ?? 3.0) &&
+                                                        t('settings.mistakeThreshold.atLevel', {
+                                                            points: formatEvalThreshold(getEffectiveMistakeThreshold(settings)),
+                                                        })
                                                 )}
                                             </p>
                                         </div>
@@ -1594,8 +1614,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                 <div className={sectionClass}>  
                                     <h3 className={sectionTitleClass}>{t('settings.section.teach')}</h3>
                                     <p className={`${subtextClass} mt-2`}>
-                                        KaTrain-style auto-undo after analysis based on points lost. Values &lt; 1 are treated as a probability; values ≥ 1 are
-                                        treated as a max variation count.
+                                        {t('settings.teach.help')}
                                     </p>
 
                                     <div className="mt-4 space-y-3">
@@ -1617,12 +1636,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                         look-alike fields on a phone, with the row number only in
                                                         screen-reader text. */}
                                                     <div className="col-span-full text-xs font-semibold ui-text-muted" aria-hidden="true">
-                                                        Band {i + 1} · from {thr} points lost
+                                                        {t('settings.teach.band', { band: i + 1, points: thr })}
                                                     </div>
                                                     <div className="space-y-1">
                                                         <label htmlFor={`settings-teach-threshold-${i}`} className="text-[var(--ui-text-muted)] block text-xs">
-                                                            ≥ Threshold
-                                                            <span className="sr-only"> row {i + 1}</span>
+                                                            {t('settings.teach.threshold')}
+                                                            <span className="sr-only"> {t('settings.teach.row', { row: i + 1 })}</span>
                                                         </label>
                                                         <DraftNumberInput
                                                             id={`settings-teach-threshold-${i}`}
@@ -1639,8 +1658,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                     </div>
                                                     <div className="space-y-1">
                                                         <label htmlFor={`settings-teach-undo-${i}`} className="text-[var(--ui-text-muted)] block text-xs">
-                                                            Undo
-                                                            <span className="sr-only"> row {i + 1}</span>
+                                                            {t('settings.teach.undo')}
+                                                            <span className="sr-only"> {t('settings.teach.row', { row: i + 1 })}</span>
                                                         </label>
                                                         <DraftNumberInput
                                                             id={`settings-teach-undo-${i}`}
@@ -1658,8 +1677,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                     </div>
                                                     <div className="flex items-center justify-between gap-3">
                                                         <label htmlFor={`settings-teach-show-dots-${i}`} className="text-[var(--ui-text-muted)] text-xs">
-                                                            Show dots
-                                                            <span className="sr-only"> row {i + 1}</span>
+                                                            {t('settings.teach.showDots')}
+                                                            <span className="sr-only"> {t('settings.teach.row', { row: i + 1 })}</span>
                                                         </label>
                                                         <input
                                                             id={`settings-teach-show-dots-${i}`}
@@ -1677,8 +1696,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                     </div>
                                                     <div className="flex items-center justify-between gap-3">
                                                         <label htmlFor={`settings-teach-save-sgf-${i}`} className="text-[var(--ui-text-muted)] text-xs">
-                                                            Save SGF
-                                                            <span className="sr-only"> row {i + 1}</span>
+                                                            {t('settings.teach.saveSgf')}
+                                                            <span className="sr-only"> {t('settings.teach.row', { row: i + 1 })}</span>
                                                         </label>
                                                         <input
                                                             id={`settings-teach-save-sgf-${i}`}
@@ -1699,7 +1718,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         })}
 
                                         <p className={subtextClass}>
-                                            Matches KaTrain’s teacher config: thresholds define dot color classes; “Save SGF” controls auto-feedback comments.
+                                            {t('settings.teach.footer')}
                                         </p>
                                     </div>  
                                 </div>
@@ -1718,55 +1737,55 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                     <h3 className={sectionTitleClass}>{t('settings.section.ai')}</h3>
 
                                     <div className="mt-4 space-y-2">
-                                        <label htmlFor="settings-ai-strategy" className="text-[var(--ui-text-muted)] block">Strategy</label>
+                                        <label htmlFor="settings-ai-strategy" className="text-[var(--ui-text-muted)] block">{t('ai.strategy')}</label>
                                         <select
                                             id="settings-ai-strategy"
                                             value={settings.aiStrategy}
                                             onChange={(e) => updateSettings({ aiStrategy: e.target.value as GameSettings['aiStrategy'] })}
                                             className={selectClass}
                                         >
-                                            <option value="default">Default (engine top move)</option>
-                                            <option value="human">Human (KataGo human net)</option>
-                                            <option value="handicap">KataHandicap (KaTrain)</option>
-                                            <option value="antimirror">KataAntiMirror (KaTrain)</option>
-                                            <option value="rank">Rank (KaTrain)</option>
-                                            <option value="simple">Simple Ownership (KaTrain)</option>
-                                            <option value="settle">Settle Stones (KaTrain)</option>
-                                            <option value="scoreloss">ScoreLoss (weaker)</option>
-                                            <option value="policy">Policy</option>
-                                            <option value="weighted">Policy Weighted</option>
-                                            <option value="jigo">Jigo (KaTrain)</option>
-                                            <option value="pick">Pick (KaTrain)</option>
-                                            <option value="local">Local (KaTrain)</option>
-                                            <option value="tenuki">Tenuki (KaTrain)</option>
-                                            <option value="territory">Territory (KaTrain)</option>
-                                            <option value="influence">Influence (KaTrain)</option>
+                                            <option value="default">{t('ai.strategy.default')}</option>
+                                            <option value="human">{t('ai.strategy.human')}</option>
+                                            <option value="handicap">{t('ai.strategy.handicap')}</option>
+                                            <option value="antimirror">{t('ai.strategy.antimirror')}</option>
+                                            <option value="rank">{t('ai.strategy.rank')}</option>
+                                            <option value="simple">{t('ai.strategy.simple')}</option>
+                                            <option value="settle">{t('ai.strategy.settle')}</option>
+                                            <option value="scoreloss">{t('ai.strategy.scoreloss')}</option>
+                                            <option value="policy">{t('ai.strategy.policy')}</option>
+                                            <option value="weighted">{t('ai.strategy.weighted')}</option>
+                                            <option value="jigo">{t('ai.strategy.jigo')}</option>
+                                            <option value="pick">{t('ai.strategy.pick')}</option>
+                                            <option value="local">{t('ai.strategy.local')}</option>
+                                            <option value="tenuki">{t('ai.strategy.tenuki')}</option>
+                                            <option value="territory">{t('ai.strategy.territory')}</option>
+                                            <option value="influence">{t('ai.strategy.influence')}</option>
                                         </select>
                                     </div>
 
                                     <div className="mt-2 flex items-center justify-between gap-3 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2">
-                                        <span className="text-sm text-[var(--ui-text-muted)]">Estimated strength</span>
+                                        <span className="text-sm text-[var(--ui-text-muted)]">{t('settings.estimatedStrength')}</span>
                                         <span
                                             className="text-sm font-semibold text-[var(--ui-text)]"
                                             data-ai-strength={aiStrength.label ?? 'none'}
-                                            title={describeAiStrength(aiStrength)}
+                                            title={describeAiStrength(aiStrength, t.locale)}
                                         >
-                                            {aiStrength.label ?? '—'}
+                                            {formatAiStrengthLabel(aiStrength, t.locale) ?? '—'}
                                         </span>
                                     </div>
                                     {/* A calibrated rank is already the row above; the sentence
                                         only adds something for full strength, imitation, or none. */}
                                     {(!aiStrength.calibrated || aiStrength.imitates || !aiStrength.label) && (
-                                        <p className={subtextClass}>{describeAiStrength(aiStrength)}</p>
+                                        <p className={subtextClass}>{describeAiStrength(aiStrength, t.locale)}</p>
                                     )}
 
                                     {isPolicyOnlyAiStrategy(settings.aiStrategy) ? (
                                         <p className={`${subtextClass} mt-2`} data-ai-budget="policy">
-                                            Plays from the network’s policy: one evaluation per move, no search, so it answers at once.
+                                            {t('settings.ai.policyOnly')}
                                         </p>
                                     ) : (
                                         <div className="mt-3 space-y-1">
-                                            <label htmlFor="settings-ai-think-time" className="text-[var(--ui-text-muted)] block text-sm">Think time</label>
+                                            <label htmlFor="settings-ai-think-time" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.thinkTime')}</label>
                                             <select
                                                 id="settings-ai-think-time"
                                                 value={AI_THINK_TIME_OPTIONS_MS.includes(settings.aiThinkTimeMs as (typeof AI_THINK_TIME_OPTIONS_MS)[number]) ? settings.aiThinkTimeMs : 0}
@@ -1776,13 +1795,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 {AI_THINK_TIME_OPTIONS_MS.map((ms) => (
                                                     <option key={ms} value={ms}>
                                                         {ms === 0
-                                                            ? `Automatic (${formatThinkTime(automaticAiThinkTimeMs({ engineSource: settings.engineSource, backend: engineBackend }))} on this engine)`
-                                                            : `${formatThinkTime(ms)} per move`}
+                                                            ? t('settings.thinkTime.automatic', {
+                                                                  time: formatThinkTime(automaticAiThinkTimeMs({ engineSource: settings.engineSource, backend: engineBackend })),
+                                                              })
+                                                            : t('settings.thinkTime.perMove', { time: formatThinkTime(ms) })}
                                                     </option>
                                                 ))}
                                             </select>
                                             <p className={subtextClass}>
-                                                How long this AI searches before each move, up to the Visits limit below. Separate from analysis, so a quick opponent does not mean shallow analysis.
+                                                {t('settings.thinkTime.help')}
                                             </p>
                                         </div>
                                     )}
@@ -1790,12 +1811,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                     {settings.aiStrategy === 'handicap' && (
                                         <div className="mt-3 space-y-3">
                                             <p className={subtextClass}>
-                                                Full-strength KataGo reading the board as if one side had more search, so it keeps
-                                                pressing in a handicap game instead of settling for a decided result.
+                                                {t('settings.ai.handicap.help')}
                                             </p>
                                             <div className="flex items-center justify-between gap-3">
                                                 <label htmlFor="settings-ai-handicap-automatic" className={labelClass}>
-                                                    Set automatically from handicap
+                                                    {t('settings.ai.handicap.automatic')}
                                                 </label>
                                                 <input
                                                     id="settings-ai-handicap-automatic"
@@ -1808,7 +1828,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             {settings.aiHandicapAutomatic === false ? (
                                                 <div className="space-y-1">
                                                     <label htmlFor="settings-ai-handicap-pda" className="text-[var(--ui-text-muted)] block text-sm">
-                                                        Search advantage
+                                                        {t('settings.ai.handicap.pda')}
                                                     </label>
                                                     <DraftNumberInput
                                                         id="settings-ai-handicap-pda"
@@ -1820,13 +1840,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                         className={inputClass}
                                                     />
                                                     <p className={subtextClass}>
-                                                        {describeHandicapPda(clampHandicapPda(settings.aiHandicapPda ?? 0))}
+                                                        {describeHandicapPda(clampHandicapPda(settings.aiHandicapPda ?? 0), t.locale)}
                                                     </p>
                                                 </div>
                                             ) : (
                                                 <p className={subtextClass}>
                                                     {describeHandicapPda(
-                                                        automaticHandicapPda({ handicapStones: handicapStoneCount, komi })
+                                                        automaticHandicapPda({ handicapStones: handicapStoneCount, komi }),
+                                                        t.locale
                                                     )}
                                                 </p>
                                             )}
@@ -1835,15 +1856,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
 
                                     {settings.aiStrategy === 'antimirror' && (
                                         <p className={`${subtextClass} mt-3`}>
-                                            Watches for mirror go and breaks the symmetry when it sees it — taking the centre
-                                            point, or leaning on an opponent stone already sitting there. Plays its normal game
-                                            otherwise.
+                                            {t('settings.ai.antimirror.help')}
                                         </p>
                                     )}
 
                                     {settings.aiStrategy === 'rank' && (
                                         <div className="mt-3 space-y-1">
-                                            <label htmlFor="settings-ai-rank-kyu" className="text-[var(--ui-text-muted)] block text-sm">Kyu Rank</label>
+                                            <label htmlFor="settings-ai-rank-kyu" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.ai.kyuRank')}</label>
                                             <DraftNumberInput
                                                 id="settings-ai-rank-kyu"
                                                 step={0.5}
@@ -1852,14 +1871,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 className={inputClass}
                                             />
                                             <p className={subtextClass}>
-                                                KaTrain’s calibrated rank-based policy picking (e.g. 4 = 4k, 0 = 1d, -3 = 4d).
+                                                {t('settings.ai.rank.help')}
                                             </p>
                                         </div>
                                     )}
 
                                     {settings.aiStrategy === 'scoreloss' && (
                                         <div className="mt-3 space-y-1">
-                                            <label htmlFor="settings-ai-scoreloss-strength" className="text-[var(--ui-text-muted)] block text-sm">Strength (c)</label>
+                                            <label htmlFor="settings-ai-scoreloss-strength" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.scoreLossStrength')}</label>
                                             <DraftNumberInput
                                                 id="settings-ai-scoreloss-strength"
                                                 min={0}
@@ -1869,14 +1888,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 className={inputClass}
                                             />
                                             <p className={subtextClass}>
-                                                Higher = plays closer to best move; lower = more random among worse moves.
+                                                {t('settings.ai.scoreloss.help')}
                                             </p>
                                         </div>
                                     )}
 
                                     {settings.aiStrategy === 'jigo' && (
                                         <div className="mt-3 space-y-1">
-                                            <label htmlFor="settings-ai-jigo-target-score" className="text-[var(--ui-text-muted)] block text-sm">Target Score</label>
+                                            <label htmlFor="settings-ai-jigo-target-score" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.targetScore')}</label>
                                             <DraftNumberInput
                                                 id="settings-ai-jigo-target-score"
                                                 step={0.1}
@@ -1885,7 +1904,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 className={inputClass}
                                             />
                                             <p className={subtextClass}>
-                                                Chooses the move whose <span className="font-mono">scoreLead</span> is closest to this (for the side to play).
+                                                {monoTokens(t('settings.ai.jigo.help', { lead: 'scoreLead' }), ['scoreLead'])}
                                             </p>
                                         </div>
                                     )}
@@ -1893,7 +1912,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                     {(settings.aiStrategy === 'simple' || settings.aiStrategy === 'settle') && (
                                         <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-ownership-max-points-lost" className="text-[var(--ui-text-muted)] block text-sm">Max Pt Lost</label>
+                                                <label htmlFor="settings-ai-ownership-max-points-lost" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.maxPointsLost')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-ownership-max-points-lost"
                                                     min={0}
@@ -1904,7 +1923,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-ownership-settled-weight" className="text-[var(--ui-text-muted)] block text-sm">Settled Wt</label>
+                                                <label htmlFor="settings-ai-ownership-settled-weight" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.settledWeight')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-ownership-settled-weight"
                                                     min={0}
@@ -1915,7 +1934,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-ownership-opponent-factor" className="text-[var(--ui-text-muted)] block text-sm">Opp Fac</label>
+                                                <label htmlFor="settings-ai-ownership-opponent-factor" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.opponentFactor')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-ownership-opponent-factor"
                                                     min={0}
@@ -1926,7 +1945,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-ownership-min-visits" className="text-[var(--ui-text-muted)] block text-sm">Min Visits</label>
+                                                <label htmlFor="settings-ai-ownership-min-visits" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.minVisits')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-ownership-min-visits"
                                                     min={0}
@@ -1937,7 +1956,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-ownership-attach-penalty" className="text-[var(--ui-text-muted)] block text-sm">Attach Pen</label>
+                                                <label htmlFor="settings-ai-ownership-attach-penalty" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.attachPenalty')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-ownership-attach-penalty"
                                                     min={0}
@@ -1948,7 +1967,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-ownership-tenuki-penalty" className="text-[var(--ui-text-muted)] block text-sm">Tenuki Pen</label>
+                                                <label htmlFor="settings-ai-ownership-tenuki-penalty" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.tenukiPenalty')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-ownership-tenuki-penalty"
                                                     min={0}
@@ -1959,14 +1978,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className={`col-span-1 sm:col-span-2 lg:col-span-3 ${subtextClass}`}>
-                                                KaTrain {settings.aiStrategy}: uses per-move ownership (slower) to favor “settled” outcomes.
+                                                {t('settings.ai.ownership.help', { strategy: settings.aiStrategy })}
                                             </div>
                                         </div>
                                     )}
 
                                     {settings.aiStrategy === 'policy' && (
                                         <div className="mt-3 space-y-1">
-                                            <label htmlFor="settings-ai-policy-opening-moves" className="text-[var(--ui-text-muted)] block text-sm">Opening Moves</label>
+                                            <label htmlFor="settings-ai-policy-opening-moves" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.openingMoves')}</label>
                                             <DraftNumberInput
                                                 id="settings-ai-policy-opening-moves"
                                                 min={0}
@@ -1976,7 +1995,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 className={inputClass}
                                             />
                                             <p className={subtextClass}>
-                                                For the first N moves, uses weighted policy sampling (KaTrain-like).
+                                                {t('settings.ai.policy.help')}
                                             </p>
                                         </div>
                                     )}
@@ -1984,7 +2003,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                     {settings.aiStrategy === 'weighted' && (
                                         <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-weighted-override" className="text-[var(--ui-text-muted)] block text-sm">Override</label>
+                                                <label htmlFor="settings-ai-weighted-override" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.override')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-weighted-override"
                                                     min={0}
@@ -1996,7 +2015,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-weighted-weaken" className="text-[var(--ui-text-muted)] block text-sm">Weaken</label>
+                                                <label htmlFor="settings-ai-weighted-weaken" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.weaken')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-weighted-weaken"
                                                     min={0.01}
@@ -2007,7 +2026,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-weighted-lower" className="text-[var(--ui-text-muted)] block text-sm">Lower</label>
+                                                <label htmlFor="settings-ai-weighted-lower" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.lower')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-weighted-lower"
                                                     min={0}
@@ -2018,7 +2037,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className={`col-span-1 sm:col-span-2 lg:col-span-3 ${subtextClass}`}>
-                                                Samples moves with probability proportional to <span className="font-mono">policy^(1/weaken)</span> above <span className="font-mono">lower</span>, unless the top policy move exceeds <span className="font-mono">override</span>.
+                                                {monoTokens(
+                                                    t('settings.ai.weighted.help', { formula: 'policy^(1/weaken)', lower: 'lower', override: 'override' }),
+                                                    ['policy^(1/weaken)', 'lower', 'override']
+                                                )}
                                             </div>
                                         </div>
                                     )}
@@ -2026,7 +2048,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                     {settings.aiStrategy === 'pick' && (
                                         <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-pick-override" className="text-[var(--ui-text-muted)] block text-sm">Override</label>
+                                                <label htmlFor="settings-ai-pick-override" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.override')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-pick-override"
                                                     min={0}
@@ -2038,7 +2060,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-pick-n" className="text-[var(--ui-text-muted)] block text-sm">Pick N</label>
+                                                <label htmlFor="settings-ai-pick-n" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.pickN')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-pick-n"
                                                     min={0}
@@ -2049,7 +2071,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-pick-frac" className="text-[var(--ui-text-muted)] block text-sm">Pick Frac</label>
+                                                <label htmlFor="settings-ai-pick-frac" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.pickFrac')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-pick-frac"
                                                     min={0}
@@ -2061,7 +2083,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className={`col-span-1 sm:col-span-2 lg:col-span-3 ${subtextClass}`}>
-                                                KaTrain pick-based policy: sample <span className="font-mono">pick_frac*legal + pick_n</span> moves uniformly, then play the best policy among them.
+                                                {monoTokens(t('settings.ai.pick.help', { formula: 'pick_frac*legal + pick_n' }), ['pick_frac*legal + pick_n'])}
                                             </div>
                                         </div>
                                     )}
@@ -2069,7 +2091,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                     {settings.aiStrategy === 'local' && (
                                         <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-local-override" className="text-[var(--ui-text-muted)] block text-sm">Override</label>
+                                                <label htmlFor="settings-ai-local-override" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.override')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-local-override"
                                                     min={0}
@@ -2081,7 +2103,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-local-stddev" className="text-[var(--ui-text-muted)] block text-sm">Stddev</label>
+                                                <label htmlFor="settings-ai-local-stddev" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.stddev')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-local-stddev"
                                                     min={0.1}
@@ -2092,7 +2114,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-local-endgame" className="text-[var(--ui-text-muted)] block text-sm">Endgame</label>
+                                                <label htmlFor="settings-ai-local-endgame" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.endgame')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-local-endgame"
                                                     min={0}
@@ -2104,7 +2126,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-local-pick-n" className="text-[var(--ui-text-muted)] block text-sm">Pick N</label>
+                                                <label htmlFor="settings-ai-local-pick-n" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.pickN')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-local-pick-n"
                                                     min={0}
@@ -2115,7 +2137,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-local-pick-frac" className="text-[var(--ui-text-muted)] block text-sm">Pick Frac</label>
+                                                <label htmlFor="settings-ai-local-pick-frac" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.pickFrac')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-local-pick-frac"
                                                     min={0}
@@ -2127,7 +2149,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className={`col-span-1 sm:col-span-2 lg:col-span-3 ${subtextClass}`}>
-                                                KaTrain local: weights sampling by a Gaussian around the previous move (then picks the best policy among sampled moves).
+                                                {t('settings.ai.local.help')}
                                             </div>
                                         </div>
                                     )}
@@ -2135,7 +2157,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                     {settings.aiStrategy === 'tenuki' && (
                                         <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-tenuki-override" className="text-[var(--ui-text-muted)] block text-sm">Override</label>
+                                                <label htmlFor="settings-ai-tenuki-override" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.override')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-tenuki-override"
                                                     min={0}
@@ -2147,7 +2169,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-tenuki-stddev" className="text-[var(--ui-text-muted)] block text-sm">Stddev</label>
+                                                <label htmlFor="settings-ai-tenuki-stddev" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.stddev')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-tenuki-stddev"
                                                     min={0.1}
@@ -2158,7 +2180,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-tenuki-endgame" className="text-[var(--ui-text-muted)] block text-sm">Endgame</label>
+                                                <label htmlFor="settings-ai-tenuki-endgame" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.endgame')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-tenuki-endgame"
                                                     min={0}
@@ -2170,7 +2192,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-tenuki-pick-n" className="text-[var(--ui-text-muted)] block text-sm">Pick N</label>
+                                                <label htmlFor="settings-ai-tenuki-pick-n" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.pickN')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-tenuki-pick-n"
                                                     min={0}
@@ -2181,7 +2203,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-tenuki-pick-frac" className="text-[var(--ui-text-muted)] block text-sm">Pick Frac</label>
+                                                <label htmlFor="settings-ai-tenuki-pick-frac" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.pickFrac')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-tenuki-pick-frac"
                                                     min={0}
@@ -2193,7 +2215,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className={`col-span-1 sm:col-span-2 lg:col-span-3 ${subtextClass}`}>
-                                                KaTrain tenuki: weights sampling by <span className="font-mono">1 - Gaussian</span> around the previous move (prefers far away).
+                                                {monoTokens(t('settings.ai.tenuki.help', { formula: '1 - Gaussian' }), ['1 - Gaussian'])}
                                             </div>
                                         </div>
                                     )}
@@ -2201,7 +2223,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                     {(settings.aiStrategy === 'influence' || settings.aiStrategy === 'territory') && (
                                         <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-edge-override" className="text-[var(--ui-text-muted)] block text-sm">Override</label>
+                                                <label htmlFor="settings-ai-edge-override" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.override')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-edge-override"
                                                     min={0}
@@ -2216,7 +2238,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-edge-threshold" className="text-[var(--ui-text-muted)] block text-sm">Threshold</label>
+                                                <label htmlFor="settings-ai-edge-threshold" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.threshold')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-edge-threshold"
                                                     min={0}
@@ -2230,7 +2252,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-edge-line-weight" className="text-[var(--ui-text-muted)] block text-sm">Line Wt</label>
+                                                <label htmlFor="settings-ai-edge-line-weight" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.lineWeight')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-edge-line-weight"
                                                     min={0}
@@ -2244,7 +2266,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-edge-pick-n" className="text-[var(--ui-text-muted)] block text-sm">Pick N</label>
+                                                <label htmlFor="settings-ai-edge-pick-n" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.pickN')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-edge-pick-n"
                                                     min={0}
@@ -2258,7 +2280,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-edge-pick-frac" className="text-[var(--ui-text-muted)] block text-sm">Pick Frac</label>
+                                                <label htmlFor="settings-ai-edge-pick-frac" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.pickFrac')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-edge-pick-frac"
                                                     min={0}
@@ -2273,7 +2295,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-edge-endgame" className="text-[var(--ui-text-muted)] block text-sm">Endgame</label>
+                                                <label htmlFor="settings-ai-edge-endgame" className="text-[var(--ui-text-muted)] block text-sm">{t('ai.param.endgame')}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-edge-endgame"
                                                     min={0}
@@ -2288,7 +2310,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className={`col-span-1 sm:col-span-2 lg:col-span-3 ${subtextClass}`}>
-                                                KaTrain {settings.aiStrategy}: distance-from-edge weights with <span className="font-mono">threshold</span> and <span className="font-mono">line_weight</span>.
+                                                {monoTokens(
+                                                    t('settings.ai.edge.help', { strategy: settings.aiStrategy, threshold: 'threshold', lineWeight: 'line_weight' }),
+                                                    ['threshold', 'line_weight']
+                                                )}
                                             </div>
                                         </div>
                                     )}
@@ -2296,10 +2321,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                 {/* Human SL Section */}
                                 <div className={sectionClass}>
                                     <h3 className={sectionTitleClass}>{t('settings.section.human')}</h3>
-                                    <div className="mt-4 space-y-4" lang="en">
+                                    <div className="mt-4 space-y-4">
                                         <div className={rowClass}>
                                             <label htmlFor="settings-human-sl-enabled" className={labelClass}>
-                                                Show what a human would play
+                                                {t('settings.human.enable')}
                                             </label>
                                             <input
                                                 id="settings-human-sl-enabled"
@@ -2310,16 +2335,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             />
                                         </div>
                                         <p className={subtextClass}>
-                                            KataGo's human network predicts the move a player of a given rank would make, rather
-                                            than the best move. It is a second set of weights ({KATAGO_HUMAN_MODEL_SIZE}) downloaded
-                                            on first use, and it never changes the analysis itself.
+                                            {t('settings.human.help', { size: KATAGO_HUMAN_MODEL_SIZE })}
                                         </p>
 
                                         {settings.humanSlEnabled || settings.aiStrategy === 'human' ? (
                                             <>
                                                 <div className="space-y-2">
                                                     <label htmlFor="settings-human-sl-profile" className="text-[var(--ui-text-muted)] block">
-                                                        Player profile
+                                                        {t('settings.human.profile')}
                                                     </label>
                                                     <select
                                                         id="settings-human-sl-profile"
@@ -2329,7 +2352,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                     >
                                                         {humanProfileOptions(KATAGO_HUMAN_PROFILES, settings.humanSlProfile).map((profile) => (
                                                             <option key={profile} value={profile}>
-                                                                {describeHumanProfile(profile)}
+                                                                {describeHumanProfile(profile, t.locale)}
                                                             </option>
                                                         ))}
                                                     </select>
@@ -2338,7 +2361,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 {settings.aiStrategy === 'human' ? (
                                                     <div className="space-y-2">
                                                         <label htmlFor="settings-human-sl-bot-style" className="text-[var(--ui-text-muted)] block">
-                                                            Opponent plays
+                                                            {t('settings.human.botStyle')}
                                                         </label>
                                                         <select
                                                             id="settings-human-sl-bot-style"
@@ -2350,13 +2373,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                             }
                                                             className={selectClass}
                                                         >
-                                                            <option value="imitate">Like the rank, mistakes and all</option>
-                                                            <option value="search">Human shapes, backed by the search</option>
+                                                            <option value="imitate">{t('settings.human.botStyle.imitate')}</option>
+                                                            <option value="search">{t('settings.human.botStyle.search')}</option>
                                                         </select>
                                                         <p className={subtextClass}>
-                                                            KataGo ships both: the first imitates the profile faithfully, the second
-                                                            keeps the human's choice of moves but lets the search steer away from the
-                                                            bad ones, which plays a good deal stronger than the rank.
+                                                            {t('settings.human.botStyle.help')}
                                                         </p>
                                                     </div>
                                                 ) : null}
@@ -2365,7 +2386,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                     <div className="space-y-2">
                                                         <div className={rowClass}>
                                                             <label htmlFor="settings-human-sl-adaptive" className={labelClass}>
-                                                                Adjust the rank after each game
+                                                                {t('settings.human.adaptive')}
                                                             </label>
                                                             <input
                                                                 id="settings-human-sl-adaptive"
@@ -2376,16 +2397,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                             />
                                                         </div>
                                                         <p className={subtextClass}>
-                                                            When you finish a game against it, the bot moves one rank up if you won and
-                                                            one down if you lost, so it settles where you win about half your games.
-                                                            Pre-AlphaGo and pro-year profiles stay as they are.
+                                                            {t('settings.human.adaptive.help')}
                                                         </p>
                                                     </div>
                                                 ) : null}
 
                                                 <div className="space-y-2">
                                                     <label htmlFor="settings-human-sl-source" className="text-[var(--ui-text-muted)] block">
-                                                        Policy overlay shows
+                                                        {t('settings.human.policySource')}
                                                     </label>
                                                     <select
                                                         id="settings-human-sl-source"
@@ -2397,14 +2416,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                         }
                                                         className={selectClass}
                                                     >
-                                                        <option value="engine">Engine policy</option>
-                                                        <option value="human">Human policy</option>
+                                                        <option value="engine">{t('settings.human.policySource.engine')}</option>
+                                                        <option value="human">{t('settings.human.policySource.human')}</option>
                                                     </select>
                                                 </div>
 
                                                 <div className="space-y-2">
                                                     <label htmlFor="settings-human-sl-url" className="text-[var(--ui-text-muted)] block">
-                                                        Human model URL
+                                                        {t('settings.human.url')}
                                                     </label>
                                                     <input
                                                         id="settings-human-sl-url"
@@ -2415,9 +2434,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                         placeholder={KATAGO_HUMAN_MODEL_URL}
                                                     />
                                                     <p className={subtextClass}>
-                                                        The official download does not allow cross-origin fetches, so either host the
-                                                        file yourself, put it under <span className="font-mono">{publicUrl('models/')}</span>,
-                                                        or load it from disk below.
+                                                        {monoTokens(t('settings.human.urlHelp', { path: publicUrl('models/') }), [publicUrl('models/')])}
                                                     </p>
                                                     <div className="flex flex-wrap items-center gap-2">
                                                         <button
@@ -2425,11 +2442,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                             className={pillButtonClass}
                                                             onClick={() => humanModelUploadInputRef.current?.click()}
                                                         >
-                                                            Load Human Weights
+                                                            {t('settings.human.load')}
                                                         </button>
                                                         {humanModelFileName ? (
                                                             <button type="button" className={pillButtonClass} onClick={handleClearHumanUpload}>
-                                                                Clear
+                                                                {t('settings.human.clear')}
                                                             </button>
                                                         ) : null}
                                                         <input
@@ -2442,7 +2459,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                     </div>
                                                     {humanModelFileName ? (
                                                         <p className={subtextClass}>
-                                                            Using <span className="font-mono">{humanModelFileName}</span> for this session only.
+                                                            {monoTokens(t('settings.human.sessionFile', { name: humanModelFileName }), [humanModelFileName])}
                                                         </p>
                                                     ) : null}
                                                     {humanModelError ? (
@@ -2480,7 +2497,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                     </div>
 
                                     <div className="mt-4 space-y-2">
-                                        <label htmlFor="settings-katago-model-url" className="text-[var(--ui-text-muted)] block">Model URL</label>
+                                        <label htmlFor="settings-katago-model-url" className="text-[var(--ui-text-muted)] block">{t('settings.model.url')}</label>
                                         <input
                                             id="settings-katago-model-url"
                                             type="text"
@@ -2490,17 +2507,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             placeholder={SMALL_MODEL_URL}
                                         />
                                         <p className={subtextClass}>
-                                            Use a local path under <span className="font-mono">{publicUrl('models/')}</span> or a full URL (must allow CORS).
+                                            {monoTokens(t('settings.model.urlHelp', { path: publicUrl('models/') }), [publicUrl('models/')])}
                                         </p>
                                         <div className="space-y-1">
-                                            <div className="text-xs text-[var(--ui-text-faint)]">Upload weights (.bin.gz)</div>
+                                            <div className="text-xs text-[var(--ui-text-faint)]">{t('settings.model.uploadHeading')}</div>
                                             <div className="flex flex-wrap gap-2">
                                                 <button
                                                     type="button"
                                                     className={pillButtonClass}
                                                     onClick={() => modelUploadInputRef.current?.click()}
                                                 >
-                                                    Upload Weights
+                                                    {t('settings.model.upload')}
                                                 </button>
                                                 {isUploadedModel ? (
                                                     <button
@@ -2508,7 +2525,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                         className={pillButtonClass}
                                                         onClick={handleClearUpload}
                                                     >
-                                                        Clear Upload
+                                                        {t('settings.model.clearUpload')}
                                                     </button>
                                                 ) : null}
                                             </div>
@@ -2524,14 +2541,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                     className="rounded-lg border border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] px-3 py-2 text-xs text-[var(--ui-text)]"
                                                     data-katago-uploaded-model-summary="true"
                                                 >
-                                                    <div className="font-semibold">Active browser upload</div>
+                                                    <div className="font-semibold">{t('settings.model.activeUpload')}</div>
                                                     <div className="mt-1 min-w-0 truncate font-mono">
-                                                        {uploadedModelInfo?.name ?? 'Uploaded weights'}
+                                                        {uploadedModelInfo?.name ?? t('settings.model.uploadedDefault')}
                                                     </div>
                                                     <div className="mt-1 text-[var(--ui-text-muted)]">
                                                         {uploadedModelInfo
-                                                            ? `${formatUploadedModelSize(uploadedModelInfo.size)}${uploadedModelSavedLabel ? ` / saved ${uploadedModelSavedLabel}` : ''}`
-                                                            : 'Saved in this browser and restored after reload.'}
+                                                            ? `${formatUploadedModelSize(uploadedModelInfo.size)}${uploadedModelSavedLabel ? ` / ${t('settings.model.savedOn', { date: uploadedModelSavedLabel })}` : ''}`
+                                                            : t('settings.model.savedHere')}
                                                     </div>
                                                 </div>
                                             ) : null}
@@ -2541,7 +2558,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 </p>
                                             ) : null}
                                             <p className={subtextClass}>
-                                                Browser uploads are limited to compressed weights under {MAX_BROWSER_MODEL_UPLOAD_LABEL}; b28/b40 weights can exhaust browser memory.
+                                                {t('settings.model.uploadLimit', { size: MAX_BROWSER_MODEL_UPLOAD_LABEL })}
                                             </p>
                                         </div>
                                         <div className="space-y-2">
@@ -2553,8 +2570,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 onClick={() => setOfficialModelsOpen((open) => !open)}
                                             >
                                                 <span className="min-w-0 flex-1">
-                                                    <span className="block text-sm font-medium text-[var(--ui-text)]">Official model downloads</span>
-                                                    <span className="block text-xs text-[var(--ui-text-faint)]">{OFFICIAL_MODELS.length} optional KataGo networks</span>
+                                                    <span className="block text-sm font-medium text-[var(--ui-text)]">{t('models.officialHeading')}</span>
+                                                    <span className="block text-xs text-[var(--ui-text-faint)]">{t.plural('models.officialCount', OFFICIAL_MODELS.length, { count: OFFICIAL_MODELS.length })}</span>
                                                 </span>
                                                 <FaChevronDown
                                                     aria-hidden="true"
@@ -2570,10 +2587,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                         className={modelCardClass}
                                                     >
                                                         <div className="flex items-center gap-2">
-                                                            <span className="text-sm font-semibold">{model.label}</span>
+                                                            <span className="text-sm font-semibold">{t(model.label)}</span>
                                                             {model.badge ? (
                                                                 <span className={modelBadgeClass}>
-                                                                    {model.badge}
+                                                                    {t(model.badge)}
                                                                 </span>
                                                             ) : null}
                                                             <span className="ml-auto text-[0.625rem] text-[var(--ui-text-muted)]">{model.size}</span>
@@ -2582,7 +2599,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                             {model.name}
                                                         </div>
                                                         <div className="text-[0.625rem] text-[var(--ui-text-faint)]">
-                                                            Uploaded {model.uploaded}
+                                                            {t('models.uploaded', { date: model.uploaded })}
                                                         </div>
                                                         <div className="mt-2 flex flex-wrap items-center gap-2">
                                                             <a
@@ -2590,9 +2607,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                                 target="_blank"
                                                                 rel="noopener noreferrer"
                                                                 className={modelActionClass}
-                                                                title={`Download ${model.name}`}
+                                                                title={t('models.downloadNamed', { name: model.name })}
                                                             >
-                                                                Download
+                                                                {t('models.download')}
                                                             </a>
                                                             {model.downloadAndLoad ? (
                                                                 <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -2600,9 +2617,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                                         const isDownloadingModel = downloadingUrl === model.url;
                                                                         const downloadLabel = isDownloadingModel
                                                                             ? downloadProgress === null
-                                                                                ? 'Downloading...'
-                                                                                : `Downloading ${downloadProgress}%`
-                                                                            : 'Download & Load';
+                                                                                ? t('models.downloading')
+                                                                                : t('models.downloadingPercent', { percent: downloadProgress })
+                                                                            : t('models.downloadAndLoad');
                                                                         return (
                                                                             <>
                                                                                 <button
@@ -2613,7 +2630,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                                                     aria-label={
                                                                                         isDownloadingModel
                                                                                             ? `${downloadLabel} ${model.name}`
-                                                                                            : `Download and load ${model.name}`
+                                                                                            : t('models.downloadAndLoadNamed', { name: model.name })
                                                                                     }
                                                                                 >
                                                                                     {downloadLabel}
@@ -2622,7 +2639,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                                                     <span
                                                                                         className="shrink-0 min-w-[5.5rem] overflow-hidden rounded-full border border-[var(--ui-accent)] bg-[var(--ui-surface)] text-[0.625rem] text-[var(--ui-accent)]"
                                                                                         role="progressbar"
-                                                                                        aria-label={`Downloading ${model.name}`}
+                                                                                        aria-label={t('models.downloadingNamed', { name: model.name })}
                                                                                         aria-valuemin={downloadProgress === null ? undefined : 0}
                                                                                         aria-valuemax={downloadProgress === null ? undefined : 100}
                                                                                         aria-valuenow={downloadProgress === null ? undefined : downloadProgress}
@@ -2647,7 +2664,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                                                         </span>
                                                                                     </span>
                                                                                 ) : (
-                                                                                    <span className="text-[0.625rem] text-[var(--ui-accent)]">Saved in browser</span>
+                                                                                    <span className="text-[0.625rem] text-[var(--ui-accent)]">{t('models.savedInBrowser')}</span>
                                                                                 )}
                                                                             </>
                                                                         );
@@ -2655,7 +2672,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                                 </div>
                                                             ) : model.browserLoadable === false ? (
                                                                 <span className="text-[0.625rem] text-[var(--ui-danger)]">
-                                                                    Too large for browser upload
+                                                                    {t('models.tooLarge')}
                                                                 </span>
                                                             ) : null}
                                                             <button
@@ -2666,11 +2683,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                                 // like the download progress bar above already does.
                                                                 aria-label={
                                                                     copiedUrl === model.url
-                                                                        ? `Copied URL for ${model.name}`
-                                                                        : `Copy URL for ${model.name}`
+                                                                        ? t('models.copiedUrlNamed', { name: model.name })
+                                                                        : t('models.copyUrlNamed', { name: model.name })
                                                                 }
                                                             >
-                                                                {copiedUrl === model.url ? 'Copied' : 'Copy URL'}
+                                                                {copiedUrl === model.url ? t('models.copied') : t('models.copyUrl')}
                                                             </button>
                                                         </div>
                                                     </div>
@@ -2680,13 +2697,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 <p className="text-xs text-[var(--ui-danger)]">{downloadError}</p>
                                             ) : null}
                                             <p className={subtextClass}>
-                                                Download only browser-sized weights, then use "Upload Weights" above. Saved browser uploads use IndexedDB; large b28/b40 weights are for native KataGo, not this browser engine.
+                                                {t('models.footer')}
                                             </p>
                                             </div>
                                             ) : null}
                                         </div>
                                         <div className="space-y-2">
-                                            <div id="settings-katago-backend-label" className="text-[var(--ui-text-muted)] block text-sm">Backend</div>
+                                            <div id="settings-katago-backend-label" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.backend')}</div>
                                             <div
                                                 id="settings-katago-backend"
                                                 className="grid grid-cols-1 gap-2 sm:grid-cols-3"
@@ -2738,7 +2755,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                                     ) : null}
                                                                 </span>
                                                                 <span className="mt-1 block text-xs ui-text-muted">
-                                                                    {available ? option.description : option.unavailableDescription ?? 'Unavailable'}
+                                                                    {available ? option.description : option.unavailableDescription ?? t('backend.unavailable')}
                                                                 </span>
                                                             </span>
                                                             {active ? (
@@ -2752,13 +2769,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             </div>
                                         </div>
                                         <p className={subtextClass} data-katago-backend-status="true">
-                                            Engine: <span className="font-mono">{activeBackendLabel}</span>
-                                            {isBackendFallback ? (
-                                                <>
-                                                    {' '}
-                                                    fallback from <span className="font-mono">{requestedBackendLabel}</span>
-                                                </>
-                                            ) : null}
+                                            {monoTokens(
+                                                isBackendFallback
+                                                    ? t('settings.engineStatus.fallback', { backend: activeBackendLabel, requested: requestedBackendLabel })
+                                                    : t('settings.engineStatus', { backend: activeBackendLabel }),
+                                                [activeBackendLabel, requestedBackendLabel]
+                                            )}
                                             {engineModelLabel ? (
                                                 <>
                                                     {' '}
@@ -2770,7 +2786,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
 
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
                                         <div className="space-y-1">
-                                            <label htmlFor="settings-katago-visits" className="text-[var(--ui-text-muted)] block text-sm">Visits</label>
+                                            <label htmlFor="settings-katago-visits" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.visits')}</label>
                                             <DraftNumberInput
                                                 id="settings-katago-visits"
                                                 min={16}
@@ -2779,10 +2795,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 onChange={(e) => updateSettings({ katagoVisits: clampSettingsVisits(parseInt(e.target.value || '0', 10)) })}
                                                 className={inputClass}
                                             />
-                                            <p className={subtextClass}>How many positions the search reads per move while live analysis is on. More is stronger and slower; the presets in the Analysis panel set the same number.</p>
+                                            <p className={subtextClass}>{t('settings.visits.help')}</p>
                                         </div>
                                         <div className="space-y-1">
-                                            <label htmlFor="settings-katago-fast-review-depth" className="text-[var(--ui-text-muted)] block text-sm">Fast review depth</label>
+                                            <label htmlFor="settings-katago-fast-review-depth" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.fastReviewDepth')}</label>
                                             <DraftNumberInput
                                                 id="settings-katago-fast-review-depth"
                                                 min={MIN_ANALYSIS_VISITS}
@@ -2791,7 +2807,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 onChange={(e) => updateSettings({ katagoFastVisits: clampSettingsVisits(parseInt(e.target.value || '0', 10)) })}
                                                 className={inputClass}
                                             />
-                                            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Fast review depth presets">
+                                            <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('settings.fastReviewPresets')}>
                                                 {FAST_REVIEW_VISIT_PRESETS.map((preset) => {
                                                     const active = settings.katagoFastVisits === preset;
                                                     return (
@@ -2811,7 +2827,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                     );
                                                 })}
                                             </div>
-                                            <p className={subtextClass}>Used by Fast review and load-time SGF analysis.</p>
+                                            <p className={subtextClass}>{t('settings.fastReviewDepth.help')}</p>
                                         </div>
                                     </div>
 
@@ -2823,8 +2839,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         onClick={() => setAdvancedEngineOpen((open) => !open)}
                                     >
                                         <span className="min-w-0 flex-1">
-                                            <span className="block text-sm font-medium text-[var(--ui-text)]">Advanced engine tuning</span>
-                                            <span className="block text-xs text-[var(--ui-text-faint)]">Limits, search behavior, and analysis output</span>
+                                            <span className="block text-sm font-medium text-[var(--ui-text)]">{t('settings.advancedEngine')}</span>
+                                            <span className="block text-xs text-[var(--ui-text-faint)]">{t('settings.advancedEngine.help')}</span>
                                         </span>
                                         <FaChevronDown
                                             aria-hidden="true"
@@ -2836,7 +2852,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                     <div id="settings-advanced-engine">
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
                                         <div className="space-y-1">
-                                            <label htmlFor="settings-katago-max-time" className="text-[var(--ui-text-muted)] block text-sm">Max Time (ms)</label>
+                                            <label htmlFor="settings-katago-max-time" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.engine.maxTime')}</label>
                                             <DraftNumberInput
                                                 id="settings-katago-max-time"
                                                 min={ENGINE_FIELD_RANGE.katagoMaxTimeMs.min}
@@ -2847,7 +2863,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             />
                                         </div>
                                         <div className="space-y-1">
-                                            <label htmlFor="settings-katago-batch-size" className="text-[var(--ui-text-muted)] block text-sm">Batch Size</label>
+                                            <label htmlFor="settings-katago-batch-size" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.engine.batchSize')}</label>
                                             <DraftNumberInput
                                                 id="settings-katago-batch-size"
                                                 min={ENGINE_FIELD_RANGE.katagoBatchSize.min}
@@ -2858,7 +2874,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             />
                                         </div>
                                         <div className="space-y-1">
-                                            <label htmlFor="settings-katago-max-children" className="text-[var(--ui-text-muted)] block text-sm">Max Children</label>
+                                            <label htmlFor="settings-katago-max-children" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.engine.maxChildren')}</label>
                                             <DraftNumberInput
                                                 id="settings-katago-max-children"
                                                 min={ENGINE_FIELD_RANGE.katagoMaxChildren.min}
@@ -2871,7 +2887,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                     </div>
 
                                     <div className="mt-3 space-y-1">
-                                        <label htmlFor="settings-katago-top-moves" className="text-[var(--ui-text-muted)] block text-sm">Top Moves</label>
+                                        <label htmlFor="settings-katago-top-moves" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.engine.topMoves')}</label>
                                         <DraftNumberInput
                                             id="settings-katago-top-moves"
                                             min={ENGINE_FIELD_RANGE.katagoTopK.min}
@@ -2884,7 +2900,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
 
                                     <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
                                         <div className="space-y-1">
-                                            <label htmlFor="settings-katago-wide-root-noise" className="text-[var(--ui-text-muted)] block text-sm">Wide Root Noise</label>
+                                            <label htmlFor="settings-katago-wide-root-noise" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.engine.wideRootNoise')}</label>
                                             <DraftNumberInput
                                                 id="settings-katago-wide-root-noise"
                                                 min={0}
@@ -2893,10 +2909,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 onChange={(e) => updateSettings({ katagoWideRootNoise: Math.max(0, parseFloat(e.target.value || '0')) })}
                                                 className={inputClass}
                                             />
-                                            <p className={subtextClass}>KaTrain default is 0.04; set 0 for strongest/most stable.</p>
+                                            <p className={subtextClass}>{t('settings.engine.wideRootNoise.help')}</p>
                                         </div>
                                         <div className="space-y-1">
-                                            <label htmlFor="settings-katago-root-policy-temperature" className="text-[var(--ui-text-muted)] block text-sm">Root Policy Temperature</label>
+                                            <label htmlFor="settings-katago-root-policy-temperature" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.engine.rootPolicyTemperature')}</label>
                                             <DraftNumberInput
                                                 id="settings-katago-root-policy-temperature"
                                                 min={0.01}
@@ -2914,13 +2930,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 className={inputClass}
                                             />
                                             <p className={subtextClass}>
-                                                KataGo's rootPolicyTemperature. Above 1 flattens the policy at the root so the
-                                                search looks at more moves; 1 leaves it alone. Unlike wide root noise it adds
-                                                nothing random, and it never changes the policy that is reported.
+                                                {t('settings.engine.rootPolicyTemperature.help')}
                                             </p>
                                         </div>
                                         <div className="space-y-1">
-                                            <label htmlFor="settings-katago-pv-len" className="text-[var(--ui-text-muted)] block text-sm">PV Len</label>
+                                            <label htmlFor="settings-katago-pv-len" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.engine.pvLen')}</label>
                                             <DraftNumberInput
                                                 id="settings-katago-pv-len"
                                                 min={ENGINE_FIELD_RANGE.katagoAnalysisPvLen.min}
@@ -2930,28 +2944,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 onChange={(e) => updateSettings({ katagoAnalysisPvLen: clampEngineField('katagoAnalysisPvLen', parseInt(e.target.value || '0', 10)) })}
                                                 className={inputClass}
                                             />
-                                            <p className={subtextClass}>KataGo analysisPVLen (moves after the first).</p>
+                                            <p className={subtextClass}>{t('settings.engine.pvLen.help')}</p>
                                         </div>
                                     </div>
 
                                     <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
                                         <div className="space-y-1">
-                                            <label htmlFor="settings-katago-ownership" className="text-[var(--ui-text-muted)] block text-sm">Ownership</label>
+                                            <label htmlFor="settings-katago-ownership" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.engine.ownership')}</label>
                                             <select
                                                 id="settings-katago-ownership"
                                                 value={settings.katagoOwnershipMode}
                                                 onChange={(e) => updateSettings({ katagoOwnershipMode: e.target.value as 'root' | 'tree' })}
                                                 className={selectClass}
                                             >
-                                                <option value="tree">Tree-averaged (KaTrain)</option>
-                                                <option value="root">Root-only (faster)</option>
+                                                <option value="tree">{t('settings.engine.ownership.tree')}</option>
+                                                <option value="root">{t('settings.engine.ownership.root')}</option>
                                             </select>
                                             <p className={subtextClass}>
-                                                KaTrain uses tree-averaged ownership; root-only disables per-move ownership for speed.
+                                                {t('settings.engine.ownership.help')}
                                             </p>
                                         </div>
                                         <div className="space-y-1">
-                                            <label htmlFor="settings-katago-reuse-tree" className="text-[var(--ui-text-muted)] block text-sm">Reuse Search Tree</label>
+                                            <label htmlFor="settings-katago-reuse-tree" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.engine.reuseTree')}</label>
                                             <div className="flex items-center space-x-2 text-sm text-[var(--ui-text-muted)]">
                                                 <input
                                                     id="settings-katago-reuse-tree"
@@ -2960,16 +2974,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                     onChange={(e) => updateSettings({ katagoReuseTree: e.target.checked })}
                                                     className="rounded"
                                                 />
-                                                <span>Enable (faster)</span>
+                                                <span>{t('settings.engine.reuseTree.enable')}</span>
                                             </div>
                                             <p className={subtextClass}>
-                                                Speeds up continuous analysis by continuing from previous visits.
+                                                {t('settings.engine.reuseTree.help')}
                                             </p>
                                         </div>
                                     </div>
 
                                     <div className="mt-3 space-y-1">
-                                        <label htmlFor="settings-katago-randomize-symmetry" className="text-[var(--ui-text-muted)] block text-sm">Randomize Symmetry</label>
+                                        <label htmlFor="settings-katago-randomize-symmetry" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.engine.randomizeSymmetry')}</label>
                                         <div className="flex items-center space-x-2 text-sm text-[var(--ui-text-muted)]">
                                             <input
                                                 id="settings-katago-randomize-symmetry"
@@ -2978,15 +2992,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 onChange={(e) => updateSettings({ katagoNnRandomize: e.target.checked })}
                                                 className="rounded"
                                             />
-                                            <span>Enable (nnRandomize)</span>
+                                            <span>{t('settings.engine.randomizeSymmetry.enable')}</span>
                                         </div>
                                         <p className={subtextClass}>
-                                            Matches KataGo defaults; disable for deterministic/stable analysis.
+                                            {t('settings.engine.randomizeSymmetry.help')}
                                         </p>
                                     </div>
 
                                     <div className="mt-3 space-y-1">
-                                        <label htmlFor="settings-katago-conservative-pass" className="text-[var(--ui-text-muted)] block text-sm">Conservative Pass</label>
+                                        <label htmlFor="settings-katago-conservative-pass" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.engine.conservativePass')}</label>
                                         <div className="flex items-center space-x-2 text-sm text-[var(--ui-text-muted)]">
                                             <input
                                                 id="settings-katago-conservative-pass"
@@ -2995,15 +3009,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 onChange={(e) => updateSettings({ katagoConservativePass: e.target.checked })}
                                                 className="rounded"
                                             />
-                                            <span>Enable (conservativePass)</span>
+                                            <span>{t('settings.engine.conservativePass.enable')}</span>
                                         </div>
                                         <p className={subtextClass}>
-                                            KaTrain default: suppresses “pass ends game” features at the root.
+                                            {t('settings.engine.conservativePass.help')}
                                         </p>
                                     </div>
 
                                     <div className="mt-3 space-y-1">
-                                        <label htmlFor="settings-katago-fill-dame-before-pass" className="text-[var(--ui-text-muted)] block text-sm">Fill Dame Before Pass</label>
+                                        <label htmlFor="settings-katago-fill-dame-before-pass" className="text-[var(--ui-text-muted)] block text-sm">{t('settings.engine.fillDame')}</label>
                                         <div className="flex items-center space-x-2 text-sm text-[var(--ui-text-muted)]">
                                             <input
                                                 id="settings-katago-fill-dame-before-pass"
@@ -3012,12 +3026,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 onChange={(e) => updateSettings({ katagoFillDameBeforePass: e.target.checked })}
                                                 className="rounded"
                                             />
-                                            <span>Enable (fillDameBeforePass)</span>
+                                            <span>{t('settings.engine.fillDame.enable')}</span>
                                         </div>
                                         <p className={subtextClass}>
-                                            Under territory scoring only: takes passing off the table while a move that
-                                            costs nothing is still on the board, so dame get filled rather than left for
-                                            the other player. KataGo's own example configs leave this off.
+                                            {t('settings.engine.fillDame.help')}
                                         </p>
                                     </div>
                                     </div>
@@ -3047,7 +3059,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                         onClick={onClose}
                         className="px-5 py-2.5 rounded-lg ui-accent-bg hover:brightness-110 font-semibold shadow-lg shadow-black/20 transition-colors"
                     >
-                        Done
+                        {t('settings.done')}
                     </button>
                 </div>
             </div>

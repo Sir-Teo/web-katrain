@@ -17,6 +17,7 @@ import {
   requestPersistentStorage,
 } from '../utils/modelTierDownload';
 import { publicUrl } from '../utils/publicUrl';
+import { useT } from '../i18n/useT';
 
 /**
  * Quick / Balanced / Strong: the networks this deployment serves, with what
@@ -61,13 +62,14 @@ export function ModelTierPickerView({
   onChoose,
   onCancel,
 }: ModelTierPickerViewProps) {
+const t = useT();
   const entries = manifest && manifest !== 'loading' ? manifest.tiers : [];
   const available = new Set<ModelTierId>(entries.map((entry) => entry.id));
   const recommended = speed ? recommendModelTier(speed, available) : null;
 
   return (
     <div className="space-y-2" data-model-tier-picker="true">
-      <div className="text-[var(--ui-text-muted)]" id="model-tier-label">Network</div>
+      <div className="text-[var(--ui-text-muted)]" id="model-tier-label">{t('modelTier.heading')}</div>
       <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-labelledby="model-tier-label">
         {MODEL_TIERS.map((tier) => {
           const entry = entries.find((e) => e.id === tier.id);
@@ -79,10 +81,10 @@ export function ModelTierPickerView({
           const isCached = bundled || cached.has(tier.id);
           const estimate = speed ? estimateTierVisitsPerSecond(speed, tier.id) : null;
           const sizeLabel = bundled
-            ? `Bundled, ${formatMb(tier.approxBytes)}`
+            ? t('modelTier.bundled', { size: formatMb(tier.approxBytes) })
             : entry
-              ? isCached ? `Downloaded, ${formatMb(entry.bytes)}` : `${formatMb(entry.bytes)} download`
-              : manifest === 'loading' ? 'Checking…' : 'Not on this site';
+              ? isCached ? t('modelTier.downloaded', { size: formatMb(entry.bytes) }) : t('modelTier.download', { size: formatMb(entry.bytes) })
+              : manifest === 'loading' ? t('modelTier.checking') : t('modelTier.notOffered');
           return (
             <div key={tier.id} className="relative">
               <button
@@ -101,17 +103,17 @@ export function ModelTierPickerView({
                 ].join(' ')}
               >
                 <span className="flex w-full items-center gap-2">
-                  <span className="text-sm font-semibold text-[var(--ui-text)]">{tier.label}</span>
+                  <span className="text-sm font-semibold text-[var(--ui-text)]">{t(`modelTier.${tier.id}`)}</span>
                   {recommended === tier.id ? (
                     <span className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface-2)] px-1.5 py-0.5 text-[0.625rem] uppercase tracking-wide">
-                      Recommended here
+                      {t('modelTier.recommended')}
                     </span>
                   ) : null}
                 </span>
-                <span className="text-xs leading-snug">{tier.summary}</span>
+                <span className="text-xs leading-snug">{t(`modelTier.${tier.id}.summary`)}</span>
                 <span className="mt-auto text-xs text-[var(--ui-text-faint)]">
                   {sizeLabel}
-                  {estimate !== null && offered ? ` · ${formatSpeed(estimate)} visits/s here` : ''}
+                  {estimate !== null && offered ? ` · ${t('modelTier.speedHere', { speed: formatSpeed(estimate) })}` : ''}
                 </span>
               </button>
               {isDownloading ? (
@@ -119,7 +121,7 @@ export function ModelTierPickerView({
                   <div
                     className="h-1.5 w-full overflow-hidden rounded bg-[var(--ui-surface-2)]"
                     role="progressbar"
-                    aria-label={`Downloading ${tier.label}`}
+                    aria-label={t('models.downloadingNamed', { name: t(`modelTier.${tier.id}`) })}
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-valuenow={Math.round((download.loaded / download.total) * 100)}
@@ -130,9 +132,9 @@ export function ModelTierPickerView({
                     />
                   </div>
                   <div className="flex items-center justify-between text-xs text-[var(--ui-text-faint)]">
-                    <span>{formatMb(download.loaded)} of {formatMb(download.total)}</span>
+                    <span>{t('modelTier.progress', { loaded: formatMb(download.loaded), total: formatMb(download.total) })}</span>
                     <button type="button" className="min-h-8 px-2 text-[var(--ui-accent)]" onClick={onCancel}>
-                      Cancel
+                      {t('modelTier.cancel')}
                     </button>
                   </div>
                 </div>
@@ -144,11 +146,19 @@ export function ModelTierPickerView({
       {error ? <p className="text-xs text-[var(--ui-danger)] leading-relaxed" role="alert">{error}</p> : null}
       <p className="text-xs ui-text-faint leading-relaxed">
         {speed
-          ? `Speeds are estimated from ${formatSpeed(speed.visitsPerSecond)} visits/s measured on ${BACKEND_LABEL[speed.backend] ?? speed.backend} with ${MODEL_TIERS.find((t) => t.id === speed.tier)?.label}. A GPU usually does better than this on the larger networks.`
-          : 'Run an analysis to measure this device; the picker then estimates each network’s speed and recommends one.'}
-        {' '}A downloaded network stays available offline.{' '}
+          ? t.sentences(
+              t('modelTier.measured', {
+                speed: formatSpeed(speed.visitsPerSecond),
+                backend: BACKEND_LABEL[speed.backend] ?? speed.backend,
+                tier: t(`modelTier.${speed.tier}`),
+              }),
+              t('modelTier.gpuNote'),
+              t('modelTier.offline')
+            )
+          : t.sentences(t('modelTier.unmeasured'), t('modelTier.offline'))}
+        {t.sentenceGap}
         <a className="inline-flex min-h-6 items-center underline" href={publicUrl('models/NETWORK-LICENSES.txt')} target="_blank" rel="noopener noreferrer">
-          Network licenses
+          {t('modelTier.licenses')}
         </a>
       </p>
     </div>
@@ -167,6 +177,7 @@ export function ModelTierPicker({
   onSelect: (url: string) => void;
 }) {
   const [manifest, setManifest] = React.useState<ModelTierManifest | null | 'loading'>('loading');
+  const t = useT();
   const [cached, setCached] = React.useState<ReadonlySet<ModelTierId>>(() => new Set());
   const [download, setDownload] = React.useState<TierDownloadState>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -214,7 +225,7 @@ export function ModelTierPicker({
       onSelect(modelTierUrl(entry));
     } catch (caught) {
       if (!(caught instanceof ModelDownloadError && caught.kind === 'aborted')) {
-        setError(caught instanceof Error ? caught.message : 'The download failed.');
+        setError(caught instanceof Error ? caught.message : t('modelTier.downloadFailed'));
       }
     } finally {
       if (abortRef.current === controller) abortRef.current = null;

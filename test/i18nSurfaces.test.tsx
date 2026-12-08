@@ -390,7 +390,7 @@ describe('translated surfaces', () => {
     }
   });
 
-  it('opens Settings in Simplified Chinese at the top level, deeper controls marked as English', () => {
+  it('opens Settings in Simplified Chinese, down to the deeper sections', () => {
     setStoredLocale('zh');
     const html = renderToStaticMarkup(<SettingsModal onClose={noop} onChooseLevel={noop} />);
     const visible = text(html);
@@ -404,8 +404,9 @@ describe('translated surfaces', () => {
     for (const english of ['Show Coordinates', 'Appearance', 'Default Board Size', 'Sound Effects']) {
       expect(visible).not.toContain(english);
     }
-    // The Input section's controls are not translated yet, and say so.
-    expect(html).toMatch(/>输入<\/h3><div class="mt-4 space-y-4" lang="en">/);
+    // Every section is translated now, so none is marked as English.
+    expect(html).toMatch(/>输入<\/h3><div class="mt-4 space-y-4">/);
+    expect(html).not.toMatch(/<div[^>]* lang="en"/);
   });
 
   it('sets up a new game in Japanese, down to the AI strategies, rules and bots', () => {
