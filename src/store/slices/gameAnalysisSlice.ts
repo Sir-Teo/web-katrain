@@ -26,6 +26,7 @@ import { engineHistoryBoards } from '../../utils/positionHistory';
 import { resolveModelUrlForFetch } from '../../utils/modelUrl';
 import { repetitionHistoryForNode } from '../../utils/treeSuperko';
 import { getAnimationNow } from '../../utils/animationFrame';
+import { currentTranslator } from '../../i18n/useT';
 import {
   nodeAnalysisPositionKey,
   getAnalysisCacheSize,
@@ -210,7 +211,7 @@ const runGamePositionSearches = async (
               return;
             }
             failed++;
-            lastFailure = 'The position kept changing during analysis.';
+            lastFailure = currentTranslator()('store.gameAnalysis.positionChanged');
             return;
           }
           storeGameNodeAnalysis(node, analyses[i]!, budget.visits);
@@ -226,7 +227,7 @@ const runGamePositionSearches = async (
           if (again.length < searched.length) {
             // Out of retries: reported, not silently skipped.
             failed += searched.length - again.length;
-            lastFailure = 'Interrupted repeatedly by other analysis.';
+            lastFailure = currentTranslator()('store.gameAnalysis.interrupted');
           }
           if (again.length > 0) await sleep(25);
         } else {
@@ -258,15 +259,16 @@ const runGamePositionSearches = async (
 };
 
 const gameAnalysisTypeLabel = (type: NonNullable<GameStore['gameAnalysisType']>): string => {
-  if (type === 'quick') return 'Quick game analysis';
-  if (type === 'fast') return 'Fast game review';
-  if (type === 'review') return 'Game review';
-  return 'Full game analysis';
+  const t = currentTranslator();
+  if (type === 'quick') return t('store.gameAnalysis.kind.quick');
+  if (type === 'fast') return t('store.gameAnalysis.kind.fast');
+  if (type === 'review') return t('store.gameAnalysis.kind.review');
+  return t('store.gameAnalysis.kind.full');
 };
 
 const errorMessage = (err: unknown): string => {
   const message = err instanceof Error ? err.message : String(err);
-  return message.trim() || 'Unknown analysis error';
+  return message.trim() || currentTranslator()('store.gameAnalysis.unknownError');
 };
 
 const gameAnalysisFailureUpdate = (
@@ -276,14 +278,13 @@ const gameAnalysisFailureUpdate = (
   lastError: string | null
 ): Partial<Pick<GameStore, 'engineStatus' | 'engineError' | 'notification'>> => {
   if (failed <= 0) return {};
+  const t = currentTranslator();
   const label = gameAnalysisTypeLabel(type);
-  const totalLabel = `${total} position${total === 1 ? '' : 's'}`;
-  const summary =
+  const detail = lastError ?? t('store.gameAnalysis.unknownError');
+  const message =
     failed >= total
-      ? `${label} failed for all ${totalLabel}`
-      : `${label} skipped ${failed} of ${totalLabel}`;
-  const detail = lastError ?? 'Unknown analysis error';
-  const message = `${summary}: ${detail}`;
+      ? t.plural('store.gameAnalysis.failedAll', total, { label, count: total, reason: detail })
+      : t.plural('store.gameAnalysis.skipped', total, { label, failed, count: total, reason: detail });
   return {
     engineStatus: 'error',
     engineError: detail,
@@ -445,7 +446,7 @@ export const createGameAnalysisSlice: StateCreator<GameStore, [], [], GameAnalys
               // which ended the run short ("5 of 6") with a hole in the graph.
               chunkRetries = 0;
               failed += toEval.length;
-              lastFailure = 'Interrupted repeatedly by other analysis.';
+              lastFailure = currentTranslator()('store.gameAnalysis.interrupted');
             } else {
               chunkRetries = 0;
               failed += toEval.length;
@@ -751,7 +752,7 @@ export const createGameAnalysisSlice: StateCreator<GameStore, [], [], GameAnalys
                 nodeIndex -= 1;
                 continue;
               }
-              throw new Error('The position kept changing during analysis.');
+              throw new Error(currentTranslator()('store.gameAnalysis.positionChanged'));
             }
             if (!(node.analysis && node.analysis.moves.length > 0 && nodeAnalysisVisitCount(node) > visits)) node.analysis = {
               rootWinRate: analysis.rootWinRate,
@@ -787,7 +788,7 @@ export const createGameAnalysisSlice: StateCreator<GameStore, [], [], GameAnalys
                 continue;
               }
               failed++;
-              lastFailure = 'Interrupted repeatedly by other analysis.';
+              lastFailure = currentTranslator()('store.gameAnalysis.interrupted');
             } else {
               failed++;
               lastFailure = errorMessage(err);

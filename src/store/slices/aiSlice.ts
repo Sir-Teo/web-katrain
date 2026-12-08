@@ -35,6 +35,8 @@ import { chooseAntiMirrorMove, isOpponentMirroring } from '../../utils/antiMirro
 import { countRootHandicapStones, handicapPlayoutDoublingAdvantage } from '../../utils/handicapAi';
 import { adaptedProfile, winnerOf } from '../../utils/adaptiveOpponent';
 import { describeHumanProfile } from '../../utils/humanProfileLabel';
+import { currentTranslator } from '../../i18n/useT';
+import type { Translator } from '../../i18n/translate';
 import {
   nodeAnalysisPositionKey,
   parentAnalysisPositionKey,
@@ -129,8 +131,8 @@ const analyzeForPlayout = (
 };
 
 /** Black-positive score lead as "B+3.5" / "W+3.5" / "even". */
-const formatScoreLead = (score: number): string => {
-  if (Math.abs(score) < 0.05) return 'even';
+const formatScoreLead = (t: Translator, score: number): string => {
+  if (Math.abs(score) < 0.05) return t('store.setupPosition.even');
   return `${score > 0 ? 'B' : 'W'}+${Math.abs(score).toFixed(1)}`;
 };
 
@@ -189,7 +191,7 @@ const collapseFinishedSelfplay = (
     activeBranchChildIds: rememberActiveBranchPath(state.activeBranchChildIds, start),
     treeVersion: state.treeVersion + 1,
     notification: {
-      message: `Played out ${hidden + 1} moves and folded them into a collapsed branch.`,
+      message: currentTranslator().plural('store.selfplay.folded', hidden + 1, { count: hidden + 1 }),
       type: 'info' as const,
     },
   };
@@ -415,7 +417,7 @@ export const createAiSlice: StateCreator<GameStore, [], [], AiSlice> = (set, get
           return;
         }
         if (safety++ > 2000) {
-          const notification = { message: 'Selfplay stopped (move limit).', type: 'error' as const };
+          const notification = { message: currentTranslator()('store.selfplay.moveLimit'), type: 'error' as const };
           set((cur) => ({ ...collapseFinishedSelfplay(cur), isSelfplayToEnd: false, notification }));
           return;
         }
@@ -498,8 +500,10 @@ export const createAiSlice: StateCreator<GameStore, [], [], AiSlice> = (set, get
         const depth = s.currentNode.gameState.moveHistory.length;
         if (depth >= target) {
           const score = s.currentNode.analysis?.rootScoreLead;
-          const lead = typeof score === 'number' ? formatScoreLead(score) : `about ${formatScoreLead(targetAdvantage)}`;
-          finish(`Set up a position at move ${depth} (${lead}).`);
+          const t = currentTranslator();
+          finish(typeof score === 'number'
+            ? t('store.setupPosition.done', { move: depth, lead: formatScoreLead(t, score) })
+            : t('store.setupPosition.doneAbout', { move: depth, lead: formatScoreLead(t, targetAdvantage) }));
           return;
         }
 
@@ -521,7 +525,7 @@ export const createAiSlice: StateCreator<GameStore, [], [], AiSlice> = (set, get
 
           const candidates = analysis.moves.filter((move) => move.x >= 0 && move.y >= 0);
           if (candidates.length === 0) {
-            finish(`Set up a position at move ${depth} (the engine wanted to pass).`);
+            finish(currentTranslator()('store.setupPosition.donePass', { move: depth }));
             return;
           }
           if (startScore === null) startScore = analysis.rootScoreLead;
@@ -551,7 +555,7 @@ export const createAiSlice: StateCreator<GameStore, [], [], AiSlice> = (set, get
           const played = get().currentNode.gameState.moveHistory.length;
           set({ setupPositionProgress: { move: played, untilMove: target } });
           if (played === depth) {
-            finish('Could not continue generating this position.', 'error');
+            finish(currentTranslator()('store.setupPosition.stuck'), 'error');
             return;
           }
         } catch (err) {
@@ -560,7 +564,7 @@ export const createAiSlice: StateCreator<GameStore, [], [], AiSlice> = (set, get
             await sleep(25);
             continue;
           }
-          finish('The engine stopped while generating the position.', 'error');
+          finish(currentTranslator()('store.setupPosition.engineStopped'), 'error');
           return;
         }
 
@@ -578,7 +582,7 @@ export const createAiSlice: StateCreator<GameStore, [], [], AiSlice> = (set, get
       state.setupPositionProgress
         ? {
             setupPositionProgress: null,
-            notification: { message: `Stopped generating at move ${depth}.`, type: 'info' as const },
+            notification: { message: currentTranslator()('store.setupPosition.stopped', { move: depth }), type: 'info' as const },
           }
         : {}
     );
@@ -1485,7 +1489,13 @@ export const createAiSlice: StateCreator<GameStore, [], [], AiSlice> = (set, get
     if (!next) return null;
     get().updateSettings({ humanSlProfile: next });
     const stronger = winnerOf(result) !== aiColor;
-    return `The human-style bot moves ${stronger ? 'up' : 'down'} to ${describeHumanProfile(next)} for your next game.`;
+    const t = currentTranslator();
+    // adaptedProfile only moves along plain ranks (rank_5k, rank_1d).
+    const rank = /^rank_(\d{1,2})([kd])$/.exec(next);
+    const label = rank
+      ? t(rank[2] === 'k' ? 'level.kyu' : 'level.dan', { count: Number(rank[1]) })
+      : describeHumanProfile(next);
+    return t(stronger ? 'store.ladder.up' : 'store.ladder.down', { rank: label });
   },
 });
 

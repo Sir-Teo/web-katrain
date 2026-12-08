@@ -2145,6 +2145,58 @@ export const en = {
     'Situational superko: that move repeats an earlier position with the same player to move.',
   'store.play.superkoPositional': 'Positional superko: that move repeats an earlier position.',
   'store.play.aiToMove': 'The AI is to move. Wait for its reply, or turn the AI opponent off.',
+  // Analysis (slices/analysisSlice). The extra analysis modes are KaTrain's;
+  // {count} is visits, and maxChildren is the engine setting's own name.
+  'store.analysis.continuousOn': 'Continuous analysis on',
+  'store.analysis.continuousOff': 'Continuous analysis off',
+  'store.analysis.tenukiNeedsAnalysis': 'Analyze the position first, then ask what playing elsewhere costs.',
+  'store.analysis.cacheCleared.one': 'Cleared {count} cached analysis.',
+  'store.analysis.cacheCleared.other': 'Cleared {count} cached analyses.',
+  'store.analysis.cacheEmpty': 'No cached analysis to clear.',
+  'store.extra.deeper.one': 'Extra analysis: {count} visit.',
+  'store.extra.deeper.other': 'Extra analysis: {count} visits.',
+  'store.extra.equalizeWait': 'Equalize: wait for analysis first.',
+  'store.extra.equalize.one': 'Equalize: {count} visit.',
+  'store.extra.equalize.other': 'Equalize: {count} visits.',
+  'store.extra.sweep.one': 'Sweep: {count} visit, maxChildren {maxChildren}.',
+  'store.extra.sweep.other': 'Sweep: {count} visits, maxChildren {maxChildren}.',
+  'store.extra.withoutTopNeedsAnalysis': 'Analyze the position first, then ask what else there is.',
+  'store.extra.withoutTop.one': 'Analyzing without {move}: {count} visit.',
+  'store.extra.withoutTop.other': 'Analyzing without {move}: {count} visits.',
+  'store.extra.alternative.one': 'Alternative: {count} visit, noise {noise}.',
+  'store.extra.alternative.other': 'Alternative: {count} visits, noise {noise}.',
+  // Teach mode took a move back; {points} has one decimal.
+  'store.analysis.teachUndo': 'Teaching undo: {move} ({points} points lost).',
+  'store.analysis.error': 'Analysis error: {reason}',
+  // Reviewing a whole game (slices/gameAnalysisSlice). {label} is one of the
+  // kinds below, {count} the positions searched and {reason} the last failure.
+  'store.gameAnalysis.kind.quick': 'Quick game analysis',
+  'store.gameAnalysis.kind.fast': 'Fast game review',
+  'store.gameAnalysis.kind.review': 'Game review',
+  'store.gameAnalysis.kind.full': 'Full game analysis',
+  'store.gameAnalysis.failedAll.one': '{label} failed for all {count} position: {reason}',
+  'store.gameAnalysis.failedAll.other': '{label} failed for all {count} positions: {reason}',
+  'store.gameAnalysis.skipped.one': '{label} skipped {failed} of {count} position: {reason}',
+  'store.gameAnalysis.skipped.other': '{label} skipped {failed} of {count} positions: {reason}',
+  'store.gameAnalysis.positionChanged': 'The position kept changing during analysis.',
+  'store.gameAnalysis.interrupted': 'Interrupted repeatedly by other analysis.',
+  'store.gameAnalysis.unknownError': 'Unknown analysis error',
+  // Self-play to the end and Set up position (slices/aiSlice). {lead} is a
+  // score such as B+3.5, or store.setupPosition.even.
+  'store.selfplay.folded.one': 'Played out {count} move and folded it into a collapsed branch.',
+  'store.selfplay.folded.other': 'Played out {count} moves and folded them into a collapsed branch.',
+  'store.selfplay.moveLimit': 'Selfplay stopped (move limit).',
+  'store.setupPosition.done': 'Set up a position at move {move} ({lead}).',
+  'store.setupPosition.doneAbout': 'Set up a position at move {move} (about {lead}).',
+  'store.setupPosition.even': 'even',
+  'store.setupPosition.donePass': 'Set up a position at move {move} (the engine wanted to pass).',
+  'store.setupPosition.stuck': 'Could not continue generating this position.',
+  'store.setupPosition.engineStopped': 'The engine stopped while generating the position.',
+  'store.setupPosition.stopped': 'Stopped generating at move {move}.',
+  // The rank ladder's note after a result, shown as toast.resultWithNote's
+  // {note}. {rank} is a rank such as 5 kyu, from level.kyu or level.dan.
+  'store.ladder.up': 'The human-style bot moves up to {rank} for your next game.',
+  'store.ladder.down': 'The human-style bot moves down to {rank} for your next game.',
 } as const;
 
 export type MessageKey = keyof typeof en;

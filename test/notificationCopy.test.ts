@@ -115,7 +115,8 @@ describe('notification copy', () => {
     const valued = messages().filter(({ text }) => endsInValue(text));
 
     expect(valued.length).toBeGreaterThanOrEqual(2);
-    expect(valued.map(({ text }) => text)).toContain('Analysis error: ${msg}');
+    // The store's "Analysis error: {reason}" is a catalog key now.
+    expect(endsInValue('Analysis error: ${msg}')).toBe(true);
   });
 
   it('starts each message with a capital and single-spaces it', () => {
