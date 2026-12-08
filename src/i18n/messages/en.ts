@@ -2930,6 +2930,65 @@ export const en = {
   'mobileTab.sections': 'Main sections',
   'mobileTab.withNotes.one': '{tab}, {count} note',
   'mobileTab.withNotes.other': '{tab}, {count} notes',
+  // Sidebar panels and the bottom bar (components/layout/BottomControlBar, GameInfoPanel,
+  // MoveTree, ScoreWinrateGraph, CandidateMoveList, NotesPanel, Timer and
+  // ManualScorePanel) and the utils that word them.
+  // The phone and tablet bottom bar and its More Controls sheet. Pass, Back,
+  // Forward, the mistake and branch steps and Resign reuse nav.*, tree.* and play.*.
+  'bottomBar.passTurn': 'Pass turn',
+  'bottomBar.start': 'Start',
+  'bottomBar.end': 'End',
+  'bottomBar.rotate': 'Rotate',
+  'bottomBar.branchOf': 'Branch {index} of {total}',
+  'bottomBar.branchDepth.one': 'Branch {index} of {total}, {count} move into variation',
+  'bottomBar.branchDepth.other': 'Branch {index} of {total}, {count} moves into variation',
+  'bottomBar.branchShort': 'Br',
+  'bottomBar.branchNumber': 'Branch number',
+  // {black} and {white} are player names with ranks, or common.black/white.
+  'bottomBar.matchup.blackToPlay':
+    'Black: {black}, {blackCaptures} captured. White: {white}, {whiteCaptures} captured. Black to play.',
+  'bottomBar.matchup.whiteToPlay':
+    'Black: {black}, {blackCaptures} captured. White: {white}, {whiteCaptures} captured. White to play.',
+  'bottomBar.side.black': 'Black: {name}, {count} captured',
+  'bottomBar.side.white': 'White: {name}, {count} captured',
+  'bottomBar.b': 'B',
+  'bottomBar.w': 'W',
+  'bottomBar.setMoveNumber': 'Set move number',
+  'bottomBar.moveOfTap': 'Move {move} of {total}. Tap to jump to a move.',
+  'bottomBar.editPosition': 'Edit position',
+  'bottomBar.scorePosition': 'Score position',
+  'bottomBar.more': 'More controls',
+  'bottomBar.moreTitle': 'More Controls',
+  'bottomBar.closeMore': 'Close more controls',
+  'bottomBar.startOfGame': 'Start of game',
+  'bottomBar.back10Moves': 'Back 10 moves',
+  'bottomBar.forward10Moves': 'Forward 10 moves',
+  'bottomBar.endOfGame': 'End of game',
+  'bottomBar.variation': 'Variation',
+  'bottomBar.currentBranch': 'Current branch',
+  'bottomBar.undoLastMove': 'Undo last move',
+  'bottomBar.requestAiMove': 'Request AI move',
+  'bottomBar.playOnTitle': 'Play on from here against the engine',
+  'bottomBar.stopEngine': 'Stop the engine',
+  'bottomBar.playFromHere': 'Play from here',
+  // The save badge in the bar (utils/saveStatusDisplay). {time} is a clock time.
+  'bottomBar.save.unsaved': 'Unsaved',
+  'bottomBar.save.unsavedTitle': 'Unsaved changes. Save to Library or download SGF to keep this game permanently.',
+  'bottomBar.save.pending': 'Recovery saving',
+  'bottomBar.save.pendingShort': 'Saving',
+  'bottomBar.save.pendingTitle':
+    'Unsaved changes. Updating the recovery copy; save to Library or download SGF for a permanent copy.',
+  'bottomBar.save.saved': 'Recovery saved',
+  'bottomBar.save.savedShort': 'Saved',
+  'bottomBar.save.savedAtTitle':
+    'Recovery copy saved at {time}. This game is still unsaved until you save to Library or download SGF.',
+  'bottomBar.save.savedTitle':
+    'Recovery copy saved. This game is still unsaved until you save to Library or download SGF.',
+  'bottomBar.save.tooLarge': 'Recovery skipped',
+  'bottomBar.save.tooLargeShort': 'Too large',
+  'bottomBar.save.failed': 'Recovery failed',
+  'bottomBar.save.failedShort': 'Save failed',
+  'bottomBar.save.failedTitle': 'Recovery auto-save failed. Save to Library or download SGF to keep changes.',
 } as const;
 
 export type MessageKey = keyof typeof en;

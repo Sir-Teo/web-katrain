@@ -2908,8 +2908,8 @@ export const Layout: React.FC = () => {
     for (let i = 0; i < n; i++) navigateForward();
   };
 
-  const blackName = getRootProp('PB') || 'Black';
-  const whiteName = getRootProp('PW') || 'White';
+  const blackName = getRootProp('PB') || t('common.black');
+  const whiteName = getRootProp('PW') || t('common.white');
   const blackRank = getRootProp('BR');
   const whiteRank = getRootProp('WR');
 
