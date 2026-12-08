@@ -244,7 +244,7 @@ export const en = {
   'language.name.ja': 'Japanese',
   'language.name.ko': 'Korean',
   'language.coverage':
-    'Translations cover the welcome question, the phone home screen, the desktop header and its menus, the New game dialog, the top of Settings, the guided review, the game report, the mistake drill and the engine status so far. Everything else stays in English for now.',
+    'Translations cover the welcome question, the phone home screen, the phone top bar and menu, the desktop header, board column and analysis sidebar, the New game dialog, Settings, the guided review, the game report, the mistake drill and the engine status so far. Everything else stays in English for now.',
   'language.draftNote': 'These translations are drafts that native speakers have not reviewed yet.',
   'language.draftShort': 'Draft translation',
   // Only ever shown in English: the app falls back to English exactly when
