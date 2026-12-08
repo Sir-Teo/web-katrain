@@ -2,7 +2,8 @@
 
 A small message layer in `src/i18n/` with partial Simplified Chinese,
 Traditional Chinese, Japanese and Korean, covering the path a newcomer walks
-first: choosing a level, starting a game, and reviewing it. Everything else is
+first: choosing a level, starting a game, and reviewing it, and since then most
+dialogs, the Library and the toasts. Coverage below says what is still
 English.
 
 ## Status
@@ -36,10 +37,16 @@ translated (`language.coverage`) and that they are drafts.
 | Desktop header and its menus | `DesktopDashboard` header, File / Study / Help / View menus, engine popover; `dashboard/studyMenu.ts` | Translated |
 | New game dialog | `NewGameModal` | Translated; AI strategy options, bot blurbs (`BotPersonaPicker`), rule summaries and the generated-position summary are English, marked `lang="en"` |
 | Guided review | `GuidedReviewCard`, `utils/momentExplanation.ts` (whole-sentence templates per case) | Translated |
-| Game report, on screen and printed | `GameReportModal`, `utils/gameReport.ts` | Translated; the report guide's long definitions and the time-pressure notes are English, marked `lang="en"` |
+| Game report, on screen and printed | `GameReportModal`, `utils/gameReport.ts`, `utils/timeInsight.ts` | Translated |
 | Mistake drill | the chip and board marks in `GoBoard`, `utils/mistakeDrill.ts` | Translated |
 | Engine status | the pill, the state · backend chip and its tooltip (`utils/engineStatusSummary.ts`), the status text in `Layout` | Translated; backend and model names and the worker's own fallback note stay as reported |
 | Settings, top level | `SettingsModal`: title, search, tab names, section headings, Experience, Appearance, board defaults, sound, Analysis detail | Translated; the Input, Rules, Analysis overlays and Human-like moves sections are marked `lang="en"` |
+| Command palette | `CommandPaletteModal`, `layout/commandPaletteCommands.ts` | Translated; each command's English name stays a search keyword, so English searches still find it |
+| Library | `LibraryPanel`, `RecentGamesSection`, `SaveToLibraryDialog`, `OgsSyncModal`, `utils/libraryPrompts.ts`, `utils/libraryImportSummary.ts`, `utils/narrativeTags.ts` | Translated; the OGS sync folder name ("OGS - username") and the reasons OGS, the browser or the parser give for a failure stay as reported |
+| Board from photo | `PhotoBoardModal`, `CameraCaptureModal`, `utils/photoBoard.ts` | Translated; the recognizer's own errors and the SGF it writes (`GN`, `C`) stay English |
+| Smaller dialogs | About, auto-save recovery, unsaved changes, resign, clear analysis cache, paste SGF, keyboard help, game notes search, tsumego frame, kifu print, game analysis, the lazy-loading fallback (`layout/DialogHost`) | Translated; shortcut names and groups come from `utils/shortcuts.ts`, which is English |
+| Study dialogs | `BatchReviewPanel`, `utils/batchReviewQueue.ts`, `ProGamesModal`, `LessonsModal`, `ProblemModal`, `GuessMoveModal`, `ScoreQuizModal` | Translated; player names, events and the lessons' own text are content |
+| Toasts | `Layout`, `hooks/useKeyboardShortcuts.ts`, `NotificationToast`, the board and analysis panels, `store/batchReviewStore.ts` | Translated; a failure's reason from the parser or the browser follows in English, and messages raised by `store/gameStore.ts` are English |
 
 Still English, each a follow-up:
 
@@ -50,8 +57,17 @@ Still English, each a follow-up:
   start strip (`DesktopDashboard` below the header);
 - the phone and tablet board top bar and its Tools sheet (`TopControlBar`) and
   the phone menu drawer (`MenuDrawer`) apart from its language row;
-- other dialogs (library, photo board, paste, keyboard help, about), toasts and
-  the command palette.
+- the practice, rank ladder and progress dialogs (`PracticeModal`,
+  `TournamentModal`, `ProgressModal`, `ProgressCharts`) and the lessons' text
+  (`data/lessons`);
+- the notes, game info and scoring panels (`NotesPanel`, `GameInfoPanel`,
+  `ManualScorePanel`);
+- messages raised by `store/gameStore.ts` (edit, branch, insert, pin, analysis
+  and practice-card messages, the SGF load warnings and the rank ladder's
+  note after a result).
+
+Toasts raised outside a render (a store, a module-level guard) read the
+locale when they are raised, through `currentTranslator()` in `i18n/useT.ts`.
 
 Go terms:
 
@@ -118,9 +134,13 @@ and toast punctuation (`test/notificationCopy.test.ts`).
   phase names and legend (`report.phase.*`, `report.legend.*`) and the engine
   reasons (`engine.reason.*`).
 - **zh**: 缓手 / 失误 / 恶手 as the lower bands; 界面 for "layout"; 教练式分析;
-  拍照识谱.
+  拍照识谱; 棋谱库 for the Library; 棋谱树 for the move tree; 段位阶梯 for the
+  rank ladder.
 - **zh-TW**: 覆盤 or 復盤 for "review"; 棋士; 手把導覽; 拍照識譜.
 - **ja**: 疑問手 / 悪手 / 大悪手; 対局の検討; 正確度; the badge 復習 {count};
-  級位者 / 有段者.
+  級位者 / 有段者; 手順ツリー for the move tree; 写真から盤面; 詰碁の練習.
 - **ko**: 완착 / 실착 / 악수; 급수자 / 유단자; the verdict pattern "{guess} — …";
-  두 집 만들기; 사진으로 바둑판 인식.
+  두 집 만들기; 사진으로 바둑판 인식. A particle cannot follow a placeholder
+  whose last syllable is unknown, so names are quoted with a noun after them
+  (‘{name}’ 대국을) or put after a colon (열기: {title}); 을(를) and 와(과) where
+  neither works.
