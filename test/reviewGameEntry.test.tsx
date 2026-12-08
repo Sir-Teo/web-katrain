@@ -1,8 +1,22 @@
-import { readFileSync } from 'node:fs';
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ReviewGameEntryView, type ReviewGameEntryViewProps } from '../src/components/ReviewGameEntry';
-import { layoutSource } from './helpers/sourceFiles';
+import { openDialog } from '../src/store/dialogStore';
+import { useGameStore } from '../src/store/gameStore';
+import { parseSgf } from '../src/utils/sgf';
+import { preloadLayout, renderLayout, settle } from './helpers/renderLayout';
+
+// No engine here: a review that starts analysing waits on it, harmlessly.
+vi.mock('../src/engine/katago/client', () => ({
+  getKataGoEngineClient: () => ({
+    analyze: vi.fn(() => new Promise(() => undefined)),
+    evaluateBatch: vi.fn(() => new Promise(() => undefined)),
+    getEngineInfo: () => ({ backend: 'wasm', modelName: 'm', backendNote: null }),
+  }),
+  isKataGoCanceledError: () => false,
+}));
 
 const noop = () => undefined;
 const render = (props: Partial<ReviewGameEntryViewProps> = {}) =>
@@ -66,40 +80,95 @@ describe('the Review game entry', () => {
   });
 });
 
+type HappyWindow = Window & { happyDOM: { setViewport: (size: { width: number; height: number }) => void } };
+const setViewport = (width: number, height: number) => (window as unknown as HappyWindow).happyDOM.setViewport({ width, height });
+
+/** Is `a` before `b` in the document? */
+const precedes = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
 describe('Review game is the single prominent way in', () => {
-  it('heads the desktop dashboard’s analysis section, with the old actions under More', () => {
-    const source = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
-    const entry = source.indexOf('<ReviewGameEntry');
-    const block = source.slice(entry, source.indexOf('{/* Mounted whether or not a review runs', entry));
+  beforeAll(preloadLayout, 60_000);
 
-    expect(entry).toBeGreaterThan(-1);
-    expect(block).toContain('variant="dashboard"');
-    // Before the graph, and the three review actions inside its More.
-    expect(entry).toBeLessThan(source.indexOf('<ScoreWinrateGraph'));
-    // Pro's More; Simple has none (test/reviewGameOnly.test.tsx).
-    expect(block).toContain('more={surfaces.analysisShortcuts && (');
-    expect(block).toContain('className="overlay-row overlay-row--actions"');
-    expect(block).toContain('aria-label="Run quick graph analysis"');
-    expect(block).toContain('aria-label="Open game report"');
+  afterEach(() => {
+    cleanup();
+    setViewport(1024, 768);
   });
 
-  it('heads the classic panel and the phone’s Review tab, outside the collapsible section', () => {
-    const source = readFileSync('src/components/layout/RightPanel.tsx', 'utf8');
-    const entry = source.indexOf('<ReviewGameEntry variant="panel"');
-
-    expect(entry).toBeGreaterThan(-1);
-    expect(entry).toBeLessThan(source.indexOf("title: 'Analysis',"));
-    // The compact panel's own Report / Analyze moved under More.
-    expect(source).toContain('<AnalysisStatsActions onOpenGameAnalysis={onOpenGameAnalysis} onOpenGameReport={onOpenGameReport} />');
-    expect(readFileSync('src/components/AnalysisPanel.tsx', 'utf8')).not.toContain('{statsActions}');
+  afterAll(() => {
+    act(() => {
+      useGameStore.getState().resetGame();
+    });
   });
 
-  it('is in the command palette, with read-first beside it', () => {
-    const source = layoutSource();
+  it('heads the desktop dashboard’s analysis section, with the old actions under More', async () => {
+    setViewport(1280, 800);
+    const app = await renderLayout();
+    // The dashboard opens in Play; its Review workspace carries the entry.
+    const reviewTab = await screen.findByRole('button', { name: 'Review', pressed: false }, { timeout: 10_000 });
+    await act(async () => {
+      fireEvent.click(reviewTab);
+    });
+    const entry = await screen.findByText('Review game', { selector: '[data-review-game-entry] span' }, { timeout: 10_000 });
+    const box = entry.closest<HTMLElement>('[data-review-game-entry]')!;
+    expect(box.className).toContain('review-entry--dashboard');
+    // Before the graph, and the review actions inside its More.
+    const graph = app.container.querySelector('[data-analysis-score-winrate-graph="true"]')!;
+    expect(precedes(box, graph)).toBe(true);
 
-    expect(source).toContain("id: 'review-game'");
-    expect(source).toContain("id: 'read-first'");
+    const more = box.querySelector<HTMLElement>('[data-review-game-more-panel="true"]')!;
+    expect(more.hidden).toBe(true);
+    fireEvent.click(within(box).getByRole('button', { name: /More/ }));
+    expect(more.hidden).toBe(false);
+    const actions = more.querySelector<HTMLElement>('.overlay-row.overlay-row--actions')!;
+    expect(within(actions).getByRole('button', { name: 'Run quick graph analysis' })).toBeTruthy();
+    expect(within(actions).getByRole('button', { name: 'Open game report' })).toBeTruthy();
+  }, 30_000);
+
+  it('heads the phone’s Review tab, outside the collapsible Analysis section', async () => {
+    setViewport(390, 844);
+    await renderLayout();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('tab', { name: 'Review' }));
+    });
+    await settle();
+    const box = document.querySelector<HTMLElement>('[data-review-game-entry]')!;
+    expect(box.className).not.toContain('review-entry--dashboard');
+    const analysisHeading = screen.getAllByText('Analysis').find((node) => node.closest('button, h2, h3, [role="button"]'))!;
+    expect(precedes(box, analysisHeading)).toBe(true);
+    expect(box.contains(analysisHeading)).toBe(false);
+    // The compact panel's own Report and Analyze moved under More: nothing
+    // else in the panel opens the report.
+    const panel = box.parentElement!;
+    expect(panel.contains(analysisHeading)).toBe(true);
+    const reportButtons = within(panel).queryAllByRole('button', { name: /game report/i, hidden: true });
+    expect(reportButtons.length).toBeGreaterThan(0);
+    for (const button of reportButtons) expect(button.closest('[data-review-game-more-panel="true"]')).not.toBeNull();
+  }, 30_000);
+
+  it('is in the command palette, with read-first beside it, and goes back to the board on a phone', async () => {
+    setViewport(390, 844);
+    await renderLayout();
+    act(() => {
+      useGameStore.getState().loadGame(parseSgf('(;GM[1]FF[4]SZ[9];B[cc];W[gg];B[cg];W[gc])'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('tab', { name: 'Review' }));
+    });
+    expect(screen.getByRole('tab', { name: 'Review' }).getAttribute('aria-selected')).toBe('true');
+
+    act(() => {
+      openDialog('commandPalette');
+    });
+    const search = await screen.findByRole('combobox', { name: 'Search commands' }, { timeout: 10_000 });
+    fireEvent.change(search, { target: { value: 'read first' } });
+    expect(screen.getByRole('option', { name: /^Read first: hide engine hints until I move,/ })).toBeTruthy();
+    fireEvent.change(search, { target: { value: 'review game' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('option', { name: /^Review game,/ }));
+    });
+    await settle();
     // The review is answered on the board, so the phone goes back to it.
-    expect(source).toMatch(/const openGuidedReview = \(\) => \{[\s\S]{0,400}handleMobileTabChange\('board'\)/);
-  });
+    expect(useGameStore.getState().guidedReview).not.toBeNull();
+    expect(screen.getByRole('tab', { name: 'Board' }).getAttribute('aria-selected')).toBe('true');
+  }, 30_000);
 });
