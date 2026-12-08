@@ -2735,6 +2735,14 @@ const ko: Catalog = {
   'candidates.pv.showTitle': '변화도를 글로 보기',
   'candidates.pv.copy': '복사',
   'candidates.pv.keep': '트리에 남기기',
+  'timer.off': '시계 꺼짐, 시간 설정 없음',
+  'timer.outOfTime': '시간 초과',
+  'timer.mainTime': '기본 시간, {time} 남음',
+  'timer.byoYomi.other': '초읽기, {time} 남음, {count}회 남음',
+  'timer.offShort': '끔',
+  'timer.aiToPlay': 'AI 차례',
+  'timer.resume': '타이머 재개',
+  'timer.pause': '타이머 일시 정지',
 };
 
 export default ko;

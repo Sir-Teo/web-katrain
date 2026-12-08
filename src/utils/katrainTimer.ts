@@ -1,4 +1,5 @@
-import type { Player } from '../types';
+import { translate, translatePlural } from '../i18n/translate';
+import type { AppLocaleId, Player } from '../types';
 
 type KaTrainTimerStepArgs = {
   nowMs: number;
@@ -54,13 +55,17 @@ export function formatKaTrainClockSeconds(seconds: number): string {
  * KaTrain's, and forfeiting on time would be a rules change rather than a
  * label.
  */
-export function describeKaTrainClock(display: KaTrainTimerDisplay, disabled = false): string {
-  if (disabled) return 'Clock off, no time control set';
-  if (display.timeout) return 'Out of time';
-  const remaining = `${formatKaTrainClockSeconds(display.timeSeconds)} remaining`;
-  if (display.periodsRemaining === null) return `Main time, ${remaining}`;
+export function describeKaTrainClock(
+  display: KaTrainTimerDisplay,
+  disabled = false,
+  locale: AppLocaleId = 'en'
+): string {
+  if (disabled) return translate(locale, 'timer.off');
+  if (display.timeout) return translate(locale, 'timer.outOfTime');
+  const time = formatKaTrainClockSeconds(display.timeSeconds);
+  if (display.periodsRemaining === null) return translate(locale, 'timer.mainTime', { time });
   const periods = display.periodsRemaining;
-  return `Byo-yomi, ${remaining}, ${periods} period${periods === 1 ? '' : 's'} left`;
+  return translatePlural(locale, 'timer.byoYomi', periods, { time, count: periods });
 }
 
 /** Where the clock had got to in wall time, and on which node. */

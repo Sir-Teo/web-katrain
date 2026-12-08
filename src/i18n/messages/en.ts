@@ -3120,6 +3120,18 @@ export const en = {
   'candidates.pv.showTitle': 'Show variation as text',
   'candidates.pv.copy': 'Copy',
   'candidates.pv.keep': 'Keep in tree',
+  // The game clock (components/Timer, utils/katrainTimer). {time} is the clock as
+  // it reads, such as 1:30; timer.offShort is the clock face when there is no
+  // time control.
+  'timer.off': 'Clock off, no time control set',
+  'timer.outOfTime': 'Out of time',
+  'timer.mainTime': 'Main time, {time} remaining',
+  'timer.byoYomi.one': 'Byo-yomi, {time} remaining, {count} period left',
+  'timer.byoYomi.other': 'Byo-yomi, {time} remaining, {count} periods left',
+  'timer.offShort': 'Off',
+  'timer.aiToPlay': 'AI to play',
+  'timer.resume': 'Resume timer',
+  'timer.pause': 'Pause timer',
 } as const;
 
 export type MessageKey = keyof typeof en;

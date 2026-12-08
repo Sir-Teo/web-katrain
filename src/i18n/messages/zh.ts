@@ -2723,6 +2723,14 @@ const zh: Catalog = {
   'candidates.pv.showTitle': '以文字显示变化图',
   'candidates.pv.copy': '复制',
   'candidates.pv.keep': '保留到棋谱树',
+  'timer.off': '计时关闭，未设置用时',
+  'timer.outOfTime': '超时',
+  'timer.mainTime': '基本用时，剩余 {time}',
+  'timer.byoYomi.other': '读秒，剩余 {time}，还有 {count} 次',
+  'timer.offShort': '关',
+  'timer.aiToPlay': '轮到 AI',
+  'timer.resume': '继续计时',
+  'timer.pause': '暂停计时',
 };
 
 export default zh;

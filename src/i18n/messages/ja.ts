@@ -2729,6 +2729,14 @@ const ja: Catalog = {
   'candidates.pv.showTitle': '変化図を文字で表示',
   'candidates.pv.copy': 'コピー',
   'candidates.pv.keep': 'ツリーに残す',
+  'timer.off': '時計オフ（持ち時間の設定なし）',
+  'timer.outOfTime': '時間切れ',
+  'timer.mainTime': '持ち時間、残り {time}',
+  'timer.byoYomi.other': '秒読み、残り {time}、あと {count} 回',
+  'timer.offShort': 'オフ',
+  'timer.aiToPlay': 'AI の手番',
+  'timer.resume': 'タイマーを再開',
+  'timer.pause': 'タイマーを一時停止',
 };
 
 export default ja;
