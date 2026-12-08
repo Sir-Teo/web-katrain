@@ -1,37 +1,69 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { createElement, Fragment } from 'react';
+import { cleanup, render } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { CommandPaletteModal } from '../src/components/CommandPaletteModal';
+import { KeyboardHelpModal } from '../src/components/KeyboardHelpModal';
+import { applyAppStylesheets } from './helpers/appStylesheet';
+import { resetViewport, setViewport } from './helpers/viewport';
 
-const css = () => readFileSync('src/index.css', 'utf8');
+let removeStylesheets: (() => void) | null = null;
 
-const enclosingMediaQuery = (needle: string) => {
-  const text = css();
-  const at = text.indexOf(needle);
-  expect(at).toBeGreaterThan(-1);
-  for (let i = at; i >= 0; i -= 1) {
-    if (!text.startsWith('@media', i)) continue;
-    const segment = text.slice(i, at);
-    // Only a query still open at the needle encloses it.
-    if ((segment.match(/\{/g) ?? []).length > (segment.match(/\}/g) ?? []).length) {
-      return text.slice(i, text.indexOf('{', i)).trim();
-    }
-  }
-  return null;
-};
+afterEach(() => {
+  cleanup();
+  removeStylesheets?.();
+  removeStylesheets = null;
+  resetViewport();
+});
+
+/** The palette (with shortcut chips) and the shortcuts dialog (with its keyboard hint) at a viewport. */
+function renderHints(width: number, height: number) {
+  cleanup();
+  removeStylesheets?.();
+  setViewport(width, height);
+  removeStylesheets = applyAppStylesheets();
+  render(
+    createElement(
+      Fragment,
+      null,
+      createElement(CommandPaletteModal, {
+        commands: [{ id: 'new-game', label: 'New game', category: 'Game', run: () => undefined, shortcutId: 'new-game' }],
+        onClose: () => undefined,
+      }),
+      createElement(KeyboardHelpModal, { onClose: () => undefined }),
+    ),
+  );
+  const display = (selector: string) => {
+    const element = document.querySelector(selector);
+    expect(element, selector).not.toBeNull();
+    return getComputedStyle(element!).display;
+  };
+  return {
+    chip: () => display('.command-palette-shortcut'),
+    hint: () => display('.mobile-shortcut-hint'),
+  };
+}
 
 describe('command palette shortcut chips', () => {
   it('hides at the same breakpoint as every other keyboard hint', () => {
     // These were hidden only below 360px, so every phone wider than that showed
     // 62 Ctrl+... labels while the menu drawer and the shortcuts-modal footer
     // dropped theirs. Same rule now, so they cannot drift apart again.
-    const paletteQuery = enclosingMediaQuery('.command-palette-shortcut,');
-    const hintQuery = enclosingMediaQuery('.mobile-shortcut-hint,');
-    // The point is that they share one query, whatever it is.
-    expect(paletteQuery).toBe(hintQuery);
-    // ...and that it tracks the mobile shell, which also runs on short windows.
-    expect(paletteQuery).toBe('@media (max-width: 1023px), (max-height: 499px)');
-  });
+    const phone = renderHints(390, 844);
+    expect(phone.chip()).toBe('none');
+    expect(phone.hint()).toBe('none');
 
-  it('keeps them in one rule with the other hints', () => {
-    expect(css()).toMatch(/\.mobile-shortcut-hint,\s*\n\s*\.command-palette-shortcut,/);
+    // A phone wider than 360px used to keep them.
+    const widePhone = renderHints(430, 932);
+    expect(widePhone.chip()).toBe('none');
+
+    // ...and the rule tracks the mobile shell, which also runs on short windows.
+    const short = renderHints(1280, 450);
+    expect(short.chip()).toBe('none');
+    expect(short.hint()).toBe('none');
+
+    const desktop = renderHints(1280, 800);
+    expect(desktop.chip()).not.toBe('none');
+    expect(desktop.hint()).not.toBe('none');
   });
 });
