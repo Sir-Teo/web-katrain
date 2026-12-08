@@ -1,5 +1,19 @@
+// @vitest-environment happy-dom
+import { createElement } from 'react';
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { act, cleanup, render } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { GameAnalysisModal } from '../src/components/GameAnalysisModal';
+import { GameReportModal } from '../src/components/GameReportModal';
+import { useGameStore } from '../src/store/gameStore';
+import { applyAppStylesheets } from './helpers/appStylesheet';
+import { loadReviewedGameIntoStore } from './helpers/storeGame';
+
+/*
+ * The scans below are code rules: a fixed palette class in a sheet or modal
+ * that is shut is on no screen a browser check can read, so the source is the
+ * only place to catch it.
+ */
 
 const themedShellFiles = [
   'src/components/AboutDialog.tsx',
@@ -40,8 +54,16 @@ const onScreenShellFiles = [
 
 const TAILWIND_TEXT_COLOUR = /\btext-(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/g;
 
+let removeStyles: (() => void) | null = null;
+afterEach(() => {
+  cleanup();
+  removeStyles?.();
+  removeStyles = null;
+  delete document.documentElement.dataset.uiTheme;
+});
+
 describe('on-screen text takes its colour from the theme', () => {
-  it('uses no fixed palette colour for text in the shell', () => {
+  it('code rule: the shell names no fixed palette colour for text', () => {
     /**
      * Every one of these was picked while looking at the dark theme, and each
      * was unreadable on the light one. Measured against the light theme's own
@@ -62,16 +84,26 @@ describe('on-screen text takes its colour from the theme', () => {
     expect(offenders, offenders.join('\n')).toEqual([]);
   });
 
-  it('still has the tokens those colours moved to', () => {
-    const css = readFileSync('src/index.css', 'utf8');
-    for (const token of ['--ui-accent', '--ui-danger', '--ui-danger-soft', '--ui-warning']) {
-      expect(css, token).toContain(`${token}:`);
+  it('still has the tokens those colours moved to, in every theme', () => {
+    removeStyles = applyAppStylesheets();
+    const tokens = ['--ui-accent', '--ui-danger', '--ui-danger-soft', '--ui-warning'];
+    const valuesIn = (theme: string) => {
+      document.documentElement.dataset.uiTheme = theme;
+      const style = getComputedStyle(document.documentElement);
+      return tokens.map((token) => style.getPropertyValue(token).trim());
+    };
+    const byTheme = Object.fromEntries(['noir', 'kaya', 'studio', 'light'].map((theme) => [theme, valuesIn(theme)]));
+    for (const [theme, values] of Object.entries(byTheme)) {
+      values.forEach((value, index) => expect(value, `${tokens[index]} in ${theme}`).not.toBe(''));
     }
+    // The light palette is its own, tuned for light surfaces.
+    expect(byTheme.light![0]).not.toBe(byTheme.noir![0]);
+    expect(byTheme.light![1]).not.toBe(byTheme.noir![1]);
   });
 });
 
 describe('light theme shell tokens', () => {
-  it('keeps app fonts local and offline-safe', () => {
+  it('code rule: the stylesheets fetch no fonts from the network', () => {
     const css = [
       readFileSync('src/index.css', 'utf8'),
       readFileSync('src/components/dashboard/dashboard.css', 'utf8'),
@@ -79,21 +111,31 @@ describe('light theme shell tokens', () => {
 
     expect(css).not.toContain('fonts.googleapis.com');
     expect(css).not.toContain('fonts.gstatic.com');
-    expect(css).toContain('--ui-font: ui-sans-serif');
-    expect(css).toContain('--ui-font-mono: ui-monospace');
-    // The dashboard aliases its font tokens onto the shared --ui-* stacks so
-    // there is a single, offline-safe definition.
-    expect(css).toContain('--sans: var(--ui-font)');
-    expect(css).toContain('--mono: var(--ui-font-mono)');
   });
 
-  it('keeps shared shell hover text on theme tokens instead of hard white', () => {
+  it('keeps app fonts local and offline-safe', () => {
+    removeStyles = applyAppStylesheets();
+    const root = getComputedStyle(document.documentElement);
+    const sans = root.getPropertyValue('--ui-font').trim();
+    expect(sans).toMatch(/^ui-sans-serif,/);
+    expect(root.getPropertyValue('--ui-font-mono').trim()).toMatch(/^ui-monospace,/);
+    // The dashboard aliases its font tokens onto the shared --ui-* stacks so
+    // there is a single, offline-safe definition.
+    const dashboard = document.body.appendChild(document.createElement('div'));
+    dashboard.className = 'wk-dashboard';
+    const style = getComputedStyle(dashboard);
+    expect(style.getPropertyValue('--sans').trim()).toBe(sans);
+    expect(style.getPropertyValue('--mono').trim()).toBe(root.getPropertyValue('--ui-font-mono').trim());
+    dashboard.remove();
+  });
+
+  it('code rule: shared shell hover text uses theme tokens instead of hard white', () => {
     for (const file of themedShellFiles) {
       expect(readFileSync(file, 'utf8'), file).not.toContain('hover:text-white');
     }
   });
 
-  it('keeps timer surfaces on theme tokens instead of hard dark slate', () => {
+  it('code rule: timer surfaces use theme tokens instead of hard dark slate', () => {
     const timer = readFileSync('src/components/Timer.tsx', 'utf8');
 
     expect(timer).not.toContain('bg-slate-900');
@@ -103,7 +145,7 @@ describe('light theme shell tokens', () => {
     expect(timer).not.toContain('text-slate-200');
   });
 
-  it('keeps navigation metadata on theme tokens', () => {
+  it('code rule: navigation metadata uses theme tokens', () => {
     const navigationFiles = [
       'src/components/layout/BottomControlBar.tsx',
       'src/components/layout/RightPanel.tsx',
@@ -119,76 +161,52 @@ describe('light theme shell tokens', () => {
     }
   });
 
-  it('keeps board analysis overlays and modal actions on theme tokens', () => {
+  it('code rule: board analysis overlays use theme tokens', () => {
     const board = readFileSync('src/components/GoBoard.tsx', 'utf8');
-    const analysisModal = readFileSync('src/components/GameAnalysisModal.tsx', 'utf8');
 
     expect(board).not.toContain('bg-slate-900 text-white');
     expect(board).not.toContain('border-slate-700/50');
-    expect(analysisModal).not.toContain('bg-[var(--ui-surface-2)] hover:brightness-110 text-white');
-    expect(analysisModal).toContain('text-[var(--ui-text)] border border-[var(--ui-border)]');
   });
+
+  it('keeps the game analysis dialog\'s secondary action on theme text', () => {
+    render(createElement(GameAnalysisModal, { onClose: () => undefined }));
+    const cancel = [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Cancel')!;
+    expect(cancel.classList.contains('text-[var(--ui-text)]')).toBe(true);
+    expect(cancel.classList.contains('border-[var(--ui-border)]')).toBe(true);
+    for (const button of document.querySelectorAll('[role="dialog"] button')) {
+      expect(button.classList.contains('text-white'), button.textContent ?? '').toBe(false);
+    }
+  });
+
+  /** The report as rendered over a reviewed game, split into its two documents. */
+  const renderReport = () => {
+    loadReviewedGameIntoStore();
+    act(() => useGameStore.getState().navigateEnd());
+    render(createElement(GameReportModal, { onClose: () => undefined, setReportHoverMove: () => undefined }));
+    const printDoc = document.querySelector<HTMLElement>('[data-report-print="true"]')!;
+    const classesOf = (elements: Iterable<Element>) =>
+      new Set([...elements].flatMap((element) => (element.getAttribute('class') ?? '').split(/\s+/).filter(Boolean)));
+    const interactive = [...document.querySelectorAll('[class]')].filter((element) => !printDoc.contains(element));
+    return { printDoc, interactiveClasses: classesOf(interactive) };
+  };
 
   it('keeps the interactive game report chrome on theme tokens', () => {
-    const report = readFileSync('src/components/GameReportModal.tsx', 'utf8');
-    const between = (start: string, end: string) => {
-      const from = report.indexOf(start);
-      const to = report.indexOf(end, from);
-      expect(from, start).toBeGreaterThanOrEqual(0);
-      expect(to, end).toBeGreaterThan(from);
-      return report.slice(from, to);
-    };
-    const interactiveReport = [
-      between('const renderMistakeRows', 'const renderPvTree'),
-      between('<div className="print-hide space-y-4"', '<div className="hidden print-only'),
-      between('<div className="game-report-modal-footer', '{showReportGuide &&'),
-    ].join('\n');
-    const hardDarkTokens = [
-      'bg-slate-900/70',
-      'bg-slate-950/40',
-      'bg-slate-950/30',
-      'bg-slate-900/60',
-      'bg-slate-800/70',
-      'border-slate-700/50',
-      'border-slate-700/60',
-      'border-slate-700/40',
-      'text-slate-100',
-      'text-slate-200',
-      'text-slate-300',
-      'text-slate-400',
-      'text-slate-500',
-      'hover:bg-slate-800/80',
-      'hover:bg-slate-900/60',
-      'bg-slate-950',
-      'bg-slate-100',
-      'bg-slate-200/80',
-      'bg-slate-400/80',
-      'border-slate-400',
-      'border-slate-300',
-      'text-gray-500',
-      'bg-[var(--ui-surface-2)] hover:brightness-110 text-white',
-      'bg-[var(--ui-surface-2)] text-white',
-    ];
-
-    for (const token of hardDarkTokens) {
-      expect(interactiveReport, token).not.toContain(token);
-    }
-
-    expect(interactiveReport).toContain('game-report-player-swatch--black');
-    expect(interactiveReport).toContain('game-report-histogram-bar--black');
+    // The paper copy (the print document) keeps a fixed palette on purpose.
+    const { interactiveClasses } = renderReport();
+    const hardDark = [...interactiveClasses].filter((name) =>
+      /^(hover:)?(bg|border|text)-(slate|gray)-\d{2,3}(\/\d+)?$/.test(name) || name === 'text-white');
+    expect(hardDark).toEqual([]);
+    expect(interactiveClasses.has('game-report-player-swatch--black')).toBe(true);
+    expect(interactiveClasses.has('game-report-histogram-bar--black')).toBe(true);
   });
 
-  it('keeps the interactive game report PV tree on theme tokens', () => {
-    const report = readFileSync('src/components/GameReportModal.tsx', 'utf8');
-    const start = report.indexOf('const renderPvTree');
-    const end = report.indexOf('const refreshSnapshot', start);
-    expect(start).toBeGreaterThanOrEqual(0);
-    expect(end).toBeGreaterThan(start);
-    const pvTree = report.slice(start, end);
-
-    expect(pvTree).not.toContain('text-slate-500');
-    expect(pvTree).not.toContain('text-slate-700');
-    expect(pvTree).toContain('${mutedClass} pdf-tree-node');
-    expect(pvTree).toContain('${faintClass}');
+  it('keeps the game report PV tree on theme tokens', () => {
+    const { printDoc } = renderReport();
+    const nodes = [...printDoc.querySelectorAll('.pdf-tree-node')];
+    expect(nodes.length).toBeGreaterThan(0);
+    for (const node of nodes) {
+      expect(node.classList.contains('text-[var(--ui-text-muted)]')).toBe(true);
+      expect(node.getAttribute('class')).not.toMatch(/slate/);
+    }
   });
 });

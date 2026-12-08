@@ -1,6 +1,16 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { createElement, type ReactElement } from 'react';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { AnalysisCommandBar } from '../src/components/AnalysisCommandBar';
+import { AnalysisPanel } from '../src/components/AnalysisPanel';
+import { CandidateMoveList } from '../src/components/CandidateMoveList';
+import { CandidatePvTiles } from '../src/components/CandidatePvTiles';
+import { formatMoveLabel } from '../src/components/layout/ui-utils';
+import { defaultUiState } from '../src/components/layout/types';
 import { loadLocaleCatalog } from '../src/i18n/translate';
+import { useGameStore } from '../src/store/gameStore';
+import { parseSgf } from '../src/utils/sgf';
 import type { AnalysisResult, CandidateMove, GameNode, GameState, Move } from '../src/types';
 import { resolveSwingBaseline } from '../src/utils/territorySwing';
 import {
@@ -13,6 +23,9 @@ import {
   isAnswerHidden,
   isDrillSolved,
 } from '../src/utils/mistakeDrill';
+import { renderGoBoard } from './helpers/goBoardDom';
+import { flushFrames, renderLayout, resetViewport, setViewport } from './helpers/layoutDom';
+import { loadReviewedGameIntoStore } from './helpers/storeGame';
 
 const EMPTY_BOARD: GameState['board'] = Array.from({ length: 19 }, () => Array<null>(19).fill(null));
 
@@ -236,19 +249,76 @@ describe('drill copy', () => {
   });
 });
 
-describe('a drill cannot outlive the tree it describes', () => {
-  it('is cleared wherever the store replaces the root node', async () => {
-    const { readFileSync } = await import('node:fs');
-    const source = readFileSync('src/store/gameStore.ts', 'utf8');
+/** The reviewed game in the store, analysis on, with a drill asking about its first mistake. */
+const startDrill = () => {
+  loadReviewedGameIntoStore();
+  act(() => {
+    useGameStore.setState({ isAnalysisMode: true });
+    useGameStore.getState().startMistakeDrill();
+  });
+  const drill = useGameStore.getState().mistakeDrill;
+  expect(drill, 'the reviewed game has a mistake to drill').not.toBeNull();
+  return drill!;
+};
 
+/** The engine's first choice at the position on the board, as the panels name it. */
+const answerLabel = () => {
+  const best = useGameStore.getState().currentNode.analysis!.moves[0]!;
+  return formatMoveLabel(best.x, best.y);
+};
+
+const noop = () => undefined;
+const commandBarProps = {
+  mode: 'analyze' as const, isAnalysisMode: true, statusText: 'Ready', engineDot: 'bg-green-400',
+  engineStatus: 'ready' as const, engineError: null, engineBackend: 'webgpu', engineModelLabel: 'kata1-b18',
+  requestedBackend: 'webgpu', modelUrl: '/models/kata1-b18.bin.gz', winRate: null, scoreLead: null, pointsLost: null,
+  analysisControls: defaultUiState().analysisControls.analyze, updateControls: noop, toggleAnalysisMode: noop,
+  isGameAnalysisRunning: false, gameAnalysisType: null, gameAnalysisDone: 0, gameAnalysisTotal: 0,
+  startFastGameAnalysis: noop, stopGameAnalysis: noop, onOpenGameReport: noop,
+  analysisExperienceOverride: 'pro' as const,
+};
+const analysisPanelProps = {
+  ...commandBarProps, engineMeta: 'Ready · WebGPU', engineMetaTitle: 'Ready', startQuickGameAnalysis: noop,
+  clearAnalysisCache: noop, analysisCacheSize: 0, onOpenGameAnalysis: noop, currentMoveNumber: 0,
+};
+
+/** Every panel that names the engine's move, each rendered on its own. */
+const PANELS: Array<[string, () => ReactElement]> = [
+  ['candidate list', () => createElement(CandidateMoveList)],
+  ['candidate tiles', () => createElement(CandidatePvTiles)],
+  ['analysis command bar', () => createElement(AnalysisCommandBar, commandBarProps)],
+  ['analysis panel', () => createElement(AnalysisPanel, analysisPanelProps)],
+];
+const panelsNaming = (label: string) =>
+  PANELS.filter(([, element]) => {
+    const view = render(element());
+    const named = (view.container.textContent ?? '').includes(label);
+    view.unmount();
+    return named;
+  }).map(([name]) => name);
+
+beforeEach(() => {
+  act(() => {
+    useGameStore.getState().resetGame();
+    useGameStore.setState({ punishQuizArmedNodeId: null, isAnalysisMode: false });
+  });
+});
+afterEach(() => cleanup());
+
+describe('a drill cannot outlive the tree it describes', () => {
+  it('is cleared wherever the store replaces the root node', () => {
     // A session is a list of node ids on one line of one tree. Loading a game,
     // starting a new one or resetting swaps that tree out from under it, and a
     // drill left running then points at positions that no longer exist.
-    const replacements = [...source.matchAll(/^[ \t]*rootNode: newRoot,$/gm)];
-    expect(replacements.length).toBeGreaterThanOrEqual(3);
-    for (const match of replacements) {
-      const preceding = source.slice(Math.max(0, match.index - 400), match.index);
-      expect(preceding, `no drill clear before offset ${match.index}`).toContain('mistakeDrill: null,');
+    const replacements: Array<[string, () => void]> = [
+      ['loading a game', () => useGameStore.getState().loadGame(parseSgf('(;GM[1]SZ[9];B[ee])'))],
+      ['resetting', () => useGameStore.getState().resetGame()],
+      ['a new game', () => useGameStore.getState().startNewGame({ komi: 6.5, rules: 'japanese', boardSize: 9, handicap: 0 })],
+    ];
+    for (const [name, replace] of replacements) {
+      startDrill();
+      act(replace);
+      expect(useGameStore.getState().mistakeDrill, name).toBeNull();
     }
   });
 });
@@ -259,27 +329,39 @@ describe('nothing on screen answers the position the drill is asking about', () 
     return readFileSync(path, 'utf8');
   };
 
-  it('withholds the engine top move wherever it is named', async () => {
+  it('withholds the engine top move wherever it is named', () => {
     // Hiding the board hints is not enough on its own: a metric strip reading
     // "BEST MOVE G4", a panel readout labelled "Best", a row of candidate
     // tiles or a candidate list all answer the question in full while the
     // board sits there withholding it. Each of these was found on screen
     // during a drill before it was gated.
-    for (const path of [
-      'src/components/AnalysisPanel.tsx',
-      'src/components/AnalysisCommandBar.tsx',
-      'src/components/CandidatePvTiles.tsx',
-      'src/components/CandidateMoveList.tsx',
-    ]) {
-      // Through read-first's gate, which is this drill's gate plus read-first.
-      expect(await read(path), path).toContain('areEngineHintsHidden');
-    }
-    // The dashboard takes the answer as a prop rather than reading the store.
-    expect(await read('src/components/dashboard/DesktopDashboard.tsx')).toContain('drillHidesAnswer ? null :');
-    expect(await read('src/components/Layout.tsx')).toContain('areEngineHintsHidden({ mistakeDrill, punishQuizArmedNodeId, readFirst }, currentNode.id)');
+    startDrill();
+    const answer = answerLabel();
+    expect(panelsNaming(answer)).toEqual([]);
+
+    act(() => useGameStore.getState().stopMistakeDrill());
+    expect(panelsNaming(answer)).toEqual(PANELS.map(([name]) => name));
   });
 
-  it('covers every reader of the best-move summary', async () => {
+  it('withholds it from the desktop dashboard too', async () => {
+    // The dashboard takes the answer as a prop rather than reading the store.
+    setViewport(1280, 800);
+    try {
+      const { container } = await renderLayout();
+      startDrill();
+      const answer = answerLabel();
+      await flushFrames();
+      const best = () => container.querySelector('.cb-metric .v.best')?.textContent;
+      await waitFor(() => expect(best()).toBe('—'));
+
+      act(() => useGameStore.getState().stopMistakeDrill());
+      await waitFor(() => expect(best()).toBe(answer));
+    } finally {
+      resetViewport();
+    }
+  }, 30_000);
+
+  it('code rule: every reader of the best-move summary checks the gate', async () => {
     // `getCurrentNodeBestMoveSummary` is the shared way to name the engine's
     // move; a new caller that does not check the drill would leak it again.
     const { execSync } = await import('node:child_process');
@@ -331,10 +413,10 @@ describe('nothing on screen answers the position the drill is asking about', () 
     expect(baseline.kind === 'unavailable' && baseline.reason).not.toContain('7,7');
   });
 
-  it('hides the candidates without blaming the engine for the silence', async () => {
-    expect(await read('src/components/CandidateMoveList.tsx')).toContain(
-      'Hidden while the drill is asking about this position.'
-    );
+  it('hides the candidates without blaming the engine for the silence', () => {
+    startDrill();
+    const { container } = render(createElement(CandidateMoveList));
+    expect(container.textContent).toBe('Hidden while the drill is asking about this position.');
   });
 });
 
@@ -365,13 +447,28 @@ describe('isAnswerHidden', () => {
     expect(isAnswerHidden({ mistakeDrill: null, punishQuizArmedNodeId: null }, 'blunder')).toBe(false);
   });
 
-  it('is what every panel that names the engine move asks', () => {
-    for (const file of ['CandidateMoveList', 'CandidatePvTiles', 'AnalysisCommandBar', 'AnalysisPanel']) {
-      const source = readFileSync(`src/components/${file}.tsx`, 'utf8');
-      expect(source).toContain('areEngineHintsHidden(state, state.currentNode.id)');
-      expect(source).not.toContain('isDrillHidingAnswer(');
-    }
-    expect(readFileSync('src/components/GoBoard.tsx', 'utf8')).toContain('setPunishQuizArmedNodeId(armedNodeId)');
+  it('is what every panel that names the engine move asks', async () => {
+    // The board arms a punish quiz on a mistake and tells the store which
+    // position it is asking about; every panel then withholds the reply.
+    const drill = startDrill();
+    act(() => useGameStore.getState().stopMistakeDrill());
+    const mistake = useGameStore.getState().rootNode;
+    const findNode = (id: string, node = mistake): typeof mistake | null =>
+      node.id === id ? node : node.children.map((child) => findNode(id, child)).find(Boolean) ?? null;
+    // White's seven-point slip: big enough for the board to offer a punish quiz.
+    const blunder = drill.mistakes.find((entry) => entry.pointsLost >= 6)!;
+    act(() => useGameStore.getState().jumpToNode(findNode(blunder.nodeId)!));
+    const answer = answerLabel();
+    expect(panelsNaming(answer).length).toBeGreaterThan(0);
+
+    const board = renderGoBoard({ uiMode: 'analyze' });
+    const tryIt = [...board.container.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Try it');
+    expect(tryIt, 'the board offers a punish quiz on the mistake').toBeDefined();
+    fireEvent.click(tryIt!);
+    await waitFor(() => expect(useGameStore.getState().punishQuizArmedNodeId).toBe(useGameStore.getState().currentNode.id));
+    expect(panelsNaming(answer)).toEqual([]);
+
+    board.unmount();
+    expect(useGameStore.getState().punishQuizArmedNodeId).toBeNull();
   });
 });
-
