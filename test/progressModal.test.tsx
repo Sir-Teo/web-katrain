@@ -5,6 +5,7 @@ import { ProgressReport } from '../src/components/ProgressModal';
 import { computeProgressStats } from '../src/utils/progressStats';
 import { DEFAULT_EVAL_THRESHOLDS } from '../src/utils/nodeAnalysis';
 import type { ReviewPlayerStats, ReviewSummary } from '../src/utils/reviewSummary';
+import { readEnglishSource } from './helpers/englishSource';
 
 const side = (losses: number[], accuracy: number): ReviewPlayerStats => ({
   moves: losses.length,
@@ -69,7 +70,7 @@ describe('the Progress view', () => {
   });
 
   it('points an empty view to Batch review', () => {
-    const modal = readFileSync('src/components/ProgressModal.tsx', 'utf8');
+    const modal = readEnglishSource('src/components/ProgressModal.tsx');
     expect(modal).toContain('Open Batch review');
     expect(modal).toContain('PROGRESS_MIN_GAMES');
   });

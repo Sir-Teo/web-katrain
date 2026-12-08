@@ -3091,6 +3091,79 @@ export const en = {
   'ladder.preset.match.detail': 'A balanced field with one opponent above you.',
   'ladder.preset.harder.label': 'Harder',
   'ladder.preset.harder.detail': 'Two bots above your level. A real stretch.',
+  // Progress (components/ProgressModal, ProgressCharts, utils/progressStats).
+  // Figures (71.3%, 0.42) print as numbers and game titles are content. The
+  // bands are moveQuality.heading.*, the topics practice.topic.*. “This was me”
+  // and "Playing level" name a button and the card it is on in the game report
+  // (components/PlayingLevelCard), whose heading is report.playingLevel. That
+  // card is still English, so the translations quote the button as it reads
+  // there; change them with it when it is translated.
+  'progress.title': 'Progress',
+  'progress.close': 'Close progress',
+  'progress.loading': 'Reading your reviewed games…',
+  'progress.empty.title': 'Review a few games first',
+  'progress.empty.bodyNone':
+    'Progress adds up your reviewed games, and needs at least {min}. You have none yet. Batch review can review a whole folder of your games in the background.',
+  'progress.empty.body':
+    'Progress adds up your reviewed games, and needs at least {min}. You have {count}. Batch review can review a whole folder of your games in the background.',
+  'progress.empty.openBatch': 'Open Batch review',
+  'progress.filter.range': 'Games played',
+  'progress.range.30d': 'Last 30 days',
+  'progress.range.90d': 'Last 90 days',
+  'progress.range.365d': 'Last year',
+  'progress.range.all': 'All time',
+  'progress.filter.perspective': 'Whose moves',
+  'progress.perspective.student': 'Yours, where known',
+  'progress.perspective.both': 'Both players',
+  'progress.noneInRange': 'No reviewed games in this range.',
+  'progress.notAvailable': 'n/a',
+  'progress.games': 'Games',
+  // Under the game count; never fewer than a few games' worth.
+  'progress.tile.moves': '{count} moves',
+  'progress.accuracy': 'Accuracy',
+  'progress.lossPerMove': 'Points lost per move',
+  'progress.tile.mistakesPer100': 'Mistakes per 100 moves',
+  'progress.tile.mistakesNote': 'Mistakes and blunders',
+  'progress.unknownSide.one':
+    '{count} game is left out because your side in it is not known. Mark “This was me” on a game’s Playing level card, sync your OGS games, or count both players.',
+  'progress.unknownSide.other':
+    '{count} games are left out because your side in them is not known. Mark “This was me” on a game’s Playing level card, sync your OGS games, or count both players.',
+  'progress.chart.accuracyByPhase': 'Accuracy by phase',
+  'progress.chart.lossByPhase': 'Points lost per move by phase',
+  'progress.chart.errors': 'Errors per 100 moves',
+  'progress.chart.accuracyByGame': 'Accuracy by game',
+  'progress.chart.level': 'Playing level',
+  'progress.chart.missedTopics': 'Missed positions by topic',
+  'progress.column.phase': 'Phase',
+  'progress.column.kind': 'Kind',
+  'progress.column.per100': 'Per 100 moves',
+  'progress.column.level': 'Level',
+  'progress.column.topic': 'Topic',
+  'progress.column.positions': 'Positions',
+  'progress.column.date': 'Date',
+  'progress.column.game': 'Game',
+  'progress.byColor': 'By color',
+  'progress.byColor.lossPerMove': 'Lost / move',
+  'progress.byColor.mistakesPer100': 'Mistakes / 100',
+  'progress.phase.opening': 'Opening',
+  'progress.phase.middleGame': 'Middle game',
+  'progress.phase.endgame': 'Endgame',
+  // {rank} is level.kyuShort / level.danShort: "about 5k".
+  'progress.level.about': 'about {rank}',
+  'progress.level.empty':
+    'Open a reviewed game and choose “This was me” on its Playing level card. Each game you mark adds a reading here.',
+  // {topic} is a practice.topic.*, lowercased in English: "Practice ko".
+  'progress.practiceTopic': 'Practice {topic}',
+  'progress.noMissed': 'No missed positions in these games.',
+  // The charts' own words (components/ProgressCharts): the table twin under
+  // each chart, the tooltips and the screen-reader summary. {value} is a figure
+  // as printed; {from}, {to} and {date} are dates in the locale's form.
+  'progress.chart.showTable': 'Show as table',
+  'progress.chart.barItem': '{label}: {value}',
+  'progress.chart.lineSummary.one': '{count} point from {from} to {to}; latest {latest}.',
+  'progress.chart.lineSummary.other': '{count} points from {from} to {to}; latest {latest}.',
+  'progress.chart.noPoints': 'No points.',
+  'progress.chart.pointTitle': '{label}, {date}: {value}',
 } as const;
 
 export type MessageKey = keyof typeof en;
