@@ -4,8 +4,7 @@
  * part; every slice creator is typed against the whole store, since actions
  * read and write across slices.
  */
-import type { GameRules, GameState, Player, GameNode, BoardSize } from '../../types';
-import type { ParsedSgf } from '../../utils/sgf';
+import type { GameState, Player, GameNode } from '../../types';
 import type { ActiveBranchMap } from '../../utils/branchNavigation';
 import type { PinnedVariation } from '../../utils/pinnedVariations';
 import type { UiSlice } from './uiSlice';
@@ -14,8 +13,9 @@ import type { GameAnalysisSlice } from './gameAnalysisSlice';
 import type { AiSlice } from './aiSlice';
 import type { StudySlice } from './studySlice';
 import type { EditSlice } from './editSlice';
+import type { LibrarySlice } from './librarySlice';
 
-export interface GameStore extends GameState, UiSlice, AnalysisSlice, GameAnalysisSlice, AiSlice, StudySlice, EditSlice {
+export interface GameStore extends GameState, UiSlice, AnalysisSlice, GameAnalysisSlice, AiSlice, StudySlice, EditSlice, LibrarySlice {
   // Tree State
   rootNode: GameNode;
   currentNode: GameNode;
@@ -23,17 +23,6 @@ export interface GameStore extends GameState, UiSlice, AnalysisSlice, GameAnalys
   activeBranchChildIds: ActiveBranchMap;
 
   isTeachMode: boolean;
-  /**
-   * Set by `loadGame` when an SGF held a move this ruleset rejects.
-   *
-   * A rejected move takes the rest of its line with it, so a long record can
-   * come in as a handful of moves. That is worth saying out loud: it is not a
-   * parse failure, nothing throws, and the game simply looks shorter than the
-   * file. It is separate from `notification` because every caller of
-   * `loadGame` toasts its own success message straight afterwards, which would
-   * overwrite a notification set here.
-   */
-  sgfLoadWarning: string | null;
 
   // Timer (KaTrain-like)
   timerPaused: boolean;
@@ -67,23 +56,11 @@ export interface GameStore extends GameState, UiSlice, AnalysisSlice, GameAnalys
   clearPinnedVariations: () => void;
   navigateNextMistake: () => void;
   navigatePrevMistake: () => void;
-  resetGame: () => void;
-  loadGame: (sgf: ParsedSgf) => void;
   passTurn: () => void;
   resign: (player?: Player) => void;
   /** Write the result of a counted game onto the record; see the action. */
   /** True when the result was recorded; false when this was only an estimate. */
   recordCountedResult: (result: string) => boolean;
-  /**
-   * Fills the open line from stored evaluations without searching, as Batch
-   * review left them. With `reviewed`, a line it fills completely counts as
-   * reviewed, and "Review game" is not offered for it again.
-   */
-  restorePersistedReview: (opts?: { reviewed?: boolean }) => Promise<number>;
-  setKomi: (komi: number) => void;
-  setHandicap: (handicap: number) => void;
-  setRootProperty: (key: string, value: string) => void;
-  startNewGame: (opts: { komi: number; rules: GameRules; boardSize: BoardSize; handicap: number }) => void;
 }
 
 export type StoreNotification = NonNullable<GameStore['notification']>;
