@@ -1,5 +1,6 @@
-import type { GameRules } from '../types';
-import { rulesLabel } from './goRules';
+import { translate, type PlainMessageKey } from '../i18n/translate';
+import type { AppLocaleId, GameRules } from '../types';
+import { rulesOf } from './goRules';
 
 type SgfRootProperties = Record<string, string[] | undefined>;
 
@@ -24,14 +25,14 @@ type GameInfoLink = {
  * round and a byo-yomi setting its owner could not see -- and `OT` sat right
  * beside a `TM` that was on screen, which is how it was noticed.
  */
-const detailFieldLabels: Array<{ key: GameInfoDetail['key']; label: string }> = [
-  { key: 'EV', label: 'Event' },
-  { key: 'RO', label: 'Round' },
-  { key: 'DT', label: 'Date' },
-  { key: 'PC', label: 'Place' },
-  { key: 'RE', label: 'Result' },
-  { key: 'TM', label: 'Time' },
-  { key: 'OT', label: 'Overtime' },
+const detailFieldLabels: Array<{ key: GameInfoDetail['key']; label: PlainMessageKey }> = [
+  { key: 'EV', label: 'gameInfo.field.event' },
+  { key: 'RO', label: 'gameInfo.field.round' },
+  { key: 'DT', label: 'gameInfo.field.date' },
+  { key: 'PC', label: 'gameInfo.field.place' },
+  { key: 'RE', label: 'gameInfo.field.result' },
+  { key: 'TM', label: 'gameInfo.field.time' },
+  { key: 'OT', label: 'gameInfo.field.overtime' },
 ];
 
 const HTTP_URL_RE = /https?:\/\/[^\s<>"']+/i;
@@ -46,30 +47,36 @@ export const formatGameInfoPlayer = (name: string, rank: string, fallback: strin
   return displayRank ? `${displayName} (${displayRank})` : displayName;
 };
 
-export const formatGameInfoTitle = (rootProps: SgfRootProperties): string => {
+export const formatGameInfoTitle = (rootProps: SgfRootProperties, locale: AppLocaleId = 'en'): string => {
   const gameName = readRootInfoValue(rootProps, 'GN');
   if (gameName) return gameName;
 
   const blackName = readRootInfoValue(rootProps, 'PB');
   const whiteName = readRootInfoValue(rootProps, 'PW');
-  if (blackName || whiteName) return `${blackName || 'Black'} vs ${whiteName || 'White'}`;
+  if (blackName || whiteName) {
+    return translate(locale, 'gameInfo.title.players', {
+      black: blackName || translate(locale, 'common.black'),
+      white: whiteName || translate(locale, 'common.white'),
+    });
+  }
 
-  return readRootInfoValue(rootProps, 'EV') || 'Untitled game';
+  return readRootInfoValue(rootProps, 'EV') || translate(locale, 'gameInfo.title.untitled');
 };
 
-export const formatRulesLabel = (rules: GameRules): string => rulesLabel(rules);
+export const formatRulesLabel = (rules: GameRules, locale: AppLocaleId = 'en'): string =>
+  translate(locale, `rules.label.${rulesOf(rules).id}`);
 
 export const formatKomiLabel = (komi: number): string =>
   Number.isFinite(komi) ? String(Number(komi.toFixed(2))) : '6.5';
 
-export const getVisibleGameInfoDetails = (rootProps: SgfRootProperties): GameInfoDetail[] =>
+export const getVisibleGameInfoDetails = (rootProps: SgfRootProperties, locale: AppLocaleId = 'en'): GameInfoDetail[] =>
   detailFieldLabels.flatMap(({ key, label }) => {
     const value = readRootInfoValue(rootProps, key);
-    return value ? [{ key, label, value }] : [];
+    return value ? [{ key, label: translate(locale, label), value }] : [];
   });
 
-export const getFirstGameInfoLink = (rootProps: SgfRootProperties): GameInfoLink | null => {
-  for (const detail of getVisibleGameInfoDetails(rootProps)) {
+export const getFirstGameInfoLink = (rootProps: SgfRootProperties, locale: AppLocaleId = 'en'): GameInfoLink | null => {
+  for (const detail of getVisibleGameInfoDetails(rootProps, locale)) {
     const match = detail.value.match(HTTP_URL_RE);
     const rawHref = match?.[0]?.replace(TRAILING_URL_PUNCTUATION_RE, '');
     if (!rawHref) continue;
