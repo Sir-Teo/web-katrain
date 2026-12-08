@@ -130,3 +130,38 @@ export function pseudoElementStyle(element: Element, pseudo: string, property: s
   for (const style of installed) if (style.sheet) visit(style.sheet.cssRules);
   return value;
 }
+
+/**
+ * A property happy-dom does not parse at all (`-webkit-touch-callout`), as
+ * declared for an element: the value from the last rule in the installed
+ * sheets' text whose selector matches the element, under media that match now.
+ * Source order decides; specificity is not weighed.
+ *
+ * With `state` (`':active'`), only selectors naming that state count, and they
+ * are matched as if the element were in it: happy-dom never is.
+ */
+export function declaredStyle(element: Element, property: string, state?: string): string {
+  let value = '';
+  const inMatchingMedia = (node: ChildNode): boolean => {
+    for (let parent = node.parent as ChildNode | undefined; parent && parent.type === 'atrule'; parent = parent.parent as ChildNode | undefined) {
+      if ((parent as AtRule).name === 'media' && !window.matchMedia((parent as AtRule).params).matches) return false;
+    }
+    return true;
+  };
+  for (const style of installed) {
+    postcss.parse(style.textContent ?? '').walkDecls(property, (declaration) => {
+      const rule = declaration.parent;
+      if (!rule || rule.type !== 'rule' || !inMatchingMedia(rule as ChildNode)) return;
+      const matches = (rule as unknown as { selectors: string[] }).selectors.some((selector) => {
+        if (state && !selector.includes(state)) return false;
+        try {
+          return element.matches(state ? selector.split(state).join('') : selector);
+        } catch {
+          return false;
+        }
+      });
+      if (matches) value = declaration.value;
+    });
+  }
+  return value;
+}
