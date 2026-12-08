@@ -8,11 +8,10 @@ describe('photo board import surfaces', () => {
     const source = readFileSync('src/components/Layout.tsx', 'utf8');
 
     expect(source).toContain('PHOTO_BOARD_IMAGE_ACCEPT');
-    expect(source).toContain('PHOTO_BOARD_UNSUPPORTED_IMAGE_MESSAGE');
     expect(source).toContain('isUnsupportedPhotoBoardImageFile(file)');
     // toastOpen: what an open reports replaces the last open's message.
-    expect(source).toContain('toastOpen(PHOTO_BOARD_UNSUPPORTED_IMAGE_MESSAGE, \'error\');');
-    expect(source).toContain("toastOpen('Choose an SGF, GIB, or NGF game, board photo, or KataGo model weights.', 'error');");
+    expect(source).toContain("toastOpen(t('photo.unsupportedImage'), 'error');");
+    expect(source).toContain("toastOpen(t('toast.chooseFile'), 'error');");
   });
 
   it('skips unsupported board photo formats during library imports', () => {

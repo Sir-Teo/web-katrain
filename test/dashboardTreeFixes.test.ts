@@ -36,8 +36,8 @@ describe('isOnMainLine', () => {
     useGameStore.getState().makeCurrentNodeMainBranch();
     expect(selectIsOnMainLine(useGameStore.getState())).toBe(true);
     const layout = layoutSource();
-    expect(layout).toContain("disabledReason: isOnMainLine(currentNode) ? 'Current line is already main' : undefined,");
-    expect(layout).toContain("disabledReason: isOnMainLine(currentNode) ? 'Already on the main branch' : undefined,");
+    expect(layout).toContain("disabledReason: isOnMainLine(currentNode) ? t('palette.reason.alreadyMain') : undefined,");
+    expect(layout).toContain("disabledReason: isOnMainLine(currentNode) ? t('palette.reason.onMainBranch') : undefined,");
   });
 });
 

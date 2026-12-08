@@ -19,6 +19,12 @@ const homeLabels = (): string[] =>
     .filter(([key]) => key.startsWith('home.action.'))
     .map(([, label]) => label);
 
+/** The palette's command labels, in the English catalog since the palette was translated. */
+const paletteLabels = (): string[] =>
+  Object.entries(en)
+    .filter(([key]) => key.startsWith('palette.cmd.'))
+    .map(([, label]) => label);
+
 describe('action labels read the same on every surface', () => {
   it('finds the mobile home labels it is checking', () => {
     expect(homeLabels().length).toBeGreaterThanOrEqual(12);
@@ -60,7 +66,7 @@ describe('action labels read the same on every surface', () => {
       desktop,
       mobileTools,
       menuDrawer,
-      palette: read('src/components/layout/commandPaletteCommands.ts'),
+      palette: `${read('src/components/layout/commandPaletteCommands.ts')}\n${paletteLabels().join('\n')}`,
       newGame: read('src/components/NewGameModal.tsx'),
       photo: read('src/components/PhotoBoardModal.tsx'),
       paste: read('src/components/PasteSgfModal.tsx'),
@@ -72,7 +78,7 @@ describe('action labels read the same on every surface', () => {
     }
     expect(homeLabels()).toContain(label);
     expect(menuDrawer).toContain(label);
-    expect(surfaces.palette).toContain(`label: '${label}`);
+    expect(paletteLabels().some((paletteLabel) => paletteLabel.startsWith(label))).toBe(true);
   });
 
   it('leaves no Title Case action label on the mobile home', () => {

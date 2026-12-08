@@ -198,7 +198,7 @@ describe('desktop dashboard layout', () => {
     expect(dashboardSource).toContain('{libraryPanel}');
     expect(layoutSource).toContain('libraryPanel={');
     expect(layoutSource).toContain('showCloseButtonOnDesktop');
-    expect(librarySource).toContain('aria-label="Import SGF, ZIP, or board image files"');
+    expect(librarySource).toContain("aria-label={t('library.header.import')}");
   });
 
   it('lets the dashboard library container own embedded panel width', () => {

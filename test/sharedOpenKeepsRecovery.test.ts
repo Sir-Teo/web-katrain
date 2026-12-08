@@ -9,7 +9,7 @@ describe('opening a share link or launched file at startup', () => {
     const start = source.indexOf('const suppressRecoveryPrompt = () => {');
     const body = source.slice(start, start + 1200);
     expect(body).toContain('const snapshot = readAutoSavedGame();');
-    expect(body).toContain("getUniqueLibraryItemName('Recovered unsaved game', items, null)");
+    expect(body).toContain("getUniqueLibraryItemName(t('toast.name.recovered'), items, null)");
     // Read before the shared game is loaded over it.
     expect(source.indexOf('suppressRecoveryPrompt();\n        loadGame(parsed);')).toBeGreaterThan(0);
   });

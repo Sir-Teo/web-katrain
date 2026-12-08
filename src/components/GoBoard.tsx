@@ -89,7 +89,7 @@ import {
 import { boardToQaString, countBoardStones } from '../utils/boardQaSnapshot';
 import { computeTerritorySwing, hasVisibleSwing, resolveSwingBaseline, swingAlpha } from '../utils/territorySwing';
 import { moveHistoryToArray } from '../utils/moveHistory';
-import { useT } from '../i18n/useT';
+import { currentTranslator, useT } from '../i18n/useT';
 
 const OWNERSHIP_COLORS = {
   black: [0.0, 0.0, 0.1, 0.75],
@@ -240,7 +240,7 @@ type EditDragState = {
 /** Refuse forward navigation mid-insert, as the keyboard and panels do. */
 const refuseNavigationWhileInserting = (): boolean => {
   if (!useGameStore.getState().isInsertMode) return false;
-  setTimedNotification('Finish inserting before navigating.', 'error');
+  setTimedNotification(currentTranslator()('toast.finishInserting'), 'error');
   return true;
 };
 
@@ -1865,7 +1865,7 @@ const GoBoardView: React.FC<GoBoardProps> = ({
         const minUse = Math.max(0, Math.floor(settings.timerMinimalUseSeconds ?? 0));
         const used = Math.max(0, currentNode.timeUsedSeconds ?? 0);
         if (minUse > 0 && mainRemaining <= 0 && used < minUse) {
-          toast(`Think for at least ${minUse} seconds before playing.`, 'info');
+          toast(t.plural('toast.minThink', minUse, { count: minUse }), 'info');
           clearPendingTap();
           return false;
         }
@@ -1889,6 +1889,7 @@ const GoBoardView: React.FC<GoBoardProps> = ({
       settings.hapticFeedback,
       settings.timerMainTimeMinutes,
       settings.timerMinimalUseSeconds,
+      t,
       toast,
       uiMode,
     ]

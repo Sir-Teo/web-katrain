@@ -25,8 +25,8 @@ describe('study tool components render without crashing', () => {
     expect(html).toContain('Score Estimation Quiz');
     expect(html).toContain('Who is ahead');
     expect(html).toContain('aria-label="Predicted leader"');
-    expect(html).toMatch(/aria-pressed="true"[^>]*>black</);
-    expect(html).toMatch(/aria-pressed="false"[^>]*>white</);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Black</);
+    expect(html).toMatch(/aria-pressed="false"[^>]*>White</);
     expect(html).toContain('This is the starting position.');
     expect(html).toContain('class="min-h-11 w-24');
     expect(html).toContain('<svg');
@@ -42,9 +42,9 @@ describe('study tool components render without crashing', () => {
     const hostSource = readFileSync('src/components/layout/DialogHost.tsx', 'utf8');
 
     expect(guessMoveSource).toContain('className={`min-h-11 px-3 py-1 text-xs font-semibold');
-    expect(guessMoveSource).toContain('No moves to guess');
-    expect(guessMoveSource).toContain('Browse pro games');
-    expect(guessMoveSource).toContain('Open SGF');
+    expect(guessMoveSource).toContain("t('guess.emptyTitle')");
+    expect(guessMoveSource).toContain("t('guess.browsePro')");
+    expect(guessMoveSource).toContain("t('guess.openSgf')");
     expect(guessMoveSource).toContain('onClick={onBrowseProGames}');
     expect(guessMoveSource).toContain('onClick={onOpenSgf}');
     expect(guessMoveSource).toContain('data-guess-move-phase={phase}');

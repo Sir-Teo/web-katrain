@@ -82,7 +82,7 @@ describe('command palette search', () => {
     const source = layoutSource();
 
     expect(source).toContain("id: 'toggle-shape-coach'");
-    expect(source).toContain("label: shapeCoachEnabled ? 'Hide Shape Coach' : 'Show Shape Coach'");
+    expect(source).toContain("label: shapeCoachEnabled ? t('palette.cmd.hideShapeCoach') : t('palette.cmd.showShapeCoach')");
     expect(source).toContain("'move names'");
     expect(source).toContain("'joseki'");
     expect(source).toContain("'sensei'");

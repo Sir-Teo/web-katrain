@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { currentTranslator } from '../i18n/useT';
 import type { GameNode, GameSettings } from '../types';
 import { getKataGoEngineClient } from '../engine/katago/client';
 import type { KataGoAnalysisPayload } from '../engine/katago/types';
@@ -657,7 +658,7 @@ async function runOneJob(job: BatchReviewJob): Promise<void> {
     // The engine failed. Every later game would fail the same way, so the
     // queue stops with this one waiting, until the user resumes it.
     await finishJob(job, { status: 'queued', phase: null, done: 0, total: 0 });
-    setState({ error: `Batch review stopped: ${message}` });
+    setState({ error: currentTranslator()('toast.batchStopped', { reason: message }) });
   } finally {
     current = null;
     setState({ activeJobId: null, waitingForEngine: false });
@@ -668,9 +669,12 @@ const announceFinished = (): void => {
   const { games, puzzles } = finishedThisRun;
   finishedThisRun = { games: 0, puzzles: 0 };
   if (games === 0) return;
-  const gameText = `${games} game${games === 1 ? '' : 's'}`;
-  const puzzleText = puzzles > 0 ? ` ${puzzles} new puzzle${puzzles === 1 ? '' : 's'} added to Practice.` : '';
-  useGameStore.setState({ notification: { message: `Batch review finished ${gameText}.${puzzleText}`, type: 'success' } });
+  const t = currentTranslator();
+  const message = t.sentences(
+    t.plural('toast.batchFinished', games, { count: games }),
+    puzzles > 0 && t.plural('toast.batchPuzzles', puzzles, { count: puzzles })
+  );
+  useGameStore.setState({ notification: { message, type: 'success' } });
 };
 
 /**

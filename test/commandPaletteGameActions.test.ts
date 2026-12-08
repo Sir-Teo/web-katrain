@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { en } from '../src/i18n/messages/en';
 import { commandPaletteSource, LAYOUT_PATH } from './helpers/sourceFiles';
 
 const registry = () => {
@@ -13,15 +14,16 @@ const registry = () => {
 
 describe('command palette game actions', () => {
   it.each([
-    ["id: 'pass'", 'Pass'],
-    ["id: 'ai-move'", 'AI move'],
-    ["id: 'rotate-board'", 'Rotate board'],
-    ["id: 'resign'", 'Resign'],
-  ])('registers %s', (id, label) => {
+    ["id: 'pass'", 'palette.cmd.pass', 'Pass'],
+    ["id: 'ai-move'", 'palette.cmd.aiMove', 'AI move'],
+    ["id: 'rotate-board'", 'palette.cmd.rotateBoard', 'Rotate board'],
+    ["id: 'resign'", 'palette.cmd.resign', 'Resign'],
+  ] as const)('registers %s', (id, key, label) => {
     const text = registry();
 
     expect(text).toContain(id);
-    expect(text).toContain(`label: '${label}'`);
+    expect(text).toContain(`label: t('${key}')`);
+    expect(en[key]).toBe(label);
   });
 
   const playFromHereBlock = () => {

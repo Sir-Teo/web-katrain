@@ -12,6 +12,7 @@ import {
   problemSideToMove,
 } from '../utils/problemMode';
 import type { GameNode } from '../types';
+import { useT } from '../i18n/useT';
 
 interface ProblemModalProps {
   onClose: () => void;
@@ -22,7 +23,6 @@ type Status = 'solving' | 'replying' | 'correct' | 'wrong' | 'end';
 
 const OPPONENT_REPLY_DELAY_MS = 420;
 
-const playerLabel = (player: 'black' | 'white'): string => (player === 'black' ? 'Black' : 'White');
 
 const statusTone = (status: Status): string =>
   status === 'correct'
@@ -33,6 +33,7 @@ const statusTone = (status: Status): string =>
 
 export const ProblemModal: React.FC<ProblemModalProps> = ({ onClose, onOpenSgf }) => {
   useEscapeToClose(onClose);
+  const t = useT();
   const dialogRef = useInitialDialogFocus<HTMLDivElement>();
 
   const rootNode = useGameStore((s) => s.rootNode);
@@ -85,17 +86,17 @@ export const ProblemModal: React.FC<ProblemModalProps> = ({ onClose, onOpenSgf }
     const verdict = classifyProblemNode(next, solver);
     if (verdict === 'correct') {
       setStatus('correct');
-      setMessage('Correct — that solves it!');
+      setMessage(t('problem.correct'));
       return true;
     }
     if (verdict === 'wrong') {
       setStatus('wrong');
-      setMessage('That line fails. Retry the problem.');
+      setMessage(t('problem.wrong'));
       return true;
     }
     if (next.children.length === 0) {
       setStatus('end');
-      setMessage('End of this line.');
+      setMessage(t('problem.end'));
       return true;
     }
     return false;
@@ -105,7 +106,7 @@ export const ProblemModal: React.FC<ProblemModalProps> = ({ onClose, onOpenSgf }
     if (!node || status !== 'solving') return;
     const child = findChildForMove(node, x, y);
     if (!child) {
-      setMessage("That move isn't part of this problem — try another point.");
+      setMessage(t('problem.notInProblem'));
       return;
     }
     setMessage(null);
@@ -141,7 +142,7 @@ export const ProblemModal: React.FC<ProblemModalProps> = ({ onClose, onOpenSgf }
     setCursor(last);
     const verdict = classifyProblemNode(last, solver);
     setStatus(verdict === 'correct' ? 'correct' : 'end');
-    setMessage(verdict === 'correct' ? 'Solution shown.' : 'Main line shown.');
+    setMessage(verdict === 'correct' ? t('problem.solutionShown') : t('problem.mainLineShown'));
   };
 
   const goToProblem = (next: number) => {
@@ -173,13 +174,13 @@ export const ProblemModal: React.FC<ProblemModalProps> = ({ onClose, onOpenSgf }
       >
         <div className="problem-header ui-bar flex items-center justify-between border-b border-[var(--ui-border)] px-4 py-3">
           <h2 id="problem-title" className="text-lg font-semibold text-[var(--ui-text)]">
-            Problem Practice
+            {t('problem.title')}
           </h2>
           <button
             type="button"
             onClick={onClose}
             className="ui-control grid place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
-            aria-label="Close problem practice"
+            aria-label={t('problem.close')}
           >
             <FaTimes aria-hidden="true" />
           </button>
@@ -188,8 +189,7 @@ export const ProblemModal: React.FC<ProblemModalProps> = ({ onClose, onOpenSgf }
         {!hasMoves || !node ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
             <p className="text-sm text-[var(--ui-text-muted)]">
-              Open a tsumego SGF to play its recorded variations. Opponent replies and solution verdicts are handled
-              automatically.
+              {t('problem.intro')}
             </p>
             <button
               type="button"
@@ -199,7 +199,7 @@ export const ProblemModal: React.FC<ProblemModalProps> = ({ onClose, onOpenSgf }
               }}
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] px-4 py-2 text-sm font-semibold text-[var(--ui-accent)] hover:bg-[var(--ui-surface-2)]"
             >
-              <FaFolderOpen aria-hidden="true" /> Open SGF
+              <FaFolderOpen aria-hidden="true" /> {t('problem.openSgf')}
             </button>
           </div>
         ) : (
@@ -208,13 +208,13 @@ export const ProblemModal: React.FC<ProblemModalProps> = ({ onClose, onOpenSgf }
               <div className="problem-toolbar flex items-center justify-between gap-2">
                 <p className="text-sm font-semibold text-[var(--ui-text)]" data-problem-prompt="true">
                   {status === 'solving'
-                    ? `${playerLabel(sideToMove)} to play`
+                    ? t(sideToMove === 'black' ? 'problem.blackToPlay' : 'problem.whiteToPlay')
                     : status === 'replying'
-                      ? 'Opponent replying…'
-                      : 'Result'}
+                      ? t('problem.replying')
+                      : t('problem.result')}
                 </p>
                 {problems.length > 1 && (
-                  <span className="text-xs text-[var(--ui-text-muted)]">Problem {safeIndex + 1} / {problems.length}</span>
+                  <span className="text-xs text-[var(--ui-text-muted)]">{t('problem.counter', { index: safeIndex + 1, total: problems.length })}</span>
                 )}
               </div>
 
@@ -224,7 +224,7 @@ export const ProblemModal: React.FC<ProblemModalProps> = ({ onClose, onOpenSgf }
                   lastMove={lastMove}
                   markers={markers}
                   onPointClick={status === 'solving' ? handlePoint : undefined}
-                  ariaLabel="Problem position"
+                  ariaLabel={t('problem.position')}
                 />
               </div>
 
@@ -249,7 +249,7 @@ export const ProblemModal: React.FC<ProblemModalProps> = ({ onClose, onOpenSgf }
                       onClick={() => goToProblem(safeIndex - 1)}
                       disabled={safeIndex === 0}
                       className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-text)] not-disabled:hover:bg-[var(--ui-surface-2)] disabled:opacity-50"
-                      aria-label="Previous problem"
+                      aria-label={t('problem.previous')}
                     >
                       <FaArrowLeft aria-hidden="true" />
                     </button>
@@ -258,7 +258,7 @@ export const ProblemModal: React.FC<ProblemModalProps> = ({ onClose, onOpenSgf }
                       onClick={() => goToProblem(safeIndex + 1)}
                       disabled={safeIndex >= problems.length - 1}
                       className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-text)] not-disabled:hover:bg-[var(--ui-surface-2)] disabled:opacity-50"
-                      aria-label="Next problem"
+                      aria-label={t('problem.next')}
                     >
                       <FaArrowRight aria-hidden="true" />
                     </button>
@@ -272,7 +272,7 @@ export const ProblemModal: React.FC<ProblemModalProps> = ({ onClose, onOpenSgf }
                   className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
                   data-problem-solution="true"
                 >
-                  <span className="inline-flex items-center gap-2"><FaLightbulb aria-hidden="true" /> Show solution</span>
+                  <span className="inline-flex items-center gap-2"><FaLightbulb aria-hidden="true" /> {t('problem.showSolution')}</span>
                 </button>
                 <button
                   type="button"
@@ -280,7 +280,7 @@ export const ProblemModal: React.FC<ProblemModalProps> = ({ onClose, onOpenSgf }
                   className="min-h-11 rounded-lg border border-[var(--ui-accent)] bg-[var(--ui-accent-soft,var(--ui-surface-2))] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
                   data-problem-retry="true"
                 >
-                  <span className="inline-flex items-center gap-2"><FaRedo aria-hidden="true" /> Retry</span>
+                  <span className="inline-flex items-center gap-2"><FaRedo aria-hidden="true" /> {t('problem.retry')}</span>
                 </button>
               </div>
             </div>

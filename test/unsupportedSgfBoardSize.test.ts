@@ -44,13 +44,13 @@ describe('unsupported SGF board size', () => {
     // opened. Paste and file-open append it to their existing toast; the
     // library load is silent on success, so it speaks only when there is
     // something to say.
-    expect(layout).toContain('const boardSizeCoercionNotice = (sgfText: string): string =>');
+    expect(layout).toContain('const boardSizeCoercionNotice = (sgfText: string, t: Translator): string =>');
     // The definition reads `boardSizeCoercionNotice = (`, so only calls match.
     const calls = layout.match(/boardSizeCoercionNotice\(/g) ?? [];
     expect(calls).toHaveLength(3);
 
     for (const source of ['result.sgf', 'text', 'sgfText']) {
-      expect(layout).toContain(`boardSizeCoercionNotice(${source})`);
+      expect(layout).toContain(`boardSizeCoercionNotice(${source}, t)`);
     }
   });
 });

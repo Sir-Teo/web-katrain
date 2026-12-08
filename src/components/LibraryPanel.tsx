@@ -120,6 +120,7 @@ import { useStudyDialogs } from '../store/studyDialogsStore';
 import { describeBatchQueued } from '../utils/batchReviewQueue';
 import type { ZipPracticeCardsResult } from '../utils/libraryZip';
 import type { PracticeCard } from '../utils/practiceCards';
+import { useT } from '../i18n/useT';
 
 /** Library rows mounted before "Show more". Matches web-chess and web-xiangqi. */
 const LIBRARY_PAGE_SIZE = 100;
@@ -201,6 +202,7 @@ const LibraryTextDialog: React.FC<{
   dialog: LibraryTextDialogState;
   onClose: () => void;
 }> = ({ dialog, onClose }) => {
+  const t = useT();
   const [value, setValue] = useState(dialog.initialValue);
   const [folderId, setFolderId] = useState<string | null>(dialog.folderSelect?.initialFolderId ?? null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -241,7 +243,7 @@ const LibraryTextDialog: React.FC<{
             type="button"
             onClick={onClose}
             className="ui-control grid shrink-0 place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
-            aria-label="Close"
+            aria-label={t('common.close')}
           >
             <FaTimes aria-hidden="true" />
           </button>
@@ -284,7 +286,7 @@ const LibraryTextDialog: React.FC<{
                 <option value="">{dialog.folderSelect.rootLabel}</option>
                 {dialog.folderSelect.options.map((option) => (
                   <option key={option.id} value={option.id}>
-                    {formatLibraryFolderOptionLabel(option)}
+                    {formatLibraryFolderOptionLabel(option, t.locale)}
                   </option>
                 ))}
               </select>
@@ -292,7 +294,7 @@ const LibraryTextDialog: React.FC<{
           )}
           <div className="flex justify-end gap-2">
             <button type="button" className="panel-action-button" onClick={onClose}>
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="button"
@@ -313,6 +315,7 @@ const LibraryConfirmDialog: React.FC<{
   dialog: LibraryConfirmDialogState;
   onClose: () => void;
 }> = ({ dialog, onClose }) => {
+  const t = useT();
   useEscapeToClose(onClose);
   // `autoFocus` is applied during commit, before any effect, so the hook would
   // record Cancel as the element to restore to and the restore would quietly do
@@ -343,7 +346,7 @@ const LibraryConfirmDialog: React.FC<{
             type="button"
             onClick={onClose}
             className="ui-control grid shrink-0 place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
-            aria-label="Close"
+            aria-label={t('common.close')}
           >
             <FaTimes aria-hidden="true" />
           </button>
@@ -352,7 +355,7 @@ const LibraryConfirmDialog: React.FC<{
           <p className="text-sm text-[var(--ui-text-muted)]">{dialog.message}</p>
           <div className="flex justify-end gap-2">
             <button type="button" className="panel-action-button" onClick={onClose} ref={cancelRef}>
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="button"
@@ -410,16 +413,17 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   externalFileUpdate = null,
   externalItemCreate = null,
 }) => {
+  const t = useT();
   const [{ items, revision: itemsRevision, edits }, dispatchItems] = useReducer(reduceLibraryItems, { items: [], revision: 0, edits: [] });
   const setItems = useCallback((update: React.SetStateAction<LibraryItem[]>) => dispatchItems({ type: 'edit', update }), []);
   const syncItems = useCallback((update: React.SetStateAction<LibraryItem[]>) => dispatchItems({ type: 'sync', update }), []);
   const saveStateRef = useRef({ items, edits, revision: itemsRevision });
   useLayoutEffect(() => { saveStateRef.current = { items, edits, revision: itemsRevision }; }, [items, edits, itemsRevision]);
   const saveEdits = useMemo(createLibraryEditSaver, []);
-  const saveCallbacksRef = useRef({ getCurrentSgf, onCurrentSaved, onLoadedFileChange, onLibraryUpdated, onToast });
+  const saveCallbacksRef = useRef({ getCurrentSgf, onCurrentSaved, onLoadedFileChange, onLibraryUpdated, onToast, t });
   useLayoutEffect(() => {
-    saveCallbacksRef.current = { getCurrentSgf, onCurrentSaved, onLoadedFileChange, onLibraryUpdated, onToast };
-  }, [getCurrentSgf, onCurrentSaved, onLoadedFileChange, onLibraryUpdated, onToast]);
+    saveCallbacksRef.current = { getCurrentSgf, onCurrentSaved, onLoadedFileChange, onLibraryUpdated, onToast, t };
+  }, [getCurrentSgf, onCurrentSaved, onLoadedFileChange, onLibraryUpdated, onToast, t]);
   const [libraryStatus, setLibraryStatus] = useState<'loading' | 'ready' | 'saving' | 'error'>('loading');
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [saveRetry, setSaveRetry] = useState(0);
@@ -543,7 +547,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       .catch((error) => {
         if (cancelled) return;
         setLibraryStatus('error');
-        setLibraryError(error instanceof Error ? error.message : 'Failed to load library.');
+        setLibraryError(error instanceof Error ? error.message : saveCallbacksRef.current.t('library.error.load'));
       });
     return () => {
       cancelled = true;
@@ -576,7 +580,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       .then(({ items: savedItems, revision }) => {
         dispatchItems({ type: 'saved', items: savedItems, revision });
         if (cancelled) return;
-        const { getCurrentSgf, onCurrentSaved, onLoadedFileChange, onLibraryUpdated, onToast } = saveCallbacksRef.current;
+        const { getCurrentSgf, onCurrentSaved, onLoadedFileChange, onLibraryUpdated, onToast, t } = saveCallbacksRef.current;
         setLibraryStatus('ready');
         onLibraryUpdated?.();
         if (pendingGameSave && pendingGameSaveRef.current === pendingGameSave) {
@@ -590,7 +594,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
             onCurrentSaved?.(pendingGameSave.sgf);
           }
           onToast(
-            pendingGameSave.isNew ? `Saved "${savedItem.name}" to Library.` : `Updated "${savedItem.name}" in Library.`,
+            t(pendingGameSave.isNew ? 'library.toast.saved' : 'library.toast.updated', { name: savedItem.name }),
             'success', undefined, pendingGameSave.operationId
           );
         }
@@ -598,9 +602,10 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       .catch((error) => {
         if (cancelled) return;
         setLibraryStatus('error');
-        setLibraryError(error instanceof Error ? error.message : 'Failed to save library.');
+        const { onToast, t } = saveCallbacksRef.current;
+        setLibraryError(error instanceof Error ? error.message : t('library.error.save'));
         if (pendingGameSave && pendingGameSaveRef.current === pendingGameSave) {
-          saveCallbacksRef.current.onToast('Could not save the game to Library. Retry saving or download SGF to keep your changes.', 'error', undefined, pendingGameSave.operationId);
+          onToast(t('library.toast.saveFailed'), 'error', undefined, pendingGameSave.operationId);
         }
       });
     return () => {
@@ -829,7 +834,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   const folderItems = useMemo(() => items.filter(isFolder), [items]);
   const folderOptions = useMemo(() => getLibraryFolderOptions(items), [items]);
   const currentFolder = folderItems.find((folder) => folder.id === activeFolderId) ?? null;
-  const currentFolderName = currentFolder?.name ?? 'Root';
+  const currentFolderName = currentFolder?.name ?? t('library.root');
   const libraryStats = useMemo(() => getLibraryStats(items), [items]);
   const loadedLibraryFile = useMemo(() => {
     if (!loadedFileId) return null;
@@ -838,26 +843,24 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   }, [items, loadedFileId]);
   const canSaveCurrentToLibrary = libraryStatus !== 'loading' && libraryStatus !== 'error';
   const saveCurrentTitle = !canSaveCurrentToLibrary
-    ? 'Library is not ready'
+    ? t('library.save.notReady')
     : loadedLibraryFile
-      ? `Update "${loadedLibraryFile.name}" in Library`
-      : 'Save current game to Library';
+      ? t('library.save.update', { name: loadedLibraryFile.name })
+      : t('library.save.current');
   const libraryStorageBadge = libraryStatus === 'loading'
-    ? 'Loading'
+    ? t('library.badge.loading')
     : libraryStatus === 'saving'
-      ? 'Saving'
+      ? t('library.badge.saving')
       : libraryStatus === 'error'
-        ? 'Error'
+        ? t('library.badge.error')
         : indexedDbAvailable
           ? 'IndexedDB'
-          : 'Local';
+          : t('library.badge.local');
   const libraryStorageTitle = libraryError
-    ?? (indexedDbAvailable
-      ? 'IndexedDB library storage'
-      : 'Using local fallback storage because IndexedDB is unavailable');
+    ?? (indexedDbAvailable ? t('library.storage.indexedDb') : t('library.storage.local'));
   const libraryStatsText = [
-    `${libraryStats.files} game${libraryStats.files === 1 ? '' : 's'}`,
-    `${libraryStats.folders} folder${libraryStats.folders === 1 ? '' : 's'}`,
+    t.plural('library.stats.games', libraryStats.files, { count: libraryStats.files }),
+    t.plural('library.stats.folders', libraryStats.folders, { count: libraryStats.folders }),
     formatLibrarySize(libraryStats.size),
   ].join(' · ');
   const itemById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
@@ -1079,7 +1082,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   const handleSaveCurrent = () => {
     if (!canSaveCurrentToLibrary) {
       onToast(
-        libraryStatus === 'loading' ? 'Library is still loading.' : 'Library storage is unavailable.',
+        libraryStatus === 'loading' ? t('library.toast.stillLoading') : t('library.toast.unavailable'),
         libraryStatus === 'loading' ? 'info' : 'error'
       );
       return;
@@ -1087,7 +1090,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     commitPendingGameDrafts();
     const sgf = getCurrentSgf();
     if (!sgf.trim()) {
-      onToast('Nothing to save yet.', 'info');
+      onToast(t('library.toast.nothingToSave'), 'info');
       return;
     }
     if (loadedLibraryFile) {
@@ -1098,14 +1101,14 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       return;
     }
     setTextDialog({
-      title: 'Save to Library',
-      label: 'Name',
+      title: t('library.dialog.saveTitle'),
+      label: t('library.dialog.name'),
       initialValue: suggestLibraryItemNameFromSgf(sgf, nextUntitledGameName(items)),
-      placeholder: 'Game name',
-      confirmLabel: 'Save',
+      placeholder: t('library.dialog.gameName'),
+      confirmLabel: t('library.dialog.save'),
       folderSelect: {
-        label: 'Save to folder',
-        rootLabel: 'Root',
+        label: t('library.dialog.saveToFolder'),
+        rootLabel: t('library.root'),
         initialFolderId: currentFolder?.id ?? null,
         options: folderOptions,
       },
@@ -1123,11 +1126,11 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
 
   const handleRename = (item: LibraryItem) => {
     setTextDialog({
-      title: `Rename ${isFolder(item) ? 'Folder' : 'File'}`,
-      label: 'Name',
+      title: isFolder(item) ? t('library.dialog.renameFolder') : t('library.dialog.renameFile'),
+      label: t('library.dialog.name'),
       initialValue: item.name,
-      placeholder: isFolder(item) ? 'Folder name' : 'Game name',
-      confirmLabel: 'Rename',
+      placeholder: isFolder(item) ? t('library.dialog.folderName') : t('library.dialog.gameName'),
+      confirmLabel: t('library.dialog.rename'),
       onSubmit: (next) => {
         const uniqueName = getUniqueLibraryItemName(next, items, item.parentId ?? null, item.id);
         setItems((prev) => updateLibraryItem(prev, item.id, { name: uniqueName }));
@@ -1142,11 +1145,11 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
 
   const handleEditTags = (item: LibraryFile) => {
     setTextDialog({
-      title: `Tags for ${item.name}`,
-      label: 'Tags (comma-separated)',
+      title: t('library.dialog.tagsTitle', { name: item.name }),
+      label: t('library.dialog.tagsLabel'),
       initialValue: (item.tags ?? []).join(', '),
-      placeholder: 'joseki, review, tsumego',
-      confirmLabel: 'Save tags',
+      placeholder: t('library.dialog.tagsPlaceholder'),
+      confirmLabel: t('library.dialog.saveTags'),
       allowEmpty: true,
       onSubmit: (next) => {
         setItems((prev) => setLibraryFileTags(prev, item.id, next.split(',')));
@@ -1156,18 +1159,18 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
 
   const handleCreateFolder = (parentId: string | null = activeFolderId) => {
     setTextDialog({
-      title: 'New Folder',
-      label: 'Name',
-      initialValue: 'New Folder',
-      placeholder: 'Folder name',
-      confirmLabel: 'Create',
+      title: t('library.dialog.newFolderTitle'),
+      label: t('library.dialog.name'),
+      initialValue: t('library.dialog.newFolderName'),
+      placeholder: t('library.dialog.folderName'),
+      confirmLabel: t('library.dialog.create'),
       onSubmit: (name) => {
         const uniqueName = getUniqueLibraryItemName(name, items, parentId);
         const folder = createLibraryFolder(uniqueName, parentId);
         setItems((prev) => [folder, ...prev]);
         setExpandedFolderIds((prev) => new Set(prev).add(folder.id));
         setCurrentFolderId(folder.id);
-        onToast(`Created folder "${folder.name}".`, 'success');
+        onToast(t('library.toast.folderCreated', { name: folder.name }), 'success');
       },
     });
   };
@@ -1179,7 +1182,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
    */
   const queueForBatchReview = async (files: readonly LibraryFile[]) => {
     if (files.length === 0) {
-      onToast('There are no games here to review.', 'info');
+      onToast(t('library.toast.nothingToReview'), 'info');
       return;
     }
     try {
@@ -1187,11 +1190,11 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       const result = await useBatchReviewStore.getState().addSgfs(
         files.map((file) => ({ sgf: file.sgf, title: file.name, libraryItemId: file.id }))
       );
-      const { message, type } = describeBatchQueued(result);
+      const { message, type } = describeBatchQueued(result, t.locale);
       onToast(message, type);
       if (result.added > 0) useStudyDialogs.getState().openDialog('batch-review');
     } catch {
-      onToast('Could not queue these games for Batch review.', 'error');
+      onToast(t('library.toast.queueFailed'), 'error');
     }
   };
 
@@ -1214,21 +1217,21 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     lastOgsImportRef.current = files;
     setItems((prev) => mergeOgsLibraryImports(prev, folder, files));
     setPendingOgsFileId(files[0]!.id);
-    onToast(`Synced ${games.length} OGS game${games.length === 1 ? '' : 's'} into "${folderName}".`, 'success');
+    onToast(t.plural('library.toast.ogsSynced', games.length, { count: games.length, folder: folderName }), 'success');
   };
 
   const handleClearLibrary = () => {
     setConfirmDialog({
-      title: 'Clear Library',
-      message: describeLibraryClear(items.length),
-      confirmLabel: 'Clear',
+      title: t('library.dialog.clearTitle'),
+      message: describeLibraryClear(items.length, t.locale),
+      confirmLabel: t('library.dialog.clear'),
       danger: true,
       onConfirm: () => {
         setItems([]);
         setSelectedIds(new Set());
         onLoadedFileChange?.(null);
         setCurrentFolderId(null);
-        onToast('Library cleared.', 'info');
+        onToast(t('library.toast.cleared'), 'info');
       },
     });
   };
@@ -1243,16 +1246,15 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     const isFolderItem = isFolder(item);
     const affectedIds = isFolderItem ? getLibrarySelectionIds(items, [item.id]) : new Set([item.id]);
     const descendantCount = Math.max(0, affectedIds.size - 1);
-    const contentsLabel = descendantCount > 0
-      ? ` and its ${descendantCount} item${descendantCount === 1 ? '' : 's'}`
-      : '';
-    const message = isFolderItem
-      ? `Delete folder "${item.name}"${contentsLabel}? This cannot be undone.`
-      : `Delete "${item.name}" from Library? This cannot be undone.`;
+    const message = !isFolderItem
+      ? t('library.confirm.deleteGame', { name: item.name })
+      : descendantCount > 0
+        ? t.plural('library.confirm.deleteFolderWithItems', descendantCount, { name: item.name, count: descendantCount })
+        : t('library.confirm.deleteFolder', { name: item.name });
     setConfirmDialog({
-      title: isFolderItem ? 'Delete Folder' : 'Delete Game',
+      title: isFolderItem ? t('library.dialog.deleteFolderTitle') : t('library.dialog.deleteGameTitle'),
       message,
-      confirmLabel: 'Delete',
+      confirmLabel: t('library.dialog.delete'),
       danger: true,
       onConfirm: () => {
         setItems((prev) => deleteLibraryItem(prev, item.id));
@@ -1266,7 +1268,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   const handleDuplicate = (item: LibraryItem) => {
     const result = duplicateLibraryItem(items, item.id);
     if (!result.duplicated) {
-      onToast('Failed to duplicate library item.', 'error');
+      onToast(t('library.toast.duplicateFailed'), 'error');
       return;
     }
     const duplicated = result.duplicated;
@@ -1275,28 +1277,28 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     if (isFolder(duplicated)) {
       setExpandedFolderIds((prev) => new Set(prev).add(duplicated.id));
     }
-    onToast(`Duplicated "${item.name}".`, 'success');
+    onToast(t('library.toast.duplicated', { name: item.name }), 'success');
   };
 
   const handleDownload = (item: LibraryFile) => {
     const blob = new Blob([normalizeSgfUtf8(item.sgf)], { type: 'application/x-go-sgf' });
     if (!downloadBlobFile(blob, librarySgfDownloadFilename(item.name))) {
-      onToast('Failed to start SGF download.', 'error');
+      onToast(t('library.toast.downloadFailed'), 'error');
       return;
     }
-    onToast(`Exported "${item.name}".`, 'success');
+    onToast(t('library.toast.exported', { name: item.name }), 'success');
   };
 
   const handleBackupLibrary = () => {
     try {
       const blob = new Blob([createLibraryBackup(items)], { type: 'application/json' });
       if (!downloadBlobFile(blob, `webkatrain-library-${new Date().toISOString().slice(0, 10)}.json`)) {
-        onToast('Failed to start library backup download.', 'error');
+        onToast(t('library.toast.backupDownloadFailed'), 'error');
         return;
       }
-      onToast('Library backup downloaded.', 'success');
+      onToast(t('library.toast.backupDownloaded'), 'success');
     } catch {
-      onToast('Failed to create library backup.', 'error');
+      onToast(t('library.toast.backupFailed'), 'error');
     }
   };
 
@@ -1316,16 +1318,21 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         practiceCards: usePracticeStore.getState().cards,
       });
       if (fileCount === 0 && practiceCardCount === 0) {
-        onToast('No SGF files to export.', 'info');
+        onToast(t('library.toast.noSgfToExport'), 'info');
         return;
       }
       downloadBlob(blob, `webkatrain-library-${new Date().toISOString().slice(0, 10)}.zip`);
-      const cardsNote = practiceCardCount > 0
-        ? ` with ${practiceCardCount} practice card${practiceCardCount === 1 ? '' : 's'}`
-        : '';
-      onToast(`Exported ${fileCount} SGF file${fileCount === 1 ? '' : 's'}${cardsNote} as ZIP.`, 'success');
+      onToast(
+        practiceCardCount > 0
+          ? t.plural('library.toast.zipExportedWithCards', fileCount, {
+              count: fileCount,
+              cards: t.plural('library.practiceCardCount', practiceCardCount, { count: practiceCardCount }),
+            })
+          : t.plural('library.toast.zipExported', fileCount, { count: fileCount }),
+        'success'
+      );
     } catch {
-      onToast('Failed to create library ZIP.', 'error');
+      onToast(t('library.toast.libraryZipFailed'), 'error');
     }
   };
 
@@ -1333,13 +1340,13 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     try {
       const { blob, fileCount } = await createLibraryZipBlob(items, new Set([item.id]));
       if (fileCount === 0) {
-        onToast(`Folder "${item.name}" has no SGF files to export.`, 'info');
+        onToast(t('library.toast.folderEmpty', { name: item.name }), 'info');
         return;
       }
       downloadBlob(blob, `${safeDownloadName(item.name, 'folder')}.zip`);
-      onToast(`Exported "${item.name}" with ${fileCount} SGF file${fileCount === 1 ? '' : 's'}.`, 'success');
+      onToast(t.plural('library.toast.folderExported', fileCount, { name: item.name, count: fileCount }), 'success');
     } catch {
-      onToast('Failed to export folder ZIP.', 'error');
+      onToast(t('library.toast.folderZipFailed'), 'error');
     }
   };
 
@@ -1363,7 +1370,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     try {
       restored = parseLibraryBackup(await file.text());
     } catch (error) {
-      onToast(withFailureReason('Failed to restore library backup.', error), 'error');
+      onToast(withFailureReason(t('library.toast.restoreFailed'), error), 'error');
       if (backupInputRef.current) backupInputRef.current.value = '';
       return;
     }
@@ -1406,10 +1413,10 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         setSelectedIds(new Set());
         onLoadedFileChange?.(null);
         setCurrentFolderId(null);
-        onToast(`Restored ${restored.length} library item${restored.length === 1 ? '' : 's'}.`, 'success');
+        onToast(t.plural('library.toast.restored', restored.length, { count: restored.length }), 'success');
         return 0;
       } catch {
-        onToast('Failed to restore library backup.', 'error');
+        onToast(t('library.toast.restoreFailed'), 'error');
         return null;
       }
     };
@@ -1424,9 +1431,9 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       currentItemCount = storedItemCount;
     }
     setConfirmDialog({
-      title: 'Restore Backup',
-      message: describeLibraryReplacement(currentItemCount, restored.length),
-      confirmLabel: 'Replace',
+      title: t('library.dialog.restoreTitle'),
+      message: describeLibraryReplacement(currentItemCount, restored.length, t.locale),
+      confirmLabel: t('library.dialog.replace'),
       danger: true,
       onConfirm: () => void applyRestore(),
     });
@@ -1455,9 +1462,9 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     const affectedIds = getLibrarySelectionIds(items, visibleSelectedIds);
     const affectedCount = affectedIds.size;
     setConfirmDialog({
-      title: 'Delete Selected',
-      message: `Delete ${affectedCount} library item${affectedCount === 1 ? '' : 's'}? This cannot be undone.`,
-      confirmLabel: 'Delete',
+      title: t('library.dialog.deleteSelectedTitle'),
+      message: t.plural('library.confirm.deleteSelected', affectedCount, { count: affectedCount }),
+      confirmLabel: t('library.dialog.delete'),
       danger: true,
       onConfirm: () => {
         setItems((prev) => deleteLibraryItems(prev, visibleSelectedIds));
@@ -1474,12 +1481,12 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     const selected = Array.from(visibleSelectedIds);
     const result = duplicateLibraryItems(items, selected);
     if (result.duplicatedIds.length === 0) {
-      onToast('No selected items were duplicated.', 'info');
+      onToast(t('library.toast.noneDuplicated'), 'info');
       return;
     }
     setItems(result.items);
     setSelectedIds(result.duplicated ? new Set([result.duplicated.id]) : new Set());
-    onToast(`Duplicated ${selected.length} selected item${selected.length === 1 ? '' : 's'}.`, 'success');
+    onToast(t.plural('library.toast.duplicatedSelected', selected.length, { count: selected.length }), 'success');
   };
 
   const handleBulkExport = async () => {
@@ -1487,13 +1494,13 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     try {
       const { blob, fileCount } = await createLibraryZipBlob(items, visibleSelectedIds);
       if (fileCount === 0) {
-        onToast('No files selected to export.', 'info');
+        onToast(t('library.toast.noFilesSelected'), 'info');
         return;
       }
       downloadBlob(blob, `webkatrain-selection-${new Date().toISOString().slice(0, 10)}.zip`);
-      onToast(`Exported ${fileCount} selected SGF file${fileCount === 1 ? '' : 's'} as ZIP.`, 'success');
+      onToast(t.plural('library.toast.selectedExported', fileCount, { count: fileCount }), 'success');
     } catch {
-      onToast('Failed to export selected items.', 'error');
+      onToast(t('library.toast.selectedExportFailed'), 'error');
       return;
     }
   };
@@ -1506,29 +1513,31 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     setItems(result.items);
     setBulkMoveTarget('');
     if (result.movedIds.length === 0) {
-      onToast('No selected items were moved.', 'info');
+      onToast(t('library.toast.noneMoved'), 'info');
       return;
     }
     if (result.skippedIds.length > 0) {
       onToast(
-        `Moved ${result.movedIds.length} item${result.movedIds.length === 1 ? '' : 's'}. `
-        + `${result.skippedIds.length} could not be moved.`,
+        t.plural('library.toast.movedSome', result.movedIds.length, {
+          count: result.movedIds.length,
+          skipped: result.skippedIds.length,
+        }),
         'info',
       );
       return;
     }
-    onToast(`Moved ${result.movedIds.length} selected item${result.movedIds.length === 1 ? '' : 's'}.`, 'success');
+    onToast(t.plural('library.toast.movedSelected', result.movedIds.length, { count: result.movedIds.length }), 'success');
   };
 
   const handleMoveToRoot = (item: LibraryItem) => {
     if (!item.parentId) return;
     // Through the shared move, so the name stays unique at Root.
     setItems((prev) => moveLibraryItems(prev, [item.id], null).items);
-    onToast(`Moved "${item.name}" to Root.`, 'success');
+    onToast(t('library.toast.movedToRoot', { name: item.name }), 'success');
   };
 
   const handleOpenRecentGame = async (game: RecentGame) => {
-    const name = game.name || 'Untitled game';
+    const name = game.name || t('library.untitledGame');
     // Linked only while the Library still holds it, so Save goes somewhere.
     const libraryFileId = game.libraryFileId && items.some((item) => item.id === game.libraryFileId)
       ? game.libraryFileId
@@ -1537,10 +1546,10 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       const loaded = await onLoadSgf(game.sgf, libraryFileId ?? undefined);
       if (!loaded) return;
       onLoadedFileChange?.(libraryFileId, libraryFileId ? name : null);
-      onToast(`Loaded "${name}".`, 'success', undefined, OPEN_GAME_NOTIFICATION);
+      onToast(t('library.toast.loaded', { name }), 'success', undefined, OPEN_GAME_NOTIFICATION);
       if (isMobileLayoutViewport()) onClose();
     } catch {
-      onToast('Could not open that recent game.', 'error', undefined, OPEN_GAME_NOTIFICATION);
+      onToast(t('library.toast.recentOpenFailed'), 'error', undefined, OPEN_GAME_NOTIFICATION);
     }
   };
 
@@ -1551,12 +1560,12 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       if (!loaded) return;
       onLoadedFileChange?.(item.id, item.name);
       setCurrentFolderId(item.parentId ?? null);
-      onToast(`Loaded "${item.name}".`, 'success', undefined, OPEN_GAME_NOTIFICATION);
+      onToast(t('library.toast.loaded', { name: item.name }), 'success', undefined, OPEN_GAME_NOTIFICATION);
       if (isMobileLayoutViewport()) {
         onClose();
       }
     } catch {
-      onToast('Failed to load SGF from Library.', 'error', undefined, OPEN_GAME_NOTIFICATION);
+      onToast(t('library.toast.loadFailed'), 'error', undefined, OPEN_GAME_NOTIFICATION);
     }
   };
 
@@ -1582,7 +1591,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       else archivePracticeCards.push(...result.cards);
     };
     const rememberFailure = (name: string, error: unknown) => {
-      firstFailure ??= describeLibraryImportFailure(name, error);
+      firstFailure ??= describeLibraryImportFailure(name, error, t.locale);
     };
     for (const file of Array.from(files)) {
       const name = file.name.toLowerCase();
@@ -1638,22 +1647,25 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     }
     // A whole-library backup carries practice cards; they merge into the
     // player's own (newest progress wins) rather than replacing them.
-    let practiceNote = '';
+    let practiceNote: string | null = null;
+    let practiceFailed = false;
     if (archivePracticeCards.length > 0) {
       try {
         const merged = await usePracticeStore.getState().importCards(archivePracticeCards);
         const restored = merged.added + merged.updated;
         practiceNote = restored > 0
-          ? ` Restored ${restored} practice card${restored === 1 ? '' : 's'}.`
-          : ' Its practice cards were already here.';
+          ? t.plural('library.toast.practiceRestored', restored, { count: restored })
+          : t('library.toast.practiceAlreadyHere');
       } catch {
-        practiceNote = ' Its practice cards could not be restored.';
+        practiceNote = t('library.toast.practiceRestoreFailed');
+        practiceFailed = true;
       }
     } else if (unreadablePracticeFiles > 0) {
-      practiceNote = ' Its practice cards could not be read.';
+      practiceNote = t('library.toast.practiceUnreadable');
+      practiceFailed = true;
     }
     if (imported.length === 0 && practiceNote && !firstFailure) {
-      onToast(practiceNote.trim(), practiceNote.includes('could not') ? 'error' : 'success');
+      onToast(practiceNote, practiceFailed ? 'error' : 'success');
       return;
     }
     if (imported.length === 0) {
@@ -1667,8 +1679,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         unreadableFiles,
         skippedArchiveGames,
         firstFailure,
-      });
-      onToast(`${report.message}${practiceNote}`, report.tone);
+      }, t.locale);
+      onToast(t.sentences(report.message, practiceNote), report.tone);
       return;
     }
     // Reading files can outlive another import or edit. Reserve names against
@@ -1688,8 +1700,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       unreadableFiles,
       skippedArchiveGames,
       firstFailure,
-    });
-    onToast(`${report.message}${practiceNote}`, report.tone);
+    }, t.locale);
+    onToast(t.sentences(report.message, practiceNote), report.tone);
   };
 
   const handleImportFiles = async (files: FileList | null) =>
@@ -1723,11 +1735,11 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       );
       // Dropped text holding several games becomes a folder of them, as an
       // imported collection file does.
-      const added = splitLibraryCollection({ ...result.item, name: 'Dropped games' });
+      const added = splitLibraryCollection({ ...result.item, name: t('library.droppedGames') });
       if (added.length > 1) {
         const named = prependLibraryImports(items, added);
         setItems((prev) => prependLibraryImports(prev, added));
-        onToast(`Imported ${added.length - 1} games to the folder "${named[0]!.name}".`, 'success');
+        onToast(t('library.toast.droppedCollection', { count: added.length - 1, name: named[0]!.name }), 'success');
         return true;
       }
       const uniqueName = getUniqueLibraryItemName(result.item.name, items, result.item.parentId ?? null);
@@ -1735,12 +1747,12 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       setItems((prev) => [item, ...prev]);
       onToast(
         result.source === 'ogs' && result.gameId
-          ? `Imported OGS game ${result.gameId} to Library.`
-          : `Imported "${item.name}" to Library.`,
+          ? t('library.toast.importedOgs', { id: result.gameId })
+          : t('library.toast.imported', { name: item.name }),
         'success'
       );
     } catch {
-      onToast('Failed to import dropped SGF or OGS URL.', 'error');
+      onToast(t('library.toast.dropFailed'), 'error');
     }
     return true;
   };
@@ -1854,7 +1866,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           }))
         }
       >
-        Show {Math.min(hidden, LIBRARY_PAGE_SIZE)} more of {total}
+        {t('library.showMore', { count: Math.min(hidden, LIBRARY_PAGE_SIZE), total })}
       </button>
     );
   };
@@ -1863,17 +1875,20 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     const isSelected = visibleSelectedIds.has(item.id);
     const isLoaded = loadedFileId === item.id;
     const isLoadedDirty = isLoaded && loadedFileDirty;
-    const selectFileLabel = `${isSelected ? 'Deselect' : 'Select'} ${item.name}`;
-    const duplicateFileLabel = `Duplicate ${item.name}`;
-    const downloadFileLabel = `Download ${item.name} as SGF`;
-    const renameFileLabel = `Rename ${item.name}`;
-    const deleteFileLabel = `Delete ${item.name}`;
-    const moreFileActionsLabel = `More actions for ${item.name}`;
-    const moveSummary = getLibraryFileMoveSummary(item);
+    const named = { name: item.name };
+    const selectFileLabel = isSelected ? t('library.row.deselect', named) : t('library.row.select', named);
+    const duplicateFileLabel = t('library.row.duplicate', named);
+    const downloadFileLabel = t('library.row.download', named);
+    const renameFileLabel = t('library.row.rename', named);
+    const deleteFileLabel = t('library.row.delete', named);
+    const moreFileActionsLabel = t('library.row.more', named);
+    const starLabel = item.favorite ? t('library.row.unstar', named) : t('library.row.star', named);
+    const tagsLabel = t('library.row.editTags', named);
+    const moveSummary = getLibraryFileMoveSummary(item, t.locale);
     const metaText = [
       (item.metadata.black || item.metadata.white) &&
       !libraryNameRepeatsPlayers(item.name, item.metadata.black, item.metadata.white)
-        ? `${item.metadata.black ?? 'Black'} vs ${item.metadata.white ?? 'White'}`
+        ? t('home.players', { black: item.metadata.black ?? t('common.black'), white: item.metadata.white ?? t('common.white') })
         : '',
       item.metadata.date ?? '',
       item.metadata.result ?? '',
@@ -1896,7 +1911,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         tabIndex={0}
         aria-selected={isSelected}
         aria-current={isLoaded ? 'true' : undefined}
-        aria-label={`${item.name}, game file, ${moveSummary}${isLoadedDirty ? ', unsaved changes' : ''}`}
+        aria-label={t(isLoadedDirty ? 'library.row.fileLabelUnsaved' : 'library.row.fileLabel', { name: item.name, moves: moveSummary })}
         data-library-row="file"
         data-library-depth={depth}
         data-library-row-name={item.name}
@@ -1944,7 +1959,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               at phone widths -- the same concern `libraryNameRepeatsPlayers`
               exists for. Blowout, Close and the rest still say something the
               raw result does not. */}
-          {tagsFromResult(item.metadata.result)
+          {tagsFromResult(item.metadata.result, t.locale)
             .filter((tag) => !(item.metadata.result && RESULT_RESTATING_TAGS.has(tag.id)))
             .map((tag) => (
               <span key={tag.id} className="ml-1 opacity-80" title={tag.title}>· {tag.label}</span>
@@ -1959,11 +1974,11 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         {isLoadedDirty && (
           <span
             className="library-dirty-indicator"
-            title="Unsaved changes"
-            aria-label="Unsaved changes"
+            title={t('library.unsavedChanges')}
+            aria-label={t('library.unsavedChanges')}
             data-library-dirty-indicator="true"
           >
-            Unsaved
+            {t('library.unsaved')}
           </span>
         )}
         <div className="library-tree-node-actions">
@@ -1974,8 +1989,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               e.stopPropagation();
               handleToggleFavorite(item);
             }}
-            title={item.favorite ? `Unstar ${item.name}` : `Star ${item.name}`}
-            aria-label={item.favorite ? `Unstar ${item.name}` : `Star ${item.name}`}
+            title={starLabel}
+            aria-label={starLabel}
             aria-pressed={!!item.favorite}
           >
             {item.favorite ? <FaStar size={12} className="text-[var(--ui-warning)]" /> : <FaRegStar size={12} />}
@@ -1987,8 +2002,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               e.stopPropagation();
               handleEditTags(item);
             }}
-            title={`Edit tags for ${item.name}`}
-            aria-label={`Edit tags for ${item.name}`}
+            title={tagsLabel}
+            aria-label={tagsLabel}
           >
             <FaTag size={12} />
           </button>
@@ -2065,13 +2080,14 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     const isSelected = visibleSelectedIds.has(item.id);
     const hasLoaded = activeAncestorIds.has(item.id);
     const hasDirtyLoaded = hasLoaded && loadedFileDirty;
-    const toggleFolderLabel = `${isExpanded ? 'Collapse' : 'Expand'} ${item.name}`;
-    const selectFolderLabel = `${isSelected ? 'Deselect' : 'Select'} ${item.name}`;
-    const duplicateFolderLabel = `Duplicate ${item.name}`;
-    const exportFolderLabel = `Export ${item.name} as ZIP`;
-    const renameFolderLabel = `Rename ${item.name}`;
-    const deleteFolderLabel = `Delete ${item.name}`;
-    const moreFolderActionsLabel = `More actions for ${item.name}`;
+    const named = { name: item.name };
+    const toggleFolderLabel = isExpanded ? t('library.row.collapse', named) : t('library.row.expand', named);
+    const selectFolderLabel = isSelected ? t('library.row.deselect', named) : t('library.row.select', named);
+    const duplicateFolderLabel = t('library.row.duplicate', named);
+    const exportFolderLabel = t('library.row.exportZip', named);
+    const renameFolderLabel = t('library.row.rename', named);
+    const deleteFolderLabel = t('library.row.delete', named);
+    const moreFolderActionsLabel = t('library.row.more', named);
     return (
       <div key={item.id}>
         <div
@@ -2089,7 +2105,10 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           tabIndex={0}
           aria-selected={isSelected || activeFolderId === item.id}
           aria-expanded={allowChildren && children.length > 0 ? isExpanded : undefined}
-          aria-label={`${item.name}, folder, ${children.length} item${children.length === 1 ? '' : 's'}${hasDirtyLoaded ? ', contains loaded game with unsaved changes' : ''}`}
+          aria-label={t.plural(hasDirtyLoaded ? 'library.row.folderLabelUnsaved' : 'library.row.folderLabel', children.length, {
+            name: item.name,
+            count: children.length,
+          })}
           data-library-row="folder"
           data-library-depth={depth}
           data-library-row-name={item.name}
@@ -2236,7 +2255,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
             : `calc(100dvh - ${contextMenu.y + 8}px)`,
         }}
         role="menu"
-        aria-label="Library actions"
+        aria-label={t('library.menu.label')}
         onKeyDown={handleContextMenuKeyDown}
         onPointerDown={(event) => event.stopPropagation()}
         onClick={(event) => event.stopPropagation()}
@@ -2248,18 +2267,18 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
             className={menuButtonClass}
             onClick={() => runContextAction(() => handleCreateFolder())}
           >
-            <FaPlus size={12} /> New folder
+            <FaPlus size={12} /> {t('library.menu.newFolder')}
           </button>
         ) : contextMenuSelection.size > 1 && contextMenuSelection.has(contextMenuItem.id) ? (
           <>
-            <div className="library-context-menu-header">{contextMenuSelection.size} selected</div>
+            <div className="library-context-menu-header">{t('library.menu.selected', { count: contextMenuSelection.size })}</div>
             <button
               type="button"
               role="menuitem"
               className={menuButtonClass}
               onClick={() => runContextAction(handleBulkDuplicate)}
             >
-              <FaCopy size={12} /> Duplicate selected
+              <FaCopy size={12} /> {t('library.menu.duplicateSelected')}
             </button>
             <button
               type="button"
@@ -2267,7 +2286,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               className={menuButtonClass}
               onClick={() => runContextAction(() => void handleBulkExport())}
             >
-              <FaDownload size={12} /> Export selected as ZIP
+              <FaDownload size={12} /> {t('library.menu.exportSelected')}
             </button>
             <button
               type="button"
@@ -2275,7 +2294,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               className={menuButtonClass}
               onClick={() => runContextAction(handleBulkReview)}
             >
-              <FaTasks size={12} /> Review selected
+              <FaTasks size={12} /> {t('library.menu.reviewSelected')}
             </button>
             <div className="library-context-menu-separator" />
             <button
@@ -2284,7 +2303,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               className={dangerMenuButtonClass}
               onClick={() => runContextAction(handleBulkDelete)}
             >
-              <FaTrash size={12} /> Delete selected
+              <FaTrash size={12} /> {t('library.menu.deleteSelected')}
             </button>
           </>
         ) : (
@@ -2296,7 +2315,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 className={menuButtonClass}
                 onClick={() => runContextAction(() => void handleLoad(contextMenuItem))}
               >
-                <FaPlay size={12} /> Load
+                <FaPlay size={12} /> {t('library.menu.load')}
               </button>
             )}
             {isFolder(contextMenuItem) && (
@@ -2306,7 +2325,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 className={menuButtonClass}
                 onClick={() => runContextAction(() => handleCreateFolder(contextMenuItem.id))}
               >
-                <FaPlus size={12} /> New folder inside
+                <FaPlus size={12} /> {t('library.menu.newFolderInside')}
               </button>
             )}
             <button
@@ -2315,7 +2334,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               className={menuButtonClass}
               onClick={() => runContextAction(() => void queueForBatchReview(filesWithin([contextMenuItem.id])))}
             >
-              <FaTasks size={12} /> {isFolder(contextMenuItem) ? 'Review folder' : 'Add to Batch review'}
+              <FaTasks size={12} /> {isFolder(contextMenuItem) ? t('library.menu.reviewFolder') : t('library.menu.addToBatch')}
             </button>
             {/* Starring and tagging a game were on the row's hover strip and
                 nowhere else. That strip is display:none under `hover: none`,
@@ -2330,8 +2349,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 onClick={() => runContextAction(() => handleToggleFavorite(contextMenuItem))}
               >
                 {contextMenuItem.favorite
-                  ? <><FaStar size={12} className="text-[var(--ui-warning)]" /> Unstar</>
-                  : <><FaRegStar size={12} /> Star</>}
+                  ? <><FaStar size={12} className="text-[var(--ui-warning)]" /> {t('library.menu.unstar')}</>
+                  : <><FaRegStar size={12} /> {t('library.menu.star')}</>}
               </button>
             )}
             {isFile(contextMenuItem) && (
@@ -2341,7 +2360,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 className={menuButtonClass}
                 onClick={() => runContextAction(() => handleEditTags(contextMenuItem))}
               >
-                <FaTag size={12} /> Edit tags
+                <FaTag size={12} /> {t('library.menu.editTags')}
               </button>
             )}
             <button
@@ -2350,7 +2369,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               className={menuButtonClass}
               onClick={() => runContextAction(() => handleRename(contextMenuItem))}
             >
-              <FaPen size={12} /> Rename
+              <FaPen size={12} /> {t('library.menu.rename')}
             </button>
             <button
               type="button"
@@ -2358,7 +2377,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               className={menuButtonClass}
               onClick={() => runContextAction(() => handleDuplicate(contextMenuItem))}
             >
-              <FaCopy size={12} /> Duplicate
+              <FaCopy size={12} /> {t('library.menu.duplicate')}
             </button>
             <button
               type="button"
@@ -2369,7 +2388,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 else void handleExportFolderZip(contextMenuItem);
               })}
             >
-              <FaDownload size={12} /> {isFile(contextMenuItem) ? 'Download SGF' : 'Export folder as ZIP'}
+              <FaDownload size={12} /> {isFile(contextMenuItem) ? t('library.menu.downloadSgf') : t('library.menu.exportFolder')}
             </button>
             {contextMenuItem.parentId && (
               <button
@@ -2378,7 +2397,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 className={menuButtonClass}
                 onClick={() => runContextAction(() => handleMoveToRoot(contextMenuItem))}
               >
-                <FaArrowUp size={12} /> Move to Root
+                <FaArrowUp size={12} /> {t('library.menu.moveToRoot')}
               </button>
             )}
             <div className="library-context-menu-separator" />
@@ -2388,7 +2407,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               className={dangerMenuButtonClass}
               onClick={() => runContextAction(() => handleDelete(contextMenuItem))}
             >
-              <FaTrash size={12} /> Delete
+              <FaTrash size={12} /> {t('library.menu.delete')}
             </button>
           </>
         )}
@@ -2450,7 +2469,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         />
       )}
       <div className="fixed inset-0 bg-black/60 z-30 lg:hidden" onClick={onClose} />
-      <MobilePanelRegion isMobile={isMobile} label="Game library">
+      <MobilePanelRegion isMobile={isMobile} label={t('library.regionLabel')}>
       <div
         ref={panelRef}
         data-dropzone="library"
@@ -2483,11 +2502,11 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               type="button"
               className="mobile-panel-back h-11 min-h-11 min-w-11 shrink-0 px-3 flex items-center gap-2 rounded-md hover:bg-[var(--ui-surface-2)] text-[var(--ui-text-muted)] hover:text-[var(--ui-text)] transition-colors"
               onClick={onClose}
-              title="Back to board"
-              aria-label="Back to board"
+              title={t('library.backToBoard')}
+              aria-label={t('library.backToBoard')}
             >
               <FaChevronLeft size={12} aria-hidden="true" />
-              <span className="mobile-panel-back-label text-sm font-medium">Board</span>
+              <span className="mobile-panel-back-label text-sm font-medium">{t('library.board')}</span>
             </button>
           ) : (
             <button
@@ -2498,13 +2517,13 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 'shrink-0 flex items-center justify-center rounded-lg hover:bg-[var(--ui-surface-2)] text-[var(--ui-text-muted)] hover:text-[var(--ui-text)] transition-colors',
               ].join(' ')}
               onClick={onClose}
-              title="Close library"
-              aria-label="Close library"
+              title={t('library.close')}
+              aria-label={t('library.close')}
             >
               <FaTimes />
             </button>
           )}
-          <div className="text-sm font-semibold text-[var(--ui-text)]">Library</div>
+          <div className="text-sm font-semibold text-[var(--ui-text)]">{t('library.title')}</div>
           <div
             className={[
               'hidden sm:inline-flex px-2 py-0.5 rounded border text-[0.625rem] font-semibold uppercase tracking-wider',
@@ -2526,8 +2545,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               type="button"
               className={`${headerActionClass} library-header-collapsible-action`}
               onClick={() => handleCreateFolder()}
-              title="Create new folder"
-              aria-label="Create new folder"
+              title={t('library.header.createFolder')}
+              aria-label={t('library.header.createFolder')}
             >
               <FaPlus />
             </button>
@@ -2537,7 +2556,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               onClick={handleSaveCurrent}
               disabled={!canSaveCurrentToLibrary}
               title={saveCurrentTitle}
-              aria-label={loadedLibraryFile ? 'Update loaded library game' : 'Save current game to Library'}
+              aria-label={loadedLibraryFile ? t('library.save.updateLoaded') : t('library.save.current')}
             >
               <FaSave />
             </button>
@@ -2545,8 +2564,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               type="button"
               className={`${headerActionClass} library-header-collapsible-action`}
               onClick={() => fileInputRef.current?.click()}
-              title="Import SGF, ZIP, or board image files"
-              aria-label="Import SGF, ZIP, or board image files"
+              title={t('library.header.import')}
+              aria-label={t('library.header.import')}
             >
               <FaFolderOpen />
             </button>
@@ -2555,8 +2574,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               ref={headerMenuButtonRef}
               className={headerActionClass}
               onClick={() => setHeaderMenuOpen((prev) => !prev)}
-              title="More library actions"
-              aria-label="More library actions"
+              title={t('library.header.more')}
+              aria-label={t('library.header.more')}
               aria-haspopup="menu"
               aria-expanded={headerMenuOpen}
             >
@@ -2593,7 +2612,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                   : 'calc(100dvh - var(--ui-bar-height) - 8px)',
               }}
             role="menu"
-            aria-label="More library actions"
+            aria-label={t('library.header.more')}
             onKeyDown={handleHeaderMenuKeyDown}
             onPointerDown={(event) => event.stopPropagation()}
           >
@@ -2603,7 +2622,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 className="library-context-menu-item"
                 onClick={() => runHeaderAction(() => handleCreateFolder())}
               >
-                <FaPlus size={12} /> Create new folder
+                <FaPlus size={12} /> {t('library.header.createFolder')}
               </button>
               <button
                 type="button"
@@ -2611,7 +2630,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 className="library-context-menu-item"
                 onClick={() => runHeaderAction(() => fileInputRef.current?.click())}
               >
-                <FaFolderOpen size={12} /> Import files
+                <FaFolderOpen size={12} /> {t('library.header.importFiles')}
               </button>
               <div className="library-context-menu-separator" />
               <button
@@ -2620,7 +2639,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 className="library-context-menu-item"
                 onClick={() => runHeaderAction(() => void handleExportLibraryZip())}
               >
-                <FaFileArchive size={12} /> Export library as ZIP
+                <FaFileArchive size={12} /> {t('library.header.exportZip')}
               </button>
               <button
                 type="button"
@@ -2628,7 +2647,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 className="library-context-menu-item"
                 onClick={() => runHeaderAction(() => setShowOgsSync(true))}
               >
-                <FaCloudDownloadAlt size={12} /> Sync from OGS
+                <FaCloudDownloadAlt size={12} /> {t('library.header.syncOgs')}
               </button>
               <button
                 type="button"
@@ -2636,7 +2655,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 className="library-context-menu-item"
                 onClick={() => runHeaderAction(handleBackupLibrary)}
               >
-                <FaDownload size={12} /> Download backup
+                <FaDownload size={12} /> {t('library.header.downloadBackup')}
               </button>
               <button
                 type="button"
@@ -2644,7 +2663,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 className="library-context-menu-item"
                 onClick={() => runHeaderAction(() => backupInputRef.current?.click())}
               >
-                <FaUpload size={12} /> Restore backup
+                <FaUpload size={12} /> {t('library.header.restoreBackup')}
               </button>
               <div className="library-context-menu-separator" />
               <button
@@ -2653,7 +2672,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 className="library-context-menu-item danger"
                 onClick={() => runHeaderAction(handleClearLibrary)}
               >
-                <FaTrash size={12} /> Clear library
+                <FaTrash size={12} /> {t('library.header.clear')}
               </button>
             </div>
           )}
@@ -2663,7 +2682,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           <div className="flex flex-col min-h-0">
             {!isSearching && <RecentGamesSection onOpen={(game) => void handleOpenRecentGame(game)} />}
             {renderSection({
-              title: 'Library',
+              title: t('library.title'),
               open: true,
               onToggle: () => {},
               // The panel's own bar already says Library, and this is its only
@@ -2685,8 +2704,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                     autoComplete="off"
                     spellCheck={false}
                     onChange={(e) => setQuery(e.target.value)}
-                    aria-label="Search library"
-                    placeholder="Search library…"
+                    aria-label={t('library.search')}
+                    placeholder={t('library.searchPlaceholder')}
                     // Matching truncates past this anyway; stopping it at the
                     // input keeps a pasted record out of React state as well.
                     maxLength={MAX_SEARCH_QUERY_LENGTH}
@@ -2710,7 +2729,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                         setQuery('');
                         searchInputRef.current?.focus();
                       }}
-                      aria-label="Clear library search"
+                      aria-label={t('library.clearSearch')}
                     >
                       <FaTimes aria-hidden="true" size={11} />
                     </button>
@@ -2720,21 +2739,21 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                   value={sortKey}
                   onChange={(e) => setSortKey(e.target.value)}
                   className="ui-input border rounded px-2 py-1 text-xs text-[var(--ui-text)]"
-                  aria-label="Sort library"
-                  title="Sort"
+                  aria-label={t('library.sort.label')}
+                  title={t('library.sort.title')}
                 >
-                  <option value="recent">Recent</option>
-                  <option value="name">Name</option>
-                  <option value="moves">Moves</option>
-                  <option value="size">Size</option>
+                  <option value="recent">{t('library.sort.recent')}</option>
+                  <option value="name">{t('library.sort.name')}</option>
+                  <option value="moves">{t('library.sort.moves')}</option>
+                  <option value="size">{t('library.sort.size')}</option>
                 </select>
                 <button
                   type="button"
                   className="panel-icon-button"
                   onClick={() => setFavoritesOnly((prev) => !prev)}
                   aria-pressed={favoritesOnly}
-                  title={favoritesOnly ? 'Show all games' : 'Show favorites only'}
-                  aria-label={favoritesOnly ? 'Show all games' : 'Show favorites only'}
+                  title={favoritesOnly ? t('library.favorites.showAll') : t('library.favorites.only')}
+                  aria-label={favoritesOnly ? t('library.favorites.showAll') : t('library.favorites.only')}
                   style={favoritesOnly ? { color: 'var(--ui-accent)' } : undefined}
                 >
                   {favoritesOnly ? <FaStar size={12} className="text-[var(--ui-warning)]" /> : <FaRegStar size={12} />}
@@ -2744,10 +2763,10 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                     value={activeTag ?? ''}
                     onChange={(e) => setActiveTag(e.target.value || null)}
                     className="ui-input border rounded px-2 py-1 text-xs text-[var(--ui-text)]"
-                    aria-label="Filter by tag"
-                    title="Filter by tag"
+                    aria-label={t('library.tagFilter')}
+                    title={t('library.tagFilter')}
                   >
-                    <option value="">All tags</option>
+                    <option value="">{t('library.tagFilter.all')}</option>
                     {availableTags.map((tag) => (
                       <option key={tag} value={tag}>#{tag}</option>
                     ))}
@@ -2758,8 +2777,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                   className="panel-icon-button"
                   onClick={handleGoUp}
                   disabled={!activeFolderId}
-                  title="Go to parent folder"
-                  aria-label="Go to parent folder"
+                  title={t('library.parentFolder')}
+                  aria-label={t('library.parentFolder')}
                 >
                   <FaArrowUp size={12} />
                 </button>
@@ -2768,8 +2787,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                   className="panel-icon-button"
                   onClick={() => setCurrentFolderId(null)}
                   disabled={!activeFolderId}
-                  title={activeFolderId ? 'Go to library root' : 'Already at library root'}
-                  aria-label="Go to library root"
+                  title={activeFolderId ? t('library.rootFolder') : t('library.atRoot')}
+                  aria-label={t('library.rootFolder')}
                 >
                   <FaFolderOpen size={12} />
                 </button>
@@ -2779,12 +2798,12 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 <div
                   ref={breadcrumbTrailRef}
                   role="navigation"
-                  aria-label="Current folder path"
+                  aria-label={t('library.path')}
                   className="library-breadcrumbs flex min-w-0 max-w-full flex-nowrap items-center gap-1 overflow-x-auto overscroll-x-contain whitespace-nowrap text-[0.6875rem] ui-text-faint"
                 >
                   {/* The trail already ends at the current folder, so naming it
                       in the label too printed it twice ("Folder: X  X"). */}
-                  <span className="shrink-0">Folder:</span>
+                  <span className="shrink-0">{t('library.folderLabel')}</span>
                   {isSearching || breadcrumbs.length === 0 ? (
                     <span>{currentFolderName}</span>
                   ) : (
@@ -2797,7 +2816,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                           index === breadcrumbs.length - 1 ? 'font-semibold text-[var(--ui-text)]' : 'ui-text-faint',
                         ].join(' ')}
                         onClick={() => setCurrentFolderId(crumb.id)}
-                        aria-label={`Open folder ${crumb.name}`}
+                        aria-label={t('library.openFolder', { name: crumb.name })}
                         aria-current={index === breadcrumbs.length - 1 ? 'location' : undefined}
                         title={crumb.name}
                       >
@@ -2808,20 +2827,25 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 </div>
                 {isDragging && (
                   <span className="ui-accent-soft border rounded px-2 py-0.5">
-                    Drop SGF, GIB, NGF, OGS URL, ZIP, or board images to import
+                    {t('library.dropHint')}
                   </span>
                 )}
                 <div className="ml-auto flex items-center gap-2 text-[0.6875rem] ui-text-faint">
                   <div>
-                    {sortedItems.length} items{visibleSelectedIds.size > 0 ? ` · ${visibleSelectedIds.size} selected` : ''}
+                    {visibleSelectedIds.size > 0
+                      ? t.plural('library.itemsShownSelected', sortedItems.length, {
+                          count: sortedItems.length,
+                          selected: visibleSelectedIds.size,
+                        })
+                      : t.plural('library.itemsShown', sortedItems.length, { count: sortedItems.length })}
                   </div>
                   {visibleSelectedIds.size > 0 ? (
                     <button
                       type="button"
                       className="library-select-all h-6 w-6 rounded hover:bg-[var(--ui-surface-2)] flex items-center justify-center"
                       onClick={handleClearSelection}
-                      title="Clear selection"
-                      aria-label="Clear selection"
+                      title={t('library.clearSelection')}
+                      aria-label={t('library.clearSelection')}
                     >
                       <FaTimes size={12} />
                     </button>
@@ -2830,8 +2854,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                       type="button"
                       className="library-select-all h-6 w-6 rounded hover:bg-[var(--ui-surface-2)] flex items-center justify-center"
                       onClick={handleSelectAll}
-                      title="Select all"
-                      aria-label="Select all"
+                      title={t('library.selectAll')}
+                      aria-label={t('library.selectAll')}
                     >
                       <FaCheckSquare size={12} />
                     </button>
@@ -2844,8 +2868,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                     type="button"
                     className={bulkActionClass}
                     onClick={handleBulkDuplicate}
-                    title="Duplicate selected"
-                    aria-label="Duplicate selected"
+                    title={t('library.menu.duplicateSelected')}
+                    aria-label={t('library.menu.duplicateSelected')}
                   >
                     <FaCopy size={12} />
                   </button>
@@ -2853,8 +2877,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                     type="button"
                     className={bulkActionClass}
                     onClick={() => void handleBulkExport()}
-                    title="Export selected as ZIP"
-                    aria-label="Export selected as ZIP"
+                    title={t('library.menu.exportSelected')}
+                    aria-label={t('library.menu.exportSelected')}
                   >
                     <FaDownload size={12} />
                   </button>
@@ -2862,8 +2886,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                     type="button"
                     className={bulkActionClass}
                     onClick={handleBulkReview}
-                    title="Review selected"
-                    aria-label="Review selected"
+                    title={t('library.menu.reviewSelected')}
+                    aria-label={t('library.menu.reviewSelected')}
                   >
                     <FaTasks size={12} />
                   </button>
@@ -2871,19 +2895,19 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                     type="button"
                     className={bulkDangerActionClass}
                     onClick={handleBulkDelete}
-                    title="Delete selected"
-                    aria-label="Delete selected"
+                    title={t('library.menu.deleteSelected')}
+                    aria-label={t('library.menu.deleteSelected')}
                   >
                     <FaTrash size={12} />
                   </button>
                   <select
                     value={bulkMoveTarget}
                     onChange={(e) => setBulkMoveTarget(e.target.value)}
-                    aria-label="Move selected to folder"
+                    aria-label={t('library.moveSelectedTo')}
                     className="ml-1 ui-input border rounded px-2 py-1 text-xs text-[var(--ui-text)]"
                   >
-                    <option value="">Move to...</option>
-                    <option value="root">Root</option>
+                    <option value="">{t('library.moveTo')}</option>
+                    <option value="root">{t('library.root')}</option>
                     {folderItems.map((folder) => (
                       <option key={folder.id} value={folder.id}>
                         {folder.name}
@@ -2895,10 +2919,10 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                     className="panel-action-button"
                     onClick={handleBulkMove}
                     disabled={!bulkMoveTarget}
-                    title="Move selected items"
-                    aria-label="Move selected items"
+                    title={t('library.moveSelected')}
+                    aria-label={t('library.moveSelected')}
                   >
-                    Move
+                    {t('library.move')}
                   </button>
                 </div>
               )}
@@ -2909,7 +2933,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                   dragOverRoot ? 'bg-[var(--ui-accent-soft)]' : '',
                 ].join(' ')}
                 role={hasTreeItems ? 'tree' : undefined}
-                aria-label={hasTreeItems ? 'Library games' : undefined}
+                aria-label={hasTreeItems ? t('library.treeLabel') : undefined}
                 aria-busy={libraryStatus === 'loading' || libraryStatus === 'saving'}
                 aria-live={hasTreeItems ? undefined : 'polite'}
                 onDragOver={handleRootDragOver}
@@ -2923,8 +2947,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 {isSearching ? (
                   sortedItems.length === 0 ? (
                     <div className="p-6 text-sm ui-text-faint">
-                      <div className="font-semibold text-[var(--ui-text-muted)] mb-2">No matches</div>
-                      <div>Try a different search term.</div>
+                      <div className="font-semibold text-[var(--ui-text-muted)] mb-2">{t('library.noMatches')}</div>
+                      <div>{t('library.noMatchesHint')}</div>
                     </div>
                   ) : (
                     <div>
@@ -2936,25 +2960,25 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                   )
                 ) : libraryStatus === 'loading' ? (
                   <div className="p-6 text-sm ui-text-faint">
-                    <div className="font-semibold text-[var(--ui-text-muted)] mb-2">Loading library</div>
-                    <div>Opening IndexedDB storage and migrating saved SGFs if needed.</div>
+                    <div className="font-semibold text-[var(--ui-text-muted)] mb-2">{t('library.loadingTitle')}</div>
+                    <div>{t('library.loadingBody')}</div>
                   </div>
                 ) : libraryStatus === 'error' ? (
                   <div className="p-6 text-sm ui-text-faint">
-                    <div className="font-semibold text-[var(--ui-danger)] mb-2">Library storage error</div>
-                    <div>{libraryError ?? 'The library could not be read or saved.'}</div>
+                    <div className="font-semibold text-[var(--ui-danger)] mb-2">{t('library.errorTitle')}</div>
+                    <div>{libraryError ?? t('library.errorBody')}</div>
                     <button
                       type="button"
                       className="panel-action-button mt-3"
                       onClick={() => setSaveRetry(retry => retry + 1)}
                     >
-                      Retry saving library
+                      {t('library.retrySave')}
                     </button>
                   </div>
                 ) : items.length === 0 ? (
                   <div className="p-6 text-sm ui-text-faint">
-                    <div className="font-semibold text-[var(--ui-text-muted)] mb-2">Library is empty</div>
-                    <div>Save the current game, or import SGF, ZIP, and board image files. On a desktop you can drop them here too.</div>
+                    <div className="font-semibold text-[var(--ui-text-muted)] mb-2">{t('library.emptyTitle')}</div>
+                    <div>{t('library.emptyBody')}</div>
                     {/* The header's import button collapses out of sight below
                         430px of panel, so telling an empty library to "use the
                         import button" named a control a phone does not show.
@@ -2965,10 +2989,10 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                       type="button"
                       className="panel-action-button mt-3"
                       onClick={() => fileInputRef.current?.click()}
-                      title="Import SGF, ZIP, or board image files"
+                      title={t('library.header.import')}
                       data-library-empty-import="true"
                     >
-                      Import files
+                      {t('library.header.importFiles')}
                     </button>
                   </div>
                 ) : (
@@ -2981,7 +3005,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 )}
               </div>
               {items.length > 0 && (
-                <div className="library-stats" aria-label="Library totals">
+                <div className="library-stats" aria-label={t('library.stats.label')}>
                   {libraryStatsText}
                 </div>
               )}

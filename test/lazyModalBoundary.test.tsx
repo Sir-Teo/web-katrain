@@ -42,7 +42,7 @@ describe('LazyModalBoundary', () => {
     expect(host.slice(open, suspense)).toContain('closeDialog(entry.id);');
 
     // A deploy is news, not a fault.
-    expect(host).toContain("'Web KaTrain has been updated. Reload to open this.'");
+    expect(host).toContain("stale ? t('dialog.updated') : t('dialog.loadFailed')");
     expect(host).toContain("stale ? 'info' : 'error'");
   });
 

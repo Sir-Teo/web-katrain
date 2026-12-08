@@ -1,4 +1,5 @@
-import type { BoardState, GameNode, Move, Player } from '../types';
+import type { AppLocaleId, BoardState, GameNode, Move, Player } from '../types';
+import { translate } from '../i18n/translate';
 
 export type GuessPlayerFilter = 'both' | 'black' | 'white';
 
@@ -54,11 +55,14 @@ export const scoreGuess = (expected: Move, x: number, y: number): GuessOutcome =
 };
 
 /** A short, friendly verdict for a guess based on how far off it was. */
-export const guessVerdict = (outcome: GuessOutcome): { label: string; tone: 'success' | 'warning' | 'danger' } => {
-  if (outcome.correct) return { label: 'Exact match!', tone: 'success' };
-  if (outcome.distance <= 2) return { label: 'Very close', tone: 'warning' };
-  if (outcome.distance <= 5) return { label: 'In the area', tone: 'warning' };
-  return { label: 'Off the mark', tone: 'danger' };
+export const guessVerdict = (
+  outcome: GuessOutcome,
+  locale: AppLocaleId = 'en'
+): { label: string; tone: 'success' | 'warning' | 'danger' } => {
+  if (outcome.correct) return { label: translate(locale, 'guess.verdict.exact'), tone: 'success' };
+  if (outcome.distance <= 2) return { label: translate(locale, 'guess.verdict.close'), tone: 'warning' };
+  if (outcome.distance <= 5) return { label: translate(locale, 'guess.verdict.area'), tone: 'warning' };
+  return { label: translate(locale, 'guess.verdict.off'), tone: 'danger' };
 };
 
 export const playerLabel = (player: Player): string => (player === 'black' ? 'Black' : 'White');

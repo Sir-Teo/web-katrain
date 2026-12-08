@@ -10,7 +10,8 @@ import { isComposingKeyEvent } from '../utils/keyboardComposition';
 import { nextPolicyHeatmapMetric } from '../utils/topMoveMetric';
 import { copyTextToClipboard } from '../utils/clipboard';
 import type { MoveTreeCommand } from '../utils/moveTreeCommands';
-import { NOTHING_TO_TAKE_BACK_MESSAGE, getPlayerUndoSteps } from '../utils/playerUndo';
+import { getPlayerUndoSteps } from '../utils/playerUndo';
+import { useT } from '../i18n/useT';
 import { commitPendingGameDrafts } from '../utils/gameDrafts';
 
 interface UseKeyboardShortcutsOptions {
@@ -138,6 +139,7 @@ export function useKeyboardShortcuts({
     }),
     shallow
   );
+  const t = useT();
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -158,11 +160,11 @@ export function useKeyboardShortcuts({
         commitPendingGameDrafts();
         const sgf = generateSgfFromTree(useGameStore.getState().rootNode, sgfExportOptions);
         if (await copyTextToClipboard(sgf)) {
-          toast('Copied SGF to clipboard.', 'success');
+          toast(t('toast.copiedSgf'), 'success');
           return;
         }
 
-        toast('Copy failed (clipboard unavailable).', 'error');
+        toast(t('toast.copyFailed'), 'error');
       };
 
       // File operations
@@ -212,13 +214,13 @@ export function useKeyboardShortcuts({
       if (matches('edit-redo')) {
         e.preventDefault();
         if (editRedoCount > 0) redoEdit();
-        else toast('No edit to redo.', 'info');
+        else toast(t('toast.noRedo'), 'info');
         return;
       }
       if (matches('edit-undo')) {
         e.preventDefault();
         if (editUndoCount > 0) undoEdit();
-        else toast('No edit to undo.', 'info');
+        else toast(t('toast.noUndo'), 'info');
         return;
       }
       if (matches('edit-note')) {
@@ -434,7 +436,7 @@ export function useKeyboardShortcuts({
       if (matches('undo-main-branch') || matches('undo-branch-point')) {
         e.preventDefault();
         if (isInsertMode) {
-          toast('Finish inserting before navigating.', 'error');
+          toast(t('toast.finishInserting'), 'error');
           return;
         }
         if (matches('undo-main-branch')) undoToMainBranch();
@@ -448,7 +450,7 @@ export function useKeyboardShortcuts({
         // Refused like every other jump; unguarded, N left insert mode on
         // three moves further along the original line.
         if (isInsertMode) {
-          toast('Finish inserting before navigating.', 'error');
+          toast(t('toast.finishInserting'), 'error');
           return;
         }
         findMistake(matches('prev-mistake') ? 'undo' : 'redo');
@@ -466,7 +468,7 @@ export function useKeyboardShortcuts({
       if (matches('nav-start')) {
         e.preventDefault();
         if (isInsertMode) {
-          toast('Finish inserting before navigating.', 'error');
+          toast(t('toast.finishInserting'), 'error');
           return;
         }
         navigateStart();
@@ -475,7 +477,7 @@ export function useKeyboardShortcuts({
       if (matches('nav-end')) {
         e.preventDefault();
         if (isInsertMode) {
-          toast('Finish inserting before navigating.', 'error');
+          toast(t('toast.finishInserting'), 'error');
           return;
         }
         navigateEnd();
@@ -486,7 +488,7 @@ export function useKeyboardShortcuts({
       if (matches('branch-prev')) {
         e.preventDefault();
         if (isInsertMode) {
-          toast('Finish inserting before navigating.', 'error');
+          toast(t('toast.finishInserting'), 'error');
           return;
         }
         switchBranch(-1);
@@ -495,7 +497,7 @@ export function useKeyboardShortcuts({
       if (matches('branch-next')) {
         e.preventDefault();
         if (isInsertMode) {
-          toast('Finish inserting before navigating.', 'error');
+          toast(t('toast.finishInserting'), 'error');
           return;
         }
         switchBranch(1);
@@ -509,7 +511,7 @@ export function useKeyboardShortcuts({
         else {
           if (mode === 'play') {
             const steps = getPlayerUndoSteps(useGameStore.getState());
-            if (steps === 0 && useGameStore.getState().currentNode.parent) toast(NOTHING_TO_TAKE_BACK_MESSAGE, 'info');
+            if (steps === 0 && useGameStore.getState().currentNode.parent) toast(t('toast.nothingToTakeBack'), 'info');
             for (let i = 0; i < steps; i++) navigateBack();
           } else {
             navigateBack();
@@ -520,7 +522,7 @@ export function useKeyboardShortcuts({
       if (matches('nav-forward') || matches('nav-forward-10')) {
         e.preventDefault();
         if (isInsertMode) {
-          toast('Finish inserting before navigating.', 'error');
+          toast(t('toast.finishInserting'), 'error');
           return;
         }
         if (matches('nav-forward-10')) jumpForward(10);
@@ -532,7 +534,7 @@ export function useKeyboardShortcuts({
       if (matches('make-main-branch')) {
         e.preventDefault();
         if (isInsertMode) {
-          toast('Finish inserting before navigating.', 'error');
+          toast(t('toast.finishInserting'), 'error');
           return;
         }
         makeCurrentNodeMainBranch();
@@ -543,7 +545,7 @@ export function useKeyboardShortcuts({
       if (matches('toggle-branch-collapse')) {
         e.preventDefault();
         if (isInsertMode) {
-          toast('Finish inserting before collapsing branches.', 'error');
+          toast(t('toast.finishInsertingBeforeCollapse'), 'error');
           return;
         }
         toggleBranchCollapse();
@@ -649,5 +651,6 @@ export function useKeyboardShortcuts({
     toggleTopBar,
     toggleBottomBar,
     toast,
+    t,
   ]);
 }

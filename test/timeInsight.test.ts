@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { describeTimePressure, RUSHED_FRACTION, summarizePlayerTime } from '../src/utils/timeInsight';
 import type { MoveTime } from '../src/utils/moveTimes';
 import type { Player } from '../src/types';
+import { loadLocaleCatalog } from '../src/i18n/translate';
 
 const t = (
   nodeId: string,
@@ -121,6 +122,18 @@ describe('describeTimePressure', () => {
     expect(describeTimePressure(rushedInsight())).toBe(
       "2 mistakes were played in under 15s, well below this player's 30s typical move. " +
         'The costliest was move 11, 9.4 points in 4s.'
+    );
+  });
+
+  it('says the same in the reader’s language, sentence by sentence', async () => {
+    await Promise.all([loadLocaleCatalog('zh'), loadLocaleCatalog('ko')]);
+    // Chinese joins its sentences without a space; Korean keeps one.
+    expect(describeTimePressure(rushedInsight(), 'zh')).toBe(
+      '有 2 个失误用时不到 15 秒，远低于该棋手通常每手 30 秒的用时。代价最大的是第 11 手：用时 4 秒，损失 9.4 目。'
+    );
+    expect(describeTimePressure(rushedInsight(), 'ko')).toBe(
+      '실수 2개를 15초도 안 걸려 두었습니다. 이 기사의 보통 한 수 30초보다 훨씬 짧습니다. ' +
+        '가장 손해가 컸던 수는 11수로, 4초 만에 9.4집을 잃었습니다.'
     );
   });
 

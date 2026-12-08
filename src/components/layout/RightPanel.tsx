@@ -19,6 +19,7 @@ import {
 } from 'react-icons/fa';
 import type { Player, GameNode, CandidateMove } from '../../types';
 import { useGameStore } from '../../store/gameStore';
+import { currentTranslator } from '../../i18n/useT';
 import { useLiveEvaluation } from '../../store/derivedSelectors';
 import { AnalysisPanel, AnalysisStatsActions } from '../AnalysisPanel';
 import { ReviewGameEntry } from '../ReviewGameEntry';
@@ -227,7 +228,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
 
   const guardInsertMode = (action: () => void) => {
     if (isInsertMode) {
-      toast('Finish inserting before navigating.', 'error');
+      toast(currentTranslator()('toast.finishInserting'), 'error');
       return;
     }
     action();
@@ -745,7 +746,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                           }
                           onClick={() => {
                             if (isInsertMode) {
-                              toast('Finish inserting before navigating.', 'error');
+                              toast(currentTranslator()('toast.finishInserting'), 'error');
                               return;
                             }
                             setBranchIndexDraft(String(branchInfo.currentIndex));

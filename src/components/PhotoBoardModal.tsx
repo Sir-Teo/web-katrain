@@ -16,10 +16,11 @@ import {
   FaUndo,
 } from 'react-icons/fa';
 import type { BoardSize, BoardState, Player } from '../types';
+import { useT } from '../i18n/useT';
+import type { Translator } from '../i18n/translate';
 import { BOARD_SIZES } from '../utils/boardSize';
 import {
   PHOTO_BOARD_IMAGE_ACCEPT,
-  PHOTO_BOARD_UNSUPPORTED_IMAGE_MESSAGE,
   buildPhotoBoardSetupSgf,
   computePhotoBoardDelta,
   findPhotoBoardMoveDelta,
@@ -79,11 +80,31 @@ type MobilePhotoBoardTab = 'photo' | 'trace';
 const makeEmptyStones = (boardSize: BoardSize): PhotoBoardStone[] =>
   Array.from({ length: boardSize * boardSize }, () => null);
 
-const stoneLabel = (stone: PhotoBoardStone): string => {
-  if (stone === 'black') return 'black';
-  if (stone === 'white') return 'white';
-  return 'empty';
+const pointName = (t: Translator, point: string, stone: PhotoBoardStone): string => {
+  if (stone === 'black') return t('photo.point.black', { point });
+  if (stone === 'white') return t('photo.point.white', { point });
+  return t('photo.point.empty', { point });
 };
+
+/** Order is top-left, top-right, bottom-right, bottom-left, as `CORNER_LABELS`. */
+const CORNER_LABEL_KEYS = [
+  'photo.corner.topLeft',
+  'photo.corner.topRight',
+  'photo.corner.bottomRight',
+  'photo.corner.bottomLeft',
+] as const;
+
+const DELTA_COUNT_KEYS = {
+  added: { black: 'photo.diff.countAddedBlack', white: 'photo.diff.countAddedWhite' },
+  removed: { black: 'photo.diff.countRemovedBlack', white: 'photo.diff.countRemovedWhite' },
+} as const;
+
+const DELTA_TITLE_KEYS = {
+  added: { black: 'photo.diff.addedBlackTitle', white: 'photo.diff.addedWhiteTitle' },
+  removed: { black: 'photo.diff.removedBlackTitle', white: 'photo.diff.removedWhiteTitle' },
+} as const;
+
+const boardSizeText = (size: number | null | undefined): string => `${size ?? '?'}x${size ?? '?'}`;
 
 const gtpPoint = (index: number, boardSize: BoardSize): string =>
   photoBoardPointLabel(index % boardSize, Math.floor(index / boardSize), boardSize);
@@ -106,6 +127,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   initialPhotoFile = null,
   returnFocus,
 }) => {
+  const t = useT();
   const galleryInputRef = React.useRef<HTMLInputElement>(null);
   const cameraInputRef = React.useRef<HTMLInputElement>(null);
   const photoUrlRef = React.useRef<string | null>(null);
@@ -209,8 +231,8 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     };
   }, [traceDelta]);
   const deltaSummary = React.useMemo(
-    () => summarizePhotoBoardDelta(traceDelta, boardSize, 8),
-    [boardSize, traceDelta]
+    () => summarizePhotoBoardDelta(traceDelta, boardSize, 8, t.locale),
+    [boardSize, traceDelta, t.locale]
   );
   const canCompareCurrentBoard = !!currentBoard && currentBoardSize === boardSize;
 
@@ -263,20 +285,20 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   const hasPhotoAlignmentChanges =
     photoZoom !== 1 || photoOffsetX !== 0 || photoOffsetY !== 0 || photoRotation !== 0;
   const cameraUnavailable = cameraAvailability === 'unavailable' && !liveCameraSupported;
-  const cameraButtonTitle = cameraUnavailable ? 'No camera detected' : 'Take board photo with camera';
-  const clearBoardTitle = canClearBoard ? 'Clear all traced stones' : 'No traced stones to clear';
-  const transformTraceTitle = canTransformTrace ? 'Adjust traced board orientation' : 'Trace stones before transforming the board';
+  const cameraButtonTitle = cameraUnavailable ? t('photo.camera.notDetected') : t('photo.camera.take');
+  const clearBoardTitle = canClearBoard ? t('photo.clear.title') : t('photo.clear.disabled');
+  const transformTraceTitle = canTransformTrace ? t('photo.transform.title') : t('photo.transform.disabled');
   const importBoardTitle = counts.total === 0
-    ? 'Trace at least one stone to import a board position'
+    ? t('photo.import.empty')
     : komi === null
-      ? 'Enter a komi to import a board position'
-      : 'Import traced stones as a new board position';
+      ? t('photo.import.needKomi')
+      : t('photo.import.title');
   const addToCurrentTitle =
     counts.total === 0
-      ? 'Trace at least one stone to add it to the current board'
+      ? t('photo.add.empty')
       : currentBoardSize !== boardSize
-        ? `Current board is ${currentBoardSize ?? '?'}x${currentBoardSize ?? '?'}, not ${boardSize}x${boardSize}`
-        : 'Add traced stones as setup stones on the current board';
+        ? t('photo.add.sizeMismatch', { current: boardSizeText(currentBoardSize), size: boardSizeText(boardSize) })
+        : t('photo.add.title');
 
   const choosePhoto = React.useCallback((file: File | undefined) => {
     if (!file) return;
@@ -285,7 +307,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     if (!isPhotoBoardImageFile(file)) {
       setPhotoName('');
       setPhotoUrl(null);
-      setPhotoError(PHOTO_BOARD_UNSUPPORTED_IMAGE_MESSAGE);
+      setPhotoError(t('photo.unsupportedImage'));
       return;
     }
 
@@ -294,11 +316,11 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     if (!objectUrl) {
       setPhotoName('');
       setPhotoUrl(null);
-      setPhotoError('Photo preview is unavailable in this browser.');
+      setPhotoError(t('photo.previewUnavailable'));
       return;
     }
     photoUrlRef.current = objectUrl;
-    setPhotoName(file.name || 'Camera photo');
+    setPhotoName(file.name || t('photo.cameraPhotoName'));
     setPhotoUrl(objectUrl);
     setPhotoUnderlay(true);
     setPhotoZoom(1);
@@ -312,7 +334,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     // one a phone photo actually needs. Auto trace still moves to the grid
     // afterwards, so the order is choose, align, trace, review.
     setMobileTab('photo');
-  }, []);
+  }, [t]);
 
   const handlePhotoInputChange = React.useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     choosePhoto(event.target.files?.[0]);
@@ -514,7 +536,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   const autoTracePhoto = React.useCallback(async () => {
     if (!photoUrl) return;
     setIsAutoTracing(true);
-    setAutoTraceStatus('Reading photo...');
+    setAutoTraceStatus(t('photo.autoTrace.reading'));
     try {
       const corners =
         cornerFractions && photoNatural && areCornersUsable(cornerFractions)
@@ -528,15 +550,16 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
       setMobileTab('trace');
       setAutoTraceStatus(
         result.total > 0
-          ? `Auto traced ${result.total} stone${result.total === 1 ? '' : 's'}. Review before importing.`
-          : 'No stones detected. Trace manually or adjust the photo.'
+          ? t.plural('photo.autoTrace.done', result.total, { count: result.total })
+          : t('photo.autoTrace.none')
       );
     } catch (error) {
-      setAutoTraceStatus(error instanceof Error ? error.message : 'Could not auto trace this photo.');
+      // The recognizer's own reasons (an undecodable image, no canvas) stay English.
+      setAutoTraceStatus(error instanceof Error ? error.message : t('photo.autoTrace.failed'));
     } finally {
       setIsAutoTracing(false);
     }
-  }, [autoTraceSensitivity, boardSize, cornerFractions, photoNatural, photoUrl]);
+  }, [autoTraceSensitivity, boardSize, cornerFractions, photoNatural, photoUrl, t]);
 
   const updateAutoTraceSensitivity = (value: number) => {
     const next = Math.max(0, Math.min(100, Number.isFinite(value) ? value : DEFAULT_PHOTO_BOARD_RECOGNITION_SENSITIVITY));
@@ -601,7 +624,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
           : 'border-[var(--ui-border)] bg-[var(--ui-surface-2)] text-[var(--ui-text-muted)]',
   ].join(' ');
   const deltaCountLabel = (type: PhotoBoardDeltaStone['type'], player: Player, count: number) =>
-    `${type === 'added' ? '+' : '-'}${player === 'black' ? 'B' : 'W'}: ${count}`;
+    t(DELTA_COUNT_KEYS[type][player], { count });
   const deltaOverlayToggleClass = (active: boolean) => [
     'min-h-11 rounded-lg border px-2 py-1 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 desktop-shell:min-h-8',
     active
@@ -641,12 +664,12 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
         aria-labelledby="photo-board-title"
       >
         <div className="ui-bar flex items-center justify-between border-b border-[var(--ui-border)] px-3 py-2 sm:px-4 sm:py-3">
-          <h2 id="photo-board-title" className="text-lg font-semibold text-[var(--ui-text)]">Board from photo</h2>
+          <h2 id="photo-board-title" className="text-lg font-semibold text-[var(--ui-text)]">{t('photo.title')}</h2>
           <button
             type="button"
             onClick={onClose}
             className="ui-control grid place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
-            aria-label="Close photo board"
+            aria-label={t('photo.close')}
           >
             <FaTimes aria-hidden="true" />
           </button>
@@ -663,8 +686,8 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               data-photo-board-mobile-tab="photo"
             >
               <span className="grid h-5 w-5 place-items-center rounded-full bg-[var(--ui-surface)] text-[0.6875rem]">1</span>
-              <span>Photo</span>
-              {photoUrl && <span className="rounded-full bg-[var(--ui-success-soft)] px-1.5 py-0.5 text-[0.625rem] text-[var(--ui-success)]">set</span>}
+              <span>{t('photo.tab.photo')}</span>
+              {photoUrl && <span className="rounded-full bg-[var(--ui-success-soft)] px-1.5 py-0.5 text-[0.625rem] text-[var(--ui-success)]">{t('photo.tab.set')}</span>}
             </button>
             <button
               type="button"
@@ -675,7 +698,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               data-photo-board-mobile-tab="trace"
             >
               <span className="grid h-5 w-5 place-items-center rounded-full bg-[var(--ui-surface)] text-[0.6875rem]">2</span>
-              <span>Trace</span>
+              <span>{t('photo.tab.trace')}</span>
               <span className="rounded-full bg-[var(--ui-surface)] px-1.5 py-0.5 text-[0.625rem] text-[var(--ui-text-muted)]">{counts.total}</span>
             </button>
           </div>
@@ -693,23 +716,23 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-text)] not-disabled:hover:bg-[var(--ui-surface-2)] disabled:cursor-not-allowed disabled:opacity-50"
                 onClick={openCameraSource}
                 disabled={cameraUnavailable}
-                aria-label={cameraUnavailable ? 'No camera detected for board photo' : 'Take board photo with camera'}
+                aria-label={cameraUnavailable ? t('photo.camera.notDetectedLabel') : t('photo.camera.take')}
                 title={cameraButtonTitle}
                 data-photo-board-camera-state={cameraAvailability}
                 data-photo-board-live-camera={liveCameraSupported}
               >
                 <span className="flex items-center justify-center gap-2">
-                  <FaCamera /> {cameraUnavailable ? 'No camera' : 'Camera'}
+                  <FaCamera /> {cameraUnavailable ? t('photo.camera.none') : t('photo.camera')}
                 </span>
               </button>
               <button
                 type="button"
                 className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
                 onClick={() => galleryInputRef.current?.click()}
-                aria-label="Choose board photo file"
-                title="Choose board photo file"
+                aria-label={t('photo.choose')}
+                title={t('photo.choose')}
               >
-                <span className="flex items-center justify-center gap-2"><FaFolderOpen /> Photo</span>
+                <span className="flex items-center justify-center gap-2"><FaFolderOpen /> {t('photo.tab.photo')}</span>
               </button>
               <input
                 ref={cameraInputRef}
@@ -732,7 +755,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 className="rounded-lg border border-[var(--ui-warning)] bg-[var(--ui-warning-soft)] px-3 py-2 text-xs font-medium text-[var(--ui-warning)]"
                 data-photo-board-camera-unavailable="true"
               >
-                No camera detected.
+                {t('photo.camera.notDetectedNotice')}
               </div>
             )}
 
@@ -742,7 +765,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                   <img
                     ref={photoImgRef}
                     src={photoUrl}
-                    alt={photoName || 'Board photo'}
+                    alt={photoName || t('photo.alt')}
                     onLoad={handlePhotoLoad}
                     className="h-auto max-h-[42dvh] w-full object-contain"
                   />
@@ -791,7 +814,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                             className="absolute grid h-11 w-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400"
                             style={{ left: point.x, top: point.y, touchAction: 'none' }}
                             data-photo-board-corner={index}
-                            aria-label={`${CORNER_LABELS[index]} board corner`}
+                            aria-label={t(CORNER_LABEL_KEYS[index]!)}
                             onPointerDown={(event) => {
                               event.preventDefault();
                               // Capture keeps the drag alive when the pointer
@@ -855,7 +878,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 >
                   <div className="grid place-items-center gap-2 text-center">
                     <FaCamera size={28} aria-hidden="true" />
-                    <span>No board photo selected</span>
+                    <span>{t('photo.empty')}</span>
                   </div>
                 </div>
               )}
@@ -869,14 +892,13 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 aria-atomic="true"
                 data-photo-board-photo-error="true"
               >
-                <span className="sr-only">Error: </span>
+                <span className="sr-only">{t('photo.errorPrefix')} </span>
                 {photoError}
               </div>
             )}
             {photoUrl && cornerFractions ? (
               <p className="text-xs ui-text-muted" data-photo-board-corner-hint="true">
-                Drag the four corners onto the board&apos;s outside lines, then Auto trace. A photo
-                taken at an angle needs this; one taken square to the board usually does not.
+                {t('photo.cornerHint')}
               </p>
             ) : null}
             {photoUrl && photoName ? (
@@ -884,7 +906,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 className="flex min-w-0 items-center gap-2 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-xs"
                 data-photo-board-source-name="true"
               >
-                <span className="shrink-0 font-semibold text-[var(--ui-text-muted)]">Source</span>
+                <span className="shrink-0 font-semibold text-[var(--ui-text-muted)]">{t('photo.source')}</span>
                 <span className="min-w-0 truncate font-mono text-[var(--ui-text)]" title={photoName}>
                   {photoName}
                 </span>
@@ -893,7 +915,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
 
             <div className="grid grid-cols-2 gap-3">
               <label className="space-y-1 text-sm">
-                <span className="ui-text-muted">Board</span>
+                <span className="ui-text-muted">{t('photo.board')}</span>
                 <select
                   value={boardSize}
                   onChange={(event) => updateBoardSize(Number(event.target.value) as BoardSize)}
@@ -905,7 +927,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 </select>
               </label>
               <label className="space-y-1 text-sm">
-                <span className="ui-text-muted">Komi</span>
+                <span className="ui-text-muted">{t('photo.komi')}</span>
                 <input
                   type="number"
                   step="0.5"
@@ -915,12 +937,12 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                   className="min-h-11 w-full rounded-lg border ui-input px-3 py-2 text-[var(--ui-text)]"
                 />
                 {komi === null && (
-                  <span className="block text-[0.6875rem] text-[var(--ui-danger)]">Enter a komi, such as 6.5.</span>
+                  <span className="block text-[0.6875rem] text-[var(--ui-danger)]">{t('photo.komiHint')}</span>
                 )}
               </label>
             </div>
 
-            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Next player">
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label={t('photo.nextPlayer')}>
               {(['black', 'white'] as Player[]).map((player) => (
                 <button
                   key={player}
@@ -929,7 +951,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                   className={toolButtonClass(nextPlayer === player)}
                   onClick={() => setNextPlayer(player)}
                 >
-                  {player === 'black' ? 'Black next' : 'White next'}
+                  {player === 'black' ? t('photo.blackNext') : t('photo.whiteNext')}
                 </button>
               ))}
             </div>
@@ -940,17 +962,17 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             className={[mobileTab === 'trace' ? 'min-w-0 space-y-3' : 'hidden min-w-0 space-y-3 md:block'].join(' ')}
             data-photo-board-panel="trace"
           >
-            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Trace tool">
+            <div className="grid grid-cols-3 gap-2" role="group" aria-label={t('photo.traceTool')}>
               <button
                 type="button"
                 aria-pressed={tool === 'black'}
                 className={toolButtonClass(tool === 'black')}
                 onClick={() => setTraceTool('black')}
-                title={`Trace black stones (${TRACE_TOOL_KEY_HINTS.black})`}
+                title={t('photo.tool.blackTitle', { keys: TRACE_TOOL_KEY_HINTS.black })}
                 aria-keyshortcuts="1 B"
               >
                 <span className="inline-flex items-center gap-2">
-                  <span className="h-4 w-4 rounded-full bg-black ring-1 ring-white/30" aria-hidden="true" /> Black
+                  <span className="h-4 w-4 rounded-full bg-black ring-1 ring-white/30" aria-hidden="true" /> {t('common.black')}
                 </span>
               </button>
               <button
@@ -958,11 +980,11 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 aria-pressed={tool === 'white'}
                 className={toolButtonClass(tool === 'white')}
                 onClick={() => setTraceTool('white')}
-                title={`Trace white stones (${TRACE_TOOL_KEY_HINTS.white})`}
+                title={t('photo.tool.whiteTitle', { keys: TRACE_TOOL_KEY_HINTS.white })}
                 aria-keyshortcuts="2 W"
               >
                 <span className="inline-flex items-center gap-2">
-                  <span className="h-4 w-4 rounded-full bg-white ring-1 ring-black/25" aria-hidden="true" /> White
+                  <span className="h-4 w-4 rounded-full bg-white ring-1 ring-black/25" aria-hidden="true" /> {t('common.white')}
                 </span>
               </button>
               <button
@@ -970,10 +992,10 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 aria-pressed={tool === 'erase'}
                 className={toolButtonClass(tool === 'erase')}
                 onClick={() => setTraceTool('erase')}
-                title={`Erase traced stones (${TRACE_TOOL_KEY_HINTS.erase})`}
+                title={t('photo.tool.eraseTitle', { keys: TRACE_TOOL_KEY_HINTS.erase })}
                 aria-keyshortcuts="3 E"
               >
-                <span className="inline-flex items-center gap-2"><FaEraser /> Erase</span>
+                <span className="inline-flex items-center gap-2"><FaEraser /> {t('photo.tool.erase')}</span>
               </button>
             </div>
 
@@ -983,11 +1005,11 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-text)] not-disabled:hover:bg-[var(--ui-surface-2)] disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={!photoUrl || isAutoTracing}
                 onClick={() => void autoTracePhoto()}
-                title={photoUrl ? 'Auto trace stones from an aligned board photo' : 'Choose a board photo before auto tracing'}
+                title={photoUrl ? t('photo.autoTrace.title') : t('photo.autoTrace.needPhoto')}
                 data-photo-board-auto-trace="true"
               >
                 <span className="inline-flex items-center gap-2">
-                  <FaMagic aria-hidden="true" /> {isAutoTracing ? 'Tracing...' : 'Auto trace'}
+                  <FaMagic aria-hidden="true" /> {isAutoTracing ? t('photo.autoTrace.running') : t('photo.autoTrace')}
                 </span>
               </button>
               <button
@@ -995,10 +1017,10 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-text)] not-disabled:hover:bg-[var(--ui-surface-2)] disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={!photoUrl || !photoNatural}
                 onClick={resetCorners}
-                title="Put the four board corners back where they started"
+                title={t('photo.resetCorners.title')}
                 data-photo-board-reset-corners="true"
               >
-                Reset corners
+                {t('photo.resetCorners')}
               </button>
               <button
                 type="button"
@@ -1007,16 +1029,16 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 onClick={useCurrentBoard}
                 title={
                   canUseCurrentBoard
-                    ? `Copy ${currentBoardStoneCount} current stone${currentBoardStoneCount === 1 ? '' : 's'} into the trace grid`
-                    : 'No current stones to copy'
+                    ? t.plural('photo.useCurrent.title', currentBoardStoneCount, { count: currentBoardStoneCount })
+                    : t('photo.useCurrent.none')
                 }
               >
                 <span className="inline-flex items-center gap-2">
-                  <FaLayerGroup aria-hidden="true" /> Use current
+                  <FaLayerGroup aria-hidden="true" /> {t('photo.useCurrent')}
                 </span>
               </button>
               <label className="flex min-h-11 items-center gap-2 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-text)]">
-                <span>Sensitivity</span>
+                <span>{t('photo.sensitivity')}</span>
                 <input
                   type="range"
                   min={0}
@@ -1025,8 +1047,8 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                   value={autoTraceSensitivity}
                   onChange={(event) => updateAutoTraceSensitivity(Number.parseInt(event.target.value || '0', 10))}
                   className="min-h-11 w-28 accent-[var(--ui-accent)]"
-                  aria-label="Auto trace sensitivity"
-                  title="Lower detects fewer weak stones; higher detects more candidates"
+                  aria-label={t('photo.sensitivity.label')}
+                  title={t('photo.sensitivity.title')}
                   data-photo-board-auto-trace-sensitivity="true"
                 />
                 <span className="w-8 text-right text-xs ui-text-faint" data-photo-board-auto-trace-sensitivity-value="true">
@@ -1035,7 +1057,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               </label>
               {currentBoardStoneCount > 0 && (
                 <span className="text-xs font-medium text-[var(--ui-text-muted)]">
-                  {currentBoardStoneCount} current stone{currentBoardStoneCount === 1 ? '' : 's'}
+                  {t.plural('photo.currentStones', currentBoardStoneCount, { count: currentBoardStoneCount })}
                 </span>
               )}
               {autoTraceStatus && (
@@ -1045,17 +1067,17 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Trace board transforms">
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('photo.transforms')}>
               <button
                 type="button"
                 className={traceTransformButtonClass}
                 disabled={!canTransformTrace}
                 onClick={() => transformTrace('rotate-left')}
                 title={transformTraceTitle}
-                aria-label="Rotate traced board left"
+                aria-label={t('photo.rotateLeft.label')}
                 data-photo-board-transform="rotate-left"
               >
-                <span className="inline-flex items-center gap-1.5"><FaUndo aria-hidden="true" /> Rotate L</span>
+                <span className="inline-flex items-center gap-1.5"><FaUndo aria-hidden="true" /> {t('photo.rotateLeft')}</span>
               </button>
               <button
                 type="button"
@@ -1063,10 +1085,10 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 disabled={!canTransformTrace}
                 onClick={() => transformTrace('rotate-right')}
                 title={transformTraceTitle}
-                aria-label="Rotate traced board right"
+                aria-label={t('photo.rotateRight.label')}
                 data-photo-board-transform="rotate-right"
               >
-                <span className="inline-flex items-center gap-1.5"><FaRedo aria-hidden="true" /> Rotate R</span>
+                <span className="inline-flex items-center gap-1.5"><FaRedo aria-hidden="true" /> {t('photo.rotateRight')}</span>
               </button>
               <button
                 type="button"
@@ -1074,10 +1096,10 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 disabled={!canTransformTrace}
                 onClick={() => transformTrace('flip-horizontal')}
                 title={transformTraceTitle}
-                aria-label="Flip traced board horizontally"
+                aria-label={t('photo.flipH.label')}
                 data-photo-board-transform="flip-horizontal"
               >
-                <span className="inline-flex items-center gap-1.5"><FaArrowsAltH aria-hidden="true" /> Flip H</span>
+                <span className="inline-flex items-center gap-1.5"><FaArrowsAltH aria-hidden="true" /> {t('photo.flipH')}</span>
               </button>
               <button
                 type="button"
@@ -1085,21 +1107,21 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 disabled={!canTransformTrace}
                 onClick={() => transformTrace('flip-vertical')}
                 title={transformTraceTitle}
-                aria-label="Flip traced board vertically"
+                aria-label={t('photo.flipV.label')}
                 data-photo-board-transform="flip-vertical"
               >
-                <span className="inline-flex items-center gap-1.5"><FaArrowsAltV aria-hidden="true" /> Flip V</span>
+                <span className="inline-flex items-center gap-1.5"><FaArrowsAltV aria-hidden="true" /> {t('photo.flipV')}</span>
               </button>
               <button
                 type="button"
                 className={traceTransformButtonClass}
                 disabled={!canTransformTrace}
                 onClick={swapTraceColors}
-                title={canTransformTrace ? 'Swap traced black and white stones' : 'Trace stones before swapping colors'}
-                aria-label="Swap traced stone colors"
+                title={canTransformTrace ? t('photo.swap.title') : t('photo.swap.disabled')}
+                aria-label={t('photo.swap.label')}
                 data-photo-board-transform="swap-colors"
               >
-                <span className="inline-flex items-center gap-1.5"><FaExchangeAlt aria-hidden="true" /> Swap</span>
+                <span className="inline-flex items-center gap-1.5"><FaExchangeAlt aria-hidden="true" /> {t('photo.swap')}</span>
               </button>
             </div>
 
@@ -1110,11 +1132,13 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               >
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <div className="text-[0.6875rem] font-semibold uppercase tracking-wide ui-text-faint">
-                    Current diff
+                    {t('photo.diff.title')}
                   </div>
                   <div className="flex items-center gap-2">
                     <div className="text-xs ui-text-faint">
-                      {canCompareCurrentBoard ? `${deltaCounts.total} change${deltaCounts.total === 1 ? '' : 's'}` : 'Size mismatch'}
+                      {canCompareCurrentBoard
+                        ? t.plural('photo.diff.changes', deltaCounts.total, { count: deltaCounts.total })
+                        : t('photo.diff.sizeMismatch')}
                     </div>
                     <button
                       type="button"
@@ -1122,10 +1146,10 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                       onClick={() => setShowDeltaOverlay((value) => !value)}
                       disabled={!canCompareCurrentBoard || deltaCounts.total === 0}
                       aria-pressed={showDeltaOverlay}
-                      title={showDeltaOverlay ? 'Hide diff markers' : 'Show diff markers'}
+                      title={showDeltaOverlay ? t('photo.diff.hide') : t('photo.diff.show')}
                       data-photo-board-delta-toggle="true"
                     >
-                      Overlay {showDeltaOverlay ? 'on' : 'off'}
+                      {showDeltaOverlay ? t('photo.diff.overlayOn') : t('photo.diff.overlayOff')}
                     </button>
                   </div>
                 </div>
@@ -1133,21 +1157,21 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                   <div className="grid gap-2">
                     <div
                       className="flex flex-wrap items-center gap-2 text-[0.6875rem] font-medium text-[var(--ui-text-muted)]"
-                      aria-label="Photo board diff legend"
+                      aria-label={t('photo.diff.legend')}
                       data-photo-board-delta-legend="true"
                     >
                       <span className="inline-flex items-center gap-1">
                         <span className={deltaLegendMarkerClass('added')} aria-hidden="true">+</span>
-                        Added in trace
+                        {t('photo.diff.added')}
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <span className={deltaLegendMarkerClass('removed')} aria-hidden="true">-</span>
-                        Missing from trace
+                        {t('photo.diff.missing')}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
                       {deltaCounts.total === 0 && (
-                        <span className={deltaChipClass('matched')}>Matched</span>
+                        <span className={deltaChipClass('matched')}>{t('photo.diff.matched')}</span>
                       )}
                       {deltaCounts.addedBlack > 0 && (
                         <span className={deltaChipClass('added')}>{deltaCountLabel('added', 'black', deltaCounts.addedBlack)}</span>
@@ -1163,21 +1187,23 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                       )}
                       {playMoveDelta && (
                         <span className={deltaChipClass('move')}>
-                          Move {playMoveDelta.player === 'black' ? 'B' : 'W'} {gtpPoint(playMoveDelta.y * boardSize + playMoveDelta.x, boardSize)}
+                          {t(playMoveDelta.player === 'black' ? 'photo.diff.moveBlack' : 'photo.diff.moveWhite', {
+                            point: gtpPoint(playMoveDelta.y * boardSize + playMoveDelta.x, boardSize),
+                          })}
                         </span>
                       )}
                     </div>
                     {deltaSummary.items.length > 0 && (
                       <div
                         className="flex flex-wrap gap-1"
-                        aria-label="Changed intersections"
+                        aria-label={t('photo.diff.changed')}
                         data-photo-board-delta-list="true"
                       >
                         {deltaSummary.items.map((item, index) => (
                           <span
                             key={`${item.type}-${item.player}-${item.x}-${item.y}-${index}`}
                             className={deltaChipClass(item.type)}
-                            title={`${item.type === 'added' ? 'Added' : 'Removed'} ${item.player} at ${item.pointLabel}`}
+                            title={t(DELTA_TITLE_KEYS[item.type][item.player], { point: item.pointLabel })}
                             data-photo-board-delta-list-item={item.type}
                             data-photo-board-delta-list-player={item.player}
                           >
@@ -1186,7 +1212,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                         ))}
                         {deltaSummary.hiddenCount > 0 && (
                           <span className={deltaChipClass('matched')} data-photo-board-delta-list-more="true">
-                            +{deltaSummary.hiddenCount} more
+                            {t('photo.diff.more', { count: deltaSummary.hiddenCount })}
                           </span>
                         )}
                       </div>
@@ -1194,7 +1220,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                   </div>
                 ) : (
                   <div className="text-xs text-[var(--ui-text-muted)]">
-                    Current board is {currentBoardSize ?? '?'}x{currentBoardSize ?? '?'}.
+                    {t('photo.diff.currentSize', { size: boardSizeText(currentBoardSize) })}
                   </div>
                 )}
               </div>
@@ -1210,24 +1236,24 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                     onChange={(event) => setPhotoUnderlay(event.target.checked)}
                     className="h-4 w-4 accent-[var(--ui-accent)] disabled:opacity-50"
                   />
-                  Photo under grid
+                  {t('photo.underlay')}
                 </label>
                 <label className="ml-auto flex items-center gap-2 text-sm">
-                  <span className="ui-text-muted">Fit</span>
+                  <span className="ui-text-muted">{t('photo.fit')}</span>
                   <select
                     value={photoFit}
                     onChange={(event) => setPhotoFit(event.target.value as PhotoFit)}
                     disabled={!photoUrl || !photoUnderlay}
                     className="min-h-11 ui-input rounded border px-2 py-1 text-sm text-[var(--ui-text)] disabled:opacity-50 desktop-shell:min-h-0"
-                    aria-label="Photo underlay fit"
+                    aria-label={t('photo.fit.label')}
                   >
-                    <option value="cover">Cover</option>
-                    <option value="contain">Contain</option>
+                    <option value="cover">{t('photo.fit.cover')}</option>
+                    <option value="contain">{t('photo.fit.contain')}</option>
                   </select>
                 </label>
               </div>
               <label className="mt-3 grid grid-cols-[auto_minmax(0,1fr)_3rem] items-center gap-2 text-xs">
-                <span className="ui-text-muted">Opacity</span>
+                <span className="ui-text-muted">{t('photo.opacity')}</span>
                 <input
                   type="range"
                   min={0.15}
@@ -1237,7 +1263,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                   disabled={!photoUrl || !photoUnderlay}
                   onChange={(event) => setPhotoOpacity(Number(event.target.value))}
                   className="h-11 w-full accent-[var(--ui-accent)] disabled:opacity-50 lg:h-6"
-                  aria-label="Photo underlay opacity"
+                  aria-label={t('photo.opacity.label')}
                 />
                 <span className="text-right font-mono text-[var(--ui-text-muted)]">
                   {Math.round(photoOpacity * 100)}%
@@ -1245,7 +1271,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               </label>
               <div className="mt-3 grid gap-2" data-photo-board-photo-align="true">
                 <label className="grid grid-cols-[auto_minmax(0,1fr)_3.5rem] items-center gap-2 text-xs">
-                  <span className="ui-text-muted">Zoom</span>
+                  <span className="ui-text-muted">{t('photo.zoom')}</span>
                   <input
                     type="range"
                     min={1}
@@ -1255,7 +1281,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                     disabled={photoAlignmentDisabled}
                     onChange={(event) => setPhotoZoom(Number(event.target.value))}
                     className="h-11 w-full accent-[var(--ui-accent)] disabled:opacity-50 lg:h-6"
-                    aria-label="Photo underlay zoom"
+                    aria-label={t('photo.zoom.label')}
                     data-photo-board-photo-zoom="true"
                   />
                   <span className="text-right font-mono text-[var(--ui-text-muted)]">
@@ -1274,7 +1300,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                       disabled={photoAlignmentDisabled}
                       onChange={(event) => setPhotoOffsetX(Number(event.target.value))}
                       className="h-11 w-full accent-[var(--ui-accent)] disabled:opacity-50 lg:h-6"
-                      aria-label="Photo underlay horizontal position"
+                      aria-label={t('photo.offsetX.label')}
                       data-photo-board-photo-offset-x="true"
                     />
                     <span className="text-right font-mono text-[var(--ui-text-muted)]">
@@ -1292,7 +1318,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                       disabled={photoAlignmentDisabled}
                       onChange={(event) => setPhotoOffsetY(Number(event.target.value))}
                       className="h-11 w-full accent-[var(--ui-accent)] disabled:opacity-50 lg:h-6"
-                      aria-label="Photo underlay vertical position"
+                      aria-label={t('photo.offsetY.label')}
                       data-photo-board-photo-offset-y="true"
                     />
                     <span className="text-right font-mono text-[var(--ui-text-muted)]">
@@ -1306,39 +1332,39 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                     className={traceTransformButtonClass}
                     disabled={photoAlignmentDisabled}
                     onClick={() => rotatePhoto(-90)}
-                    title="Rotate photo underlay left"
-                    aria-label="Rotate photo underlay left"
+                    title={t('photo.rotatePhotoLeft')}
+                    aria-label={t('photo.rotatePhotoLeft')}
                     data-photo-board-photo-rotate="left"
                   >
-                    <span className="inline-flex items-center gap-1.5"><FaUndo aria-hidden="true" /> Rotate L</span>
+                    <span className="inline-flex items-center gap-1.5"><FaUndo aria-hidden="true" /> {t('photo.rotateLeft')}</span>
                   </button>
                   <button
                     type="button"
                     className={traceTransformButtonClass}
                     disabled={photoAlignmentDisabled}
                     onClick={() => rotatePhoto(90)}
-                    title="Rotate photo underlay right"
-                    aria-label="Rotate photo underlay right"
+                    title={t('photo.rotatePhotoRight')}
+                    aria-label={t('photo.rotatePhotoRight')}
                     data-photo-board-photo-rotate="right"
                   >
-                    <span className="inline-flex items-center gap-1.5"><FaRedo aria-hidden="true" /> Rotate R</span>
+                    <span className="inline-flex items-center gap-1.5"><FaRedo aria-hidden="true" /> {t('photo.rotateRight')}</span>
                   </button>
                   <button
                     type="button"
                     className={traceTransformButtonClass}
                     disabled={photoAlignmentDisabled || !hasPhotoAlignmentChanges}
                     onClick={resetPhotoAlignment}
-                    title="Reset photo underlay alignment"
-                    aria-label="Reset photo underlay alignment"
+                    title={t('photo.resetAlign')}
+                    aria-label={t('photo.resetAlign')}
                     data-photo-board-photo-reset="true"
                   >
-                    Reset
+                    {t('photo.reset')}
                   </button>
                   <span
                     className="ml-auto text-xs font-mono text-[var(--ui-text-muted)]"
                     data-photo-board-photo-rotation="true"
                   >
-                    {photoRotation}deg
+                    {t('photo.rotation', { degrees: photoRotation })}
                   </span>
                 </div>
               </div>
@@ -1347,7 +1373,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             <div className="mx-auto w-full max-w-[min(78vh,640px)] rounded-lg border border-[var(--ui-border)] bg-[#c89a55] p-2 shadow-inner">
               <div
                 className="relative overflow-hidden rounded border border-black/35 bg-[#d7ad68]"
-                aria-label={`${boardSize} by ${boardSize} trace board`}
+                aria-label={t('photo.traceBoard', { size: boardSize })}
               >
                 {photoUrl && photoUnderlay && (
                   <img
@@ -1406,7 +1432,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                           }
                           setStoneAt(index, getPhotoBoardTracePaintValue(stones[index] ?? null, toolRef.current));
                         }}
-                        aria-label={`${gtpPoint(index, boardSize)} ${stoneLabel(stone)}`}
+                        aria-label={pointName(t, gtpPoint(index, boardSize), stone)}
                       >
                         {stone && (
                           <span
@@ -1445,15 +1471,15 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
 
             <div className="grid grid-cols-3 gap-2 text-center">
               <div className="rounded-lg bg-[var(--ui-surface)] px-2 py-2">
-                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">Black</div>
+                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">{t('common.black')}</div>
                 <div className="text-sm font-semibold">{counts.black}</div>
               </div>
               <div className="rounded-lg bg-[var(--ui-surface)] px-2 py-2">
-                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">White</div>
+                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">{t('common.white')}</div>
                 <div className="text-sm font-semibold">{counts.white}</div>
               </div>
               <div className="rounded-lg bg-[var(--ui-surface)] px-2 py-2">
-                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">Total</div>
+                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">{t('photo.total')}</div>
                 <div className="text-sm font-semibold">{counts.total}</div>
               </div>
             </div>
@@ -1473,7 +1499,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             title={clearBoardTitle}
             data-photo-board-clear="true"
           >
-            <span className="inline-flex items-center gap-2"><FaTrash /> Clear</span>
+            <span className="inline-flex items-center gap-2"><FaTrash /> {t('photo.clear')}</span>
           </button>
           <div className="contents md:flex md:flex-wrap md:items-center md:justify-end md:gap-2">
             <button
@@ -1481,7 +1507,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
               onClick={onClose}
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             {onPlayMove && (
               <button
@@ -1491,12 +1517,14 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 onClick={playMove}
                 title={
                   playMoveDelta
-                    ? `Play ${playMoveDelta.player} at ${gtpPoint(playMoveDelta.y * boardSize + playMoveDelta.x, boardSize)}`
-                    : 'Trace exactly one next-player stone to play it as a move'
+                    ? t(playMoveDelta.player === 'black' ? 'photo.play.black' : 'photo.play.white', {
+                        point: gtpPoint(playMoveDelta.y * boardSize + playMoveDelta.x, boardSize),
+                      })
+                    : t('photo.play.disabled')
                 }
               >
                 <span className="inline-flex items-center gap-2">
-                  <FaPlay aria-hidden="true" /> Play Move
+                  <FaPlay aria-hidden="true" /> {t('photo.play')}
                 </span>
               </button>
             )}
@@ -1509,7 +1537,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 title={addToCurrentTitle}
               >
                 <span className="inline-flex items-center gap-2">
-                  <FaLayerGroup aria-hidden="true" /> Add to Current
+                  <FaLayerGroup aria-hidden="true" /> {t('photo.add')}
                 </span>
               </button>
             )}
@@ -1521,7 +1549,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               title={importBoardTitle}
               data-photo-board-import="true"
             >
-              Import Position
+              {t('photo.import')}
             </button>
           </div>
         </div>
