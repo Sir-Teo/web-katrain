@@ -45,6 +45,7 @@ export async function assertScoreQuizGuesses(devtoolsPort, appUrl, screenshotDir
         await command('Page.enable');
         await command('Emulation.setFocusEmulationEnabled', { enabled: true });
         await command('Page.addScriptToEvaluateOnNewDocument', { source: `
+          performance.setResourceTimingBufferSize(5000);
           localStorage.setItem('web-katrain:mobile_home_dismissed:v1','true');
           localStorage.setItem('web-katrain:pwa-install-dismissed:v1','true');
           localStorage.setItem('web-katrain:settings:v3',JSON.stringify({soundEnabled:false,loadSgfFastAnalysis:false}));

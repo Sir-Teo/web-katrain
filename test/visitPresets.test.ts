@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { ENGINE_MAX_VISITS } from '../src/engine/katago/limits';
 import { describe, expect, it } from 'vitest';
 import { loadLocaleCatalog } from '../src/i18n/translate';
+import { storeSource } from './helpers/sourceFiles';
 import {
   ANALYSIS_VISIT_PRESETS,
   ANALYSIS_VISIT_SLIDER_MAX,
@@ -71,7 +71,7 @@ describe('visit preset utilities', () => {
 });
 
 describe('the store clamps visits in one place', () => {
-  const store = readFileSync('src/store/gameStore.ts', 'utf8');
+  const store = storeSource();
 
   /**
    * `Math.max(16, Math.min(x, ENGINE_MAX_VISITS))` was written out by hand
@@ -87,7 +87,7 @@ describe('the store clamps visits in one place', () => {
    */
   it('escalates live analysis toward a bounded target', () => {
     const target = /const target = ([^;]+);/.exec(
-      store.slice(store.indexOf('const token = ++continuousToken;'))
+      store.slice(store.indexOf('const token = ++runTokens.continuous;'))
     )?.[1];
     expect(target, 'the live-analysis target moved').toBeDefined();
     expect(target).toContain('clampAnalysisVisits');

@@ -6,6 +6,7 @@ import {
   TSUMEGO_FRAME_MIN_MARGIN,
   clampTsumegoFrameMargin,
 } from '../src/utils/tsumegoFrameOptions';
+import { storeSource } from './helpers/sourceFiles';
 
 describe('clampTsumegoFrameMargin', () => {
   it('keeps a margin the frame can use', () => {
@@ -38,7 +39,7 @@ describe('the bounds are held where the module says they are', () => {
     // the dialog clamped and the store took whatever it was handed.
     expect(readFileSync('src/components/TsumegoFrameModal.tsx', 'utf8'))
       .toContain('clampTsumegoFrameMargin');
-    expect(readFileSync('src/store/gameStore.ts', 'utf8'))
+    expect(storeSource())
       .toContain('margin: clampTsumegoFrameMargin(margin),');
   });
 });
