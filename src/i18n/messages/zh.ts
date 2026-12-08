@@ -1523,6 +1523,14 @@ const zh: Catalog = {
   'practice.remember.label': '记住这个局面',
   'practice.remember.title': '记住这个局面——保存到练习',
   'practice.remember.needsAnalysis': '请先分析这个局面，才能保存到练习',
+
+  // The phone's bottom tab bar.
+  'mobileTab.board': '棋盘',
+  'mobileTab.tree': '棋谱树',
+  'mobileTab.info': '复盘',
+  'mobileTab.library': '棋谱库',
+  'mobileTab.sections': '主要区域',
+  'mobileTab.withNotes.other': '{tab}，{count} 条注释',
 };
 
 export default zh;

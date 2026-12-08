@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { AnalysisExperienceToggle } from '../src/components/AnalysisExperienceToggle';
+import { MobileTabBar } from '../src/components/layout/MobileTabBar';
 import { RememberPositionButton } from '../src/components/RememberPositionButton';
 import { ReviewGameEntryView } from '../src/components/ReviewGameEntry';
 import { TenukiRow } from '../src/components/TenukiRow';
@@ -12,7 +13,8 @@ import { computeTenukiValue, summarizeTenukiRow, type TenukiAnalysisState } from
 /**
  * The analysis sidebar's shared controls under a locale: the detail toggle,
  * the Review game entry, play-elsewhere and remember-position, which sit in
- * both the desktop dashboard and the phone panel.
+ * both the desktop dashboard and the phone panel; and the phone's tab bar
+ * under them.
  */
 const setStoredLocale = (appLocale: AppLocaleId) =>
   useGameStore.setState((state) => ({ settings: { ...state.settings, appLocale } }));
@@ -78,6 +80,16 @@ describe('the analysis sidebar controls under a locale', () => {
     const remember = renderToStaticMarkup(<RememberPositionButton variant="dashboard" />);
     expect(remember).toContain('aria-label="이 국면 기억하기"');
     expect(remember).toContain('title="연습에 저장하려면 먼저 이 국면을 분석하세요"');
+  });
+
+  it('names the phone tabs and counts the notes badge in Japanese', () => {
+    setStoredLocale('ja');
+    const html = renderToStaticMarkup(<MobileTabBar activeTab="board" onTabChange={noop} commentBadge={3} />);
+    expect(html).toContain('aria-label="主な画面"');
+    expect(html).toContain('>碁盤<');
+    expect(html).toContain('>ライブラリ<');
+    expect(html).toContain('aria-label="検討、コメント 3 件"');
+    expect(html).not.toMatch(/>(Board|Tree|Review|Library)</);
   });
 
   it('prices the point in Traditional Chinese, with the opponent’s reply as its own sentence', () => {

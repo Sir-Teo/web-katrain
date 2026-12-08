@@ -1523,6 +1523,14 @@ const zhTW: Catalog = {
   'practice.remember.label': '記住這個局面',
   'practice.remember.title': '記住這個局面——儲存到練習',
   'practice.remember.needsAnalysis': '請先分析這個局面，才能儲存到練習',
+
+  // The phone's bottom tab bar.
+  'mobileTab.board': '棋盤',
+  'mobileTab.tree': '棋譜樹',
+  'mobileTab.info': '覆盤',
+  'mobileTab.library': '棋譜庫',
+  'mobileTab.sections': '主要區域',
+  'mobileTab.withNotes.other': '{tab}，{count} 則註解',
 };
 
 export default zhTW;

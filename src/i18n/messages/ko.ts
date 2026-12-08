@@ -1533,6 +1533,14 @@ const ko: Catalog = {
   'practice.remember.label': '이 국면 기억하기',
   'practice.remember.title': '이 국면 기억하기 — 연습에 저장합니다',
   'practice.remember.needsAnalysis': '연습에 저장하려면 먼저 이 국면을 분석하세요',
+
+  // The phone's bottom tab bar.
+  'mobileTab.board': '바둑판',
+  'mobileTab.tree': '수순 트리',
+  'mobileTab.info': '복기',
+  'mobileTab.library': '라이브러리',
+  'mobileTab.sections': '주요 화면',
+  'mobileTab.withNotes.other': '{tab}, 코멘트 {count}개',
 };
 
 export default ko;

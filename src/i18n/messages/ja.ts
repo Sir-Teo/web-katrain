@@ -1527,6 +1527,14 @@ const ja: Catalog = {
   'practice.remember.label': 'この局面を覚える',
   'practice.remember.title': 'この局面を覚える — 練習に保存します',
   'practice.remember.needsAnalysis': '練習に保存するには、先にこの局面を解析してください',
+
+  // The phone's bottom tab bar.
+  'mobileTab.board': '碁盤',
+  'mobileTab.tree': '棋譜ツリー',
+  'mobileTab.info': '検討',
+  'mobileTab.library': 'ライブラリ',
+  'mobileTab.sections': '主な画面',
+  'mobileTab.withNotes.other': '{tab}、コメント {count} 件',
 };
 
 export default ja;

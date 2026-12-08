@@ -42,10 +42,12 @@ translated (`language.coverage`) and that they are drafts.
 | Settings | `SettingsModal` and the panels it renders (`LocalEngineSettings`, `ModelTierPicker`, `AnalysisModelNotice`, `ShortcutSettingsPanel`); theme names; `utils/settingsSearch.ts`; command names and categories in `utils/shortcuts.ts` | Translated; search matches the English labels as well as the shown language. Model, backend and file names, and the model upload, download and bridge errors from `utils/`, stay English |
 | Desktop board column | `DesktopDashboard` below the header: game strip, navigation bar, analysis sidebar, start strip; the swing summary (`utils/territorySwing.ts`) | Translated; the sidebar's game info, move tree, graph, candidate list, notes and timer panels are English |
 | Analysis sidebar controls, both shells | `AnalysisExperienceToggle`, `ReviewGameEntry`, `TenukiRow` (`utils/tenukiValue.ts`), `RememberPositionButton` | Translated; an engine error in the play-elsewhere row is shown as reported |
-| Phone and tablet top bar | `TopControlBar` and its Tools sheet, `MenuDrawer` | Translated |
+| Phone and tablet top bar, menu and tabs | `TopControlBar` and its Tools sheet, `MenuDrawer`, `MobileTabBar` | Translated |
 
 Still English, each a follow-up:
 
+- the phone and tablet bottom control bar (`BottomControlBar`): pass,
+  navigation, branch and mistake buttons and its More menu;
 - the analysis sidebar's panels: game info (`GameInfoPanel`), move tree
   (`MoveTree`), graph (`ScoreWinrateGraph`), candidate list
   (`CandidateMoveList`), notes (`NotesPanel`) and timer (`Timer`), which both

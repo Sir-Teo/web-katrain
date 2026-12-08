@@ -1729,6 +1729,14 @@ export const en = {
   'practice.remember.label': 'Remember this position',
   'practice.remember.title': 'Remember this position — save it to Practice',
   'practice.remember.needsAnalysis': 'Analyze this position first to save it for practice',
+  // The phone's bottom tab bar.
+  'mobileTab.board': 'Board',
+  'mobileTab.tree': 'Tree',
+  'mobileTab.info': 'Review',
+  'mobileTab.library': 'Library',
+  'mobileTab.sections': 'Main sections',
+  'mobileTab.withNotes.one': '{tab}, {count} note',
+  'mobileTab.withNotes.other': '{tab}, {count} notes',
 } as const;
 
 export type MessageKey = keyof typeof en;
