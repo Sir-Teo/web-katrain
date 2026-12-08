@@ -9,7 +9,12 @@ import {
   isValidMove,
 } from '../utils/gameLogic';
 import { playStoneSound, playCaptureSound, playPassSound, playNewGameSound } from '../utils/sound';
-import { coordinateToSgf, extractKaTrainUserNoteFromSgfComment, formatSgfDate, SGF_TRUNCATED_WARNING, type ParsedSgf } from '../utils/sgf';
+import {
+  extractKaTrainUserNoteFromSgfComment,
+  formatSgfDate,
+  SGF_TRUNCATED_WARNING,
+  type ParsedSgf,
+} from '../utils/sgf';
 import { ENGINE_MAX_VISITS } from '../engine/katago/limits';
 import { reviewPassBudget } from '../utils/progressiveReview';
 import { getEffectiveMistakeThreshold } from '../utils/studentLevel';
@@ -43,8 +48,6 @@ import {
   isNodeDescendantOf,
 } from '../utils/moveTreeCollapse';
 import { formatBoardMoveLabel, formatGtpMove, parseGtpMove } from '../lib/gtp';
-import { buildTsumegoFrame, canFrameAsTsumego } from '../utils/tsumegoFrame';
-import { clampTsumegoFrameMargin } from '../utils/tsumegoFrameOptions';
 import { isSuicideLegal, rulesLabel, rulesOf, suicideAllowingRulesLabel } from '../utils/goRules';
 import { readRecordedResult, toSgfResult } from '../utils/manualScore';
 import { koReferenceBoard } from '../utils/positionHistory';
@@ -57,35 +60,13 @@ import {
   rulesToSgfRu,
   parseSgfRu,
   isPassMove,
-  moveKey,
-  normalizeRegionOfInterest,
   createNode,
   createRootNodeId,
   findNodeById,
-  MARKER_PROPERTIES,
-  SEGMENT_PROPERTIES,
-  SETUP_PROPERTIES,
   ROOT_MOVE_NODE_PROPERTIES,
-  editToolToMarkerProperty,
   cloneBoard,
-  ensureNodeProperties,
-  cloneNodeProperties,
-  cloneDrawings,
-  copyBranchSnapshot,
-  countClipboardNodes,
-  removeValue,
-  removeSetupCoord,
-  removeSetupProperties,
-  removeMarkupCoord,
-  hasMarkupCoord,
-  hasSetupCoord,
-  addUniqueValue,
-  nextAlternateSetupStone,
-  nextAlphaLabel,
-  nextNumberLabel,
   applySetupPropsToNode,
   applySgfPlayerToMoveToNode,
-  countNodes,
   clearAnalysisInSubtree,
   getAnalysisCacheSize,
   cloneGameState,
@@ -96,13 +77,12 @@ import {
   syncRootSetupPropertiesFromBoard,
   rootSetupPropertiesMatchBoard,
   replayChildMove,
-  pasteBranchSnapshot,
   rebuildDescendants,
   createChildForMove,
 } from './gameTree';
 import { saveStoredSettings } from './settingsPersistence';
 import { appendMove, EMPTY_MOVE_HISTORY } from '../utils/moveHistory';
-import type { GameStore, StoreNotification, GameStoreGet, GameStoreSet } from './slices/types';
+import type { GameStore, StoreNotification } from './slices/types';
 import { initialGameState, initialRoot } from './slices/shared/initialState';
 import { runTokens, playerMove, scheduleAnalysis } from './slices/shared/runState';
 import { cancelAiMoveWork, isAwaitingAiReply, refuseWhileAwaitingAi } from './slices/shared/aiMoveWork';
@@ -112,11 +92,6 @@ import {
   repathPins,
   captureEditHistory,
   commitEditHistory,
-  editUndoStack,
-  editHistoryCounts,
-  editRedoStack,
-  EDIT_HISTORY_LIMIT,
-  restoreEditHistory,
 } from './slices/shared/editHistory';
 import { restorePersistedEvaluations } from './slices/shared/persistedEvaluations';
 import {
@@ -132,6 +107,7 @@ import { createAnalysisSlice, trackAnalysisCacheSize } from './slices/analysisSl
 import { createGameAnalysisSlice } from './slices/gameAnalysisSlice';
 import { createAiSlice, watchForStrandedAi } from './slices/aiSlice';
 import { createStudySlice, finishGuidedReviewAfterAnalysis } from './slices/studySlice';
+import { createEditSlice } from './slices/editSlice';
 
 export type { GameStore } from './slices/types';
 export { isAnalysisCanceled } from './slices/shared/analysisJobs';
@@ -155,39 +131,13 @@ const announceGameEnd = (set: (partial: { notification: StoreNotification }) => 
   });
 };
 
-/**
- * After a setup edit changed the stones on the board: the analysis in flight
- * was for the old position and would land on the new one by node id, and
- * nothing asked for a fresh read (Layout's effect keys on the node id, which
- * did not change). Cancel the old, request the new.
- */
-const afterBoardEdit = (get: GameStoreGet, set: GameStoreSet): void => {
-  analysisQueue.cancelGroup('interactive');
-  analysisQueue.cancelGroup('tenuki');
-  runTokens.tenuki++;
-  const state = get();
-  // The token bump stops a pending answer from landing, but the pending
-  // marker itself stayed -- "Checking..." for good -- and a finished price
-  // stayed drawn over stones the edit had changed. Drop it for the edited
-  // position and everything below it.
-  const tenuki = state.tenukiAnalysis;
-  if (tenuki) {
-    const tenukiNode = findNodeById(state.rootNode, tenuki.nodeId);
-    if (!tenukiNode || tenukiNode === state.currentNode || isNodeDescendantOf(tenukiNode, state.currentNode)) {
-      set({ tenukiAnalysis: null });
-    }
-  }
-  if (state.isAnalysisMode && !state.isSelfplayToEnd) {
-    scheduleAnalysis(() => void get().runAnalysis({ force: true }), 0);
-  }
-};
-
 export const useGameStore = create<GameStore>((set, get, api) => ({
   ...createUiSlice(set, get, api),
   ...createAnalysisSlice(set, get, api),
   ...createGameAnalysisSlice(set, get, api),
   ...createAiSlice(set, get, api),
   ...createStudySlice(set, get, api),
+  ...createEditSlice(set, get, api),
   // Flat properties (mirrored from currentNode.gameState for easy access)
   board: initialGameState.board,
   currentPlayer: initialGameState.currentPlayer,
@@ -203,14 +153,6 @@ export const useGameStore = create<GameStore>((set, get, api) => ({
   activeBranchChildIds: {},
   pinnedVariations: [],
 
-  isInsertMode: false,
-  insertAfterNodeId: null,
-  insertAnchorNodeId: null,
-  isEditMode: false,
-  editTool: 'setup-black',
-  copiedBranch: null,
-  editUndoCount: 0,
-  editRedoCount: 0,
   isTeachMode: false,
   sgfLoadWarning: null,
 
@@ -232,551 +174,6 @@ export const useGameStore = create<GameStore>((set, get, api) => ({
   }),
 
   toggleTimerPaused: () => set((state) => ({ timerPaused: !state.timerPaused })),
-
-  toggleInsertMode: () => {
-    const s = get();
-    if (!s.isInsertMode) {
-      if (s.currentNode.children.length === 0) {
-        const notification = { message: 'Insert mode: no continuation to insert into.', type: 'error' as const };
-        set({ notification });
-        return;
-      }
-      const insertAfter = getActiveChild(s.currentNode, s.activeBranchChildIds);
-      if (!insertAfter) {
-        const notification = { message: 'Insert mode: no continuation to insert into.', type: 'error' as const };
-        set({ notification });
-        return;
-      }
-      set((state) => ({
-        isInsertMode: true,
-        insertAfterNodeId: insertAfter.id,
-        insertAnchorNodeId: state.currentNode.id,
-        treeVersion: state.treeVersion + 1,
-      }));
-      return;
-    }
-
-    const insertAfterId = s.insertAfterNodeId;
-    const anchorId = s.insertAnchorNodeId;
-    if (!insertAfterId || !anchorId) {
-      set({ isInsertMode: false, insertAfterNodeId: null, insertAnchorNodeId: null });
-      return;
-    }
-
-    const insertAfter = findNodeById(s.rootNode, insertAfterId);
-    const anchor = findNodeById(s.rootNode, anchorId);
-    if (!insertAfter || !anchor || insertAfter.parent?.id !== anchor.id) {
-      set({ isInsertMode: false, insertAfterNodeId: null, insertAnchorNodeId: null, treeVersion: s.treeVersion + 1 });
-      return;
-    }
-
-    if (s.currentNode.id === anchor.id) {
-      set((state) => ({
-        isInsertMode: false,
-        insertAfterNodeId: null,
-        insertAnchorNodeId: null,
-        treeVersion: state.treeVersion + 1,
-      }));
-      return;
-    }
-
-    // Copy continuation from insertAfter down its mainline onto the inserted branch.
-    const insertedMoves = new Set<string>();
-    let numInserted = 0;
-    {
-      const above = new Set<string>();
-      let n: GameNode | null = insertAfter;
-      while (n) {
-        above.add(n.id);
-        n = n.parent;
-      }
-      let cur: GameNode | null = s.currentNode;
-      while (cur && !above.has(cur.id)) {
-        if (cur.move) {
-          insertedMoves.add(moveKey(cur.move));
-          numInserted += 1;
-        }
-        cur = cur.parent;
-      }
-    }
-
-    // How much continuation there is to carry over, so a copy that stops short
-    // can be reported rather than left as a branch that simply ends.
-    let numToCopy = 0;
-    {
-      let from: GameNode | null = insertAfter;
-      while (from?.move) {
-        if (!insertedMoves.has(moveKey(from.move))) numToCopy += 1;
-        from = getActiveChild(from, s.activeBranchChildIds);
-      }
-    }
-
-    let numCopied = 0;
-    let from: GameNode | null = insertAfter;
-    let to: GameNode = s.currentNode;
-
-    while (from) {
-      const move = from.move;
-      if (!move) break;
-      if (!insertedMoves.has(moveKey(move))) {
-        const child = createChildForMove(to, move, isSuicideLegal(s.settings.gameRules), rulesOf(s.settings.gameRules).ko);
-        if (!child) break;
-        // The copy carries the move's comment, markup and drawings, as
-        // KaTrain's insert mode copies each node's properties; bare copies
-        // lost them, for good once the original line was deleted. Analysis
-        // stays behind: the inserted moves changed the position it was for.
-        child.properties = cloneNodeProperties(from.properties);
-        delete child.properties.KT;
-        delete child.properties.KA;
-        if (from.note) child.note = from.note;
-        const drawings = cloneDrawings(from.drawings);
-        if (drawings) child.drawings = drawings;
-        applySetupPropsToNode(child, child.properties);
-        to = child;
-        numCopied++;
-      }
-      from = getActiveChild(from, s.activeBranchChildIds);
-    }
-
-    /**
-     * Say so when the continuation did not come with it.
-     *
-     * Each copied move keeps its own colour, so an *odd* number of inserted
-     * moves puts the whole rest of the game on the wrong side: the first copy
-     * is refused, the loop breaks, and the inserted branch stops dead at the
-     * move just played. Measured before this: inserting one move copied 0 of 5
-     * continuation moves -- and reported nothing at all, because the message
-     * was written only for the success case, so the previous toast was left
-     * standing and the operation looked like it had worked. The moves are all
-     * still on the original branch, so nothing is lost; what was missing was
-     * any way to find out it had not worked.
-     */
-    const numMissing = numToCopy - numCopied;
-    const notification = numMissing > 0
-      ? {
-        message: numInserted % 2 === 1
-          ? `Insert mode ended: ${numInserted} inserted move${numInserted === 1 ? ' puts' : 's put'} the rest of the game on the other color, so ${numMissing} of ${numToCopy} continuation move${numToCopy === 1 ? '' : 's'} could not follow. Insert in pairs to carry the continuation with you.`
-          : `Insert mode ended: ${numMissing} of ${numToCopy} continuation move${numToCopy === 1 ? '' : 's'} could not be replayed after the insert.`,
-        type: 'error' as const,
-      }
-      : numCopied > 0 ? { message: `Insert mode ended: copied ${numCopied} moves.`, type: 'info' as const } : null;
-    set((state) => ({
-      ...clearEditHistory(),
-      isInsertMode: false,
-      insertAfterNodeId: null,
-      insertAnchorNodeId: null,
-      treeVersion: state.treeVersion + 1,
-      notification: notification ?? state.notification,
-    }));
-  },
-
-  toggleEditMode: () =>
-    set((state) => ({
-      isEditMode: !state.isEditMode,
-      isSelectingRegionOfInterest: false,
-      notification: !state.isEditMode
-        ? { message: 'Edit mode: setup stones, labels, and markers are active.', type: 'info' }
-        : null,
-    })),
-
-  setEditTool: (tool) =>
-    set(() => ({
-      editTool: tool,
-      isEditMode: true,
-      isSelectingRegionOfInterest: false,
-    })),
-
-  clearCurrentNodeAnnotations: () =>
-    set((state) => {
-      const props = ensureNodeProperties(state.currentNode);
-      const clearKeys = [...MARKER_PROPERTIES, ...SEGMENT_PROPERTIES, 'LB'];
-      const changed = clearKeys.some((key) => !!props[key]?.length);
-      if (!changed) return {};
-      const history = pushEditHistory(state);
-      for (const key of clearKeys) delete props[key];
-      return {
-        ...history,
-        treeVersion: state.treeVersion + 1,
-        notification: { message: 'Cleared markers, labels, arrows and lines on this node.', type: 'info', undoable: true },
-      };
-    }),
-
-  addSegmentMarkup: (prop, sx, sy, ex, ey) =>
-    set((state) => {
-      const boardSize = state.board.length;
-      const inRange = (x: number, y: number) => x >= 0 && y >= 0 && x < boardSize && y < boardSize;
-      if (!inRange(sx, sy) || !inRange(ex, ey) || (sx === ex && sy === ey)) return {};
-      const props = ensureNodeProperties(state.currentNode);
-      const value = `${coordinateToSgf(sx, sy)}:${coordinateToSgf(ex, ey)}`;
-      if (props[prop]?.includes(value)) return {};
-      const history = pushEditHistory(state);
-      addUniqueValue(props, prop, value);
-      return {
-        ...history,
-        treeVersion: state.treeVersion + 1,
-      };
-    }),
-
-  addNodeDrawing: (drawing) =>
-    set((state) => {
-      if (drawing.points.length < 2) return {};
-      const node = state.currentNode;
-      const history = pushEditHistory(state);
-      node.drawings = [...(node.drawings ?? []), ...cloneDrawings([drawing])!];
-      return { ...history, treeVersion: state.treeVersion + 1 };
-    }),
-
-  clearNodeDrawings: () =>
-    set((state) => {
-      const node = state.currentNode;
-      if (!node.drawings?.length) return {};
-      const history = pushEditHistory(state);
-      node.drawings = [];
-      return {
-        ...history,
-        treeVersion: state.treeVersion + 1,
-        notification: { message: 'Cleared drawings on this node.', type: 'info', undoable: true },
-      };
-    }),
-
-  applyEditTool: (x, y, options = {}) => {
-    const boardBefore = get().board;
-    set((state) => {
-      const boardSize = state.board.length;
-      if (x < 0 || y < 0 || x >= boardSize || y >= boardSize) return {};
-
-      const node = state.currentNode;
-      const props = ensureNodeProperties(node);
-      const coord = coordinateToSgf(x, y);
-      const tool = state.editTool;
-      const markerProp = editToolToMarkerProperty(tool);
-
-      if (markerProp) {
-        const hasSameMarker = props[markerProp]?.includes(coord) ?? false;
-        if (hasSameMarker) {
-          if (options.paintOnly) return {};
-          const history = pushEditHistory(state);
-          removeValue(props, markerProp, (value) => value === coord);
-          return {
-            ...history,
-            treeVersion: state.treeVersion + 1,
-            notification: { message: `Removed ${markerProp} marker.`, type: 'info', undoable: true },
-          };
-        }
-
-        const history = pushEditHistory(state);
-        removeMarkupCoord(props, coord);
-        addUniqueValue(props, markerProp, coord);
-        return {
-          ...history,
-          treeVersion: state.treeVersion + 1,
-          notification: { message: `Added ${markerProp} marker.`, type: 'info', undoable: true },
-        };
-      }
-
-      if (tool === 'label-alpha' || tool === 'label-number') {
-        // A drag that sweeps back over a label keeps it, as it keeps markers;
-        // relabelling renamed A and B to E and D on the way past.
-        if (options.paintOnly && (props.LB ?? []).some((value) => value.split(':', 1)[0] === coord)) return {};
-        const history = pushEditHistory(state);
-        removeMarkupCoord(props, coord);
-        const label = tool === 'label-alpha' ? nextAlphaLabel(props) : nextNumberLabel(props);
-        addUniqueValue(props, 'LB', `${coord}:${label}`);
-        return {
-          ...history,
-          treeVersion: state.treeVersion + 1,
-          notification: { message: `Added label ${label}.`, type: 'info', undoable: true },
-        };
-      }
-
-      if (tool === 'marker-erase') {
-        if (!hasMarkupCoord(props, coord)) return {};
-        const history = pushEditHistory(state);
-        removeMarkupCoord(props, coord);
-        return {
-          ...history,
-          treeVersion: state.treeVersion + 1,
-          notification: { message: 'Removed marker or label.', type: 'info', undoable: true },
-        };
-      }
-
-      if (tool !== 'setup-black' && tool !== 'setup-white' && tool !== 'setup-alternate' && tool !== 'setup-erase') return {};
-
-      const nextBoard = cloneBoard(node.gameState.board);
-      const currentStone = nextBoard[y]?.[x] ?? null;
-      const nextStone: Player | null =
-        tool === 'setup-black'
-          ? 'black'
-          : tool === 'setup-white'
-            ? 'white'
-            : tool === 'setup-alternate'
-              ? nextAlternateSetupStone(props, currentStone)
-              : null;
-      if (currentStone === nextStone) return {};
-      const history = pushEditHistory(state);
-      nextBoard[y]![x] = nextStone;
-
-      removeSetupCoord(props, coord);
-      if (nextStone === 'black') addUniqueValue(props, 'AB', coord);
-      else if (nextStone === 'white') addUniqueValue(props, 'AW', coord);
-      else addUniqueValue(props, 'AE', coord);
-
-      node.gameState = { ...node.gameState, board: nextBoard };
-      node.analysis = null;
-      node.analysisVisitsRequested = 0;
-      clearAnalysisInSubtree(node);
-      const pruned = rebuildDescendants(node, isSuicideLegal(get().settings.gameRules));
-
-      const setupWord =
-        nextStone === 'black' ? 'black setup stone' : nextStone === 'white' ? 'white setup stone' : 'setup stone';
-      const summary = pruned > 0 ? ` ${pruned} descendant ${pruned === 1 ? 'node was' : 'nodes were'} pruned.` : '';
-      return {
-        ...history,
-        currentNode: node,
-        board: node.gameState.board,
-        currentPlayer: node.gameState.currentPlayer,
-        moveHistory: node.gameState.moveHistory,
-        capturedBlack: node.gameState.capturedBlack,
-        capturedWhite: node.gameState.capturedWhite,
-        analysisData: null,
-        treeVersion: state.treeVersion + 1,
-        notification: { message: `Edited ${setupWord}.${summary}`, type: pruned > 0 ? 'success' : 'info', undoable: true },
-      };
-    });
-    if (get().board !== boardBefore) afterBoardEdit(get, set);
-  },
-
-  toggleBoardPointMarkup: (x, y) =>
-    set((state) => {
-      const boardSize = state.board.length;
-      if (x < 0 || y < 0 || x >= boardSize || y >= boardSize) return {};
-
-      const node = state.currentNode;
-      const props = ensureNodeProperties(node);
-      const coord = coordinateToSgf(x, y);
-
-      if (state.isEditMode) {
-        if (hasMarkupCoord(props, coord)) {
-          const history = pushEditHistory(state);
-          removeMarkupCoord(props, coord);
-          return {
-            ...history,
-            treeVersion: state.treeVersion + 1,
-            notification: { message: 'Removed marker or label.', type: 'info', undoable: true },
-          };
-        }
-
-        const nextBoard = cloneBoard(node.gameState.board);
-        const currentStone = nextBoard[y]?.[x] ?? null;
-        if (!currentStone && !hasSetupCoord(props, coord)) return {};
-        const history = pushEditHistory(state);
-        nextBoard[y]![x] = null;
-        removeSetupCoord(props, coord);
-        addUniqueValue(props, 'AE', coord);
-
-        node.gameState = { ...node.gameState, board: nextBoard };
-        node.analysis = null;
-        node.analysisVisitsRequested = 0;
-        clearAnalysisInSubtree(node);
-        const pruned = rebuildDescendants(node, isSuicideLegal(get().settings.gameRules));
-        const summary = pruned > 0 ? ` ${pruned} descendant ${pruned === 1 ? 'node was' : 'nodes were'} pruned.` : '';
-        return {
-          ...history,
-          currentNode: node,
-          board: node.gameState.board,
-          currentPlayer: node.gameState.currentPlayer,
-          moveHistory: node.gameState.moveHistory,
-          capturedBlack: node.gameState.capturedBlack,
-          capturedWhite: node.gameState.capturedWhite,
-          analysisData: null,
-          treeVersion: state.treeVersion + 1,
-          notification: { message: `Removed setup stone.${summary}`, type: pruned > 0 ? 'success' : 'info', undoable: true },
-        };
-      }
-
-      const hasCross = props.MA?.includes(coord) ?? false;
-      if (hasCross) {
-        const history = pushEditHistory(state);
-        removeValue(props, 'MA', (value) => value === coord);
-        return {
-          ...history,
-          treeVersion: state.treeVersion + 1,
-          notification: { message: 'Removed cross marker.', type: 'info', undoable: true },
-        };
-      }
-
-      const history = pushEditHistory(state);
-      removeMarkupCoord(props, coord);
-      addUniqueValue(props, 'MA', coord);
-      return {
-        ...history,
-        treeVersion: state.treeVersion + 1,
-        notification: { message: 'Added cross marker.', type: 'info', undoable: true },
-      };
-    }),
-
-  clearCurrentNodeSetupStones: () => {
-    const boardBefore = get().board;
-    set((state) => {
-      const node = state.currentNode;
-      const props = ensureNodeProperties(node);
-      const setupCount = SETUP_PROPERTIES.reduce((total, key) => total + (props[key]?.length ?? 0), 0);
-      if (setupCount === 0) return {};
-      const history = pushEditHistory(state);
-      const removed = removeSetupProperties(props);
-
-      if (node.parent) {
-        const rebuilt = replayChildMove(node.parent, node, isSuicideLegal(get().settings.gameRules));
-        if (rebuilt) node.gameState = rebuilt;
-      } else {
-        const boardSize = getBoardSizeFromBoard(node.gameState.board);
-        const board = createEmptyBoard(boardSize);
-        const handicap = Number.parseInt(props.HA?.[0] ?? '0', 10);
-        const safeHandicap = Number.isFinite(handicap) ? Math.max(0, Math.min(handicap, getMaxHandicap(boardSize))) : 0;
-        if (safeHandicap > 0) applyHandicapStones(board, boardSize, safeHandicap);
-        node.gameState = {
-          ...node.gameState,
-          board,
-        };
-      }
-
-      node.analysis = null;
-      node.analysisVisitsRequested = 0;
-      clearAnalysisInSubtree(node);
-      const pruned = rebuildDescendants(node, isSuicideLegal(get().settings.gameRules));
-      const summary = pruned > 0 ? ` ${pruned} descendant ${pruned === 1 ? 'node was' : 'nodes were'} pruned.` : '';
-      return {
-        ...history,
-        currentNode: node,
-        board: node.gameState.board,
-        currentPlayer: node.gameState.currentPlayer,
-        moveHistory: node.gameState.moveHistory,
-        capturedBlack: node.gameState.capturedBlack,
-        capturedWhite: node.gameState.capturedWhite,
-        analysisData: null,
-        treeVersion: state.treeVersion + 1,
-        notification: { message: `Cleared ${removed} setup stone${removed === 1 ? '' : 's'}.${summary}`, type: pruned > 0 ? 'success' : 'info', undoable: true },
-      };
-    });
-    if (get().board !== boardBefore) afterBoardEdit(get, set);
-  },
-
-  applySetupStones: (stones) => {
-    let changed = 0;
-    set((state) => {
-      const boardSize = state.board.length;
-      const node = state.currentNode;
-      const props = ensureNodeProperties(node);
-      const nextBoard = cloneBoard(node.gameState.board);
-      const hasChange = stones.some(
-        (stone) =>
-          stone.x >= 0 &&
-          stone.y >= 0 &&
-          stone.x < boardSize &&
-          stone.y < boardSize &&
-          (nextBoard[stone.y]?.[stone.x] ?? null) !== stone.player
-      );
-      if (!hasChange) return {};
-      const history = pushEditHistory(state);
-
-      for (const stone of stones) {
-        if (stone.x < 0 || stone.y < 0 || stone.x >= boardSize || stone.y >= boardSize) continue;
-        if ((nextBoard[stone.y]?.[stone.x] ?? null) === stone.player) continue;
-        const coord = coordinateToSgf(stone.x, stone.y);
-        nextBoard[stone.y]![stone.x] = stone.player;
-        removeSetupCoord(props, coord);
-        if (stone.player === 'black') addUniqueValue(props, 'AB', coord);
-        else if (stone.player === 'white') addUniqueValue(props, 'AW', coord);
-        else addUniqueValue(props, 'AE', coord);
-        changed++;
-      }
-
-      if (changed === 0) return {};
-
-      node.gameState = { ...node.gameState, board: nextBoard };
-      node.analysis = null;
-      node.analysisVisitsRequested = 0;
-      clearAnalysisInSubtree(node);
-      rebuildDescendants(node, isSuicideLegal(get().settings.gameRules));
-
-      return {
-        ...history,
-        currentNode: node,
-        board: node.gameState.board,
-        currentPlayer: node.gameState.currentPlayer,
-        moveHistory: node.gameState.moveHistory,
-        capturedBlack: node.gameState.capturedBlack,
-        capturedWhite: node.gameState.capturedWhite,
-        analysisData: null,
-        treeVersion: state.treeVersion + 1,
-      };
-    });
-    if (changed > 0) afterBoardEdit(get, set);
-    return changed;
-  },
-
-  /**
-   * KaTrain's F10: wall the current problem off and fill the rest of the board,
-   * so the engine reads the life and death instead of shrugging at a nearly
-   * empty board. Added as a child node, leaving the bare problem in the tree.
-   */
-  frameAsTsumego: ({ margin, koAllowed }) => {
-    const state = get();
-    const board = state.board;
-    if (!canFrameAsTsumego(board)) {
-      set({ notification: { message: 'Place a life-and-death problem on the board first.', type: 'info' } });
-      return;
-    }
-
-    const frame = buildTsumegoFrame(board, {
-      komi: state.komi,
-      blackToPlay: state.currentPlayer === 'black',
-      koAllowed,
-      // Clamped here as well as in the dialog. The bounds module says it is
-      // shared by the UI and the store and it was not: the dialog was the only
-      // caller and the only place that held to them, so a margin arriving any
-      // other way went straight into `iMin - margin` arithmetic that has no
-      // range of its own.
-      margin: clampTsumegoFrameMargin(margin),
-    });
-    if (frame.black.length === 0 && frame.white.length === 0) {
-      set({ notification: { message: 'This position leaves no room for a frame.', type: 'info' } });
-      return;
-    }
-
-    const boardSize = getBoardSizeFromBoard(board);
-    set((current) => {
-      const parent = current.currentNode;
-      const history = pushEditHistory(current);
-      const node = createNode(parent, null, cloneGameState(parent.gameState));
-      const props: Record<string, string[]> = {};
-      if (frame.black.length > 0) props.AB = frame.black.map((p) => coordinateToSgf(p.x, p.y));
-      if (frame.white.length > 0) props.AW = frame.white.map((p) => coordinateToSgf(p.x, p.y));
-      node.properties = props;
-      applySetupPropsToNode(node, props, boardSize);
-      parent.children.push(node);
-
-      const total = frame.black.length + frame.white.length;
-      return {
-        ...history,
-        currentNode: node,
-        board: node.gameState.board,
-        currentPlayer: node.gameState.currentPlayer,
-        moveHistory: node.gameState.moveHistory,
-        capturedBlack: node.gameState.capturedBlack,
-        capturedWhite: node.gameState.capturedWhite,
-        analysisData: null,
-        activeBranchChildIds: rememberActiveBranchPath(current.activeBranchChildIds, node),
-        regionOfInterest: normalizeRegionOfInterest(frame.region, boardSize),
-        isAnalysisMode: true,
-        treeVersion: current.treeVersion + 1,
-        notification: {
-          message: `Framed as a tsumego with ${total} stones. The rest of the board is settled, so only this problem decides the game.`,
-          type: 'info' as const,
-        },
-      };
-    });
-  },
 
   restorePersistedReview: async (opts) => {
     const start = get();
@@ -1021,26 +418,6 @@ export const useGameStore = create<GameStore>((set, get, api) => ({
       return { ...history, rootNode: state.rootNode, treeVersion: state.treeVersion + 1 };
     });
   },
-
-  // Note edits are undoable edits. Unrecorded, "Undo edit" restored a tree
-  // snapshot from before them and took the note with it.
-  setCurrentNodeNote: (note) =>
-    set((state) => {
-      if ((state.currentNode.note ?? '') === note) return {};
-      const history = pushEditHistory(state);
-      state.currentNode.note = note;
-      return { ...history, treeVersion: state.treeVersion + 1 };
-    }),
-
-  setNodeNote: (nodeId, note) =>
-    set((state) => {
-      const node = findNodeById(state.rootNode, nodeId);
-      // The node can be gone -- a branch deleted while its note was open.
-      if (!node || (node.note ?? '') === note) return {};
-      const history = pushEditHistory(state);
-      node.note = note;
-      return { ...history, treeVersion: state.treeVersion + 1 };
-    }),
 
   playMove: (x: number, y: number, isLoad = false) => {
     const state = get();
@@ -1545,175 +922,6 @@ export const useGameStore = create<GameStore>((set, get, api) => ({
           capturedWhite: node.gameState.capturedWhite,
           analysisData: node.analysis || null,
           activeBranchChildIds: rememberActiveBranchPath(state.activeBranchChildIds, node),
-      };
-  }),
-
-  deleteCurrentNode: () => set((state) => {
-      const node = state.currentNode;
-      if (!node.parent) return {};
-
-      const history = pushEditHistory(state);
-      const parent = node.parent;
-      const idx = parent.children.findIndex((c) => c.id === node.id);
-      if (idx >= 0) parent.children.splice(idx, 1);
-
-      return {
-          ...history,
-          ...repathPins(state.rootNode, state.pinnedVariations),
-          currentNode: parent,
-          board: parent.gameState.board,
-          currentPlayer: parent.gameState.currentPlayer,
-          moveHistory: parent.gameState.moveHistory,
-          capturedBlack: parent.gameState.capturedBlack,
-          capturedWhite: parent.gameState.capturedWhite,
-          analysisData: parent.analysis || null,
-          treeVersion: state.treeVersion + 1,
-      };
-  }),
-
-  pruneCurrentBranch: () => set((state) => {
-      let removedNodes = 0;
-      let node: GameNode | null = state.currentNode;
-      while (node && node.parent) {
-          const parent: GameNode = node.parent;
-          const keptNode = node;
-          const siblings = parent.children.filter((child) => child.id !== keptNode.id);
-          removedNodes += siblings.reduce((total, child) => total + countNodes(child), 0);
-          node = parent;
-      }
-
-      if (removedNodes === 0) {
-          return { notification: { message: 'No other branches on the current line.', type: 'info' } };
-      }
-
-      const history = pushEditHistory(state);
-      node = state.currentNode;
-      while (node && node.parent) {
-          const parent: GameNode = node.parent;
-          const keptNode = node;
-          if (parent.children.length > 1) parent.children = [keptNode];
-          node = parent;
-      }
-
-      return {
-          ...history,
-          ...repathPins(state.rootNode, state.pinnedVariations),
-          activeBranchChildIds: rememberActiveBranchPath(state.activeBranchChildIds, state.currentNode),
-          notification: {
-              message: `Kept current line and deleted ${removedNodes} other branch node${removedNodes === 1 ? '' : 's'}.`,
-              type: 'success',
-          },
-          treeVersion: state.treeVersion + 1,
-      };
-  }),
-
-  undoEdit: () => {
-      if (editUndoStack.length === 0) {
-          set({ notification: { message: 'No edit to undo.', type: 'info' } });
-          return;
-      }
-      // The tree about to be restored is a clone with the same node ids, so
-      // a running review would keep writing into the discarded one; stop it.
-      runTokens.continuous++;
-      runTokens.selfplay++;
-      runTokens.gameAnalysis++;
-      analysisQueue.cancelWhere(() => true, 'Undo edit');
-      set((state) => {
-          const current = captureEditHistory(state);
-          const previous = editUndoStack.pop();
-          if (!previous) return editHistoryCounts();
-          editRedoStack.push(current);
-          if (editRedoStack.length > EDIT_HISTORY_LIMIT) editRedoStack.shift();
-          const restored = restoreEditHistory(previous, state);
-          return {
-              ...restored,
-              ...repathPins(restored.rootNode, state.pinnedVariations),
-              ...editHistoryCounts(),
-              notification: { message: 'Undid edit.', type: 'success' },
-          };
-      });
-  },
-
-  redoEdit: () => {
-      if (editRedoStack.length === 0) {
-          set({ notification: { message: 'No edit to redo.', type: 'info' } });
-          return;
-      }
-      // The tree about to be restored is a clone with the same node ids, so
-      // a running review would keep writing into the discarded one; stop it.
-      runTokens.continuous++;
-      runTokens.selfplay++;
-      runTokens.gameAnalysis++;
-      analysisQueue.cancelWhere(() => true, 'Redo edit');
-      set((state) => {
-          const current = captureEditHistory(state);
-          const next = editRedoStack.pop();
-          if (!next) return editHistoryCounts();
-          editUndoStack.push(current);
-          if (editUndoStack.length > EDIT_HISTORY_LIMIT) editUndoStack.shift();
-          const restored = restoreEditHistory(next, state);
-          return {
-              ...restored,
-              ...repathPins(restored.rootNode, state.pinnedVariations),
-              ...editHistoryCounts(),
-              notification: { message: 'Redid edit.', type: 'success' },
-          };
-      });
-  },
-
-  copyCurrentBranch: () => set((state) => {
-      if (!state.currentNode.parent || !state.currentNode.move) {
-          return { notification: { message: 'Select a move branch to copy.', type: 'info' } };
-      }
-      const copiedBranch = copyBranchSnapshot(state.currentNode);
-      const nodes = countClipboardNodes(copiedBranch);
-      return {
-          copiedBranch,
-          notification: {
-              message: `Copied branch (${nodes} node${nodes === 1 ? '' : 's'}).`,
-              type: 'success',
-          },
-      };
-  }),
-
-  pasteCopiedBranch: () => set((state) => {
-      const source = state.copiedBranch;
-      if (!source) {
-          return { notification: { message: 'No copied branch to paste.', type: 'info' } };
-      }
-      const pasted = pasteBranchSnapshot(state.currentNode, source, isSuicideLegal(state.settings.gameRules));
-      if (!pasted) {
-          return { notification: { message: 'Cannot paste branch at this position.', type: 'error' } };
-      }
-      const history = pushEditHistory(state);
-      state.currentNode.children.push(pasted);
-      // A branch replayed somewhere else can run into stones that were not
-      // there when it was copied, and pasteBranchSnapshot drops those moves
-      // along with everything under them. Count what actually landed, and say
-      // so when part of the branch did not survive the move.
-      const nodes = countNodes(pasted);
-      const copied = countClipboardNodes(source);
-      const dropped = copied - nodes;
-      return {
-          ...history,
-          currentNode: pasted,
-          board: pasted.gameState.board,
-          currentPlayer: pasted.gameState.currentPlayer,
-          moveHistory: pasted.gameState.moveHistory,
-          capturedBlack: pasted.gameState.capturedBlack,
-          capturedWhite: pasted.gameState.capturedWhite,
-          analysisData: pasted.analysis || null,
-          activeBranchChildIds: rememberActiveBranchPath(state.activeBranchChildIds, pasted),
-          treeVersion: state.treeVersion + 1,
-          notification: dropped > 0
-              ? {
-                  message: `Pasted ${nodes} of ${copied} nodes — ${dropped === 1 ? '1 move is' : `${dropped} moves are`} not legal here.`,
-                  type: 'info' as const,
-              }
-              : {
-                  message: `Pasted branch (${nodes} node${nodes === 1 ? '' : 's'}).`,
-                  type: 'success' as const,
-              },
       };
   }),
 
