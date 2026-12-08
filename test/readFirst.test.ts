@@ -1,12 +1,18 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   areEngineHintsHidden,
   concealReadFirstNode,
   isReadFirstHiding,
   revealReadFirstNode,
 } from '../src/utils/readFirst';
-import type { MistakeDrillSession } from '../src/utils/mistakeDrill';
+import { isAnswerHidden, type MistakeDrillSession } from '../src/utils/mistakeDrill';
+
+// The drill's own gate, watched (and otherwise left to do its work) so a test
+// can tell whether read-first asks it or keeps a copy of its rules.
+vi.mock('../src/utils/mistakeDrill', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/utils/mistakeDrill')>();
+  return { ...actual, isAnswerHidden: vi.fn(actual.isAnswerHidden) };
+});
 
 describe('read-first', () => {
   it('hides every position until a move is played from it', () => {
@@ -57,7 +63,17 @@ describe('areEngineHintsHidden', () => {
   });
 
   it('is the drill’s gate with one more reason to close, not a copy of it', () => {
-    const source = readFileSync('src/utils/readFirst.ts', 'utf8');
-    expect(source).toContain('isAnswerHidden(state, nodeId) || isReadFirstHiding(state.readFirst, nodeId)');
+    const drillGate = vi.mocked(isAnswerHidden);
+    const state = { mistakeDrill: null, punishQuizArmedNodeId: null, readFirst: null };
+    // Whatever the drill's gate decides is what this says, for the same
+    // state and position -- a reason added there closes this too.
+    drillGate.mockReturnValueOnce(true);
+    expect(areEngineHintsHidden(state, 'x')).toBe(true);
+    expect(drillGate).toHaveBeenLastCalledWith(state, 'x');
+    drillGate.mockReturnValueOnce(false);
+    expect(areEngineHintsHidden(state, 'x')).toBe(false);
+    // And read-first closes it where the drill's gate is open.
+    drillGate.mockReturnValueOnce(false);
+    expect(areEngineHintsHidden({ ...state, readFirst: { revealedNodeIds: [] } }, 'x')).toBe(true);
   });
 });

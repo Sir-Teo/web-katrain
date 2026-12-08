@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { SettingsModal } from '../src/components/SettingsModal';
 
 /**
  * The README enumerates things the code decides, and both had drifted: the AI
@@ -8,15 +10,16 @@ import { describe, expect, it } from 'vitest';
  * default board only.
  */
 const readme = readFileSync('README.md', 'utf8');
-const types = readFileSync('src/types.ts', 'utf8');
 const serviceWorker = readFileSync('public/sw.js', 'utf8');
 
-/** Every value of the `aiStrategy` union. */
+/** Every strategy Settings offers in its AI strategy picker. */
 const strategiesInCode = (): string[] => {
-  const start = types.indexOf('  aiStrategy:');
-  expect(start, 'aiStrategy union not found').toBeGreaterThan(-1);
-  const body = types.slice(start, types.indexOf(';', start));
-  return [...body.matchAll(/'([a-z]+)'/g)].map((m) => m[1]!).sort();
+  const html = renderToStaticMarkup(<SettingsModal onClose={() => undefined} focusModel />);
+  const select = /<select[^>]*id="settings-ai-strategy"[^>]*>([\s\S]*?)<\/select>/.exec(html)?.[1];
+  expect(select, 'AI strategy picker not rendered').toBeDefined();
+  const values = [...select!.matchAll(/<option[^>]*value="([a-z]+)"/g)].map((m) => m[1]!).sort();
+  expect(values.length).toBeGreaterThan(10);
+  return values;
 };
 
 describe('the README describes the app that exists', () => {

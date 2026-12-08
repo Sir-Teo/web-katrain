@@ -664,8 +664,11 @@
 
     /* The one exemption: a 38px slot in a 34px pill, on a rail measured at
        5.8px of headroom (see the 700px tier in dashboard.css). A coarse
-       pointer only reaches it on a tablet wide enough for the desktop shell. */
-    .wk-dashboard .move-counter input {
+       pointer only reaches it on a tablet wide enough for the desktop shell.
+       Both are !important, so the more specific selector wins: written as
+       `.wk-dashboard .move-counter input` it lost to the five :not()s above
+       and never applied. */
+    .wk-dashboard .move-counter input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']) {
       font-size: 12.5px !important;
     }
   }

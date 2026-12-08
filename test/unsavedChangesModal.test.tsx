@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs';
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { UnsavedChangesModal } from '../src/components/UnsavedChangesModal';
 
 const noop = () => undefined;
@@ -18,9 +19,17 @@ describe('UnsavedChangesModal', () => {
   });
 
   it('keeps backdrop clicks as cancel while preserving dialog clicks', () => {
-    const source = readFileSync('src/components/UnsavedChangesModal.tsx', 'utf8');
+    const onChoice = vi.fn();
+    render(<UnsavedChangesModal onChoice={onChoice} saveTarget="library" />);
+    const dialog = screen.getByRole('dialog');
 
-    expect(source).toContain("onClick={() => onChoice('cancel')}");
-    expect(source).toContain('onClick={(event) => event.stopPropagation()}');
+    fireEvent.click(dialog);
+    fireEvent.click(document.getElementById('unsaved-changes-description')!);
+    expect(onChoice).not.toHaveBeenCalled();
+
+    fireEvent.click(dialog.parentElement!);
+    expect(onChoice).toHaveBeenCalledTimes(1);
+    expect(onChoice).toHaveBeenCalledWith('cancel');
+    cleanup();
   });
 });
