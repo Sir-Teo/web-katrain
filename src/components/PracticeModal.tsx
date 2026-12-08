@@ -6,7 +6,7 @@ import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
 import { StaticBoard, type StaticBoardMarker } from './StaticBoard';
 import { formatBoardMoveLabel } from '../lib/gtp';
-import { illegalGuessText, playGuess } from '../utils/guessPosition';
+import { playGuess } from '../utils/guessPosition';
 import { downloadBlob } from '../utils/objectUrl';
 import {
   isPracticeSolved,
@@ -33,7 +33,6 @@ import {
   practiceSessionReducer,
   type PracticeSessionState,
 } from '../utils/practiceSession';
-import { DRILL_EVALUATING_TEXT } from '../utils/mistakeDrill';
 import type { PracticeStorageLocation } from '../utils/practiceCardStorage';
 import {
   DEFAULT_PRACTICE_SET,
@@ -47,8 +46,8 @@ import {
   type PracticeSetFilter,
 } from '../utils/practiceDailySet';
 import { useStudyDialogs } from '../store/studyDialogsStore';
-
-const PLAYER_LABEL = { black: 'Black', white: 'White' } as const;
+import { useT } from '../i18n/useT';
+import type { PlainMessageKey, Translator } from '../i18n/translate';
 
 const buttonBase = 'min-h-11 rounded-lg border px-4 py-2 text-sm font-semibold text-[var(--ui-text)] disabled:opacity-60';
 const secondaryButton = `${buttonBase} border-[var(--ui-border)] bg-[var(--ui-surface)] not-disabled:hover:bg-[var(--ui-surface-2)]`;
@@ -67,17 +66,40 @@ const exportFilename = (now: number): string => {
 };
 
 /** Where a card came from, ahead of its game and move. */
-const describeOrigin = (card: PracticeCard): string => {
-  if (card.origin === 'drill') return 'Missed in a drill';
-  if (card.origin === 'own-game') return card.played ? 'Missed in your game' : 'Only move in your game';
-  return 'Remembered';
+const describeOrigin = (t: Translator, card: PracticeCard): string => {
+  if (card.origin === 'drill') return t('practice.origin.drill');
+  if (card.origin === 'own-game') return t(card.played ? 'practice.origin.ownGameMissed' : 'practice.origin.ownGameOnly');
+  return t('practice.origin.remembered');
 };
 
-const describeSource = (card: PracticeCard): string => {
+/** The game's title and date as recorded (content), then the move. */
+const describeSource = (t: Translator, card: PracticeCard): string => {
   const parts = [card.source.title];
   if (card.source.date) parts.push(card.source.date);
-  parts.push(`move ${card.source.moveNumber}`);
+  parts.push(t('practice.source.move', { move: card.source.moveNumber }));
   return parts.join(' · ');
+};
+
+/**
+ * Why a guess cannot be played, as the dialog says it: the reasons
+ * `illegalGuessText` gives in English, which the store's own notification
+ * also uses.
+ */
+type IllegalGuessReason = Extract<ReturnType<typeof playGuess>, { ok: false }>['reason'];
+
+const ILLEGAL_GUESS_KEYS: Record<IllegalGuessReason, PlainMessageKey> = {
+  suicide: 'practice.illegal.suicide',
+  ko: 'practice.illegal.ko',
+  superko: 'practice.illegal.superko',
+  occupied: 'practice.illegal.emptyPoint',
+  'off-board': 'practice.illegal.emptyPoint',
+};
+
+/** A message with its `{slot}` drawn as an element of its own, so the value can take its own style. */
+const SLOT_MARK = '\u0000';
+const withSlot = (message: string, slot: React.ReactNode): React.ReactNode => {
+  const [before, after = ''] = message.split(SLOT_MARK);
+  return <>{before}{slot}{after}</>;
 };
 
 /** What the board shows: the guess while it is searched; after, the engine's line and the misses. */
@@ -147,12 +169,13 @@ const PracticeSetBar: React.FC<{
   onChange: (filter: PracticeSetFilter) => void;
   onStart?: () => void;
 }> = ({ cards, filter, onChange, onStart }) => {
-  const options = useMemo(() => practiceSetOptions(cards), [cards]);
+  const t = useT();
+  const options = useMemo(() => practiceSetOptions(cards, t.locale), [cards, t.locale]);
   return (
     <div className="space-y-2 border-b border-[var(--ui-border)] px-4 py-3 text-left" data-practice-set="true">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <label className="block text-xs text-[var(--ui-text-muted)]">
-          Cards
+          {t('practice.set.cards')}
           <select
             className={setSelectClass}
             value={filter.size}
@@ -163,21 +186,21 @@ const PracticeSetBar: React.FC<{
           </select>
         </label>
         <label className="block text-xs text-[var(--ui-text-muted)]">
-          Topic
+          {t('practice.set.topic')}
           <select
             className={setSelectClass}
             value={filter.tag ?? ''}
             onChange={(event) => onChange({ ...filter, tag: event.target.value || null })}
             data-practice-set-topic="true"
           >
-            <option value="">All topics</option>
+            <option value="">{t('practice.set.allTopics')}</option>
             {options.topics.map((topic) => (
               <option key={topic.tag} value={topic.tag}>{topic.label} ({topic.count})</option>
             ))}
           </select>
         </label>
         <label className="block text-xs text-[var(--ui-text-muted)]">
-          Game
+          {t('practice.set.game')}
           <select
             className={setSelectClass}
             value={filter.gameId ?? ''}
@@ -185,7 +208,7 @@ const PracticeSetBar: React.FC<{
             disabled={options.games.length === 0}
             data-practice-set-game="true"
           >
-            <option value="">All games</option>
+            <option value="">{t('practice.set.allGames')}</option>
             {options.games.map((game) => (
               <option key={game.gameId} value={game.gameId}>{game.title} ({game.count})</option>
             ))}
@@ -193,10 +216,10 @@ const PracticeSetBar: React.FC<{
         </label>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-[var(--ui-text-muted)]">{describePracticeSet(filter, options)}</p>
+        <p className="text-xs text-[var(--ui-text-muted)]">{describePracticeSet(filter, options, t.locale)}</p>
         {onStart && (
           <button type="button" onClick={onStart} className={secondaryButton} data-practice-set-start="true">
-            Start this set
+            {t('practice.set.start')}
           </button>
         )}
       </div>
@@ -231,6 +254,7 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
   onSetChange,
   onStartSet,
 }) => {
+  const t = useT();
   const asking = session.phase === 'asking' && !!card;
   const answered = session.phase === 'answered' && !!card;
   const evaluating = asking && !!session.pending;
@@ -242,13 +266,13 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
   );
   const nextDue = useMemo(() => {
     const upcoming = cards.filter((item) => !isPracticeDue(item.schedule, now)).map((item) => item.schedule.dueAt);
-    return upcoming.length ? describePracticeDue(Math.min(...upcoming), now) : null;
-  }, [cards, now]);
+    return upcoming.length ? describePracticeDue(Math.min(...upcoming), now, t.locale) : null;
+  }, [cards, now, t.locale]);
   const solvedCount = session.results.filter((result) => result.solved).length;
 
   const rateButton = (outcome: PracticeOutcome) => {
-    const label = outcome === 'good' ? 'Good' : 'Again';
-    const when = card ? describePracticeDue(schedulePracticeOutcome(card.schedule, outcome, now).dueAt, now) : '';
+    const label = t(outcome === 'good' ? 'practice.rate.good' : 'practice.rate.again');
+    const when = card ? describePracticeDue(schedulePracticeOutcome(card.schedule, outcome, now).dueAt, now, t.locale) : '';
     return (
       <button
         key={outcome}
@@ -258,7 +282,7 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
         // the other is one Tab away when the player disagrees.
         autoFocus={outcome === suggested}
         className={outcome === suggested ? primaryButton : secondaryButton}
-        aria-label={`${label}: comes back ${when}`}
+        aria-label={t('practice.rate.label', { label, when })}
         data-practice-rate={outcome}
         data-practice-suggested={outcome === suggested ? 'true' : undefined}
       >
@@ -272,31 +296,32 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
 
   let body: React.ReactNode;
   if (status !== 'ready' || !started) {
-    body = <p className="p-6 text-center text-sm text-[var(--ui-text-muted)]">Loading your practice cards…</p>;
+    body = <p className="p-6 text-center text-sm text-[var(--ui-text-muted)]">{t('practice.dialog.loading')}</p>;
   } else if (cards.length === 0) {
     body = (
       <div className="space-y-2 p-6 text-center" data-practice-empty="true">
-        <h3 className="font-semibold text-[var(--ui-text)]">No practice cards yet</h3>
-        <p className="mx-auto max-w-sm text-sm text-[var(--ui-text-muted)]">
-          A position you miss in a mistake drill is saved here, and so is any analyzed position you keep with
-          “Remember this position” (the bookmark beside the candidate moves). Each comes back on a schedule until you know it.
-        </p>
+        <h3 className="font-semibold text-[var(--ui-text)]">{t('practice.dialog.emptyTitle')}</h3>
+        <p className="mx-auto max-w-sm text-sm text-[var(--ui-text-muted)]">{t('practice.dialog.emptyBody')}</p>
       </div>
     );
   } else if ((asking || answered) && card && position) {
-    const toPlay = PLAYER_LABEL[card.position.toPlay];
+    const black = card.position.toPlay === 'black';
     body = (
       <div className="space-y-3 p-4" data-practice-phase={evaluating ? 'evaluating' : session.phase}>
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <p className="text-sm font-semibold text-[var(--ui-text)]" data-practice-prompt="true">
-            {toPlay} to play. Find the best move.
+            {t(black ? 'practice.prompt.black' : 'practice.prompt.white')}
           </p>
           <p className="text-xs text-[var(--ui-text-muted)]">
-            Card {Math.min(session.index + 1, session.queue.length)} of {session.queue.length} · {describePracticeBox(card.schedule.box)}
+            {t('practice.counter', {
+              index: Math.min(session.index + 1, session.queue.length),
+              total: session.queue.length,
+              box: describePracticeBox(card.schedule.box, t.locale),
+            })}
           </p>
         </div>
-        <p className="truncate text-xs text-[var(--ui-text-muted)]" title={describeSource(card)}>
-          {describeOrigin(card)} · {describeSource(card)}
+        <p className="truncate text-xs text-[var(--ui-text-muted)]" title={describeSource(t, card)}>
+          {describeOrigin(t, card)} · {describeSource(t, card)}
         </p>
         <div className="mx-auto w-full max-w-[340px]">
           <StaticBoard
@@ -304,14 +329,14 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
             lastMove={position.lastMove}
             markers={practiceMarkers(card, session)}
             onPointClick={asking && !evaluating ? onGuess : undefined}
-            ariaLabel={`Practice position, ${toPlay} to play`}
+            ariaLabel={t(black ? 'practice.board.black' : 'practice.board.white')}
           />
         </div>
         {/* One live region for every status the question passes through, so a
             screen reader hears the search start and its verdict land. */}
         <div aria-live="polite" className="min-h-5 text-sm" data-practice-status="true">
           {evaluating ? (
-            <span className="text-[var(--ui-text-muted)]">{DRILL_EVALUATING_TEXT}</span>
+            <span className="text-[var(--ui-text-muted)]">{t('drill.evaluating')}</span>
           ) : answered ? (
             <div className="space-y-1 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-2)] p-3" data-practice-result="true">
               {session.verdict && !session.revealed ? (
@@ -323,20 +348,28 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
                       : session.verdict.kind === 'better' ? TONE.warning : TONE.danger,
                   }}
                 >
-                  {practiceVerdictText(session.verdict)}
+                  {practiceVerdictText(session.verdict, t.locale)}
                 </div>
               ) : (
                 <div className="font-semibold text-[var(--ui-text)]">
-                  The engine plays {card.line[0] ?? formatBoardMoveLabel(card.answers[0]!, size)}.
+                  {t('practice.answer.enginePlays', { move: card.line[0] ?? formatBoardMoveLabel(card.answers[0]!, size) })}
                 </div>
               )}
               {card.played && (
                 <div className="text-[var(--ui-text-muted)]">
-                  In the game: {formatBoardMoveLabel(card.played, size)}, losing {card.played.pointsLost.toFixed(1)} points (×).
+                  {t('practice.answer.inGame', {
+                    move: formatBoardMoveLabel(card.played, size),
+                    points: card.played.pointsLost.toFixed(1),
+                  })}
                 </div>
               )}
               {card.line.length > 1 && (
-                <div className="text-[var(--ui-text-muted)]">Engine line: <span className="font-mono">{card.line.slice(0, 8).join(' ')}</span></div>
+                <div className="text-[var(--ui-text-muted)]">
+                  {withSlot(
+                    t('practice.answer.engineLine', { line: SLOT_MARK }),
+                    <span className="font-mono">{card.line.slice(0, 8).join(' ')}</span>,
+                  )}
+                </div>
               )}
               {session.notice && <div className="text-[var(--ui-text-muted)]">{session.notice}</div>}
             </div>
@@ -351,18 +384,20 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
     body = (
       <div className="space-y-3 p-6 text-center" data-practice-done="true">
         <h3 className="font-semibold text-[var(--ui-text)]">
-          {roundDone ? `Round complete: ${solvedCount} of ${session.results.length} found` : 'Nothing due right now'}
+          {roundDone
+            ? t('practice.done.round', { solved: solvedCount, total: session.results.length })
+            : t('practice.done.nothingDue')}
         </h3>
         <p className="text-sm text-[var(--ui-text-muted)]">
           {moreAvailable
-            ? 'More cards are due.'
+            ? t('practice.done.moreDue')
             : nextDue
-              ? `That is everything due. The next card comes back ${nextDue}.`
-              : 'That is everything due.'}
+              ? t('practice.done.allDueNext', { when: nextDue })
+              : t('practice.done.allDue')}
         </p>
         {moreAvailable && (
           <button type="button" onClick={onMore} className={primaryButton} autoFocus data-practice-more="true">
-            Practice {setFilter.size} more
+            {t('practice.done.more', { count: setFilter.size })}
           </button>
         )}
       </div>
@@ -374,7 +409,7 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
       <div className="flex-1 overflow-y-auto">
         {location === 'memory' && status === 'ready' && (
           <p className="border-b border-[var(--ui-border)] px-4 py-2 text-xs text-[var(--ui-warning,#d69e2e)]" role="status">
-            This browser is not letting the app store anything, so these cards will be gone after a reload. Export them to keep them.
+            {t('practice.dialog.storageWarning')}
           </p>
         )}
         {onSetChange && status === 'ready' && started && cards.length > 0 && !asking && !answered && (
@@ -394,23 +429,23 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
             onClick={onExport}
             disabled={cards.length === 0}
             className={secondaryButton}
-            title="Save every practice card to a JSON file"
+            title={t('practice.export.title')}
           >
-            <span className="inline-flex items-center gap-2"><FaDownload aria-hidden="true" /> Export</span>
+            <span className="inline-flex items-center gap-2"><FaDownload aria-hidden="true" /> {t('practice.export')}</span>
           </button>
-          <button type="button" onClick={onImport} className={secondaryButton} title="Add practice cards from a JSON file">
-            <span className="inline-flex items-center gap-2"><FaUpload aria-hidden="true" /> Import</span>
+          <button type="button" onClick={onImport} className={secondaryButton} title={t('practice.import.title')}>
+            <span className="inline-flex items-center gap-2"><FaUpload aria-hidden="true" /> {t('practice.import')}</span>
           </button>
           {(asking || answered) && (
             <button
               type="button"
               onClick={onDelete}
               className={secondaryButton}
-              aria-label={confirmingDelete ? 'Confirm: delete this card' : 'Delete this card'}
+              aria-label={t(confirmingDelete ? 'practice.delete.confirmLabel' : 'practice.delete.label')}
               data-practice-delete={confirmingDelete ? 'confirm' : 'ask'}
             >
               <span className="inline-flex items-center gap-2">
-                <FaTrash aria-hidden="true" /> {confirmingDelete ? 'Delete for good?' : 'Delete'}
+                <FaTrash aria-hidden="true" /> {t(confirmingDelete ? 'practice.delete.confirm' : 'practice.delete')}
               </span>
             </button>
           )}
@@ -418,12 +453,12 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
         <div className="flex flex-wrap gap-2">
           {asking && (
             <button type="button" onClick={onReveal} className={secondaryButton} data-practice-reveal="true">
-              <span className="inline-flex items-center gap-2"><FaEye aria-hidden="true" /> Show answer</span>
+              <span className="inline-flex items-center gap-2"><FaEye aria-hidden="true" /> {t('practice.showAnswer')}</span>
             </button>
           )}
           {answered && (['again', 'good'] as const).map(rateButton)}
           {!asking && !answered && (
-            <button type="button" onClick={onClose} className={secondaryButton}>Close</button>
+            <button type="button" onClick={onClose} className={secondaryButton}>{t('common.close')}</button>
           )}
         </div>
       </div>
@@ -447,6 +482,7 @@ export const PracticeModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     onClose();
   }, [onClose]);
   useEscapeToClose(close);
+  const t = useT();
   const dialogRef = useInitialDialogFocus<HTMLDivElement>();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const tokenRef = useRef(0);
@@ -499,7 +535,7 @@ export const PracticeModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     if (!immediate) {
       const legal = playGuess(position, point);
       if (!legal.ok) {
-        dispatch({ type: 'illegal', message: illegalGuessText(legal.reason) });
+        dispatch({ type: 'illegal', message: t(ILLEGAL_GUESS_KEYS[legal.reason]) });
         return;
       }
     }
@@ -522,7 +558,7 @@ export const PracticeModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
           return;
         }
         const reason = error instanceof Error ? error.message : String(error);
-        dispatch({ type: 'evaluation-failed', card, token, message: `Could not evaluate that move: ${reason}` });
+        dispatch({ type: 'evaluation-failed', card, token, message: t('practice.message.evaluateFailed', { reason }) });
       });
   };
 
@@ -559,7 +595,7 @@ export const PracticeModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     const queue = selectPracticeSet(usePracticeStore.getState().cards, at, setFilter);
     dispatch({ type: 'start', queue: queue.map((item) => item.id) });
     setNow(at);
-    setMessage(queue.length === 0 ? 'No cards match this set yet.' : null);
+    setMessage(queue.length === 0 ? t('practice.message.noMatch') : null);
   };
 
   const handleDelete = () => {
@@ -572,13 +608,13 @@ export const PracticeModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     if (session.pending) useGameStore.getState().cancelGuessEvaluation('practice');
     void usePracticeStore.getState().removeCard(card.id);
     dispatch({ type: 'removed', id: card.id });
-    setMessage('Card deleted.');
+    setMessage(t('practice.message.deleted'));
   };
 
   const handleExport = () => {
     const at = Date.now();
     const blob = new Blob([serializePracticeCards(usePracticeStore.getState().cards, at)], { type: 'application/json' });
-    setMessage(downloadBlob(blob, exportFilename(at)) ? 'Practice cards exported.' : 'This browser could not save the file.');
+    setMessage(t(downloadBlob(blob, exportFilename(at)) ? 'practice.message.exported' : 'practice.message.saveFailed'));
   };
 
   const handleImportFile = async (files: FileList | null) => {
@@ -586,15 +622,20 @@ export const PracticeModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     if (fileInputRef.current) fileInputRef.current.value = '';
     if (!file) return;
     try {
-      const { cards: incoming, skipped } = parsePracticeCardsFile(await file.text());
-      const result = await usePracticeStore.getState().importCards(incoming);
-      const parts = [`Imported ${result.added} new ${result.added === 1 ? 'card' : 'cards'}`];
-      if (result.updated) parts.push(`updated ${result.updated}`);
-      if (skipped) parts.push(`skipped ${skipped} that could not be read`);
-      setMessage(`${parts.join(', ')}.`);
+      const { cards: incoming, skipped } = parsePracticeCardsFile(await file.text(), Date.now(), t.locale);
+      const { added, updated } = await usePracticeStore.getState().importCards(incoming);
+      setMessage(
+        updated && skipped
+          ? t.plural('practice.message.importedUpdatedSkipped', added, { count: added, updated, skipped })
+          : updated
+            ? t.plural('practice.message.importedUpdated', added, { count: added, updated })
+            : skipped
+              ? t.plural('practice.message.importedSkipped', added, { count: added, skipped })
+              : t.plural('practice.message.imported', added, { count: added }),
+      );
       setNow(Date.now());
     } catch (error) {
-      setMessage(`Could not import: ${error instanceof Error ? error.message : String(error)}`);
+      setMessage(t('practice.message.importFailed', { reason: error instanceof Error ? error.message : String(error) }));
     }
   };
 
@@ -615,13 +656,13 @@ export const PracticeModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
       >
         <div className="ui-bar flex items-center justify-between border-b border-[var(--ui-border)] px-4 py-3">
           <h2 id="practice-title" className="text-lg font-semibold text-[var(--ui-text)]">
-            Practice
+            {t('practice.dialog.title')}
           </h2>
           <button
             type="button"
             onClick={close}
             className="ui-control grid place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
-            aria-label="Close practice"
+            aria-label={t('practice.dialog.close')}
           >
             <FaTimes aria-hidden="true" />
           </button>

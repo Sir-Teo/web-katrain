@@ -2930,6 +2930,111 @@ export const en = {
   'mobileTab.sections': 'Main sections',
   'mobileTab.withNotes.one': '{tab}, {count} note',
   'mobileTab.withNotes.other': '{tab}, {count} notes',
+
+  // Practice, rank ladder and progress
+  // Practice (components/PracticeModal, utils/practiceScheduler,
+  // utils/practiceDailySet, utils/practiceCards, the topic names in
+  // utils/puzzleTags). {when} is one of practice.due.*; a card's game title and
+  // date are content. The verdict after a guess is drill.verdict.*.
+  'practice.dialog.title': 'Practice',
+  'practice.dialog.close': 'Close practice',
+  'practice.dialog.loading': 'Loading your practice cards…',
+  'practice.dialog.emptyTitle': 'No practice cards yet',
+  'practice.dialog.emptyBody':
+    'A position you miss in a mistake drill is saved here, and so is any analyzed position you keep with “Remember this position” (the bookmark beside the candidate moves). Each comes back on a schedule until you know it.',
+  'practice.dialog.storageWarning':
+    'This browser is not letting the app store anything, so these cards will be gone after a reload. Export them to keep them.',
+  'practice.prompt.black': 'Black to play. Find the best move.',
+  'practice.prompt.white': 'White to play. Find the best move.',
+  // {box} is practice.box.*.
+  'practice.counter': 'Card {index} of {total} · {box}',
+  'practice.box.new': 'New',
+  'practice.box.number': 'Box {box} of {total}',
+  'practice.origin.drill': 'Missed in a drill',
+  'practice.origin.ownGameMissed': 'Missed in your game',
+  'practice.origin.ownGameOnly': 'Only move in your game',
+  'practice.origin.remembered': 'Remembered',
+  'practice.source.move': 'move {move}',
+  'practice.board.black': 'Practice position, Black to play',
+  'practice.board.white': 'Practice position, White to play',
+  'practice.answer.enginePlays': 'The engine plays {move}.',
+  'practice.answer.inGame': 'In the game: {move}, losing {points} points (×).',
+  // {line} is the engine's moves, set in a monospace font.
+  'practice.answer.engineLine': 'Engine line: {line}',
+  'practice.illegal.suicide': 'That move would capture your own stones — pick a legal move.',
+  'practice.illegal.ko': 'That retakes the ko immediately — pick a legal move.',
+  'practice.illegal.superko': 'That repeats an earlier position — pick a legal move.',
+  'practice.illegal.emptyPoint': 'Pick an empty point.',
+  'practice.due.today': 'today',
+  'practice.due.tomorrow': 'tomorrow',
+  'practice.due.inDays.one': 'in {count} day',
+  'practice.due.inDays.other': 'in {count} days',
+  'practice.rate.again': 'Again',
+  'practice.rate.good': 'Good',
+  'practice.rate.label': '{label}: comes back {when}',
+  'practice.done.round': 'Round complete: {solved} of {total} found',
+  'practice.done.nothingDue': 'Nothing due right now',
+  'practice.done.moreDue': 'More cards are due.',
+  'practice.done.allDueNext': 'That is everything due. The next card comes back {when}.',
+  'practice.done.allDue': 'That is everything due.',
+  'practice.done.more': 'Practice {count} more',
+  'practice.export': 'Export',
+  'practice.export.title': 'Save every practice card to a JSON file',
+  'practice.import': 'Import',
+  'practice.import.title': 'Add practice cards from a JSON file',
+  'practice.delete': 'Delete',
+  'practice.delete.label': 'Delete this card',
+  'practice.delete.confirm': 'Delete for good?',
+  'practice.delete.confirmLabel': 'Confirm: delete this card',
+  'practice.showAnswer': 'Show answer',
+  'practice.message.noMatch': 'No cards match this set yet.',
+  'practice.message.deleted': 'Card deleted.',
+  'practice.message.exported': 'Practice cards exported.',
+  'practice.message.saveFailed': 'This browser could not save the file.',
+  'practice.message.imported.one': 'Imported {count} new card.',
+  'practice.message.imported.other': 'Imported {count} new cards.',
+  'practice.message.importedUpdated.one': 'Imported {count} new card, updated {updated}.',
+  'practice.message.importedUpdated.other': 'Imported {count} new cards, updated {updated}.',
+  'practice.message.importedSkipped.one': 'Imported {count} new card, skipped {skipped} that could not be read.',
+  'practice.message.importedSkipped.other': 'Imported {count} new cards, skipped {skipped} that could not be read.',
+  'practice.message.importedUpdatedSkipped.one':
+    'Imported {count} new card, updated {updated}, skipped {skipped} that could not be read.',
+  'practice.message.importedUpdatedSkipped.other':
+    'Imported {count} new cards, updated {updated}, skipped {skipped} that could not be read.',
+  // {reason} is the parser's or the browser's own message.
+  'practice.message.importFailed': 'Could not import: {reason}',
+  'practice.message.evaluateFailed': 'Could not evaluate that move: {reason}',
+  'practice.file.notCards': 'Not a practice card file.',
+  'practice.file.newerVersion': 'These practice cards come from a newer version of the app.',
+  // The set bar between rounds: how many cards, on which topic, from which game.
+  'practice.set.cards': 'Cards',
+  'practice.set.topic': 'Topic',
+  'practice.set.game': 'Game',
+  'practice.set.allTopics': 'All topics',
+  'practice.set.allGames': 'All games',
+  'practice.set.start': 'Start this set',
+  'practice.set.oneGame': 'one game',
+  // {game} is a game's title (content) or practice.set.oneGame; {topic} is a practice.topic.*.
+  'practice.set.summary.gameTopic': 'Game: {game}, {topic}, up to {size} cards',
+  'practice.set.summary.game': 'Game: {game}, up to {size} cards',
+  'practice.set.summary.topic': '{topic}, up to {size} cards',
+  'practice.set.summary.all': 'Everything due, up to {size} cards',
+  // Where a card came from, then what a puzzle is about (utils/puzzleTags), here
+  // and in Progress's missed positions.
+  'practice.topic.own-game': 'From your games',
+  'practice.topic.drill': 'Missed in drills',
+  'practice.topic.remembered': 'Remembered',
+  'practice.topic.capture': 'Capture and atari',
+  'practice.topic.ladder': 'Ladder',
+  'practice.topic.ko': 'Ko',
+  'practice.topic.semeai': 'Capturing race',
+  'practice.topic.life-and-death': 'Life and death',
+  'practice.topic.connection': 'Connection and cut',
+  'practice.topic.endgame': 'Endgame',
+  // The small study board's keyboard hint (components/StaticBoard), on the
+  // practice board and the other study dialogs' boards. {label} names the board.
+  'practice.studyBoard.keys': '{label}. Arrow keys move the cursor, Enter plays it.',
+  'practice.studyBoard.cursor': 'Cursor at {point}.',
 } as const;
 
 export type MessageKey = keyof typeof en;

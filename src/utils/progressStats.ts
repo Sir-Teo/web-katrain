@@ -1,6 +1,6 @@
 import type { Player } from '../types';
 import { classifyMoveQuality } from './moveQuality';
-import { PUZZLE_TAG_LABELS, type PuzzleTag } from './puzzleTags';
+import { puzzleTagLabel, type PuzzleTag } from './puzzleTags';
 import { estimateRank, rankLabelOf } from './rankEstimate';
 import type { RankHistoryEntry } from './rankHistory';
 import { REVIEW_PHASES, type ReviewPhase, type ReviewPlayerStats, type ReviewSummary } from './reviewSummary';
@@ -212,7 +212,7 @@ export function computeProgressStats(
     perGame,
     missedTags: [...tags.entries()]
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .map(([tag, count]) => ({ tag, label: PUZZLE_TAG_LABELS[tag], count })),
+      .map(([tag, count]) => ({ tag, label: puzzleTagLabel(tag), count })),
   };
 }
 
