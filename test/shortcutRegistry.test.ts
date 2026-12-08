@@ -11,7 +11,7 @@ const describeBinding = (binding: { key: string; ctrl?: boolean; shift?: boolean
   `${binding.ctrl ? 'Ctrl+' : ''}${binding.shift ? 'Shift+' : ''}${binding.alt ? 'Alt+' : ''}${binding.key.toLowerCase()}`;
 
 describe('shortcut registry', () => {
-  it('wires every shortcut it advertises', () => {
+  it('code rule: every shortcut it advertises is matched by name in useKeyboardShortcuts or Layout', () => {
     // A shortcut listed here shows up in the help dialog and the command
     // palette, so one that never reaches a handler is a control the app
     // promises and then ignores.

@@ -1,5 +1,4 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SaveToLibraryDialog } from '../src/components/SaveToLibraryDialog';
 
@@ -48,10 +47,20 @@ describe('SaveToLibraryDialog', () => {
   });
 
   it('wraps its footer instead of pushing buttons off-screen', () => {
-    const source = readFileSync('src/components/SaveToLibraryDialog.tsx', 'utf8');
+    const html = renderToStaticMarkup(
+      <SaveToLibraryDialog
+        open
+        initialName="Game 1"
+        initialFolderId="study"
+        folderOptions={[{ id: 'study', name: 'Study Games', depth: 0 }]}
+        onClose={() => undefined}
+        onSave={() => true}
+      />
+    );
+    const footer = /<div class="([^"]*)"><button[^>]*>Cancel<\/button>/.exec(html);
 
     // justify-end with nowrap overflows the START edge, so at 200% text Cancel
     // sat at x=-32 — partly outside the viewport and unreachable.
-    expect(source).toContain('flex flex-wrap justify-end gap-2');
+    expect(footer?.[1]).toMatch(/\bflex flex-wrap justify-end\b/);
   });
 });
