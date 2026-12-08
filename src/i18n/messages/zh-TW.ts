@@ -1860,6 +1860,19 @@ const zhTW: Catalog = {
   'store.practice.needsAnalysis': '請先分析這個局面——練習卡要對照引擎的候選著手來評分。',
   'store.practice.exists': '這個局面已在你的練習卡中。',
   'store.practice.saved': '局面已存入練習。',
+  'store.handicap.set': '讓子數已設為 {stones}。',
+  'store.handicap.removed': '已取消讓子。',
+  'store.handicap.pruned.other': '有 {count} 個節點與新的讓子不再相容，已被刪除。',
+  'store.sgf.truncated': '這個檔案在對局結束前就中斷了。已開啟能讀取的部分。',
+  'store.sgf.move.black': '第 {number} 手（黑 {point}）',
+  'store.sgf.move.white': '第 {number} 手（白 {point}）',
+  'store.sgf.occupied': '{move}下在已有棋子的點上。',
+  'store.sgf.ko': '{move}重複了前一個局面，打劫規則不允許這樣下。',
+  'store.sgf.suicideSingle': '{move}是單子自殺，任何規則都不允許。',
+  'store.sgf.suicideMulti': '{move}是多子自殺，{rules} 規則不允許。{allowed} 規則允許這樣下。',
+  'store.sgf.notLoaded': '這手沒有載入。',
+  'store.sgf.notLoadedAfter.other': '這手及其後的 {count} 手沒有載入。',
+  'store.sgf.notLoadedLines': '{lines} 條變化中共有 {moves} 手沒有載入。',
 };
 
 export default zhTW;

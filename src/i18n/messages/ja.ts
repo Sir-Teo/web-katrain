@@ -1866,6 +1866,19 @@ const ja: Catalog = {
   'store.practice.needsAnalysis': '先にこの局面を解析してください。練習カードはエンジンの候補手と照らして採点します。',
   'store.practice.exists': 'この局面はすでに練習カードにあります。',
   'store.practice.saved': '局面を練習に保存しました。',
+  'store.handicap.set': '置き石を {stones} 子にしました。',
+  'store.handicap.removed': '置き石をなくしました。',
+  'store.handicap.pruned.other': '置き石と合わなくなったノード {count} 個を削除しました。',
+  'store.sgf.truncated': 'このファイルは対局の途中で切れています。読み取れた部分を開きました。',
+  'store.sgf.move.black': '{number} 手目（黒 {point}）',
+  'store.sgf.move.white': '{number} 手目（白 {point}）',
+  'store.sgf.occupied': '{move}は、すでに石がある点に打っています。',
+  'store.sgf.ko': '{move}は直前の局面を繰り返すため、コウのルールで禁止されています。',
+  'store.sgf.suicideSingle': '{move}は一子の自殺手で、どのルールでも認められていません。',
+  'store.sgf.suicideMulti': '{move}は多子の自殺手で、{rules} ルールでは禁止されています。{allowed} ルールでは認められています。',
+  'store.sgf.notLoaded': 'この手は読み込まれませんでした。',
+  'store.sgf.notLoadedAfter.other': 'この手とその後の {count} 手は読み込まれませんでした。',
+  'store.sgf.notLoadedLines': '{lines} 本の手順にわたる {moves} 手が読み込まれませんでした。',
 };
 
 export default ja;

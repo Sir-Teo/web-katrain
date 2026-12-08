@@ -2053,7 +2053,7 @@ export const en = {
   'quiz.revealShort': 'Reveal',
 
   // Store notifications: what the game store says when it acts (store/slices,
-  // utils/guessPosition, utils/superko), worded in the language chosen when the
+  // utils/guessPosition, utils/sgf), worded in the language chosen when the
   // message is raised. {move} and {point} are board points or move labels,
   // {label} a pinned line's stored name, {rules} and {allowed} rule set names,
   // which stay English, and {reason} an engine's or a parser's own message.
@@ -2138,7 +2138,7 @@ export const en = {
   // {label} is the pin's stored name, such as "Move 12 B Q16".
   'store.pin.pinned': 'Pinned {label}.',
   'store.pin.missing': 'That pinned line no longer exists in this game.',
-  // Playing (slices/playSlice, utils/superko, slices/shared/aiMoveWork). "Score"
+  // Playing (slices/playSlice, slices/shared/aiMoveWork). "Score"
   // is the button that counts the position (palette.cmd.scorePosition).
   'store.play.gameOver': 'Both players passed, so the game is over. Choose Score to count the territory.',
   'store.play.superkoSituational':
@@ -2214,6 +2214,24 @@ export const en = {
     'Analyze this position first — a practice card is graded against the engine’s candidate moves.',
   'store.practice.exists': 'This position is already in your practice cards.',
   'store.practice.saved': 'Position saved to Practice.',
+  // Changing the handicap (slices/librarySlice). {stones} is the handicap.
+  'store.handicap.set': 'Handicap set to {stones}.',
+  'store.handicap.removed': 'Handicap removed.',
+  'store.handicap.pruned.one': '{count} node no longer fit the stones and was removed.',
+  'store.handicap.pruned.other': '{count} nodes no longer fit the stones and were removed.',
+  // Opening an SGF that is cut off or holds an illegal move (slices/librarySlice):
+  // the cause, then what was not loaded. {move} is store.sgf.move.black or .white.
+  'store.sgf.truncated': 'This file is cut off before the end of the game. The part that could be read was opened.',
+  'store.sgf.move.black': 'Move {number} (Black {point})',
+  'store.sgf.move.white': 'Move {number} (White {point})',
+  'store.sgf.occupied': '{move} plays on a point that already holds a stone.',
+  'store.sgf.ko': '{move} repeats the position before it, which the ko rule forbids.',
+  'store.sgf.suicideSingle': '{move} is a single-stone suicide, which no ruleset allows.',
+  'store.sgf.suicideMulti': '{move} is a multi-stone suicide, which {rules} rules forbid. {allowed} rules allow it.',
+  'store.sgf.notLoaded': 'It was not loaded.',
+  'store.sgf.notLoadedAfter.one': 'It and the move after it were not loaded.',
+  'store.sgf.notLoadedAfter.other': 'It and the {count} moves after it were not loaded.',
+  'store.sgf.notLoadedLines': '{moves} moves across {lines} lines were not loaded.',
 } as const;
 
 export type MessageKey = keyof typeof en;

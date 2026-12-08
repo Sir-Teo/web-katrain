@@ -1860,6 +1860,19 @@ const zh: Catalog = {
   'store.practice.needsAnalysis': '请先分析这个局面——练习卡要对照引擎的候选着手来评分。',
   'store.practice.exists': '这个局面已在你的练习卡中。',
   'store.practice.saved': '局面已存入练习。',
+  'store.handicap.set': '让子数已设为 {stones}。',
+  'store.handicap.removed': '已取消让子。',
+  'store.handicap.pruned.other': '有 {count} 个节点与新的让子不再相容，已被删除。',
+  'store.sgf.truncated': '这个文件在对局结束前就中断了。已打开能读取的部分。',
+  'store.sgf.move.black': '第 {number} 手（黑 {point}）',
+  'store.sgf.move.white': '第 {number} 手（白 {point}）',
+  'store.sgf.occupied': '{move}下在已有棋子的点上。',
+  'store.sgf.ko': '{move}重复了前一个局面，打劫规则不允许这样下。',
+  'store.sgf.suicideSingle': '{move}是单子自杀，任何规则都不允许。',
+  'store.sgf.suicideMulti': '{move}是多子自杀，{rules} 规则不允许。{allowed} 规则允许这样下。',
+  'store.sgf.notLoaded': '这手没有载入。',
+  'store.sgf.notLoadedAfter.other': '这手及其后的 {count} 手没有载入。',
+  'store.sgf.notLoadedLines': '{lines} 条变化中共有 {moves} 手没有载入。',
 };
 
 export default zh;

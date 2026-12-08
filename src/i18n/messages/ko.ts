@@ -1872,6 +1872,19 @@ const ko: Catalog = {
   'store.practice.needsAnalysis': '먼저 이 국면을 분석하세요. 연습 카드는 엔진의 후보수와 비교해 채점합니다.',
   'store.practice.exists': '이 국면은 이미 연습 카드에 있습니다.',
   'store.practice.saved': '국면을 연습에 저장했습니다.',
+  'store.handicap.set': '접바둑 돌을 {stones}개로 정했습니다.',
+  'store.handicap.removed': '접바둑 돌을 없앴습니다.',
+  'store.handicap.pruned.other': '새 접바둑 돌과 맞지 않게 된 노드 {count}개를 지웠습니다.',
+  'store.sgf.truncated': '이 파일은 대국이 끝나기 전에 잘려 있습니다. 읽을 수 있는 부분을 열었습니다.',
+  'store.sgf.move.black': '{number}수째(흑 {point})',
+  'store.sgf.move.white': '{number}수째(백 {point})',
+  'store.sgf.occupied': '{move}: 이미 돌이 있는 점에 둔 수입니다.',
+  'store.sgf.ko': '{move}: 바로 전 국면을 되풀이하는 수로, 패 규칙상 둘 수 없습니다.',
+  'store.sgf.suicideSingle': '{move}: 한 점 자살수로, 어떤 규칙에서도 둘 수 없습니다.',
+  'store.sgf.suicideMulti': '{move}: 여러 점 자살수로, {rules} 규칙에서는 둘 수 없습니다. {allowed} 규칙에서는 둘 수 있습니다.',
+  'store.sgf.notLoaded': '이 수는 불러오지 않았습니다.',
+  'store.sgf.notLoadedAfter.other': '이 수와 그 뒤 {count}수는 불러오지 않았습니다.',
+  'store.sgf.notLoadedLines': '수순 {lines}개에 걸친 {moves}수를 불러오지 않았습니다.',
 };
 
 export default ko;
