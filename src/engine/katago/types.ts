@@ -263,6 +263,39 @@ interface KataGoHumanLikelihoodResponse {
   error?: string;
 }
 
+/**
+ * One position of a search group: an analyze request with none of the options
+ * that make a search particular to one position on screen (a region, avoided
+ * moves, the human net, progress reports).
+ */
+export type KataGoAnalyzeGroupEntry = Omit<
+  KataGoAnalyzeRequest,
+  | 'type'
+  | 'analysisGroup'
+  | 'regionOfInterest'
+  | 'playoutDoublingAdvantage'
+  | 'playoutDoublingAdvantagePla'
+  | 'reportDuringSearchEveryMs'
+  | 'humanModelUrl'
+  | 'humanSlProfile'
+  | 'humanSlRootExploreProb'
+  | 'avoidMoves'
+  | 'allowMoves'
+>;
+
+/**
+ * Several positions searched side by side, their network calls joined into one
+ * batch (searchGroup.ts). Each entry is answered with a `katago:analyze_result`
+ * under its own id; the group's id is the one a cancel names. The group shares
+ * its entries' time: every search may run for their `maxTimeMs` added up.
+ */
+export interface KataGoAnalyzeGroupRequest {
+  type: 'katago:analyze_group';
+  id: number;
+  analysisGroup?: 'interactive' | 'background';
+  entries: KataGoAnalyzeGroupEntry[];
+}
+
 interface KataGoCancelRequest {
   type: 'katago:cancel';
   id: number;
@@ -272,6 +305,7 @@ interface KataGoCancelRequest {
 export type KataGoWorkerRequest =
   | KataGoInitRequest
   | KataGoAnalyzeRequest
+  | KataGoAnalyzeGroupRequest
   | KataGoCancelRequest
   | KataGoEvalRequest
   | KataGoEvalBatchRequest

@@ -1,4 +1,4 @@
-import type { KataGoWorkerRequest, KataGoWorkerResponse } from './types';
+import type { KataGoAnalyzeGroupEntry, KataGoWorkerRequest, KataGoWorkerResponse } from './types';
 import type { BoardState, GameRules, KataGoBackendPreference, Player, RegionOfInterest } from '../../types';
 import { getWorkerConstructor } from '../../utils/browserWorker';
 import { recordEngineSpeed } from '../../utils/engineSpeed';
@@ -440,6 +440,85 @@ class KataGoEngineClient {
     }
   }
 
+  /**
+   * Searches several positions side by side, their network calls sent as one
+   * batch (searchGroup.ts); each search is the one `analyze` would run for its
+   * entry. Resolves with the entries' analyses in order. The searches share
+   * the entries' time, and a stop cancels all of them.
+   */
+  async analyzeGroup(args: {
+    signal?: Pick<AnalysisQueueSignal, 'aborted' | 'addAbortListener'>;
+    analysisGroup?: 'interactive' | 'background';
+    entries: KataGoAnalyzeGroupEntryArgs[];
+  }): Promise<Analysis[]> {
+    this.rejectIfCrashed();
+    if (args.signal?.aborted) throw new KataGoCanceledError();
+    const id = this.nextId++;
+    const analysisGroup = args.analysisGroup ?? 'background';
+    const entries: KataGoAnalyzeGroupEntry[] = args.entries.map((entry) => ({
+      id: this.nextId++,
+      positionId: entry.positionId,
+      parentPositionId: entry.parentPositionId,
+      positionKey: entry.positionKey,
+      parentPositionKey: entry.parentPositionKey,
+      modelUrl: entry.modelUrl,
+      backend: entry.backend,
+      board: entry.board,
+      previousBoard: entry.previousBoard,
+      previousPreviousBoard: entry.previousPreviousBoard,
+      currentPlayer: entry.currentPlayer,
+      moveHistory: moveHistoryToArray(entry.moveHistory),
+      repetitionHistory: entry.repetitionHistory,
+      komi: entry.komi,
+      rules: entry.rules,
+      topK: entry.topK,
+      analysisPvLen: entry.analysisPvLen,
+      includeMovesOwnership: entry.includeMovesOwnership,
+      wideRootNoise: entry.wideRootNoise,
+      rootPolicyTemperature: entry.rootPolicyTemperature,
+      fillDameBeforePass: entry.fillDameBeforePass,
+      nnRandomize: entry.nnRandomize,
+      conservativePass: entry.conservativePass,
+      visits: entry.visits,
+      maxTimeMs: entry.maxTimeMs,
+      batchSize: entry.batchSize,
+      maxChildren: entry.maxChildren,
+      ownershipRefreshIntervalMs: entry.ownershipRefreshIntervalMs,
+      reuseTree: entry.reuseTree,
+      ownershipMode: entry.ownershipMode,
+      ignorePreRootHistory: entry.ignorePreRootHistory,
+    }));
+    const results = entries.map(
+      (entry) =>
+        new Promise<Analysis>((resolve, reject) => {
+          this.pending.set(entry.id, { resolve, reject });
+        })
+    );
+    let unsubscribe: (() => void) | undefined;
+    try {
+      this.postToWorker({ type: 'katago:analyze_group', id, analysisGroup, entries });
+      unsubscribe = args.signal?.addAbortListener(() => {
+        const waiting = entries.flatMap((entry) => {
+          const pending = this.pending.get(entry.id);
+          this.pending.delete(entry.id);
+          return pending ? [pending] : [];
+        });
+        if (waiting.length === 0) return;
+        let error: Error = new KataGoCanceledError();
+        try {
+          this.postToWorker({ type: 'katago:cancel', id, analysisGroup });
+        } catch (err) {
+          error = err instanceof Error ? err : new Error(String(err));
+        }
+        for (const pending of waiting) pending.reject(error);
+      });
+      return await Promise.all(results);
+    } finally {
+      unsubscribe?.();
+      for (const entry of entries) this.pending.delete(entry.id);
+    }
+  }
+
   async evaluate(args: {
     modelUrl: string;
     backend?: KataGoBackendPreference;
@@ -579,12 +658,30 @@ class KataGoEngineClient {
 }
 
 type KataGoAnalyzeArgs = Parameters<KataGoEngineClient['analyze']>[0];
+/** One position of `analyzeGroup`: what a search group can search (types.ts, KataGoAnalyzeGroupEntry). */
+export type KataGoAnalyzeGroupEntryArgs = Omit<
+  KataGoAnalyzeArgs,
+  | 'signal'
+  | 'analysisGroup'
+  | 'onProgress'
+  | 'regionOfInterest'
+  | 'playoutDoublingAdvantage'
+  | 'playoutDoublingAdvantagePla'
+  | 'reportDuringSearchEveryMs'
+  | 'humanModelUrl'
+  | 'humanSlProfile'
+  | 'humanSlRootExploreProb'
+  | 'avoidMoves'
+  | 'allowMoves'
+>;
 type KataGoEvaluateArgs = Parameters<KataGoEngineClient['evaluate']>[0];
 type KataGoEvaluateBatchArgs = Parameters<KataGoEngineClient['evaluateBatch']>[0];
 
 /** What the app asks of an engine, whether it runs in the browser or natively. */
 interface KataGoEngine {
   analyze(args: KataGoAnalyzeArgs): Promise<Analysis>;
+  /** The browser engine's search groups; an engine without them is asked one position at a time. */
+  analyzeGroup?: KataGoEngineClient['analyzeGroup'];
   evaluate(args: KataGoEvaluateArgs): Promise<EvalResult>;
   evaluateBatch(args: KataGoEvaluateBatchArgs): Promise<EvalBatchResult>;
   getEngineInfo(): { backend: string | null; modelName: string | null; backendNote: string | null };
