@@ -244,7 +244,7 @@ export const en = {
   'language.name.ja': 'Japanese',
   'language.name.ko': 'Korean',
   'language.coverage':
-    "Translations cover the board screen on phone and desktop, the New game dialog, Settings, the Library, the guided review, the game report, the study tools, the dialogs and the notifications. The move tree, notes, game info, graph and candidate list, the phone's bottom bar, and Practice, Rank ladder and Progress stay in English for now.",
+    "Translations cover the board screen on phone and desktop, the New game dialog, Settings, the Library, the guided review, the game report, the study tools, the dialogs and the notifications. The move tree, notes, game info, graph and candidate list, and the phone's bottom bar stay in English for now.",
   'language.draftNote': 'These translations are drafts that native speakers have not reviewed yet.',
   'language.draftShort': 'Draft translation',
   // Only ever shown in English: the app falls back to English exactly when

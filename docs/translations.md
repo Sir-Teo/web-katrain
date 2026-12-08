@@ -49,6 +49,7 @@ translated (`language.coverage`) and that they are drafts.
 | Board from photo | `PhotoBoardModal`, `CameraCaptureModal`, `utils/photoBoard.ts` | Translated; the recognizer's own errors and the SGF it writes (`GN`, `C`) stay English |
 | Smaller dialogs | About, auto-save recovery, unsaved changes, resign, clear analysis cache, paste SGF, keyboard help, game notes search, tsumego frame, kifu print, game analysis, the lazy-loading fallback (`layout/DialogHost`) | Translated, keyboard help's command names and groups included (`shortcutLabel`, `shortcutCategoryLabel`), which it also finds by their English names |
 | Study dialogs | `BatchReviewPanel`, `utils/batchReviewQueue.ts`, `ProGamesModal`, `LessonsModal`, `ProblemModal`, `GuessMoveModal`, `ScoreQuizModal` | Translated; player names, events and the lessons' own text are content |
+| Practice, rank ladder and Progress | `PracticeModal` and the study board's key hint (`StaticBoard`), `utils/practiceScheduler.ts`, `utils/practiceCards.ts`, `utils/practiceDailySet.ts`, `utils/puzzleTags.ts`; `TournamentModal`, `utils/tournament.ts`, `utils/gauntlet.ts`; `ProgressModal`, `ProgressCharts`, `utils/progressStats.ts` | Translated, with the charts' titles, axes, tooltips, tables and screen-reader summaries; a card's game title and date are content, and a failed import's reason from the parser or the browser follows in English |
 | Toasts | `Layout`, `hooks/useKeyboardShortcuts.ts`, `NotificationToast`, the board and analysis panels, `store/batchReviewStore.ts` | Translated; a failure's reason from the parser or the browser follows in English, and messages raised by `store/gameStore.ts` are English |
 
 Still English, each a follow-up:
@@ -59,9 +60,9 @@ Still English, each a follow-up:
   (`MoveTree`), graph (`ScoreWinrateGraph`), candidate list
   (`CandidateMoveList`), notes (`NotesPanel`) and timer (`Timer`), which both
   shells share, and the scoring panel (`ManualScorePanel`);
-- the practice, rank ladder and progress dialogs (`PracticeModal`,
-  `TournamentModal`, `ProgressModal`, `ProgressCharts`) and the lessons' text
-  (`data/lessons`);
+- the lessons' text (`data/lessons`);
+- the body of the game report's playing level section (`PlayingLevelCard`),
+  including the "This was me" button, which Progress names in English;
 - messages raised by `store/gameStore.ts` (edit, branch, insert, pin, analysis
   and practice-card messages, the SGF load warnings and the rank ladder's
   note after a result).
