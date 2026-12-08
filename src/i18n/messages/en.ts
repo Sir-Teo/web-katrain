@@ -3035,6 +3035,62 @@ export const en = {
   // practice board and the other study dialogs' boards. {label} names the board.
   'practice.studyBoard.keys': '{label}. Arrow keys move the cursor, Enter plays it.',
   'practice.studyBoard.cursor': 'Cursor at {point}.',
+  // The rank ladder and the gauntlet (components/TournamentModal,
+  // utils/gauntlet). {rank} is level.kyuShort / level.danShort ("12k", 12级)
+  // or "—" before any win; {size} is a board size, as in 9×9. The note shown
+  // after a ladder game's result is raised by the store, not this dialog.
+  'ladder.title': 'Play a series',
+  'ladder.close': 'Close series',
+  'ladder.tab.ladder': 'Rank ladder',
+  'ladder.tab.gauntlet': 'Gauntlet',
+  'ladder.active.intro': 'Climb the ranks: beat each opponent to face a stronger one. Lose and you stay to try again.',
+  'ladder.nextOpponent': 'Next opponent',
+  'ladder.summary.black': '{size}×{size} · you play black',
+  'ladder.summary.white': '{size}×{size} · you play white',
+  // Wins and losses, over "3–1".
+  'ladder.stat.record': 'W–L',
+  'ladder.stat.streak': 'Win streak',
+  'ladder.stat.best': 'Best beaten',
+  'ladder.inProgress': 'Game in progress vs {rank}',
+  'ladder.inProgress.note': 'Resign results are detected automatically. If you counted the game out, report it below.',
+  'ladder.report.won': 'I won',
+  'ladder.report.lost': 'I lost',
+  'ladder.resume': 'Resume game',
+  'ladder.ended.title': 'Run complete',
+  'ladder.ended.detail': 'Record {wins}–{losses}. Strongest opponent beaten: {rank}.',
+  'ladder.setup.intro':
+    'Play a series of calibrated bots that get one rank stronger every time you win. How high can you climb?',
+  'ladder.setup.boardSize': 'Board size',
+  'ladder.setup.color': 'Your color',
+  'ladder.setup.yourRank': 'Your rank',
+  'ladder.setup.startingOpponent': 'Starting opponent',
+  'ladder.retire': 'Retire',
+  'ladder.play': 'Play vs {rank}',
+  'ladder.clear': 'Clear',
+  'ladder.start': 'Start ladder',
+  'ladder.gauntlet.intro': 'Four games. Lose any one and the gauntlet ends. Win all four to clear it.',
+  // A round's chip: "Won" once beaten, else G1 to G4 (game 1 to 4).
+  'ladder.gauntlet.chipWon': 'Won',
+  'ladder.gauntlet.chipGame': 'G{index}',
+  'ladder.gauntlet.summary.black': '{size}×{size} · you play black · {wins}/{rounds} won',
+  'ladder.gauntlet.summary.white': '{size}×{size} · you play white · {wins}/{rounds} won',
+  'ladder.gauntlet.inProgressNote': 'Resign results are detected automatically; report a counted game below.',
+  'ladder.gauntlet.cleared': 'Gauntlet cleared! 🏆',
+  'ladder.gauntlet.ended': 'Gauntlet ended',
+  'ladder.gauntlet.wonOf': 'Won {wins} of {rounds} games.',
+  'ladder.gauntlet.setupIntro': 'A four-game gauntlet. Pick a difficulty and try to run the table — one loss ends it.',
+  'ladder.gauntlet.difficulty': 'Difficulty',
+  // {list} is the four opponents' ranks joined with arrows: "13k → 12k → 12k → 11k".
+  'ladder.gauntlet.opponents': 'Opponents: {list}',
+  'ladder.gauntlet.giveUp': 'Give up',
+  'ladder.gauntlet.play': 'Play game {index} vs {rank}',
+  'ladder.gauntlet.start': 'Start gauntlet',
+  'ladder.preset.easier.label': 'Easier',
+  'ladder.preset.easier.detail': 'Two bots below your level, then even.',
+  'ladder.preset.match.label': 'Match my level',
+  'ladder.preset.match.detail': 'A balanced field with one opponent above you.',
+  'ladder.preset.harder.label': 'Harder',
+  'ladder.preset.harder.detail': 'Two bots above your level. A real stretch.',
 } as const;
 
 export type MessageKey = keyof typeof en;

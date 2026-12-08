@@ -1,4 +1,5 @@
-import type { BoardSize, Player } from '../types';
+import type { AppLocaleId, BoardSize, Player } from '../types';
+import { translate } from '../i18n/translate';
 import { isBoardSize } from './boardSize';
 import { readLocalStorage, removeLocalStorage, writeLocalStorage } from './storage';
 
@@ -27,12 +28,13 @@ const STORAGE_KEY = 'web-katrain:tournament:v1';
 
 /**
  * Format a KaTrain-style kyu-rank number as a human rank label.
- * Matches the engine convention: 4 = 4k, 0 = 1d, -3 = 4d.
+ * Matches the engine convention: 4 = 4k, 0 = 1d, -3 = 4d; in a translated UI
+ * 4级 / 1段, 4급 / 1단 and so on.
  */
-export const formatKyuRank = (kyu: number): string => {
+export const formatKyuRank = (kyu: number, locale: AppLocaleId = 'en'): string => {
   const rounded = Math.round(kyu);
-  if (rounded >= 1) return `${rounded}k`;
-  return `${1 - rounded}d`;
+  if (rounded >= 1) return translate(locale, 'level.kyuShort', { count: rounded });
+  return translate(locale, 'level.danShort', { count: 1 - rounded });
 };
 
 /**

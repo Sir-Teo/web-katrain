@@ -63,7 +63,7 @@ describe('study tool components render without crashing', () => {
     expect(html).toContain('Gauntlet');
     expect(html).toContain('Start ladder');
     expect(html).toMatch(/aria-pressed="true"[^>]*>9<!-- -->×/);
-    expect(html).toMatch(/aria-pressed="true"[^>]*>black</);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Black</);
     expect(html).toMatch(/aria-pressed="true" class="min-h-11 rounded-t-lg[^>]*>Rank ladder</);
     expect(html).toContain('class="min-h-11 w-full rounded-lg');
     expect(html).toContain('tournament-board-sizes grid grid-cols-3');

@@ -1,4 +1,5 @@
-import type { BoardSize, Player } from '../types';
+import type { AppLocaleId, BoardSize, Player } from '../types';
+import { translate, type PlainMessageKey } from '../i18n/translate';
 import { isBoardSize } from './boardSize';
 import { readLocalStorage, removeLocalStorage, writeLocalStorage } from './storage';
 import { clampRankBotKyu, isFiniteNumber, isLadderHistory, type GameResult } from './tournament';
@@ -30,11 +31,23 @@ export interface GauntletState extends GauntletConfig {
 export const GAUNTLET_ROUNDS = 4;
 const STORAGE_KEY = 'web-katrain:gauntlet:v1';
 
-export const GAUNTLET_PRESETS: Array<{ value: GauntletPreset; label: string; detail: string }> = [
-  { value: 'easier', label: 'Easier', detail: 'Two bots below your level, then even.' },
-  { value: 'match', label: 'Match my level', detail: 'A balanced field with one opponent above you.' },
-  { value: 'harder', label: 'Harder', detail: 'Two bots above your level. A real stretch.' },
+export const GAUNTLET_PRESETS: ReadonlyArray<{ value: GauntletPreset }> = [
+  { value: 'easier' },
+  { value: 'match' },
+  { value: 'harder' },
 ];
+
+const GAUNTLET_PRESET_KEYS = {
+  easier: { label: 'ladder.preset.easier.label', detail: 'ladder.preset.easier.detail' },
+  match: { label: 'ladder.preset.match.label', detail: 'ladder.preset.match.detail' },
+  harder: { label: 'ladder.preset.harder.label', detail: 'ladder.preset.harder.detail' },
+} as const satisfies Record<GauntletPreset, { label: PlainMessageKey; detail: PlainMessageKey }>;
+
+/** A difficulty's name and its one line, as the gauntlet's picker shows them. */
+export function describeGauntletPreset(preset: GauntletPreset, locale: AppLocaleId = 'en'): { label: string; detail: string } {
+  const keys = GAUNTLET_PRESET_KEYS[preset];
+  return { label: translate(locale, keys.label), detail: translate(locale, keys.detail) };
+}
 
 export function buildGauntletOpponents(baseKyu: number, preset: GauntletPreset): number[] {
   const offsets = preset === 'easier' ? [2, 1, 1, 0] : preset === 'harder' ? [0, -1, -1, -2] : [1, 0, 0, -1];
