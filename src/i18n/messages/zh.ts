@@ -1846,6 +1846,20 @@ const zh: Catalog = {
   'store.setupPosition.stopped': '已在第 {move} 手停止生成。',
   'store.ladder.up': '下一局，人类风格的 AI 将升到 {rank}。',
   'store.ladder.down': '下一局，人类风格的 AI 将降到 {rank}。',
+  'store.drill.needsReview':
+    '请先运行快速复盘或完整分析——练习要对照引擎的候选着手来评分，而快速图表不会计算这些。',
+  'store.drill.noMistakes': '这条变化上没有损失 {points} 目或以上的着手。',
+  'store.drill.offLine': '那个局面在另一个分支上。请切回复盘过的变化，继续练习。',
+  'store.review.offLine': '那个局面在另一个分支上。请切回复盘过的变化，继续复盘。',
+  'store.guess.suicide': '这手会提掉自己的棋子——请选一手合法的着手。',
+  'store.guess.ko': '这手是立即提回劫——请选一手合法的着手。',
+  'store.guess.superko': '这手会重复之前的局面——请选一手合法的着手。',
+  'store.guess.occupied': '请选择一个空点。',
+  'store.guess.noScore': '引擎没有给出这手的目数。',
+  'store.guess.failed': '无法评估这手：{reason}',
+  'store.practice.needsAnalysis': '请先分析这个局面——练习卡要对照引擎的候选着手来评分。',
+  'store.practice.exists': '这个局面已在你的练习卡中。',
+  'store.practice.saved': '局面已存入练习。',
 };
 
 export default zh;

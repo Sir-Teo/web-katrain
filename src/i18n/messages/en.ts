@@ -2197,6 +2197,23 @@ export const en = {
   // {note}. {rank} is a rank such as 5 kyu, from level.kyu or level.dan.
   'store.ladder.up': 'The human-style bot moves up to {rank} for your next game.',
   'store.ladder.down': 'The human-style bot moves down to {rank} for your next game.',
+  // Study: the mistake drill, guess checks, practice cards and the guided review
+  // (slices/studySlice, utils/guessPosition). {points} has at most one decimal.
+  'store.drill.needsReview':
+    'Run a fast or full review first — a drill grades answers against the engine’s candidate moves, which the quick pass does not compute.',
+  'store.drill.noMistakes': 'No move on this line gave up {points} points or more.',
+  'store.drill.offLine': 'That position is on a different branch. Switch back to the reviewed line to continue the drill.',
+  'store.review.offLine': 'That position is on a different branch. Switch back to the reviewed line to continue the review.',
+  'store.guess.suicide': 'That move would capture your own stones — pick a legal move.',
+  'store.guess.ko': 'That retakes the ko immediately — pick a legal move.',
+  'store.guess.superko': 'That repeats an earlier position — pick a legal move.',
+  'store.guess.occupied': 'Pick an empty point.',
+  'store.guess.noScore': 'The engine returned no score for that move.',
+  'store.guess.failed': 'Could not evaluate that move: {reason}',
+  'store.practice.needsAnalysis':
+    'Analyze this position first — a practice card is graded against the engine’s candidate moves.',
+  'store.practice.exists': 'This position is already in your practice cards.',
+  'store.practice.saved': 'Position saved to Practice.',
 } as const;
 
 export type MessageKey = keyof typeof en;

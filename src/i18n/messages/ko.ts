@@ -1858,6 +1858,20 @@ const ko: Catalog = {
   'store.setupPosition.stopped': '{move}수째에서 만들기를 멈췄습니다.',
   'store.ladder.up': '다음 대국에서는 사람 같은 AI의 기력이 {rank}(으)로 올라갑니다.',
   'store.ladder.down': '다음 대국에서는 사람 같은 AI의 기력이 {rank}(으)로 내려갑니다.',
+  'store.drill.needsReview':
+    '먼저 빠른 복기나 전체 분석을 실행하세요. 훈련은 엔진의 후보수와 비교해 채점하는데, 빠른 그래프는 후보수를 계산하지 않습니다.',
+  'store.drill.noMistakes': '이 수순에는 {points}집 이상 손해 본 수가 없습니다.',
+  'store.drill.offLine': '그 국면은 다른 분기에 있습니다. 훈련을 계속하려면 복기한 수순으로 돌아가세요.',
+  'store.review.offLine': '그 국면은 다른 분기에 있습니다. 복기를 계속하려면 복기한 수순으로 돌아가세요.',
+  'store.guess.suicide': '그 수는 내 돌이 잡히는 자살수입니다. 둘 수 있는 수를 고르세요.',
+  'store.guess.ko': '그 수는 패를 바로 되따는 수입니다. 둘 수 있는 수를 고르세요.',
+  'store.guess.superko': '그 수는 이전 국면을 되풀이합니다. 둘 수 있는 수를 고르세요.',
+  'store.guess.occupied': '빈 점을 고르세요.',
+  'store.guess.noScore': '엔진이 그 수의 집 차이를 알려 주지 않았습니다.',
+  'store.guess.failed': '그 수를 평가할 수 없습니다: {reason}',
+  'store.practice.needsAnalysis': '먼저 이 국면을 분석하세요. 연습 카드는 엔진의 후보수와 비교해 채점합니다.',
+  'store.practice.exists': '이 국면은 이미 연습 카드에 있습니다.',
+  'store.practice.saved': '국면을 연습에 저장했습니다.',
 };
 
 export default ko;

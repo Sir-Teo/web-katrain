@@ -1852,6 +1852,20 @@ const ja: Catalog = {
   'store.setupPosition.stopped': '{move} 手目で生成を止めました。',
   'store.ladder.up': '次の対局では、人間らしい AI が {rank} に上がります。',
   'store.ladder.down': '次の対局では、人間らしい AI が {rank} に下がります。',
+  'store.drill.needsReview':
+    '先に簡易検討か詳細解析を実行してください。練習はエンジンの候補手と照らして採点しますが、簡易グラフでは候補手を計算しません。',
+  'store.drill.noMistakes': 'この手順には {points} 目以上損した手がありません。',
+  'store.drill.offLine': 'その局面は別の分岐にあります。練習を続けるには、検討した手順に戻ってください。',
+  'store.review.offLine': 'その局面は別の分岐にあります。検討を続けるには、検討した手順に戻ってください。',
+  'store.guess.suicide': 'その手は自分の石が取られる自殺手です。打てる手を選んでください。',
+  'store.guess.ko': 'その手はコウをすぐに取り返す手です。打てる手を選んでください。',
+  'store.guess.superko': 'その手は以前の局面を繰り返します。打てる手を選んでください。',
+  'store.guess.occupied': '空いている点を選んでください。',
+  'store.guess.noScore': 'エンジンはその手の目数を返しませんでした。',
+  'store.guess.failed': 'その手を評価できませんでした：{reason}',
+  'store.practice.needsAnalysis': '先にこの局面を解析してください。練習カードはエンジンの候補手と照らして採点します。',
+  'store.practice.exists': 'この局面はすでに練習カードにあります。',
+  'store.practice.saved': '局面を練習に保存しました。',
 };
 
 export default ja;
