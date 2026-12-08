@@ -1,44 +1,73 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { useGameStore } from '../src/store/gameStore';
+import { renderGoBoard } from './helpers/goBoardDom';
+import { flushFrames, renderLayout, resetViewport, setViewport } from './helpers/layoutDom';
+
+const classesOf = (element: Element | null) => [...(element?.classList ?? [])];
+
+beforeEach(() => {
+  window.localStorage.clear();
+  act(() => {
+    useGameStore.getState().resetGame();
+    useGameStore.setState({ isEditMode: false, isAnalysisMode: false });
+  });
+});
+afterEach(() => {
+  cleanup();
+  resetViewport();
+});
 
 describe('mobile board alignment', () => {
   it('centers the board within its full-height wrapper at every breakpoint', () => {
-    const boardSource = readFileSync('src/components/GoBoard.tsx', 'utf8');
-
-    expect(boardSource).toContain('className="go-board-container');
-    expect(boardSource).toContain('data-board-container="true"');
-    expect(boardSource).toContain('flex items-center justify-center');
-    expect(boardSource).not.toContain('portrait:items-start');
+    const { container } = renderGoBoard();
+    const wrapper = container.querySelector('[data-board-container="true"]');
+    expect(classesOf(wrapper)).toEqual(expect.arrayContaining(['go-board-container', 'flex', 'items-center', 'justify-center']));
+    expect(classesOf(wrapper).some((name) => name.includes('items-start'))).toBe(false);
   });
 
-  it('leaves the canvas alignment alone and places the board with padding', () => {
-    const layoutSource = readFileSync('src/components/Layout.tsx', 'utf8');
-    const start = layoutSource.indexOf("'mobile-board-canvas flex-1");
-    const canvas = layoutSource.slice(start, layoutSource.indexOf('<GoBoard', start));
-    // Guard the slice itself: an empty string would satisfy every negative
-    // assertion below without checking anything.
-    expect(start).toBeGreaterThan(-1);
-    expect(canvas).toContain('mobile-board-canvas--edit');
-
+  it('leaves the canvas alignment alone and places the board with padding', async () => {
     // The shell takes the canvas's content box exactly, so align-items has no
     // free space to distribute: measured in board, edit and scoring portrait,
     // flex-start and center put the board on the same pixel. Shrinking the box
     // is what lifts the board clear of the edit and scoring strips.
-    // Assert on the class strings only — the comment above them names the class
-    // it removed, and matching that would fail for the wrong reason.
-    const classNames = canvas
-      .split('\n')
-      .filter((line) => !line.trim().startsWith('//'))
-      .join('\n');
-    expect(classNames).not.toContain('portrait:items-start');
-    expect(classNames).toContain('portrait:pb-44');
-    expect(classNames).toContain('portrait:pb-52');
-    expect(classNames).toContain('portrait:py-6');
-  });
+    setViewport(390, 844);
+    const { container } = await renderLayout();
+    const canvas = () => container.querySelector('.mobile-board-canvas');
+    const noStartAlignment = () => expect(classesOf(canvas()).some((name) => name.includes('items-start'))).toBe(false);
 
-  it('does not reserve an empty analysis-bar gap above the mobile board', () => {
-    const layoutSource = readFileSync('src/components/Layout.tsx', 'utf8');
+    noStartAlignment();
+    expect(classesOf(canvas())).toEqual(expect.arrayContaining(['items-center']));
+    expect(classesOf(canvas()).some((name) => /^portrait:py-/.test(name))).toBe(true);
 
-    expect(layoutSource).toContain('settings.showAnalysisBar && (!isMobile || showAnalysisCommandBar)');
-  });
+    act(() => useGameStore.setState({ isEditMode: true }));
+    await flushFrames();
+    noStartAlignment();
+    expect(classesOf(canvas())).toEqual(expect.arrayContaining(['mobile-board-canvas--edit', 'portrait:pb-44']));
+
+    act(() => useGameStore.setState({ isEditMode: false }));
+    await flushFrames();
+    const score = [...container.querySelectorAll<HTMLButtonElement>('button')]
+      .find((button) => /^Score position/.test(button.title));
+    expect(score, 'the phone offers scoring').toBeDefined();
+    fireEvent.click(score!);
+    await flushFrames();
+    noStartAlignment();
+    expect(classesOf(canvas())).toEqual(expect.arrayContaining(['mobile-board-canvas--scoring', 'portrait:pb-52']));
+  }, 30_000);
+
+  it('does not reserve an empty analysis-bar gap above the mobile board', async () => {
+    setViewport(390, 844);
+    const { container } = await renderLayout();
+    const slot = () => container.querySelector('.analysis-command-bar-slot');
+    expect(useGameStore.getState().settings.showAnalysisBar).toBe(true);
+    // Nothing to show yet: no bar, and no space held for one.
+    expect(container.querySelector('.analysis-command-bar')).toBeNull();
+    expect(slot()?.classList.contains('analysis-command-bar-slot--reserve') ?? false).toBe(false);
+
+    act(() => useGameStore.setState({ isAnalysisMode: true }));
+    await flushFrames();
+    expect(slot()?.classList.contains('analysis-command-bar-slot--reserve')).toBe(true);
+  }, 30_000);
 });

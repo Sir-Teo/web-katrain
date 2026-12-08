@@ -1,6 +1,12 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { createElement } from 'react';
+import { act, cleanup, render } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { KifuPrintModal } from '../src/components/KifuPrintModal';
+import { useGameStore } from '../src/store/gameStore';
 import { buildKifuDiagrams } from '../src/utils/kifuDiagrams';
+import { parseSgf } from '../src/utils/sgf';
+import { setMediaType } from './helpers/viewport';
 import type { GameNode, Player } from '../src/types';
 
 /** Just enough of a node for the builder, which reads `move` and the board. */
@@ -60,17 +66,36 @@ describe('a point played twice in one diagram', () => {
 });
 
 describe('the diagram carries its note to the page', () => {
-  const modal = readFileSync('src/components/KifuPrintModal.tsx', 'utf8');
+  /** Six moves on 9x9, the last retaking the corner Black 1 was captured from. */
+  const renderPrintModal = () => {
+    act(() => {
+      useGameStore.getState().loadGame(parseSgf('(;GM[1]SZ[9];B[aa];W[ba];B[ii];W[ab];B[hh];W[aa])'));
+      useGameStore.getState().navigateEnd();
+    });
+    render(createElement(KifuPrintModal, { onClose: () => undefined }));
+    return document.querySelector<HTMLElement>('.kifu-diagram-repeats');
+  };
+
+  afterEach(() => {
+    cleanup();
+    setMediaType('screen');
+  });
 
   it('prints them under the board, as a kifu does', () => {
-    expect(modal).toContain('{diagram.repeats.length > 0 && (');
-    expect(modal).toContain("t('kifu.repeat', { move: repeat.move, at: repeat.at })");
-    expect(modal).toContain('className="kifu-diagram-repeats');
+    const note = renderPrintModal();
+    expect(note?.textContent).toBe('6 at 1');
+    // Under its own board, after the figure.
+    const board = note!.parentElement!.querySelector('svg')!;
+    expect(board.compareDocumentPosition(note!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('gives the note the same ink as the caption when printed', () => {
     // Without this it prints in a muted theme colour meant for a screen.
-    expect(modal).toContain('.kifu-print .kifu-diagram-repeats { color: #334155 !important; }');
+    const note = renderPrintModal()!;
+    setMediaType('print');
+    const caption = note.parentElement!.querySelector('.kifu-diagram-caption')!;
+    expect(getComputedStyle(note).color).toBe('#334155');
+    expect(getComputedStyle(note).color).toBe(getComputedStyle(caption).color);
   });
 
   it('draws a numbered stone as the move it numbers, not what holds the point at the end', () => {

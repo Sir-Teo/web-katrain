@@ -1,5 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useBackGestureToClose, useEscapeToClose } from '../src/hooks/useEscapeToClose';
 import { createOverlayBackStack, type BackStackWindow } from '../src/utils/overlayBackStack';
 
 /** A history just real enough to press back on. */
@@ -196,24 +198,134 @@ describe('a close followed straight away by an open keeps its entry', () => {
 });
 
 describe('the dismissal hook wires it up', () => {
-  const hook = readFileSync('src/hooks/useEscapeToClose.ts', 'utf8');
+  let coarse = true;
+
+  /** A history that behaves as a browser's: back() pops later, with a popstate. */
+  function browserHistory() {
+    const entries: unknown[] = [null];
+    vi.spyOn(window.history, 'state', 'get').mockImplementation(() => entries[entries.length - 1]);
+    const push = vi.spyOn(window.history, 'pushState').mockImplementation((state: unknown) => {
+      entries.push(state);
+    });
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => {
+      window.setTimeout(() => {
+        if (entries.length > 1) entries.pop();
+        window.dispatchEvent(new Event('popstate'));
+      }, 0);
+    });
+    return {
+      entries,
+      push,
+      back,
+      /** The platform's back press: pop, then popstate. */
+      pressBack: () => act(() => {
+        if (entries.length > 1) entries.pop();
+        window.dispatchEvent(new Event('popstate'));
+      }),
+    };
+  }
+
+  beforeEach(() => {
+    coarse = true;
+    vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+      matches: query === '(pointer: coarse)' && coarse,
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    }));
+  });
+
+  afterEach(async () => {
+    cleanup();
+    // Let a release's deferred back() land before the next test.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    vi.restoreAllMocks();
+  });
 
   it('keeps back to coarse pointers', () => {
     // On a desktop back means navigate, and this app is often the only page in
     // its tab, so redefining it there would surprise for no gain.
-    expect(hook).toContain("if (!mediaQueryMatches('(pointer: coarse)')) return;");
+    coarse = false;
+    const history = browserHistory();
+    const onClose = vi.fn();
+    const { unmount } = renderHook(() => useEscapeToClose(onClose));
+    expect(history.push).not.toHaveBeenCalled();
+    history.pressBack();
+    expect(onClose).not.toHaveBeenCalled();
+    unmount();
+
+    coarse = true;
+    renderHook(() => useEscapeToClose(onClose));
+    expect(history.push).toHaveBeenCalledTimes(1);
+    history.pressBack();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('does not re-register on every render', () => {
     // Callers pass inline arrows -- UnsavedChangesModal's is
     // `() => onChoice('cancel')` -- so depending on onClose would push and pop
     // a history entry on each render.
-    expect(hook).toContain('const closeRef = useRef(onClose);');
-    expect(hook).toContain('const id = stack.open(() => closeRef.current());');
-    expect(hook).toContain('  }, [active]);');
+    const history = browserHistory();
+    const calls: string[] = [];
+    const { rerender } = renderHook(({ onClose }) => useEscapeToClose(onClose), {
+      initialProps: { onClose: () => calls.push('first') },
+    });
+    rerender({ onClose: () => calls.push('second') });
+    rerender({ onClose: () => calls.push('latest') });
+
+    expect(history.push).toHaveBeenCalledTimes(1);
+    expect(history.back).not.toHaveBeenCalled();
+    // Back still reaches the close of the latest render.
+    history.pressBack();
+    expect(calls).toEqual(['latest']);
   });
 
-  it('releases the entry when the overlay unmounts', () => {
-    expect(hook).toContain('return () => stack.release(id);');
+  it('keeps an outer overlay under the inner one while the outer re-renders', () => {
+    // Re-registered on a render, the outer overlay would move to the top of
+    // the stack, and back would close it from under the dialog on top.
+    const history = browserHistory();
+    const calls: string[] = [];
+    const outer = renderHook(({ onClose }) => useEscapeToClose(onClose), {
+      initialProps: { onClose: () => calls.push('outer') },
+    });
+    renderHook(() => useEscapeToClose(() => calls.push('inner')));
+    outer.rerender({ onClose: () => calls.push('outer, re-rendered') });
+
+    history.pressBack();
+    expect(calls).toEqual(['inner']);
+    history.pressBack();
+    expect(calls).toEqual(['inner', 'outer, re-rendered']);
+  });
+
+  it('releases the entry when the overlay unmounts', async () => {
+    const history = browserHistory();
+    const onClose = vi.fn();
+    const { unmount } = renderHook(() => useBackGestureToClose(onClose));
+    expect(history.entries).toHaveLength(2);
+
+    unmount();
+    await waitFor(() => expect(history.entries).toHaveLength(1));
+    expect(history.back).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    // The next back press is the page's own.
+    history.pressBack();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('stands down while the overlay is inactive', () => {
+    const history = browserHistory();
+    const onClose = vi.fn();
+    const { rerender } = renderHook(({ active }) => useEscapeToClose(onClose, active), { initialProps: { active: false } });
+    expect(history.push).not.toHaveBeenCalled();
+    rerender({ active: true });
+    expect(history.push).toHaveBeenCalledTimes(1);
+    history.pressBack();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

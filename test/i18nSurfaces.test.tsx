@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { FirstRunChooserView } from '../src/components/FirstRunChooser';
@@ -33,6 +34,7 @@ import {
   getReportStudyFocus,
   sortMoveReportEntries,
 } from '../src/utils/gameReport';
+import { renderLayout } from './helpers/layoutDom';
 import { reviewedTwelveMoveGame } from './helpers/reviewedGame';
 
 /**
@@ -48,6 +50,7 @@ beforeAll(async () => {
 });
 
 afterEach(() => {
+  cleanup();
   setStoredLocale('en');
 });
 
@@ -164,10 +167,12 @@ describe('the language switchers', () => {
     );
     expect(menuOptions).toEqual(['en', 'zh', 'zh-TW', 'ko', 'ja']);
 
-    // The desktop menu only renders open in a browser; it lists the same set.
-    const switcherSource = readFileSync('src/components/layout/LanguageSwitcher.tsx', 'utf8');
-    expect(switcherSource).toContain('const options = SWITCHER_LOCALE_OPTIONS;');
-    expect(switcherSource).not.toContain('APP_LOCALE_OPTIONS');
+    // The desktop menu only renders once opened; it lists the same set.
+    const switcher = render(<LanguageSwitcher appLocale="en" onLocaleChange={noop} />);
+    fireEvent.click(switcher.container.querySelector('[data-language-switcher-button="true"]')!);
+    const desktopOptions = [...switcher.container.querySelectorAll('[role="option"]')].map((option) =>
+      option.getAttribute('data-language-option'));
+    expect(desktopOptions).toEqual(['en', 'zh', 'zh-TW', 'ko', 'ja']);
   });
 
   it('label themselves in the language on screen', () => {
@@ -212,11 +217,18 @@ describe('a stored language with no translation', () => {
     expect(useGameStore.getState().settings.appLocale).toBe('fr');
   });
 
-  it('marks the page with the rendered language, not the stored one', () => {
-    const layout = readFileSync('src/components/Layout.tsx', 'utf8');
-    expect(layout).toContain('document.documentElement.lang = getAppLocaleHtmlLang(t.locale);');
-    expect(layout).not.toContain('getAppLocaleHtmlLang(settings.appLocale)');
-  });
+  it('marks the page with the rendered language, not the stored one', async () => {
+    // A screen reader reads <html lang>: English copy announced with a French
+    // voice is what a stored-but-untranslated choice used to produce.
+    setStoredLocale('fr');
+    await renderLayout();
+    expect(document.documentElement.lang).toBe('en');
+    cleanup();
+
+    setStoredLocale('ja');
+    await renderLayout();
+    expect(document.documentElement.lang).toBe(getAppLocaleHtmlLang('ja'));
+  }, 30_000);
 });
 
 describe('translated surfaces', () => {
@@ -311,10 +323,11 @@ describe('translated surfaces', () => {
   });
 
   it('opens the game report in Japanese', () => {
-    // The store a server render sees is the initial one, so this is the
-    // report with no game: its frame and empty state.
+    // The store holds no game, so this is the report's frame and empty state.
+    // It renders through a portal, onto the page rather than into its parent.
     setStoredLocale('ja');
-    const visible = text(renderToStaticMarkup(<GameReportModal onClose={noop} setReportHoverMove={noop} />));
+    render(<GameReportModal onClose={noop} setReportHoverMove={noop} />);
+    const visible = text(document.body.innerHTML);
     expect(visible).toContain('対局レポート');
     expect(visible).toContain('対局解析のまとめ');
     expect(visible).toContain('検討する手がありません');

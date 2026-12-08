@@ -1,8 +1,12 @@
-import { readFileSync } from 'node:fs';
+// @vitest-environment happy-dom
+import { cleanup, render } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MobileHome } from '../src/components/MobileHome';
 import type { RecentGame } from '../src/utils/recentGames';
+import { applyAppStylesheets } from './helpers/appStylesheet';
+import { resetViewport, setViewport } from './helpers/viewport';
 
 const recentFile: RecentGame = {
   id: 'recent-1',
@@ -87,15 +91,62 @@ describe('MobileHome', () => {
     expect(html.indexOf('Teaching Game')).toBeLessThan(html.indexOf('Save copy to library'));
   });
 
-  it('keeps the three-column landscape grid free of the two-column border rule', () => {
-    const css = readFileSync('src/index.css', 'utf8');
-    // The two-column rule is `> button:nth-child(even)`; the three-column reset
-    // must match its specificity or the fourth action keeps a left border in
-    // the first column.
-    expect(css).toMatch(/\.mobile-home-actions--primary > button:nth-child\(even\) \{\s*border-left: 1px/);
-    expect(css).toMatch(/\.mobile-home-actions--primary > button:nth-child\(n\) \{\s*border-left: 0;/);
-    expect(css).not.toMatch(/\.mobile-home-actions--primary > button \{\s*border-left: 0;/);
-    expect(css).toMatch(/\.mobile-home-actions--primary > button:last-child:nth-child\(3n \+ 1\) \{\s*grid-column: 1 \/ -1;/);
+  it('draws the landscape action grids\' rules between columns only', () => {
+    // Phone landscape lays the start actions out in two columns, and in three
+    // from 540px wide. A left border separates a cell from the one before it in
+    // its row, so the first column has none -- including the fourth action,
+    // which is in the second column of the two-column grid but the first of
+    // the three-column one. A lone last action spans its row.
+    const grid = (width: number, height: number, props: Partial<ComponentProps<typeof MobileHome>> = {}) => {
+      setViewport(width, height);
+      const removeStylesheets = applyAppStylesheets();
+      try {
+        const { container } = render(<MobileHome {...baseProps} {...props} />);
+        const actions = container.querySelector('.mobile-home-actions--primary')!;
+        const cells = [...actions.children].map((button) => getComputedStyle(button));
+        return {
+          columns: getComputedStyle(actions).gridTemplateColumns,
+          leftRules: cells.map((style) => style.borderLeftWidth || '0px'),
+          lastSpansRow: cells.at(-1)!.gridColumn === '1 / -1',
+        };
+      } finally {
+        cleanup();
+        removeStylesheets();
+        resetViewport();
+      }
+    };
+    const withLessons = { onLessons: () => undefined };
+    const withPractice = { ...withLessons, onPractice: () => undefined, practiceCardCount: 2 };
+
+    expect(grid(844, 390)).toEqual({
+      columns: 'repeat(3, minmax(0, 1fr))',
+      leftRules: ['0px', '1px', '1px', '0px', '1px', '1px'],
+      lastSpansRow: false,
+    });
+    expect(grid(844, 390, withLessons)).toEqual({
+      columns: 'repeat(3, minmax(0, 1fr))',
+      leftRules: ['0px', '1px', '1px', '0px', '1px', '1px', '0px'],
+      lastSpansRow: true,
+    });
+    expect(grid(844, 390, withPractice).lastSpansRow).toBe(false);
+
+    expect(grid(500, 390)).toEqual({
+      columns: 'repeat(2, minmax(0, 1fr))',
+      leftRules: ['0px', '1px', '0px', '1px', '0px', '1px'],
+      lastSpansRow: false,
+    });
+    expect(grid(500, 390, withLessons)).toEqual({
+      columns: 'repeat(2, minmax(0, 1fr))',
+      leftRules: ['0px', '1px', '0px', '1px', '0px', '1px', '0px'],
+      lastSpansRow: true,
+    });
+
+    // Portrait stacks them, with no side rules at all.
+    expect(grid(390, 844, withLessons)).toEqual({
+      columns: 'minmax(0, 1fr)',
+      leftRules: Array(7).fill('0px'),
+      lastSpansRow: false,
+    });
   });
 
   it('makes the scan action discoverable as camera or image import', () => {

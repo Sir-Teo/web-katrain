@@ -1,8 +1,12 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { createElement } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { SettingsModal } from '../src/components/SettingsModal';
+import { useDialogStore } from '../src/store/dialogStore';
 import { useGameStore } from '../src/store/gameStore';
 import { normalizeStoredSettings } from '../src/store/settingsPersistence';
-import { layoutSource } from './helpers/sourceFiles';
+import { renderLayout, resetViewport, setViewport } from './helpers/layoutDom';
 import {
   DEFAULT_LAYOUT_PRESET,
   getLayoutSurfaces,
@@ -95,27 +99,82 @@ describe('stored layout preset', () => {
 });
 
 describe('layout preset wiring', () => {
-  it('has every shell read the one table instead of its own copy', () => {
-    const dashboard = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
-    const rightPanel = readFileSync('src/components/layout/RightPanel.tsx', 'utf8');
-    const layout = layoutSource();
+  const setPreset = (layoutPreset: 'simple' | 'pro') => act(() => useGameStore.getState().updateSettings({ layoutPreset }));
+  const button = (name: string) => screen.queryByRole('button', { name });
 
-    expect(dashboard).toContain('getLayoutSurfaces(settings.layoutPreset)');
-    expect(dashboard).toContain('surfaces.navSkipButtons');
-    expect(dashboard).toContain('surfaces.navRotate');
+  beforeEach(() => {
+    window.localStorage.clear();
+    act(() => {
+      useGameStore.getState().resetGame();
+      useGameStore.setState({ isAnalysisMode: false, isSelectingRegionOfInterest: false, isInsertMode: false });
+    });
+    setPreset('pro');
+  });
+  afterEach(() => {
+    cleanup();
+    act(() => useDialogStore.setState({ stack: [] }));
+    resetViewport();
+  });
+
+  it('has the desktop shell follow the table', async () => {
+    setViewport(1280, 800);
+    await renderLayout();
+    expect(button('Back 10')).not.toBe(null);
+    expect(button('Forward 10')).not.toBe(null);
+    expect(button('Rotate board')).not.toBe(null);
+    expect(screen.queryByTitle('Select a board region to analyze')).not.toBe(null);
+
+    setPreset('simple');
+    expect(button('Back 10')).toBe(null);
+    expect(button('Forward 10')).toBe(null);
+    expect(button('Rotate board')).toBe(null);
+    expect(screen.queryByTitle('Select a board region to analyze')).toBe(null);
+
     // A chip comes back while its mode is on, so Simple never hides the way out.
-    expect(dashboard).toContain('(surfaces.boardToolChips || isSelectingRegionOfInterest)');
-    expect(dashboard).toContain('(surfaces.boardToolChips || isInsertMode)');
-    expect(rightPanel).toContain('getLayoutSurfaces(state.settings.layoutPreset)');
-    expect(layout).toContain('modeActionsInline={getLayoutSurfaces(settings.layoutPreset).inlineModeActions}');
+    act(() => useGameStore.getState().startSelectRegionOfInterest());
+    expect(screen.queryByTitle('Select a board region to analyze')).not.toBe(null);
+  }, 30_000);
+
+  it('has the phone shell follow the table', async () => {
+    setViewport(390, 844);
+    const { container } = await renderLayout();
+    // Pro keeps Edit and Score on the strip; Simple keeps them in the More sheet.
+    expect(container.querySelector('.mobile-bottom-mode-actions')).not.toBe(null);
+    setPreset('simple');
+    expect(container.querySelector('.mobile-bottom-mode-actions')).toBe(null);
+    fireEvent.click(screen.getByRole('button', { name: /More controls/ }));
+    expect(container.querySelector('.mobile-bottom-overflow-mode-actions--shown')).not.toBe(null);
+  }, 30_000);
+
+  it('has the phone review panel follow the table', async () => {
+    setViewport(390, 844);
+    await renderLayout();
+    fireEvent.click(screen.getByRole('tab', { name: /Review/ }));
+    // "Review game" is Simple's one way into analysis; Pro keeps the shortcuts.
+    expect(screen.queryByTitle('Run a quick policy graph pass')).not.toBe(null);
+    setPreset('simple');
+    expect(screen.queryByTitle('Run a quick policy graph pass')).toBe(null);
+  }, 30_000);
+
+  it('puts the switch in Settings', () => {
+    render(createElement(SettingsModal, { onClose: () => undefined }));
+    const select = screen.getByLabelText('Layout') as HTMLSelectElement;
+    expect(select.value).toBe('pro');
+    fireEvent.change(select, { target: { value: 'simple' } });
+    expect(useGameStore.getState().settings.layoutPreset).toBe('simple');
   });
 
-  it('puts the switch in Settings and in the command palette', () => {
-    const settingsModal = readFileSync('src/components/SettingsModal.tsx', 'utf8');
-    const layout = layoutSource();
-
-    expect(settingsModal).toContain('htmlFor="settings-layout-preset"');
-    expect(settingsModal).toContain('id="settings-layout-preset"');
-    expect(layout).toContain("id: 'toggle-layout-preset'");
-  });
+  it('puts the switch in the command palette', async () => {
+    setViewport(1280, 800);
+    await renderLayout();
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const item = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('[data-command-palette-item="toggle-layout-preset"]');
+      if (!found) throw new Error('the palette has no layout switch');
+      return found;
+    }, { timeout: 10_000 });
+    expect(item.textContent).toContain('Switch to the Simple layout');
+    fireEvent.click(item);
+    expect(useGameStore.getState().settings.layoutPreset).toBe('simple');
+  }, 30_000);
 });

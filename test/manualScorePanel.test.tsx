@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { DESKTOP_LAYOUT_MIN_HEIGHT, DESKTOP_LAYOUT_MIN_WIDTH } from '../src/utils/layoutBreakpoints';
+import { applyAppStylesheets } from './helpers/appStylesheet';
+import { resetViewport, setViewport } from './helpers/viewport';
 import { ManualScorePanel } from '../src/components/ManualScorePanel';
 import { computeManualScoreEstimate, type ManualScoreEstimate } from '../src/utils/scoring';
 import type { BoardState } from '../src/types';
@@ -102,16 +106,42 @@ describe('manual score contributions shown to the player', () => {
   });
 });
 
+let removeStyles: (() => void) | null = null;
+afterEach(() => {
+  cleanup();
+  removeStyles?.();
+  removeStyles = null;
+  resetViewport();
+});
+
 describe('ManualScorePanel', () => {
-  it('keeps compact expanded details scrollable without losing the actions', () => {
-    const css = readFileSync('src/index.css', 'utf8');
-    const compactRules = css.match(/\.manual-score-panel\.manual-score-compact \{\s+display: grid;[\s\S]{0,2400}/)?.[0] ?? '';
+  it('keeps compact expanded details scrollable without losing the actions', async () => {
+    setViewport(390, 844);
+    removeStyles = applyAppStylesheets();
+    const { container } = render(<ManualScorePanel {...baseProps} isCompact />);
+    const panel = container.querySelector<HTMLElement>('.manual-score-panel')!;
+    expect(panel.classList.contains('manual-score-compact')).toBe(true);
+    expect(getComputedStyle(panel).overflowY).toBe('auto');
+    const actions = getComputedStyle(container.querySelector('.manual-score-actions')!);
+    expect([actions.position, actions.bottom]).toEqual(['sticky', '0px']);
 
-    expect(compactRules).toContain('overflow-y: auto');
-    expect(compactRules).toMatch(/\.manual-score-panel\.manual-score-compact \.manual-score-actions \{[\s\S]*position: sticky;[\s\S]*bottom: 0;/);
-
-    const componentSource = readFileSync('src/components/ManualScorePanel.tsx', 'utf8');
-    expect(componentSource).toContain('panel.scrollTop = showDetails ? details.offsetTop : 0;');
+    // Opening Details scrolls the bar to them; closing scrolls back.
+    const details = container.querySelector<HTMLElement>('.manual-score-details')!;
+    Object.defineProperty(details, 'offsetTop', { configurable: true, get: () => 120 });
+    // happy-dom lays nothing out, so it would clamp any scroll to 0.
+    let scrolledTo = -1;
+    Object.defineProperty(panel, 'scrollTop', { configurable: true, get: () => scrolledTo, set: (value: number) => { scrolledTo = value; } });
+    const toggle = container.querySelector<HTMLButtonElement>('.manual-score-details-toggle')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    const nextFrame = () => act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    });
+    fireEvent.click(toggle);
+    await nextFrame();
+    expect(panel.scrollTop).toBe(120);
+    fireEvent.click(toggle);
+    await nextFrame();
+    expect(panel.scrollTop).toBe(0);
   });
 
   it('renders neutral points in the score breakdown', () => {
@@ -244,30 +274,31 @@ describe('ManualScorePanel', () => {
 
 
   it('sizes its controls for touch whenever the mobile shell is running', () => {
-    const css = readFileSync('src/index.css', 'utf8');
-    const breakpoints = readFileSync('src/utils/layoutBreakpoints.ts', 'utf8');
-
     // The mobile shell also runs on short, wide windows (width >= 1024 but
     // height < 500). A width-only query left these at their 26-31px desktop
-    // heights there while the app was in touch mode — measured 7 targets under
-    // 44px at 1280x460, and none at 844x390.
-    // Anchor on the rule itself: several blocks share this query now.
-    const rule = css.indexOf('.manual-score-method button,');
-    expect(rule).toBeGreaterThan(-1);
-    const query = css.lastIndexOf('@media', rule);
-    expect(query).toBeGreaterThan(-1);
-    // Derived from the shell thresholds rather than spelled out again: the
-    // mobile query is the complement of the desktop one, so a deliberate
-    // breakpoint change should move this with it instead of failing here.
-    const minWidth = Number(/DESKTOP_LAYOUT_MIN_WIDTH = (\d+)/.exec(breakpoints)?.[1]);
-    const minHeight = Number(/DESKTOP_LAYOUT_MIN_HEIGHT = (\d+)/.exec(breakpoints)?.[1]);
-    expect(Number.isFinite(minWidth), 'DESKTOP_LAYOUT_MIN_WIDTH not found').toBe(true);
-    expect(Number.isFinite(minHeight), 'DESKTOP_LAYOUT_MIN_HEIGHT not found').toBe(true);
-    expect(css.slice(query, css.indexOf('{', query)).trim())
-      .toBe(`@media (max-width: ${minWidth - 1}px), (max-height: ${minHeight - 1}px)`);
-    const block = css.slice(rule, css.indexOf('}', rule));
-    expect(block.length).toBeGreaterThan(40);
-    expect(block).toContain('.manual-score-actions button');
-    expect(block).toContain('min-height: 44px');
+    // heights there while the app was in touch mode -- measured 7 targets
+    // under 44px at 1280x460, and none at 844x390. Measured against the shell's
+    // own thresholds, so a deliberate breakpoint change moves this with it.
+    const minHeights = (width: number, height: number) => {
+      setViewport(width, height);
+      const remove = applyAppStylesheets();
+      const { container, unmount } = render(<ManualScorePanel {...baseProps} />);
+      const controls = [
+        ...container.querySelectorAll('.manual-score-method button'),
+        container.querySelector('.manual-score-details-toggle')!,
+        ...container.querySelectorAll('.manual-score-actions button'),
+      ];
+      const heights = new Set(controls.map((control) => getComputedStyle(control).minHeight));
+      unmount();
+      remove();
+      return [...heights];
+    };
+    const W = DESKTOP_LAYOUT_MIN_WIDTH;
+    const H = DESKTOP_LAYOUT_MIN_HEIGHT;
+    expect(minHeights(1280, H - 40)).toEqual(['44px']);
+    expect(minHeights(W, H - 1)).toEqual(['44px']);
+    expect(minHeights(W - 1, 800)).toEqual(['44px']);
+    expect(minHeights(844, 390)).toEqual(['44px']);
+    expect(minHeights(W, H)).not.toContain('44px');
   });
 });

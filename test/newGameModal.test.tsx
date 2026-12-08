@@ -1,6 +1,10 @@
-import { readFileSync } from 'node:fs';
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { openDialog, useDialogStore } from '../src/store/dialogStore';
+import { applyAppStylesheets } from './helpers/appStylesheet';
+import { flushFrames, renderLayout, resetViewport, setViewport } from './helpers/layoutDom';
 import { NewGameModal, type AiConfigValues, type GameInfoValues, type SetupPositionValues, type TimerConfigValues } from '../src/components/NewGameModal';
 import { useGameStore } from '../src/store/gameStore';
 import type { BoardSize, GameSettings, Player } from '../src/types';
@@ -76,7 +80,11 @@ function renderModal(args: {
   setupPosition?: SetupPositionValues;
   teachModeOn?: boolean;
 } = {}): string {
-  return renderToStaticMarkup(
+  return renderToStaticMarkup(modalElement(args));
+}
+
+function modalElement(args: Parameters<typeof renderModal>[0] = {}) {
+  return (
     <NewGameModal
       onClose={() => undefined}
       onStart={() => undefined}
@@ -93,6 +101,24 @@ function renderModal(args: {
   );
 }
 
+let removeStylesheets: (() => void) | null = null;
+afterEach(() => {
+  cleanup();
+  removeStylesheets?.();
+  removeStylesheets = null;
+  resetViewport();
+  act(() => useDialogStore.setState({ stack: [] }));
+});
+
+/** The dialog in the DOM, at a viewport, with the app's stylesheets applied. */
+function renderDom(width: number, height: number) {
+  cleanup();
+  removeStylesheets?.();
+  setViewport(width, height);
+  removeStylesheets = applyAppStylesheets();
+  return render(modalElement());
+}
+
 function expectLabelPair(html: string, id: string, label: string): void {
   expect(html).toContain(`for="${id}"`);
   expect(html).toContain(`id="${id}"`);
@@ -101,35 +127,48 @@ function expectLabelPair(html: string, id: string, label: string): void {
 
 describe('NewGameModal', () => {
   it('uses full touch targets for mobile game setup controls', () => {
-    const html = renderModal();
-    const css = readFileSync('src/index.css', 'utf8');
-
-    expect(html).toContain('new-game-modal ui-panel');
-    expect(css).toMatch(/@media \(max-width: 1023px\)[\s\S]*\.new-game-modal button,[\s\S]*\.new-game-modal input:not\(\[type='checkbox'\]\):not\(\[type='radio'\]\),[\s\S]*min-height: 44px;/);
+    const minHeights = (width: number, height: number) => {
+      const { container } = renderDom(width, height);
+      const controls = [...container.querySelectorAll<HTMLElement>('.new-game-modal button, .new-game-modal select, .new-game-modal input')]
+        .filter((control) => !['checkbox', 'radio'].includes(control.getAttribute('type') ?? ''));
+      expect(controls.length).toBeGreaterThan(5);
+      return new Set(controls.map((control) => getComputedStyle(control).minHeight));
+    };
+    expect([...minHeights(390, 844)]).toEqual(['44px']);
+    expect(minHeights(1280, 800).has('44px')).toBe(false);
   });
 
   it('fits complete setup rows above the footer in short landscape', () => {
-    const html = renderModal();
-    const css = readFileSync('src/index.css', 'utf8');
-
-    expect(html).toContain('new-game-modal-header');
-    expect(html).toContain('new-game-modal-body');
-    expect(html).toContain('new-game-modal-footer');
-    expect(css).toMatch(/@media \(max-height: 520px\) and \(orientation: landscape\)[\s\S]*\.new-game-modal \{[^}]*max-height: calc\(100dvh - 16px\) !important;/);
-    expect(css).toMatch(/\.new-game-modal-header,[\s\S]{0,100}\.new-game-modal-footer \{[^}]*padding-top: 8px !important;[^}]*padding-bottom: 8px !important;/);
-    expect(css).toMatch(/\.new-game-modal-body \{[^}]*display: flex;[^}]*gap: 12px;[^}]*padding: 12px !important;/);
+    const parts = (width: number, height: number) => {
+      const { container } = renderDom(width, height);
+      const style = (selector: string) => getComputedStyle(container.querySelector(selector)!);
+      return {
+        modal: style('.new-game-modal').maxHeight,
+        header: [style('.new-game-modal-header').paddingTop, style('.new-game-modal-header').paddingBottom],
+        footer: [style('.new-game-modal-footer').paddingTop, style('.new-game-modal-footer').paddingBottom],
+        body: [style('.new-game-modal-body').display, style('.new-game-modal-body').gap, style('.new-game-modal-body').padding],
+      };
+    };
+    expect(parts(844, 390)).toEqual({
+      modal: 'calc(100dvh - 16px)',
+      header: ['8px', '8px'],
+      footer: ['8px', '8px'],
+      body: ['flex', '12px', '12px'],
+    });
+    expect(parts(390, 844).modal).not.toBe('calc(100dvh - 16px)');
   });
 
   it('renders boolean setup controls as the themed 44px switch', () => {
-    const html = renderModal();
-    const css = readFileSync('src/index.css', 'utf8');
-
     // The switch styles were scoped to `.settings-modal`, so the same `toggle`
-    // class fell back to a bare 13px native checkbox everywhere else — a third
+    // class fell back to a bare 13px native checkbox everywhere else -- a third
     // of the minimum touch target.
-    expect(html).toContain('class="toggle"');
-    expect(css).not.toContain('.settings-modal .toggle');
-    expect(css).toMatch(/\n {2}\.toggle \{[^}]*width: 44px;[^}]*height: 44px;/);
+    const { container } = renderDom(1280, 800);
+    const toggles = [...container.querySelectorAll<HTMLInputElement>('input.toggle')];
+    expect(toggles.length).toBeGreaterThan(0);
+    for (const toggle of toggles) {
+      const style = getComputedStyle(toggle);
+      expect([toggle.type, style.width, style.height]).toEqual(['checkbox', '44px', '44px']);
+    }
   });
 
   it('does not restate the dialog in a line above its own button', () => {
@@ -299,15 +338,37 @@ describe('teach mode offer', () => {
     expect(renderModal({ ai: aiConfig({ opponent: 'white' }), teachModeOn: true })).toContain('checked=""');
   });
 
-  it('toggles the mode only when the box disagrees with it', () => {
+  it('toggles the mode only when the box disagrees with it', async () => {
     // `toggleTeachMode` flips, and also switches analysis on. Calling it for a
     // box that was already ticked would turn the mode straight back off.
-    const layout = readFileSync('src/components/Layout.tsx', 'utf8');
-    const host = readFileSync('src/components/layout/DialogHost.tsx', 'utf8');
-    expect(layout).toContain('if (teachMode !== useGameStore.getState().isTeachMode)');
-    expect(host).toContain('const isTeachMode = useGameStore((state) => state.isTeachMode);');
-    expect(host).toContain('teachModeOn={isTeachMode}');
-  });
+    window.localStorage.clear();
+    act(() => useGameStore.getState().resetGame());
+    await renderLayout();
+    const startAgainstAi = async (tick: boolean | null) => {
+      act(() => openDialog('newGame'));
+      await waitFor(() => {
+        if (!document.querySelector('#new-game-opponent')) throw new Error('New Game has not opened');
+      });
+      fireEvent.change(document.querySelector('#new-game-opponent')!, { target: { value: 'white' } });
+      const box = document.querySelector<HTMLInputElement>('[data-new-game-teach-mode="true"]')!;
+      const shown = box.checked;
+      if (tick !== null && box.checked !== tick) fireEvent.click(box);
+      const start = [...document.querySelectorAll<HTMLButtonElement>('.new-game-modal button')].find((button) => button.textContent?.trim() === 'Start')!;
+      await act(async () => {
+        fireEvent.click(start);
+      });
+      await flushFrames();
+      return shown;
+    };
+
+    expect(useGameStore.getState().isTeachMode).toBe(false);
+    expect(await startAgainstAi(true), 'the box starts as the mode is: off').toBe(false);
+    expect(useGameStore.getState().isTeachMode).toBe(true);
+    // Opened again, the box shows the mode on, and starting leaves it on.
+    expect(await startAgainstAi(null), 'the box starts as the mode is: on').toBe(true);
+    expect(useGameStore.getState().isTeachMode).toBe(true);
+    act(() => useGameStore.setState({ isAiPlaying: false, aiColor: null, isTeachMode: false, isAnalysisMode: false }));
+  }, 30_000);
 });
 
 describe('the board size the dialog opens on', () => {

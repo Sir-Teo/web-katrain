@@ -1,67 +1,16 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { appStyleRules, rulesFor, type StyleRule } from './helpers/stylesheetRules';
 
-const sheets = {
-  'src/index.css': readFileSync('src/index.css', 'utf8'),
-  'src/components/dashboard/dashboard.css': readFileSync('src/components/dashboard/dashboard.css', 'utf8'),
-};
-const css = sheets['src/index.css'];
-
-interface Rule {
-  selector: string;
-  /** The at-rule preludes enclosing it, outermost first. */
-  context: string[];
-  line: number;
-  /** file:line, for a failure message that says which stylesheet. */
-  where: string;
-}
-
-const stripComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, ' ');
-const squash = (text: string) => stripComments(text).replace(/\s+/g, ' ').trim();
-
-/**
- * Every style rule in the file with the at-rules that enclose it. Written here
- * rather than imported so the test does not share a bug with the thing it
- * checks; a stylesheet is brace-nested and comment-bearing, and nothing else.
+/*
+ * Code rules about the stylesheets themselves: they hold for every rule, and
+ * no rendered component could show that a rule nobody renders is guarded.
  */
-function parseRules(source: string): Rule[] {
-  const out: Rule[] = [];
-  const open: Array<{ prelude: string; kind: 'at' | 'rule' }> = [];
-  let preludeStart = 0;
-  for (let i = 0; i < source.length; i += 1) {
-    if (source[i] === '/' && source[i + 1] === '*') {
-      const end = source.indexOf('*/', i + 2);
-      i = (end === -1 ? source.length : end + 1);
-      continue;
-    }
-    const c = source[i];
-    if (c === '{') {
-      const prelude = source.slice(preludeStart, i);
-      const kind = stripComments(prelude).trimStart().startsWith('@') ? 'at' : 'rule';
-      if (kind === 'rule') {
-        out.push({
-          selector: squash(prelude),
-          context: open.filter((b) => b.kind === 'at').map((b) => squash(b.prelude)),
-          line: source.slice(0, i).split('\n').length,
-          where: '',
-        });
-      }
-      open.push({ prelude, kind });
-      preludeStart = i + 1;
-    } else if (c === '}') {
-      open.pop();
-      preludeStart = i + 1;
-    } else if (c === ';' && (open.length === 0 || open[open.length - 1]!.kind === 'at')) {
-      preludeStart = i + 1;
-    }
-  }
-  return out;
-}
 
-const rules = Object.entries(sheets).flatMap(([file, source]) =>
-  parseRules(source).map((rule) => ({ ...rule, where: `${file}:${rule.line}` })));
-const selectorParts = (rule: Rule) => rule.selector.split(',').map((p) => p.trim()).filter(Boolean);
-describe('hover styling is for pointers that hover', () => {
+const rules = appStyleRules();
+const selectorParts = (rule: StyleRule) => rule.selector.split(',').map((p) => p.trim()).filter(Boolean);
+const isHoverGuard = (context: string) => context.replace(/\s/g, '') === '@media(hover:hover)';
+
+describe('code rule: hover styling is for pointers that hover', () => {
   it('parses the stylesheet it is checking', () => {
     expect(rules.length).toBeGreaterThan(500);
     expect(rules.some((r) => r.selector === 'body')).toBe(true);
@@ -78,7 +27,7 @@ describe('hover styling is for pointers that hover', () => {
     const unguarded = rules
       .filter((r) => selectorParts(r).some((p) => p.includes(':hover')))
       .filter((r) => !r.selector.includes('scrollbar'))
-      .filter((r) => !r.context.some((c) => c.replace(/\s/g, '') === '@media(hover:hover)'))
+      .filter((r) => !r.context.some(isHoverGuard))
       .map((r) => `${r.selector} (${r.where})`);
     expect(unguarded, `unguarded hover rules:\n${unguarded.join('\n')}`).toEqual([]);
   });
@@ -87,8 +36,7 @@ describe('hover styling is for pointers that hover', () => {
     // Splitting is what makes the blanket guard above safe: a rule that listed
     // :hover next to :focus-visible or a state class would otherwise have taken
     // the focus ring away from a tablet with a keyboard.
-    const guarded = rules.filter((r) =>
-      r.context.some((c) => c.replace(/\s/g, '') === '@media(hover:hover)'));
+    const guarded = rules.filter((r) => r.context.some(isHoverGuard));
     // Nothing inside the guard may mention anything but hover...
     for (const rule of guarded) {
       for (const part of selectorParts(rule)) {
@@ -104,7 +52,7 @@ describe('hover styling is for pointers that hover', () => {
       '.candidate-row:focus-visible',
       '.library-tree-node:focus-within .library-tree-node-actions',
     ]) {
-      expect(css, selector).toContain(selector);
+      expect(rulesFor(selector).length, selector).toBeGreaterThan(0);
     }
   });
 
@@ -112,10 +60,7 @@ describe('hover styling is for pointers that hover', () => {
     const thumbs = rules.filter((r) => r.selector.includes('scrollbar') && r.selector.includes(':hover'));
     expect(thumbs.length).toBeGreaterThan(0);
     for (const rule of thumbs) {
-      expect(
-        rule.context.some((c) => c.replace(/\s/g, '') === '@media(hover:hover)'),
-        `${rule.selector} (${rule.where})`
-      ).toBe(false);
+      expect(rule.context.some(isHoverGuard), `${rule.selector} (${rule.where})`).toBe(false);
     }
   });
 

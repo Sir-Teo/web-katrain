@@ -76,14 +76,14 @@ describe('one table decides what counts as a mistake', () => {
    * new one, and "reset to default" in Settings would restore numbers the
    * grading no longer used.
    */
-  it('is declared in exactly one place', () => {
+  it('code rule: is declared in exactly one place', () => {
     const declarers = files.filter((file) =>
       /(?:const|let)\s+DEFAULT_EVAL_THRESHOLDS\s*(?::[^=]+)?=/.test(readFileSync(file, 'utf8'))
     );
     expect(declarers).toEqual(['src/utils/nodeAnalysis.ts']);
   });
 
-  it('has the numbers written down in exactly one file', () => {
+  it('code rule: has the numbers written down in exactly one file', () => {
     /**
      * Checked across the whole tree rather than against a list of graders. The
      * first version of this guard looked only for a redeclared
@@ -95,7 +95,7 @@ describe('one table decides what counts as a mistake', () => {
     expect(spelledOut).toEqual(['src/utils/nodeAnalysis.ts']);
   });
 
-  it('is imported by every module that falls back to it', () => {
+  it('code rule: is imported by every module that falls back to it', () => {
     const users = files.filter((file) => {
       const source = readFileSync(file, 'utf8');
       return file !== 'src/utils/nodeAnalysis.ts' && source.includes('DEFAULT_EVAL_THRESHOLDS');

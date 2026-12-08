@@ -1,7 +1,12 @@
-import { readFileSync } from 'node:fs';
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGameStore } from '../src/store/gameStore';
+import type { LibraryFile } from '../src/utils/library';
 import { OPEN_GAME_NOTIFICATION } from '../src/utils/notificationQueue';
+import { parseSgf } from '../src/utils/sgf';
+import { renderLayout, resetViewport, setViewport } from './helpers/layoutDom';
+import { renderLibraryPanel, storeLibrary } from './helpers/libraryDom';
 
 /**
  * An error holds the toast slot until it is dismissed, so the next message
@@ -43,44 +48,175 @@ describe('what opening a game reports', () => {
   });
 });
 
+const AT = Date.UTC(2026, 0, 1);
+const GAME = '(;GM[1]FF[4]SZ[9];B[ee];W[cc])';
+/** The third move plays on a stone, so the loader stops before it and warns. */
+const ILLEGAL = '(;GM[1]FF[4]SZ[9];B[ee];W[cc];B[ee])';
+const WARNING = /already holds a stone/;
+
+const libraryGame = (id: string, name: string): LibraryFile => ({
+  id, name, type: 'file', parentId: null, createdAt: AT, updatedAt: AT,
+  sgf: GAME, moveCount: 2, size: GAME.length, metadata: {},
+});
+
+const notification = () => useGameStore.getState().notification;
+
+/** happy-dom has no audio; a stone's click would raise its own error over the open's report. */
+const silence = () => act(() => useGameStore.getState().updateSettings({ soundEnabled: false }));
+
+/** Waits for the open to report `message`, and checks it reported as an open. */
+async function expectOpenReport(message: string | RegExp, type?: 'error' | 'success' | 'info') {
+  await waitFor(() => {
+    const shown = notification();
+    expect(shown?.message).toMatch(message);
+    if (type) expect(shown?.type).toBe(type);
+  });
+  expect(notification()?.operationId).toBe(OPEN_GAME_NOTIFICATION);
+}
+
 describe('every way of opening a game reports under that operation', () => {
-  const layout = readFileSync('src/components/Layout.tsx', 'utf8');
-  const between = (start: string, end: string) => {
-    const from = layout.indexOf(start);
-    expect(from, start).toBeGreaterThan(-1);
-    return layout.slice(from, layout.indexOf(end, from));
+  beforeEach(async () => {
+    window.localStorage.clear();
+    storeLibrary([]);
+    silence();
+    act(() => useGameStore.setState({ notification: null, sgfLoadWarning: null }));
+    setViewport(1280, 800);
+    await renderLayout();
+  });
+
+  afterEach(() => {
+    act(() => useGameStore.setState({ notification: null }));
+    cleanup();
+    resetViewport();
+    vi.unstubAllGlobals();
+  });
+
+  const fileInput = () => document.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const openFile = (name: string, text: string) =>
+    fireEvent.change(fileInput(), { target: { files: [new File([text], name)] } });
+  const paste = (text: string) => {
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', {
+      value: { getData: (type: string) => (type === 'text/plain' ? text : ''), items: [], files: [] },
+    });
+    act(() => void document.body.dispatchEvent(event));
+  };
+  const drop = (data: { files?: File[]; text?: string }) => {
+    const files = data.files ?? [];
+    fireEvent.drop(document.querySelector('.app-root')!, {
+      dataTransfer: {
+        types: [...(files.length ? ['Files'] : []), ...(data.text ? ['text/plain'] : [])],
+        files: Object.assign([...files], { item: (index: number) => files[index] ?? null }),
+        getData: (type: string) => (type === 'text/plain' ? data.text ?? '' : ''),
+      },
+    });
   };
 
-  it.each([
-    ['a file from disk or the Library', 'const loadLocalSgfText = async', 'const handleCopySgf = async'],
-    ['pasted text, a launched file and a Recent game', 'const handleOpenSgfFromText = useCallback', 'const handlePasteEvent'],
-    ['a drop on the board', 'const handleAppDrop = async', 'useEffect(() => () => {'],
-  ])('%s', (_name, start, end) => {
-    const handlers = between(start, end);
-    expect(handlers).toContain('toastOpen(');
-    expect(handlers).not.toMatch(/(?<![A-Za-z_.])toast\(/);
+  it('a file from disk', async () => {
+    openFile('notes.txt', 'not a game');
+    await expectOpenReport('Choose an SGF, GIB, or NGF game, board photo, or KataGo model weights.', 'error');
+
+    // The next open replaces that error rather than waiting behind it.
+    openFile('first.sgf', GAME);
+    await expectOpenReport('Loaded "first.sgf".', 'success');
   });
 
-  it('includes the warning a file raises as it loads', () => {
-    expect(between('const sgfLoadWarning = useGameStore', '}, [sgfLoadWarning')).toContain('toastOpen(sgfLoadWarning');
+  it('pasted text', async () => {
+    openFile('notes.txt', 'not a game');
+    await expectOpenReport(/^Choose an SGF/, 'error');
+
+    paste(GAME);
+    await expectOpenReport('Loaded SGF.', 'success');
+
+    // An OGS link that cannot be fetched fails as an open too.
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
+    paste('https://online-go.com/game/123');
+    await expectOpenReport(/^Could not load that SGF or OGS link\./, 'error');
   });
 
-  it('keeps that warning in the message of an open that waits on the Library', () => {
+  it('a drop on the board', async () => {
+    drop({ text: 'just some words' });
+    await expectOpenReport('Drop SGF text or an Online-Go game URL here.', 'error');
+
+    drop({ files: [new File([GAME], 'dropped.sgf')] });
+    await expectOpenReport('Loaded "dropped.sgf".', 'success');
+
+    drop({ text: GAME });
+    await expectOpenReport('Loaded SGF.', 'success');
+  });
+
+  it('includes the warning a file raises as it loads', async () => {
+    // Loaded by something that says nothing of its own, the warning still
+    // reports as an open, so the next attempt replaces it.
+    act(() => useGameStore.getState().loadGame(parseSgf(ILLEGAL)));
+    await expectOpenReport(WARNING, 'error');
+
+    openFile('first.sgf', GAME);
+    await expectOpenReport('Loaded "first.sgf".', 'success');
+  });
+
+  it('keeps that warning in the message of an open that waits on the Library', async () => {
     // A collection's games are written to the Library before the open says
     // anything; the warning, said alone meanwhile, would then be replaced.
-    for (const [start, end] of [
-      ['const loadLocalSgfText = async', 'const handleFileChange = async'],
-      ['const handleOpenSgfFromText = useCallback', 'const handleOpenLaunchFile = async'],
-    ] as const) {
-      const handler = between(start, end);
-      expect(handler).toMatch(/loadGame\(parsed\);\s*const loadWarning = takeSgfLoadWarning\(\);/);
-      expect(handler.indexOf('takeSgfLoadWarning()')).toBeLessThan(handler.indexOf('await importCollectionNotice('));
-      expect(handler).toContain('collectionNotice, loadWarning),');
-    }
+    openFile('pair.sgf', `${ILLEGAL}\n${GAME}`);
+    await expectOpenReport(/^Loaded "pair\.sgf"\. It holds 2 games/, 'error');
+    expect(notification()?.message).toMatch(WARNING);
+
+    paste(`${ILLEGAL}\n${GAME}`);
+    await expectOpenReport(/^Loaded SGF\. It holds 2 games/, 'error');
+    expect(notification()?.message).toMatch(WARNING);
+  });
+});
+
+describe('opening a recent game', () => {
+  afterEach(() => {
+    act(() => useGameStore.setState({ notification: null }));
+    cleanup();
+    resetViewport();
   });
 
-  it('includes opening from the Library panel', () => {
-    const panel = readFileSync('src/components/LibraryPanel.tsx', 'utf8');
-    expect(panel.match(/OPEN_GAME_NOTIFICATION\)/g)?.length).toBeGreaterThanOrEqual(4);
+  it('reports under that operation', async () => {
+    window.localStorage.clear();
+    storeLibrary([libraryGame('g1', 'Kitchen table game')]);
+    silence();
+    act(() => useGameStore.setState({ notification: null }));
+    // The phone's menu lists them.
+    setViewport(390, 844);
+    await renderLayout();
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+
+    // The games opened above, if any, else the Library's newest file.
+    const recent = await waitFor(() => {
+      const first = document.querySelector<HTMLButtonElement>('[data-menu-recent="true"] button');
+      if (!first) throw new Error('no recent games listed');
+      return first;
+    });
+    const name = recent.querySelector('.truncate')?.textContent;
+    expect(name).toBeTruthy();
+    fireEvent.click(recent);
+    await expectOpenReport(`Loaded "${name}".`, 'success');
+  }, 30_000);
+});
+
+describe('opening from the Library panel', () => {
+  afterEach(() => {
+    cleanup();
+    window.localStorage.clear();
+  });
+
+  it('reports under that operation, opened or not', async () => {
+    const { container, onToast, onLoadSgf } = await renderLibraryPanel([libraryGame('g1', 'Game A')]);
+    const row = () => container.querySelector<HTMLElement>('[data-library-row-name="Game A"]')!;
+
+    fireEvent.click(row());
+    await waitFor(() => expect(onToast).toHaveBeenCalledWith('Loaded "Game A".', 'success', undefined, OPEN_GAME_NOTIFICATION));
+
+    onLoadSgf.mockImplementation(() => {
+      throw new Error('broken');
+    });
+    fireEvent.click(row());
+    await waitFor(() =>
+      expect(onToast).toHaveBeenCalledWith('Failed to load SGF from Library.', 'error', undefined, OPEN_GAME_NOTIFICATION),
+    );
   });
 });

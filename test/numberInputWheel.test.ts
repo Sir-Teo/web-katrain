@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installNumberInputWheelGuard } from '../src/utils/numberInputWheel';
 
-/** The two document pieces the guard touches; the suite runs in node. */
+/** The two document pieces the guard touches. */
 function fakeDoc(active: { tagName: string; type?: string; blur: () => void } | null) {
   const listeners: Array<{ type: string; fn: (e: unknown) => void; options: unknown }> = [];
   const removed: unknown[] = [];
@@ -64,11 +64,37 @@ describe('the wheel does not edit a focused number input', () => {
 });
 
 describe('the guard is installed once, for the whole app', () => {
-  it('sits with the other global handlers at start-up', () => {
+  afterEach(() => {
+    vi.doUnmock('react-dom/client');
+    vi.doUnmock('../src/App');
+    vi.doUnmock('../src/utils/pwa');
+    vi.doUnmock('../src/store/studyServices');
+    vi.restoreAllMocks();
+    vi.resetModules();
+  });
+
+  it('sits with the other global handlers at start-up', async () => {
     // Number inputs are spread across Settings, New game, the analysis dialogs
     // and the desktop rail; one document listener beats a prop on each.
-    const main = readFileSync('src/main.tsx', 'utf8');
-    expect(main).toContain("import { installNumberInputWheelGuard } from './utils/numberInputWheel.ts'");
-    expect(main).toContain('installGlobalErrorHandlers()\ninstallNumberInputWheelGuard()');
+    // Start-up runs for real, short of mounting the app and its service worker.
+    vi.doMock('react-dom/client', () => ({ createRoot: () => ({ render: () => undefined }) }));
+    vi.doMock('../src/App', () => ({ default: () => null }));
+    vi.doMock('../src/utils/pwa', () => ({ registerServiceWorker: () => undefined, scheduleVersionMetadataUpdateChecks: () => undefined }));
+    vi.doMock('../src/store/studyServices', () => ({ installStudyServices: () => undefined }));
+    const listen = vi.spyOn(document, 'addEventListener');
+
+    await import('../src/main');
+
+    expect(listen.mock.calls.filter(([type]) => type === 'wheel')).toEqual([
+      ['wheel', expect.any(Function), { passive: true, capture: true }],
+    ]);
+    const input = document.createElement('input');
+    input.type = 'number';
+    document.body.append(input);
+    input.focus();
+    expect(document.activeElement).toBe(input);
+    input.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 100 }));
+    expect(document.activeElement).not.toBe(input);
+    input.remove();
   });
 });

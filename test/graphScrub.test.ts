@@ -1,8 +1,12 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { createElement } from 'react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ScoreWinrateGraph } from '../src/components/ScoreWinrateGraph';
+import { useGameStore } from '../src/store/gameStore';
 import { indexAtGraphX } from '../src/utils/graphScrub';
+import { loadReviewedGameIntoStore } from './helpers/storeGame';
 
-const graph = readFileSync('src/components/ScoreWinrateGraph.tsx', 'utf8');
 const at = (clientX: number, count = 41) => indexAtGraphX({ clientX, left: 100, width: 400, count });
 
 describe('reading a move off a point on the graph', () => {
@@ -38,36 +42,103 @@ describe('reading a move off a point on the graph', () => {
   });
 });
 
+/*
+ * The graph drawn from the reviewed twelve-move game, at its end. happy-dom
+ * lays nothing out, so the plot is given a 150px box: with the graph's minimum
+ * span of 15 intervals, every 10px is one move.
+ */
+const renderGraph = () => {
+  const view = render(createElement(ScoreWinrateGraph, { showScore: true, showWinrate: true }));
+  const box = view.container.querySelector<HTMLElement>('[data-analysis-score-winrate-graph="true"]')!;
+  const svg = box.querySelector('svg')!;
+  vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 150, height: 60, right: 150, bottom: 60, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
+  box.setPointerCapture = vi.fn();
+  box.releasePointerCapture = vi.fn();
+  const preview = () => box.getAttribute('aria-valuetext') ?? '';
+  return { ...view, box, preview };
+};
+
+let line: ReturnType<typeof loadReviewedGameIntoStore>;
+const moveNumber = () => useGameStore.getState().currentNode.gameState.moveHistory.length;
+
+beforeEach(() => {
+  act(() => {
+    useGameStore.getState().resetGame();
+    useGameStore.setState({ isAnalysisMode: false });
+    line = loadReviewedGameIntoStore();
+    useGameStore.getState().navigateEnd();
+  });
+});
+afterEach(cleanup);
+
 describe('a finger can scrub the graph, not just a pointer', () => {
-  it('takes pointer events rather than mouse events', () => {
+  it('runs a touch drag along the graph and lands where the finger lifts', () => {
     // Mouse-only listeners meant a tap worked -- browsers synthesise a
     // mousemove before the click -- but the gesture the graph is shaped for,
     // running along it to scan the game, did nothing on a touch screen.
-    expect(graph).toContain('onPointerDown={handlePointerDown}');
-    expect(graph).toContain('onPointerMove={handlePointerMove}');
-    expect(graph).toContain('onPointerUp={endScrub}');
-    // A cancel is the browser taking the gesture for a scroll, not a choice.
-    expect(graph).toContain('onPointerCancel={cancelScrub}');
-    expect(graph).not.toContain('onMouseMove=');
-    expect(graph).not.toContain('onMouseLeave=');
+    const { box, preview } = renderGraph();
+    expect(moveNumber()).toBe(12);
+
+    fireEvent.pointerDown(box, { pointerId: 7, pointerType: 'touch', clientX: 20 });
+    expect(preview()).toMatch(/^Move 2\b/);
+    fireEvent.pointerMove(box, { pointerId: 7, pointerType: 'touch', clientX: 50 });
+    expect(preview()).toMatch(/^Move 5\b/);
+    // Previewing is not choosing: the board stays put until the finger lifts.
+    expect(moveNumber()).toBe(12);
+
+    fireEvent.pointerUp(box, { pointerId: 7, pointerType: 'touch', clientX: 50 });
+    expect(moveNumber()).toBe(5);
+    expect(useGameStore.getState().currentNode.id).toBe(line[5]!.id);
+    // The marker goes back to the current move: nothing rests on a touch screen.
+    expect(preview()).toBe('Move 5');
+  });
+
+  it('follows the finger outside the box, holding the pointer while it does', () => {
+    const { box, preview } = renderGraph();
+    fireEvent.pointerDown(box, { pointerId: 3, pointerType: 'touch', clientX: 30 });
+    expect(box.setPointerCapture).toHaveBeenCalledWith(3);
+
+    // Past the right edge it sits on the last move rather than stopping.
+    fireEvent.pointerMove(box, { pointerId: 3, pointerType: 'touch', clientX: 900 });
+    expect(preview()).toMatch(/^Move 12\b/);
+    fireEvent.pointerMove(box, { pointerId: 3, pointerType: 'touch', clientX: 10 });
+    fireEvent.pointerUp(box, { pointerId: 3, pointerType: 'touch', clientX: 10 });
+    expect(box.releasePointerCapture).toHaveBeenCalledWith(3);
+    expect(moveNumber()).toBe(1);
+  });
+
+  it('does not move when the browser takes the gesture for a scroll', () => {
+    // A cancel is the browser claiming the drag, not a choice of move: landing
+    // where the finger first touched sent a scroll that began on the graph to
+    // move 4 of 16.
+    const { box } = renderGraph();
+    fireEvent.pointerDown(box, { pointerId: 4, pointerType: 'touch', clientX: 40 });
+    fireEvent.pointerCancel(box, { pointerId: 4, pointerType: 'touch', clientX: 40 });
+    expect(box.releasePointerCapture).toHaveBeenCalledWith(4);
+    fireEvent.pointerUp(box, { pointerId: 4, pointerType: 'touch', clientX: 40 });
+    expect(moveNumber()).toBe(12);
   });
 
   it('previews on movement for a mouse, and only under a finger for touch', () => {
     // There is no hovering on a touch screen, and previewing whatever the page
     // scrolled under would be noise.
-    expect(graph).toContain("if (e.pointerType === 'mouse') return;");
-    expect(graph).toContain("if (e.pointerType !== 'mouse' && !isScrubbing) return;");
+    const { box, preview } = renderGraph();
+    fireEvent.pointerMove(box, { pointerId: 1, pointerType: 'touch', clientX: 30 });
+    expect(preview()).toBe('Move 12');
+
+    fireEvent.pointerMove(box, { pointerId: 2, pointerType: 'mouse', clientX: 30 });
+    expect(preview()).toMatch(/^Move 3\b/);
+    // A mouse press is a click, not the start of a scrub.
+    fireEvent.pointerDown(box, { pointerId: 2, pointerType: 'mouse', clientX: 30 });
+    expect(box.setPointerCapture).not.toHaveBeenCalled();
+    fireEvent.click(box, { clientX: 30 });
+    expect(moveNumber()).toBe(3);
   });
 
   it('lets the panel keep scrolling vertically while the drag is horizontal', () => {
     // Without a touch-action the browser claims the horizontal gesture and the
     // drag never arrives; `none` would take the panel's scroll away with it.
-    expect(graph).toContain("touchAction: hasGraphData ? 'pan-y' : undefined");
-  });
-
-  it('follows the finger outside the box, and lands where it left off', () => {
-    expect(graph).toContain('e.currentTarget.setPointerCapture?.(e.pointerId);');
-    expect(graph).toContain('e.currentTarget.releasePointerCapture?.(e.pointerId);');
-    expect(graph).toContain('if (hoverIndex !== null && displayNodes[hoverIndex]) jumpToNode(displayNodes[hoverIndex]);');
+    const { box } = renderGraph();
+    expect(box.style.touchAction).toBe('pan-y');
   });
 });
