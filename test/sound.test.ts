@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+// @vitest-environment happy-dom
+import { act, cleanup, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   playCaptureSound,
@@ -10,6 +11,12 @@ import {
   setSoundInitErrorHandler,
   warmAudioContext,
 } from '../src/utils/sound';
+
+// The module as it is, with the warm-up watched for the app test below.
+vi.mock('../src/utils/sound', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/utils/sound')>();
+  return { ...actual, warmAudioContext: vi.fn(actual.warmAudioContext) };
+});
 
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
 
@@ -321,13 +328,27 @@ describe('warmAudioContext', () => {
     expect(() => warmAudioContext()).not.toThrow();
   });
 
-  it('is only reached when sound is switched on', () => {
+  it('is only reached when sound is switched on', async () => {
     // Nobody should have an audio device started for a feature they turned
     // off, so the caller carries the gate rather than this module.
-    const layout = readFileSync('src/components/Layout.tsx', 'utf8');
-    const call = layout.indexOf('warmAudioContext()');
-    expect(call).toBeGreaterThan(-1);
-    const effectStart = layout.lastIndexOf('useEffect(() => {', call);
-    expect(layout.slice(effectStart, call)).toContain('settings.soundEnabled');
-  });
+    vi.mocked(warmAudioContext).mockClear();
+    const { useGameStore } = await import('../src/store/gameStore');
+    const { preloadLayout, renderLayout } = await import('./helpers/renderLayout');
+    await preloadLayout();
+    act(() => {
+      useGameStore.getState().updateSettings({ soundEnabled: false });
+    });
+    await renderLayout();
+    // Past the idle fallback (1.2s here, with no requestIdleCallback).
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+    });
+    expect(warmAudioContext).not.toHaveBeenCalled();
+
+    act(() => {
+      useGameStore.getState().updateSettings({ soundEnabled: true });
+    });
+    await waitFor(() => expect(warmAudioContext).toHaveBeenCalledTimes(1), { timeout: 3_000 });
+    cleanup();
+  }, 60_000);
 });

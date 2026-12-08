@@ -2385,7 +2385,10 @@ export const Layout: React.FC = () => {
       markCurrentGameCleanAndClearAutoSave();
       markPwaInstallEngaged();
       const sizeNotice = boardSizeCoercionNotice(sgfText);
-      if (sizeNotice) toastOpen(sizeNotice, 'info');
+      // The Library and Recent then say `Loaded "name".`, and the newest toast
+      // takes the slot: shown now, the notice was replaced before it was seen.
+      // After their toast, it is the one left on screen.
+      if (sizeNotice) window.setTimeout(() => toastOpen(sizeNotice, 'info'), 0);
       return true;
     } catch (error) {
       toastOpen(withFailureReason('Could not load that game from the library.', error), 'error');
