@@ -63,7 +63,13 @@ import {
   restoreEditHistory,
 } from './shared/editHistory';
 import { runTokens, scheduleAnalysis } from './shared/runState';
+import { currentTranslator } from '../../i18n/useT';
+import type { Translator } from '../../i18n/translate';
 import type { GameStoreGet, GameStoreSet, GameStore } from './types';
+
+/** A setup edit's message, then how many later nodes it pruned, if any. */
+const withPrunedNote = (t: Translator, message: string, pruned: number): string =>
+  t.sentences(message, pruned > 0 && t.plural('store.edit.pruned', pruned, { count: pruned }));
 
 /**
  * After a setup edit changed the stones on the board: the analysis in flight
@@ -142,13 +148,13 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
     const s = get();
     if (!s.isInsertMode) {
       if (s.currentNode.children.length === 0) {
-        const notification = { message: 'Insert mode: no continuation to insert into.', type: 'error' as const };
+        const notification = { message: currentTranslator()('store.insert.noContinuation'), type: 'error' as const };
         set({ notification });
         return;
       }
       const insertAfter = getActiveChild(s.currentNode, s.activeBranchChildIds);
       if (!insertAfter) {
-        const notification = { message: 'Insert mode: no continuation to insert into.', type: 'error' as const };
+        const notification = { message: currentTranslator()('store.insert.noContinuation'), type: 'error' as const };
         set({ notification });
         return;
       }
@@ -257,14 +263,19 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
      * any way to find out it had not worked.
      */
     const numMissing = numToCopy - numCopied;
+    const t = currentTranslator();
     const notification = numMissing > 0
       ? {
         message: numInserted % 2 === 1
-          ? `Insert mode ended: ${numInserted} inserted move${numInserted === 1 ? ' puts' : 's put'} the rest of the game on the other color, so ${numMissing} of ${numToCopy} continuation move${numToCopy === 1 ? '' : 's'} could not follow. Insert in pairs to carry the continuation with you.`
-          : `Insert mode ended: ${numMissing} of ${numToCopy} continuation move${numToCopy === 1 ? '' : 's'} could not be replayed after the insert.`,
+          ? t.plural(numToCopy === 1 ? 'store.insert.endedParitySingle' : 'store.insert.endedParity', numInserted, {
+            count: numInserted,
+            missing: numMissing,
+            total: numToCopy,
+          })
+          : t.plural('store.insert.endedMissing', numToCopy, { count: numToCopy, missing: numMissing }),
         type: 'error' as const,
       }
-      : numCopied > 0 ? { message: `Insert mode ended: copied ${numCopied} moves.`, type: 'info' as const } : null;
+      : numCopied > 0 ? { message: t.plural('store.insert.endedCopied', numCopied, { count: numCopied }), type: 'info' as const } : null;
     set((state) => ({
       ...clearEditHistory(),
       isInsertMode: false,
@@ -280,7 +291,7 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
       isEditMode: !state.isEditMode,
       isSelectingRegionOfInterest: false,
       notification: !state.isEditMode
-        ? { message: 'Edit mode: setup stones, labels, and markers are active.', type: 'info' }
+        ? { message: currentTranslator()('store.edit.on'), type: 'info' }
         : null,
     })),
 
@@ -302,7 +313,7 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
       return {
         ...history,
         treeVersion: state.treeVersion + 1,
-        notification: { message: 'Cleared markers, labels, arrows and lines on this node.', type: 'info', undoable: true },
+        notification: { message: currentTranslator()('store.edit.clearedMarkup'), type: 'info', undoable: true },
       };
     }),
 
@@ -340,7 +351,7 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
       return {
         ...history,
         treeVersion: state.treeVersion + 1,
-        notification: { message: 'Cleared drawings on this node.', type: 'info', undoable: true },
+        notification: { message: currentTranslator()('store.edit.clearedDrawings'), type: 'info', undoable: true },
       };
     }),
 
@@ -365,7 +376,7 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
           return {
             ...history,
             treeVersion: state.treeVersion + 1,
-            notification: { message: `Removed ${markerProp} marker.`, type: 'info', undoable: true },
+            notification: { message: currentTranslator()('store.edit.markerRemoved', { marker: markerProp }), type: 'info', undoable: true },
           };
         }
 
@@ -375,7 +386,7 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
         return {
           ...history,
           treeVersion: state.treeVersion + 1,
-          notification: { message: `Added ${markerProp} marker.`, type: 'info', undoable: true },
+          notification: { message: currentTranslator()('store.edit.markerAdded', { marker: markerProp }), type: 'info', undoable: true },
         };
       }
 
@@ -390,7 +401,7 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
         return {
           ...history,
           treeVersion: state.treeVersion + 1,
-          notification: { message: `Added label ${label}.`, type: 'info', undoable: true },
+          notification: { message: currentTranslator()('store.edit.labelAdded', { label }), type: 'info', undoable: true },
         };
       }
 
@@ -401,7 +412,7 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
         return {
           ...history,
           treeVersion: state.treeVersion + 1,
-          notification: { message: 'Removed marker or label.', type: 'info', undoable: true },
+          notification: { message: currentTranslator()('store.edit.markupRemoved'), type: 'info', undoable: true },
         };
       }
 
@@ -432,9 +443,10 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
       clearAnalysisInSubtree(node);
       const pruned = rebuildDescendants(node, isSuicideLegal(get().settings.gameRules));
 
-      const setupWord =
-        nextStone === 'black' ? 'black setup stone' : nextStone === 'white' ? 'white setup stone' : 'setup stone';
-      const summary = pruned > 0 ? ` ${pruned} descendant ${pruned === 1 ? 'node was' : 'nodes were'} pruned.` : '';
+      const t = currentTranslator();
+      const edited = t(
+        nextStone === 'black' ? 'store.edit.setupBlack' : nextStone === 'white' ? 'store.edit.setupWhite' : 'store.edit.setupEmpty'
+      );
       return {
         ...history,
         currentNode: node,
@@ -445,7 +457,7 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
         capturedWhite: node.gameState.capturedWhite,
         analysisData: null,
         treeVersion: state.treeVersion + 1,
-        notification: { message: `Edited ${setupWord}.${summary}`, type: pruned > 0 ? 'success' : 'info', undoable: true },
+        notification: { message: withPrunedNote(t, edited, pruned), type: pruned > 0 ? 'success' : 'info', undoable: true },
       };
     });
     if (get().board !== boardBefore) afterBoardEdit(get, set);
@@ -467,7 +479,7 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
           return {
             ...history,
             treeVersion: state.treeVersion + 1,
-            notification: { message: 'Removed marker or label.', type: 'info', undoable: true },
+            notification: { message: currentTranslator()('store.edit.markupRemoved'), type: 'info', undoable: true },
           };
         }
 
@@ -484,7 +496,7 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
         node.analysisVisitsRequested = 0;
         clearAnalysisInSubtree(node);
         const pruned = rebuildDescendants(node, isSuicideLegal(get().settings.gameRules));
-        const summary = pruned > 0 ? ` ${pruned} descendant ${pruned === 1 ? 'node was' : 'nodes were'} pruned.` : '';
+        const t = currentTranslator();
         return {
           ...history,
           currentNode: node,
@@ -495,7 +507,11 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
           capturedWhite: node.gameState.capturedWhite,
           analysisData: null,
           treeVersion: state.treeVersion + 1,
-          notification: { message: `Removed setup stone.${summary}`, type: pruned > 0 ? 'success' : 'info', undoable: true },
+          notification: {
+            message: withPrunedNote(t, t('store.edit.setupRemoved'), pruned),
+            type: pruned > 0 ? 'success' : 'info',
+            undoable: true,
+          },
         };
       }
 
@@ -506,7 +522,7 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
         return {
           ...history,
           treeVersion: state.treeVersion + 1,
-          notification: { message: 'Removed cross marker.', type: 'info', undoable: true },
+          notification: { message: currentTranslator()('store.edit.crossRemoved'), type: 'info', undoable: true },
         };
       }
 
@@ -516,7 +532,7 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
       return {
         ...history,
         treeVersion: state.treeVersion + 1,
-        notification: { message: 'Added cross marker.', type: 'info', undoable: true },
+        notification: { message: currentTranslator()('store.edit.crossAdded'), type: 'info', undoable: true },
       };
     }),
 
@@ -549,7 +565,7 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
       node.analysisVisitsRequested = 0;
       clearAnalysisInSubtree(node);
       const pruned = rebuildDescendants(node, isSuicideLegal(get().settings.gameRules));
-      const summary = pruned > 0 ? ` ${pruned} descendant ${pruned === 1 ? 'node was' : 'nodes were'} pruned.` : '';
+      const t = currentTranslator();
       return {
         ...history,
         currentNode: node,
@@ -560,7 +576,11 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
         capturedWhite: node.gameState.capturedWhite,
         analysisData: null,
         treeVersion: state.treeVersion + 1,
-        notification: { message: `Cleared ${removed} setup stone${removed === 1 ? '' : 's'}.${summary}`, type: pruned > 0 ? 'success' : 'info', undoable: true },
+        notification: {
+          message: withPrunedNote(t, t.plural('store.edit.setupCleared', removed, { count: removed }), pruned),
+          type: pruned > 0 ? 'success' : 'info',
+          undoable: true,
+        },
       };
     });
     if (get().board !== boardBefore) afterBoardEdit(get, set);
@@ -629,7 +649,7 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
     const state = get();
     const board = state.board;
     if (!canFrameAsTsumego(board)) {
-      set({ notification: { message: 'Place a life-and-death problem on the board first.', type: 'info' } });
+      set({ notification: { message: currentTranslator()('store.tsumego.noProblem'), type: 'info' } });
       return;
     }
 
@@ -645,7 +665,7 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
       margin: clampTsumegoFrameMargin(margin),
     });
     if (frame.black.length === 0 && frame.white.length === 0) {
-      set({ notification: { message: 'This position leaves no room for a frame.', type: 'info' } });
+      set({ notification: { message: currentTranslator()('store.tsumego.noRoom'), type: 'info' } });
       return;
     }
 
@@ -676,7 +696,7 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
         isAnalysisMode: true,
         treeVersion: current.treeVersion + 1,
         notification: {
-          message: `Framed as a tsumego with ${total} stones. The rest of the board is settled, so only this problem decides the game.`,
+          message: currentTranslator().plural('store.tsumego.framed', total, { count: total }),
           type: 'info' as const,
         },
       };
@@ -764,7 +784,7 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
 
   undoEdit: () => {
       if (editUndoStack.length === 0) {
-          set({ notification: { message: 'No edit to undo.', type: 'info' } });
+          set({ notification: { message: currentTranslator()('toast.noUndo'), type: 'info' } });
           return;
       }
       // The tree about to be restored is a clone with the same node ids, so
@@ -784,14 +804,14 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
               ...restored,
               ...repathPins(restored.rootNode, state.pinnedVariations),
               ...editHistoryCounts(),
-              notification: { message: 'Undid edit.', type: 'success' },
+              notification: { message: currentTranslator()('store.edit.undid'), type: 'success' },
           };
       });
   },
 
   redoEdit: () => {
       if (editRedoStack.length === 0) {
-          set({ notification: { message: 'No edit to redo.', type: 'info' } });
+          set({ notification: { message: currentTranslator()('toast.noRedo'), type: 'info' } });
           return;
       }
       // The tree about to be restored is a clone with the same node ids, so
@@ -811,7 +831,7 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
               ...restored,
               ...repathPins(restored.rootNode, state.pinnedVariations),
               ...editHistoryCounts(),
-              notification: { message: 'Redid edit.', type: 'success' },
+              notification: { message: currentTranslator()('store.edit.redid'), type: 'success' },
           };
       });
   },

@@ -1764,6 +1764,35 @@ const ko: Catalog = {
   'quiz.evaluating': '평가 중…',
   'quiz.working': '처리 중…',
   'quiz.revealShort': '공개',
+
+  // Store notifications
+  'store.insert.noContinuation': '삽입 모드: 삽입할 다음 수순이 없습니다.',
+  'store.insert.endedParity.other':
+    '삽입 모드 종료: 삽입한 {count}수 때문에 나머지 대국의 차례가 뒤바뀌어, 다음 수순 {total}수 중 {missing}수를 이어 붙이지 못했습니다. 다음 수순까지 가져가려면 두 수씩 삽입하세요.',
+  'store.insert.endedParitySingle.other':
+    '삽입 모드 종료: 삽입한 {count}수 때문에 나머지 대국의 차례가 뒤바뀌어, 다음 수순 {total}수 중 {missing}수를 이어 붙이지 못했습니다. 다음 수순까지 가져가려면 두 수씩 삽입하세요.',
+  'store.insert.endedMissing.other': '삽입 모드 종료: 다음 수순 {count}수 중 {missing}수를 삽입 뒤에 다시 둘 수 없었습니다.',
+  'store.insert.endedCopied.other': '삽입 모드 종료: {count}수를 복사했습니다.',
+  'store.edit.on': '편집 모드: 돌 배치, 라벨, 표시를 쓸 수 있습니다.',
+  'store.edit.clearedMarkup': '이 노드의 표시, 라벨, 화살표, 선을 지웠습니다.',
+  'store.edit.clearedDrawings': '이 노드의 손그림을 지웠습니다.',
+  'store.edit.markerRemoved': '{marker} 표시를 지웠습니다.',
+  'store.edit.markerAdded': '{marker} 표시를 추가했습니다.',
+  'store.edit.labelAdded': '라벨을 추가했습니다: {label}',
+  'store.edit.markupRemoved': '표시 또는 라벨을 지웠습니다.',
+  'store.edit.setupBlack': '배치한 흑돌을 편집했습니다.',
+  'store.edit.setupWhite': '배치한 백돌을 편집했습니다.',
+  'store.edit.setupEmpty': '배치한 돌을 편집했습니다.',
+  'store.edit.setupRemoved': '배치한 돌을 지웠습니다.',
+  'store.edit.setupCleared.other': '배치한 돌 {count}개를 지웠습니다.',
+  'store.edit.pruned.other': '이후 노드 {count}개를 잘라냈습니다.',
+  'store.edit.crossRemoved': 'X 표시를 지웠습니다.',
+  'store.edit.crossAdded': 'X 표시를 추가했습니다.',
+  'store.edit.undid': '편집을 실행 취소했습니다.',
+  'store.edit.redid': '편집을 다시 실행했습니다.',
+  'store.tsumego.noProblem': '먼저 바둑판에 사활 문제를 놓으세요.',
+  'store.tsumego.noRoom': '이 국면에는 벽을 칠 공간이 없습니다.',
+  'store.tsumego.framed.other': '돌 {count}개로 사활 문제를 둘러쌌습니다. 바둑판의 나머지는 정리되어 이 문제만 승부를 가릅니다.',
 };
 
 export default ko;

@@ -1752,6 +1752,35 @@ const zhTW: Catalog = {
   'quiz.evaluating': '正在評估…',
   'quiz.working': '處理中…',
   'quiz.revealShort': '揭曉',
+
+  // Store notifications
+  'store.insert.noContinuation': '插入模式：沒有可插入的後續著手。',
+  'store.insert.endedParity.other':
+    '插入模式已結束：插入的 {count} 手讓對局其餘部分換成了另一方的顏色，因此 {total} 手後續著手中有 {missing} 手無法接上。請成對插入，才能帶上後續著手。',
+  'store.insert.endedParitySingle.other':
+    '插入模式已結束：插入的 {count} 手讓對局其餘部分換成了另一方的顏色，因此 {total} 手後續著手中有 {missing} 手無法接上。請成對插入，才能帶上後續著手。',
+  'store.insert.endedMissing.other': '插入模式已結束：{count} 手後續著手中有 {missing} 手在插入後無法重播。',
+  'store.insert.endedCopied.other': '插入模式已結束：已複製 {count} 手。',
+  'store.edit.on': '編輯模式：可以擺放棋子、加上標籤和標記。',
+  'store.edit.clearedMarkup': '已清除此節點上的標記、標籤、箭頭和直線。',
+  'store.edit.clearedDrawings': '已清除此節點上的手繪。',
+  'store.edit.markerRemoved': '已移除 {marker} 標記。',
+  'store.edit.markerAdded': '已新增 {marker} 標記。',
+  'store.edit.labelAdded': '已新增標籤 {label}。',
+  'store.edit.markupRemoved': '已移除標記或標籤。',
+  'store.edit.setupBlack': '已編輯擺放的黑子。',
+  'store.edit.setupWhite': '已編輯擺放的白子。',
+  'store.edit.setupEmpty': '已編輯擺放的棋子。',
+  'store.edit.setupRemoved': '已移除擺放的棋子。',
+  'store.edit.setupCleared.other': '已清除 {count} 顆擺放的棋子。',
+  'store.edit.pruned.other': '已刪去 {count} 個後續節點。',
+  'store.edit.crossRemoved': '已移除叉號標記。',
+  'store.edit.crossAdded': '已新增叉號標記。',
+  'store.edit.undid': '已復原編輯。',
+  'store.edit.redid': '已重做編輯。',
+  'store.tsumego.noProblem': '請先在棋盤上擺好一道死活題。',
+  'store.tsumego.noRoom': '這個局面沒有空間圍出外牆。',
+  'store.tsumego.framed.other': '已圍成死活題，共 {count} 顆子。棋盤其餘部分已經定型，只有這道題決定勝負。',
 };
 
 export default zhTW;

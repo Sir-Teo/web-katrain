@@ -2051,6 +2051,55 @@ export const en = {
   'quiz.evaluating': 'Evaluating…',
   'quiz.working': 'Working…',
   'quiz.revealShort': 'Reveal',
+
+  // Store notifications: what the game store says when it acts (store/slices,
+  // utils/guessPosition, utils/superko), worded in the language chosen when the
+  // message is raised. {move} and {point} are board points or move labels,
+  // {label} a pinned line's stored name, {rules} and {allowed} rule set names,
+  // which stay English, and {reason} an engine's or a parser's own message.
+  // Insert and edit mode, setup stones and markup (slices/editSlice).
+  'store.insert.noContinuation': 'Insert mode: no continuation to insert into.',
+  // {count} is the inserted moves. The Single pair is for a continuation of
+  // one move, so English can say "1 of 1 continuation move".
+  'store.insert.endedParity.one':
+    'Insert mode ended: {count} inserted move puts the rest of the game on the other color, so {missing} of {total} continuation moves could not follow. Insert in pairs to carry the continuation with you.',
+  'store.insert.endedParity.other':
+    'Insert mode ended: {count} inserted moves put the rest of the game on the other color, so {missing} of {total} continuation moves could not follow. Insert in pairs to carry the continuation with you.',
+  'store.insert.endedParitySingle.one':
+    'Insert mode ended: {count} inserted move puts the rest of the game on the other color, so {missing} of {total} continuation move could not follow. Insert in pairs to carry the continuation with you.',
+  'store.insert.endedParitySingle.other':
+    'Insert mode ended: {count} inserted moves put the rest of the game on the other color, so {missing} of {total} continuation move could not follow. Insert in pairs to carry the continuation with you.',
+  'store.insert.endedMissing.one': 'Insert mode ended: {missing} of {count} continuation move could not be replayed after the insert.',
+  'store.insert.endedMissing.other': 'Insert mode ended: {missing} of {count} continuation moves could not be replayed after the insert.',
+  'store.insert.endedCopied.one': 'Insert mode ended: copied {count} move.',
+  'store.insert.endedCopied.other': 'Insert mode ended: copied {count} moves.',
+  'store.edit.on': 'Edit mode: setup stones, labels, and markers are active.',
+  'store.edit.clearedMarkup': 'Cleared markers, labels, arrows and lines on this node.',
+  'store.edit.clearedDrawings': 'Cleared drawings on this node.',
+  // {marker} is the marker's SGF code, as the edit toolbar shows it: TR, SQ, CR or MA.
+  'store.edit.markerRemoved': 'Removed {marker} marker.',
+  'store.edit.markerAdded': 'Added {marker} marker.',
+  'store.edit.labelAdded': 'Added label {label}.',
+  'store.edit.markupRemoved': 'Removed marker or label.',
+  'store.edit.setupBlack': 'Edited black setup stone.',
+  'store.edit.setupWhite': 'Edited white setup stone.',
+  'store.edit.setupEmpty': 'Edited setup stone.',
+  'store.edit.setupRemoved': 'Removed setup stone.',
+  'store.edit.setupCleared.one': 'Cleared {count} setup stone.',
+  'store.edit.setupCleared.other': 'Cleared {count} setup stones.',
+  // Follows a setup edit that changed the stones under later moves.
+  'store.edit.pruned.one': '{count} descendant node was pruned.',
+  'store.edit.pruned.other': '{count} descendant nodes were pruned.',
+  'store.edit.crossRemoved': 'Removed cross marker.',
+  'store.edit.crossAdded': 'Added cross marker.',
+  'store.edit.undid': 'Undid edit.',
+  'store.edit.redid': 'Redid edit.',
+  'store.tsumego.noProblem': 'Place a life-and-death problem on the board first.',
+  'store.tsumego.noRoom': 'This position leaves no room for a frame.',
+  'store.tsumego.framed.one':
+    'Framed as a tsumego with {count} stone. The rest of the board is settled, so only this problem decides the game.',
+  'store.tsumego.framed.other':
+    'Framed as a tsumego with {count} stones. The rest of the board is settled, so only this problem decides the game.',
 } as const;
 
 export type MessageKey = keyof typeof en;

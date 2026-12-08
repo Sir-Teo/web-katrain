@@ -1758,6 +1758,35 @@ const ja: Catalog = {
   'quiz.evaluating': '評価中…',
   'quiz.working': '処理中…',
   'quiz.revealShort': '表示',
+
+  // Store notifications
+  'store.insert.noContinuation': '挿入モード：挿入先となる続きの手がありません。',
+  'store.insert.endedParity.other':
+    '挿入モードを終了しました。{count} 手を挿入したため以降の手番の色が入れ替わり、続きの {total} 手のうち {missing} 手をつなげられませんでした。続きの手も引き継ぐには、2 手ずつ挿入してください。',
+  'store.insert.endedParitySingle.other':
+    '挿入モードを終了しました。{count} 手を挿入したため以降の手番の色が入れ替わり、続きの {total} 手のうち {missing} 手をつなげられませんでした。続きの手も引き継ぐには、2 手ずつ挿入してください。',
+  'store.insert.endedMissing.other': '挿入モードを終了しました。続きの {count} 手のうち {missing} 手を挿入後に再現できませんでした。',
+  'store.insert.endedCopied.other': '挿入モードを終了しました。{count} 手をコピーしました。',
+  'store.edit.on': '編集モード：石の配置、ラベル、マークを使えます。',
+  'store.edit.clearedMarkup': 'このノードのマーク、ラベル、矢印、線を消去しました。',
+  'store.edit.clearedDrawings': 'このノードの手描きを消去しました。',
+  'store.edit.markerRemoved': '{marker} マークを外しました。',
+  'store.edit.markerAdded': '{marker} マークを付けました。',
+  'store.edit.labelAdded': 'ラベル {label} を付けました。',
+  'store.edit.markupRemoved': 'マークまたはラベルを外しました。',
+  'store.edit.setupBlack': '黒の配置石を編集しました。',
+  'store.edit.setupWhite': '白の配置石を編集しました。',
+  'store.edit.setupEmpty': '配置石を編集しました。',
+  'store.edit.setupRemoved': '配置石を取り除きました。',
+  'store.edit.setupCleared.other': '配置石を {count} 個消去しました。',
+  'store.edit.pruned.other': '以降のノードを {count} 個削除しました。',
+  'store.edit.crossRemoved': 'バツマークを外しました。',
+  'store.edit.crossAdded': 'バツマークを付けました。',
+  'store.edit.undid': '編集を元に戻しました。',
+  'store.edit.redid': '編集をやり直しました。',
+  'store.tsumego.noProblem': '先に盤上に詰碁の問題を置いてください。',
+  'store.tsumego.noRoom': 'この局面には壁を作る余地がありません。',
+  'store.tsumego.framed.other': '{count} 個の石で詰碁の形に囲みました。盤の残りは確定しているので、この問題だけが勝敗を決めます。',
 };
 
 export default ja;
