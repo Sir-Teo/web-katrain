@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { GuessMoveModal } from '../src/components/GuessMoveModal';
 import { LessonsModal } from '../src/components/LessonsModal';
 import { ProGamesModal } from '../src/components/ProGamesModal';
+import { ScoreQuizModal } from '../src/components/ScoreQuizModal';
+import { guessVerdict } from '../src/utils/guessMove';
 import { loadLocaleCatalog } from '../src/i18n/translate';
 import { useGameStore } from '../src/store/gameStore';
 import type { AppLocaleId } from '../src/types';
@@ -42,5 +45,27 @@ describe('study dialogs in the reader’s language', () => {
     fireEvent.click(firstLesson!);
     expect(screen.getByText(/^第 1 步，共 \d+ 步$/)).toBeTruthy();
     expect(screen.getByRole('button', { name: '课程' })).toBeTruthy();
+  });
+
+  it('asks the score quiz’s questions in Chinese and lets the reader pick a side', () => {
+    setStoredLocale('zh');
+    render(<ScoreQuizModal onClose={noop} />);
+
+    expect(screen.getByRole('heading', { name: '形势判断测验' })).toBeTruthy();
+    const leader = screen.getByRole('group', { name: '预测的领先方' });
+    const white = [...leader.querySelectorAll('button')].find((button) => button.textContent === '白方')!;
+    fireEvent.click(white);
+    expect(white.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('领先多少目？')).toBeTruthy();
+  });
+
+  it('offers a way in when there is nothing to guess, and grades a guess, in Korean', () => {
+    setStoredLocale('ko');
+    render(<GuessMoveModal onClose={noop} onBrowseProGames={noop} onOpenSgf={noop} />);
+
+    expect(screen.getByRole('heading', { name: '맞힐 수가 없습니다' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '프로 대국 둘러보기' })).toBeTruthy();
+    expect(guessVerdict({ correct: false, distance: 2 }, 'ko').label).toBe('아주 가깝습니다');
+    expect(guessVerdict({ correct: true, distance: 0 }).label).toBe('Exact match!');
   });
 });

@@ -8,6 +8,7 @@ import { evaluateNode } from '../utils/positionEval';
 import { collectQuizPositions, selectQuizJumpCandidates } from '../utils/scoreQuizPositions';
 import { parseDecimalDraft } from '../utils/numberDraft';
 import { isComposingKeyEvent } from '../utils/keyboardComposition';
+import { useT } from '../i18n/useT';
 
 interface ScoreQuizModalProps {
   onClose: () => void;
@@ -22,15 +23,16 @@ interface QuizStats {
   leaderHits: number;
 }
 
-const ratingFor = (error: number): { label: string; tone: string } => {
-  if (error <= 1.5) return { label: 'Perfect read', tone: 'var(--ui-success, #38a169)' };
-  if (error <= 4) return { label: 'Great estimate', tone: 'var(--ui-success, #38a169)' };
-  if (error <= 8) return { label: 'Close', tone: 'var(--ui-warning, #d69e2e)' };
-  return { label: 'Off the mark', tone: 'var(--ui-danger, #e53e3e)' };
+const ratingFor = (error: number) => {
+  if (error <= 1.5) return { label: 'quiz.rating.perfect', tone: 'var(--ui-success, #38a169)' } as const;
+  if (error <= 4) return { label: 'quiz.rating.great', tone: 'var(--ui-success, #38a169)' } as const;
+  if (error <= 8) return { label: 'quiz.rating.close', tone: 'var(--ui-warning, #d69e2e)' } as const;
+  return { label: 'quiz.rating.off', tone: 'var(--ui-danger, #e53e3e)' } as const;
 };
 
 export const ScoreQuizModal: React.FC<ScoreQuizModalProps> = ({ onClose }) => {
   useEscapeToClose(onClose);
+  const t = useT();
   const dialogRef = useInitialDialogFocus<HTMLDivElement>();
 
   const currentNode = useGameStore((s) => s.currentNode);
@@ -110,12 +112,12 @@ export const ScoreQuizModal: React.FC<ScoreQuizModalProps> = ({ onClose }) => {
       setPhase('reveal');
     } catch (err) {
       if (!isCurrentRequest()) return;
-      setErrorMsg(err instanceof Error ? err.message : 'Evaluation failed. Is the engine loaded?');
+      setErrorMsg(err instanceof Error ? err.message : t('quiz.evaluationFailed'));
       setPhase('guess');
     } finally {
       if (pendingReveal.current === request) pendingReveal.current = null;
     }
-  }, [currentNode, nodeId, settings, winner, guessMargin, phase]);
+  }, [currentNode, nodeId, settings, winner, guessMargin, phase, t]);
 
   const quizPositions = useMemo(() => collectQuizPositions(rootNode), [rootNode]);
 
@@ -159,13 +161,13 @@ export const ScoreQuizModal: React.FC<ScoreQuizModalProps> = ({ onClose }) => {
       >
         <div className="score-quiz-header ui-bar flex items-center justify-between border-b border-[var(--ui-border)] px-4 py-3">
           <h2 id="score-quiz-title" className="text-lg font-semibold text-[var(--ui-text)]">
-            Score Estimation Quiz
+            {t('quiz.title')}
           </h2>
           <button
             type="button"
             onClick={onClose}
             className="ui-control grid place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
-            aria-label="Close quiz"
+            aria-label={t('quiz.close')}
           >
             <FaTimes aria-hidden="true" />
           </button>
@@ -174,23 +176,23 @@ export const ScoreQuizModal: React.FC<ScoreQuizModalProps> = ({ onClose }) => {
         <div className="score-quiz-body flex-1 space-y-4 overflow-y-auto p-4">
           <p className="score-quiz-intro text-sm text-[var(--ui-text-muted)]">
             {quizPositions.length === 0
-              ? 'This is the starting position. Play some moves or open a game for a more meaningful score estimate.'
+              ? t('quiz.startingPosition')
               : (
                   <>
-                    <span className="score-quiz-instructions">Read the position, then estimate who is ahead and by how many points.</span>{' '}
-                    Move {moveNumber}.
+                    <span className="score-quiz-instructions">{t('quiz.instructions')}</span>{t.sentenceGap}
+                    {t('quiz.move', { move: moveNumber })}
                   </>
                 )}
           </p>
 
           <div className="score-quiz-board mx-auto w-full max-w-[340px]">
-            <StaticBoard board={board} lastMove={lastMove} ariaLabel={`Quiz position at move ${moveNumber}`} />
+            <StaticBoard board={board} lastMove={lastMove} ariaLabel={t('quiz.boardLabel', { move: moveNumber })} />
           </div>
 
           {phase !== 'reveal' ? (
             <div className="score-quiz-response space-y-3">
-              <div className="score-quiz-leader-label text-sm font-semibold text-[var(--ui-text)]">Who is ahead?</div>
-              <div className="grid grid-cols-2 gap-2" role="group" aria-label="Predicted leader">
+              <div className="score-quiz-leader-label text-sm font-semibold text-[var(--ui-text)]">{t('quiz.whoIsAhead')}</div>
+              <div className="grid grid-cols-2 gap-2" role="group" aria-label={t('quiz.leaderLabel')}>
                 {(['black', 'white'] as Winner[]).map((w) => (
                   <button
                     key={w}
@@ -204,12 +206,12 @@ export const ScoreQuizModal: React.FC<ScoreQuizModalProps> = ({ onClose }) => {
                         : 'border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)]'
                     }`}
                   >
-                    {w}
+                    {t(w === 'black' ? 'common.black' : 'common.white')}
                   </button>
                 ))}
               </div>
               <label className="flex items-center justify-between gap-3 text-sm text-[var(--ui-text)]">
-                <span className="font-semibold">By how many points?</span>
+                <span className="font-semibold">{t('quiz.howMany')}</span>
                 <input
                   ref={marginInputRef}
                   type="number"
@@ -232,7 +234,7 @@ export const ScoreQuizModal: React.FC<ScoreQuizModalProps> = ({ onClose }) => {
               </label>
               {guessMargin === null && (
                 <p id={marginHintId} className="text-xs text-[var(--ui-warning)]">
-                  Enter 0 or more points, in steps of 0.5.
+                  {t('quiz.marginHint')}
                 </p>
               )}
               {errorMsg && (
@@ -243,22 +245,22 @@ export const ScoreQuizModal: React.FC<ScoreQuizModalProps> = ({ onClose }) => {
             </div>
           ) : (
             <div ref={responseRef} className="score-quiz-response space-y-2 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-2)] p-3 text-sm">
-              <div className="text-base font-semibold" style={{ color: rating.tone }}>{rating.label}</div>
+              <div className="text-base font-semibold" style={{ color: rating.tone }}>{t(rating.label)}</div>
               <div className="flex justify-between text-[var(--ui-text)]">
-                <span>Actual</span>
+                <span>{t('quiz.actual')}</span>
                 <span className="font-semibold">
                   {actualLeader === 'even'
-                    ? 'Even'
-                    : `${actualLeader === 'black' ? 'Black' : 'White'} +${Math.abs(actual ?? 0).toFixed(1)}`}
+                    ? t('quiz.even')
+                    : t(actualLeader === 'black' ? 'quiz.leadBlack' : 'quiz.leadWhite', { points: Math.abs(actual ?? 0).toFixed(1) })}
                 </span>
               </div>
               <div className="flex justify-between text-[var(--ui-text-muted)]">
-                <span>Your guess</span>
-                <span>{signedGuess === 0 ? 'Even' : `${winner === 'black' ? 'Black' : 'White'} +${(guessMargin ?? 0).toFixed(1)}`}</span>
+                <span>{t('quiz.yours')}</span>
+                <span>{signedGuess === 0 ? t('quiz.even') : t(winner === 'black' ? 'quiz.leadBlack' : 'quiz.leadWhite', { points: (guessMargin ?? 0).toFixed(1) })}</span>
               </div>
               <div className="flex justify-between text-[var(--ui-text-muted)]">
-                <span>Off by</span>
-                <span>{roundError.toFixed(1)} pts</span>
+                <span>{t('quiz.offBy')}</span>
+                <span>{t('quiz.points', { points: roundError.toFixed(1) })}</span>
               </div>
             </div>
           )}
@@ -266,11 +268,11 @@ export const ScoreQuizModal: React.FC<ScoreQuizModalProps> = ({ onClose }) => {
           {stats.rounds > 0 && (
             <div className="score-quiz-stats space-y-1 text-xs text-[var(--ui-text-muted)]">
               <div className="flex flex-wrap justify-between gap-x-2 gap-y-1">
-                <span>Rounds: {stats.rounds}</span>
-                <span>Leader correct: {stats.leaderHits}/{stats.rounds}</span>
-                <span>Avg error: {avgError.toFixed(1)} pts</span>
+                <span>{t('quiz.rounds', { count: stats.rounds })}</span>
+                <span>{t('quiz.leaderCorrect', { hits: stats.leaderHits, rounds: stats.rounds })}</span>
+                <span>{t('quiz.avgError', { points: avgError.toFixed(1) })}</span>
               </div>
-              <p>Each position counts once. Repeat guesses are practice.</p>
+              <p>{t('quiz.countsOnce')}</p>
             </div>
           )}
         </div>
@@ -280,14 +282,14 @@ export const ScoreQuizModal: React.FC<ScoreQuizModalProps> = ({ onClose }) => {
             type="button"
             onClick={handleRandom}
             disabled={quizPositions.length === 0}
-            aria-label="Random position"
-            title={quizPositions.length === 0 ? 'This game has no positions to jump to yet' : 'Jump to another position in this game'}
+            aria-label={t('quiz.random')}
+            title={quizPositions.length === 0 ? t('quiz.noPositions') : t('quiz.jump')}
             className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] not-disabled:hover:bg-[var(--ui-surface-2)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <span className="inline-flex items-center gap-2">
               <FaDice aria-hidden="true" />
-              <span className="score-quiz-label-full">Random position</span>
-              <span className="score-quiz-label-compact">Random</span>
+              <span className="score-quiz-label-full">{t('quiz.random')}</span>
+              <span className="score-quiz-label-compact">{t('quiz.randomShort')}</span>
             </span>
           </button>
           {phase === 'reveal' ? (
@@ -296,27 +298,27 @@ export const ScoreQuizModal: React.FC<ScoreQuizModalProps> = ({ onClose }) => {
               onClick={() => { setPhase('guess'); setActual(null); }}
               className="min-h-11 rounded-lg border border-[var(--ui-accent)] bg-[var(--ui-accent-soft,var(--ui-surface-2))] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
             >
-              Guess again
+              {t('quiz.guessAgain')}
             </button>
           ) : (
             <button
               type="button"
               onClick={() => void handleReveal()}
               disabled={phase === 'evaluating' || guessMargin === null}
-              aria-label={phase === 'evaluating' ? 'Evaluating score' : 'Reveal score'}
+              aria-label={phase === 'evaluating' ? t('quiz.evaluatingLabel') : t('quiz.revealLabel')}
               className="min-h-11 rounded-lg border border-[var(--ui-accent)] bg-[var(--ui-accent-soft,var(--ui-surface-2))] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] not-disabled:hover:bg-[var(--ui-surface-2)] disabled:opacity-60"
             >
               <span className="inline-flex items-center gap-2">
                 <FaCheck aria-hidden="true" />
                 {phase === 'evaluating' ? (
                   <>
-                    <span className="score-quiz-label-full">Evaluating…</span>
-                    <span className="score-quiz-label-compact">Working…</span>
+                    <span className="score-quiz-label-full">{t('quiz.evaluating')}</span>
+                    <span className="score-quiz-label-compact">{t('quiz.working')}</span>
                   </>
                 ) : (
                   <>
-                    <span className="score-quiz-label-full">Reveal score</span>
-                    <span className="score-quiz-label-compact">Reveal</span>
+                    <span className="score-quiz-label-full">{t('quiz.revealLabel')}</span>
+                    <span className="score-quiz-label-compact">{t('quiz.revealShort')}</span>
                   </>
                 )}
               </span>
