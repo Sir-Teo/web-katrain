@@ -80,7 +80,7 @@ Go terms:
 - Plurals are `foo.one` / `foo.other`, chosen with `Intl.PluralRules`; zh, ja and
   ko give only `.other`. English lists keep the app's "41, 43 and 45"; others use
   `Intl.ListFormat`. Chinese and Japanese join sentences without a space.
-- English ships in the main bundle; each other catalog is a ~12 KB compressed
+- English ships in the main bundle; each other catalog is a ~27 KB compressed
   chunk, requested by `main.tsx` before the first render. Until it arrives the
   app renders English, and `<html lang>` follows what is on screen. A failed
   load is retried on the next pick or visit.
