@@ -8,7 +8,10 @@ import { reviewedTwelveMoveGame } from './helpers/reviewedGame';
 // what a click on a row does.
 const storeState: Record<string, unknown> = {};
 vi.mock('../src/store/gameStore', () => ({
-  useGameStore: (selector: (state: Record<string, unknown>) => unknown) => selector(storeState),
+  useGameStore: Object.assign(
+    (selector: (state: Record<string, unknown>) => unknown) => selector(storeState),
+    { getState: () => storeState, subscribe: () => () => undefined },
+  ),
 }));
 
 const { CandidateMoveList } = await import('../src/components/CandidateMoveList');

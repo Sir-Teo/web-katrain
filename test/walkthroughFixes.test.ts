@@ -48,7 +48,8 @@ describe('coach candidate wording', () => {
     const list = read('src/components/CandidateMoveList.tsx');
     expect(list).not.toContain('points behind the best move`');
     expect(list).not.toContain("the engine's top choice`");
-    expect(list).toContain("costs about ${lost.toFixed(1)} points by the engine's estimate");
+    expect(list).toContain("translate(locale, 'candidates.coach.cost', { quality, points: lost.toFixed(1) })");
+    expect(read('src/i18n/messages/en.ts')).toContain("costs about {points} points by the engine's estimate");
   });
 });
 

@@ -7,7 +7,10 @@ import { reviewedTwelveMoveGame } from './helpers/reviewedGame';
 // panels read a controllable slice instead (as in the graph's own tests).
 const storeState: Record<string, unknown> = {};
 vi.mock('../src/store/gameStore', () => ({
-  useGameStore: (selector: (state: Record<string, unknown>) => unknown) => selector(storeState),
+  useGameStore: Object.assign(
+    (selector: (state: Record<string, unknown>) => unknown) => selector(storeState),
+    { getState: () => storeState },
+  ),
 }));
 
 const { CandidateMoveList } = await import('../src/components/CandidateMoveList');
