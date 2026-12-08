@@ -2673,6 +2673,20 @@ const ja: Catalog = {
   'moveTree.playFirst': '初手を打つ',
   'moveTree.minimapRole': '操作できる全体図',
   'moveTree.minimapLabel': '棋譜ツリーの全体図。矢印キーで移動、Enter で現在の手を中央に表示。',
+  'graph.panel.move': '{move} 手目',
+  'graph.panel.gain': '{points} 得',
+  'graph.panel.loss': '{points} 損',
+  'graph.panel.seconds': '{seconds}秒',
+  'graph.panel.sliderLabel': '解析グラフの手のプレビュー。矢印キーで手をプレビューし、Enter で選んだ手へ移動します。',
+  'graph.panel.emptyLabel': '解析グラフ。解析した手はまだありません。',
+  'graph.panel.qualityMarkers': '手の評価マーク',
+  'graph.panel.markerTitle': '{move} 手目：{loss}',
+  'graph.panel.emptyNoMoves': '石を打つか SGF を開くと、勝率と目差のグラフが表示されます',
+  'graph.panel.analyzing': '対局を解析中… {done}/{total}',
+  'graph.panel.noAnalysis': '解析した手はまだありません',
+  'graph.panel.analyzeGame': '対局を解析',
+  'graph.panel.reviewGame': '対局を検討',
+  'graph.jigo': '持碁',
 };
 
 export default ja;

@@ -3053,6 +3053,25 @@ export const en = {
   'moveTree.playFirst': 'Play first move',
   'moveTree.minimapRole': 'interactive minimap',
   'moveTree.minimapLabel': 'Move tree minimap. Arrow keys pan, Enter centers current move.',
+  // The analysis graph (components/ScoreWinrateGraph, utils/moveTimes,
+  // utils/analysisSummary). {points} is a number of points; {loss} is
+  // graph.panel.gain or graph.panel.loss. graph.jigo marks an even score on the
+  // score axis; B+ and W+ stay as SGF notation.
+  'graph.panel.move': 'Move {move}',
+  'graph.panel.gain': 'Gain {points}',
+  'graph.panel.loss': 'Loss {points}',
+  'graph.panel.seconds': '{seconds}s',
+  'graph.panel.sliderLabel':
+    'Analysis graph move preview. Use arrow keys to preview moves, Enter to jump to the selected move.',
+  'graph.panel.emptyLabel': 'Analysis graph. No analyzed moves yet.',
+  'graph.panel.qualityMarkers': 'Move quality markers',
+  'graph.panel.markerTitle': 'Move {move}: {loss}',
+  'graph.panel.emptyNoMoves': 'Play a move or open an SGF to chart win rate and score',
+  'graph.panel.analyzing': 'Analyzing game… {done}/{total}',
+  'graph.panel.noAnalysis': 'No analyzed moves yet',
+  'graph.panel.analyzeGame': 'Analyze game',
+  'graph.panel.reviewGame': 'Review game',
+  'graph.jigo': 'Jigo',
 } as const;
 
 export type MessageKey = keyof typeof en;

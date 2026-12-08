@@ -2679,6 +2679,20 @@ const ko: Catalog = {
   'moveTree.playFirst': '첫 수 두기',
   'moveTree.minimapRole': '조작 가능한 미니맵',
   'moveTree.minimapLabel': '수순 트리 미니맵. 화살표 키로 이동하고 Enter로 현재 수를 가운데에 둡니다.',
+  'graph.panel.move': '{move}수',
+  'graph.panel.gain': '이득 {points}',
+  'graph.panel.loss': '손해 {points}',
+  'graph.panel.seconds': '{seconds}초',
+  'graph.panel.sliderLabel': '분석 그래프 수 미리보기. 화살표 키로 수를 미리 보고 Enter로 고른 수로 이동합니다.',
+  'graph.panel.emptyLabel': '분석 그래프. 아직 분석한 수가 없습니다.',
+  'graph.panel.qualityMarkers': '수 평가 표시',
+  'graph.panel.markerTitle': '{move}수: {loss}',
+  'graph.panel.emptyNoMoves': '수를 두거나 SGF를 열면 승률과 집 차이 그래프가 그려집니다',
+  'graph.panel.analyzing': '대국 분석 중… {done}/{total}',
+  'graph.panel.noAnalysis': '아직 분석한 수가 없습니다',
+  'graph.panel.analyzeGame': '대국 분석',
+  'graph.panel.reviewGame': '대국 복기',
+  'graph.jigo': '무승부',
 };
 
 export default ko;

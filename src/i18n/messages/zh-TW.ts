@@ -2667,6 +2667,20 @@ const zhTW: Catalog = {
   'moveTree.playFirst': '下第一手',
   'moveTree.minimapRole': '可互動縮圖',
   'moveTree.minimapLabel': '棋譜樹縮圖。方向鍵平移，Enter 鍵置中目前這手。',
+  'graph.panel.move': '第 {move} 手',
+  'graph.panel.gain': '多得 {points}',
+  'graph.panel.loss': '損失 {points}',
+  'graph.panel.seconds': '{seconds}秒',
+  'graph.panel.sliderLabel': '分析圖表手數預覽。用方向鍵預覽著法，按 Enter 跳到所選的一手。',
+  'graph.panel.emptyLabel': '分析圖表。還沒有已分析的著法。',
+  'graph.panel.qualityMarkers': '著法品質標記',
+  'graph.panel.markerTitle': '第 {move} 手：{loss}',
+  'graph.panel.emptyNoMoves': '下一手或開啟 SGF，即可繪製勝率和目差圖',
+  'graph.panel.analyzing': '正在分析對局… {done}/{total}',
+  'graph.panel.noAnalysis': '還沒有已分析的著法',
+  'graph.panel.analyzeGame': '分析本局',
+  'graph.panel.reviewGame': '覆盤本局',
+  'graph.jigo': '和棋',
 };
 
 export default zhTW;

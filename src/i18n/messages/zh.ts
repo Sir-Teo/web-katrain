@@ -2667,6 +2667,20 @@ const zh: Catalog = {
   'moveTree.playFirst': '下第一手',
   'moveTree.minimapRole': '可交互缩略图',
   'moveTree.minimapLabel': '棋谱树缩略图。方向键平移，Enter 键居中当前手。',
+  'graph.panel.move': '第 {move} 手',
+  'graph.panel.gain': '多得 {points}',
+  'graph.panel.loss': '损失 {points}',
+  'graph.panel.seconds': '{seconds}秒',
+  'graph.panel.sliderLabel': '分析图表手数预览。用方向键预览着法，按 Enter 跳到所选的一手。',
+  'graph.panel.emptyLabel': '分析图表。还没有已分析的着法。',
+  'graph.panel.qualityMarkers': '着法质量标记',
+  'graph.panel.markerTitle': '第 {move} 手：{loss}',
+  'graph.panel.emptyNoMoves': '下一手或打开 SGF，即可绘制胜率和目差图',
+  'graph.panel.analyzing': '正在分析对局… {done}/{total}',
+  'graph.panel.noAnalysis': '还没有已分析的着法',
+  'graph.panel.analyzeGame': '分析本局',
+  'graph.panel.reviewGame': '复盘本局',
+  'graph.jigo': '和棋',
 };
 
 export default zh;
