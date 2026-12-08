@@ -20,6 +20,7 @@ import { computeTenukiValue, opponentFollowUp, type TenukiAnalysisState } from '
 import { analysisQueue } from '../../utils/analysisQueue';
 import { komiWithHandicapBonus } from '../../utils/handicap';
 import { formatBoardMoveLabel, formatGtpMove } from '../../lib/gtp';
+import { currentTranslator } from '../../i18n/useT';
 import { engineHistoryBoards, koReferenceBoard } from '../../utils/positionHistory';
 import { resolveModelUrlForFetch } from '../../utils/modelUrl';
 import { situationalKey } from '../../utils/superko';
@@ -167,7 +168,10 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
           if (!anyOverlayVisible) get().updateSettings({ analysisShowHints: true });
       }
       if (!quiet) {
-          const notification = { message: next ? 'Continuous analysis on' : 'Continuous analysis off', type: 'info' as const };
+          const notification = {
+            message: currentTranslator()(next ? 'store.analysis.continuousOn' : 'store.analysis.continuousOff'),
+            type: 'info' as const,
+          };
           set({ notification });
       }
       if (!next) {
@@ -270,7 +274,7 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
     const current = node.analysis;
 
     if (!current || !Number.isFinite(current.rootScoreLead)) {
-      set({ notification: { message: 'Analyze the position first, then ask what playing elsewhere costs.', type: 'error' } });
+      set({ notification: { message: currentTranslator()('store.analysis.tenukiNeedsAnalysis'), type: 'error' } });
       return;
     }
 
@@ -426,7 +430,9 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
       cancelScheduledAnalysis();
       const removed = getAnalysisCacheSize(get().rootNode);
       const notification = {
-        message: removed > 0 ? `Cleared ${removed} cached ${removed === 1 ? 'analysis' : 'analyses'}.` : 'No cached analysis to clear.',
+        message: removed > 0
+          ? currentTranslator().plural('store.analysis.cacheCleared', removed, { count: removed })
+          : currentTranslator()('store.analysis.cacheEmpty'),
         type: 'info' as const,
       };
       runTokens.continuous++;
@@ -501,6 +507,7 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
 
     const longTimeMs = Math.min(ENGINE_MAX_TIME_MS, 60_000);
 
+    const t = currentTranslator();
     const toast = (message: string) => {
       const notification = { message, type: 'info' as const };
       set({ notification });
@@ -510,7 +517,7 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
       const base = clampAnalysisVisits(s.settings.katagoVisits);
       const prev = Math.max(0, Math.min(s.currentNode.analysisVisitsRequested ?? base, ENGINE_MAX_VISITS));
       const visits = clampAnalysisVisits(prev + base);
-      toast(`Extra analysis: ${visits} visits.`);
+      toast(t.plural('store.extra.deeper', visits, { count: visits }));
       void s.runAnalysis({ force: true, visits, maxTimeMs: longTimeMs });
       return;
     }
@@ -518,13 +525,13 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
     if (mode === 'equalize') {
       const analysis = s.currentNode.analysis;
       if (!analysis || analysis.moves.length === 0) {
-        toast('Equalize: wait for analysis first.');
+        toast(t('store.extra.equalizeWait'));
         return;
       }
       const maxMoveVisits = analysis.moves.reduce((acc, cur) => Math.max(acc, cur.visits), 1);
       const target = Math.max(maxMoveVisits * analysis.moves.length, s.currentNode.analysisVisitsRequested ?? s.settings.katagoVisits);
       const visits = clampAnalysisVisits(target);
-      toast(`Equalize: ${visits} visits.`);
+      toast(t.plural('store.extra.equalize', visits, { count: visits }));
       void s.runAnalysis({ force: true, visits, maxTimeMs: longTimeMs });
       return;
     }
@@ -533,7 +540,7 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
       const visits = clampAnalysisVisits(s.settings.katagoFastVisits);
       const boardSize = getBoardSizeFromBoard(s.board);
       const maxChildren = boardSize * boardSize;
-      toast(`Sweep: ${visits} visits, maxChildren ${maxChildren}.`);
+      toast(t.plural('store.extra.sweep', visits, { count: visits, maxChildren }));
       void s.runAnalysis({
         force: true,
         visits,
@@ -549,12 +556,12 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
       const candidates = s.currentNode.analysis?.moves ?? [];
       const top = candidates.find((m) => m.order === 0) ?? candidates[0] ?? null;
       if (!top || top.x < 0 || top.y < 0) {
-        set({ notification: { message: 'Analyze the position first, then ask what else there is.', type: 'error' } });
+        set({ notification: { message: t('store.extra.withoutTopNeedsAnalysis'), type: 'error' } });
         return;
       }
       const label = formatGtpMove(top.x, top.y, s.board.length);
       const visits = clampAnalysisVisits(s.settings.katagoVisits);
-      toast(`Analyzing without ${label}: ${visits} visits.`);
+      toast(t.plural('store.extra.withoutTop', visits, { count: visits, move: label }));
       void s.runAnalysis({
         force: true,
         visits,
@@ -568,7 +575,7 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
     if (mode === 'alternative') {
       const visits = clampAnalysisVisits(s.settings.katagoFastVisits);
       const wideRootNoise = Math.max(s.settings.katagoWideRootNoise, 0.12);
-      toast(`Alternative: ${visits} visits, noise ${wideRootNoise.toFixed(2)}.`);
+      toast(t.plural('store.extra.alternative', visits, { count: visits, noise: wideRootNoise.toFixed(2) }));
       void s.runAnalysis({
         force: true,
         visits,
@@ -898,7 +905,7 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
             const moveLabel = formatBoardMoveLabel(move, boardSize);
 
             const notification = {
-              message: `Teaching undo: ${moveLabel} (${pointsLost.toFixed(1)} points lost).`,
+              message: currentTranslator()('store.analysis.teachUndo', { move: moveLabel, points: pointsLost.toFixed(1) }),
               type: 'info' as const,
             };
             set({ notification });
@@ -910,7 +917,7 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
         .catch((err: unknown) => {
           if (isAnalysisCanceled(err)) return;
           const msg = err instanceof Error ? err.message : String(err);
-          const notification = { message: `Analysis error: ${msg}`, type: 'error' as const };
+          const notification = { message: currentTranslator()('store.analysis.error', { reason: msg }), type: 'error' as const };
           set({
             engineStatus: 'error',
             engineError: msg,

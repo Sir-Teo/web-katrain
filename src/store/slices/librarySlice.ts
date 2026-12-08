@@ -21,7 +21,6 @@ import { playNewGameSound } from '../../utils/sound';
 import {
   extractKaTrainUserNoteFromSgfComment,
   formatSgfDate,
-  SGF_TRUNCATED_WARNING,
   type ParsedSgf,
 } from '../../utils/sgf';
 import { ENGINE_MAX_VISITS } from '../../engine/katago/limits';
@@ -33,7 +32,8 @@ import { analysisQueue } from '../../utils/analysisQueue';
 import { getCurrentLineNodes, rememberActiveBranchPath } from '../../utils/branchNavigation';
 import { restorePinnedVariations } from '../../utils/pinnedVariations';
 import { formatBoardMoveLabel } from '../../lib/gtp';
-import { isSuicideLegal, rulesLabel, suicideAllowingRulesLabel } from '../../utils/goRules';
+import { isSuicideLegal, rulesLabel, suicideAllowingRulesLabels } from '../../utils/goRules';
+import { currentTranslator } from '../../i18n/useT';
 import { koReferenceBoard } from '../../utils/positionHistory';
 import { saveStoredSettings } from '../settingsPersistence';
 import { appendMove, EMPTY_MOVE_HISTORY } from '../../utils/moveHistory';
@@ -261,7 +261,8 @@ export const createLibrarySlice: StateCreator<GameStore, [], [], LibrarySlice> =
       // every other edit that prunes says so and offers Undo.
       const pruned = rebuildDescendants(root, isSuicideLegal(get().settings.gameRules));
       const currentNode = findNodeById(root, state.currentNode.id) ?? root;
-      const handicapLabel = nextHandicap > 0 ? `Handicap set to ${nextHandicap}.` : 'Handicap removed.';
+      const t = currentTranslator();
+      const handicapLabel = nextHandicap > 0 ? t('store.handicap.set', { stones: nextHandicap }) : t('store.handicap.removed');
 
       return {
         currentNode,
@@ -285,7 +286,7 @@ export const createLibrarySlice: StateCreator<GameStore, [], [], LibrarySlice> =
         ...(pruned > 0
           ? {
             notification: {
-              message: `${handicapLabel} ${pruned} ${pruned === 1 ? 'node' : 'nodes'} no longer fit the stones and ${pruned === 1 ? 'was' : 'were'} removed.`,
+              message: t.sentences(handicapLabel, t.plural('store.handicap.pruned', pruned, { count: pruned })),
               type: 'info' as const,
               undoable: true,
             },
@@ -623,6 +624,7 @@ export const createLibrarySlice: StateCreator<GameStore, [], [], LibrarySlice> =
      */
     type RejectReason = 'occupied' | 'ko' | 'suicide-single' | 'suicide-multi';
     let lastRejectReason: RejectReason = 'occupied';
+    const t = currentTranslator();
     const rejected = { moves: 0, lines: 0, firstLabel: '', firstReason: 'occupied' as RejectReason };
     const countMovesIn = (node: NonNullable<ParsedSgf['tree']>): number => {
       let total = 0;
@@ -642,8 +644,10 @@ export const createLibrarySlice: StateCreator<GameStore, [], [], LibrarySlice> =
       // the rejected move would have had.
       let moveNumber = 0;
       for (let node: GameNode | null = parent; node; node = node.parent) moveNumber += 1;
-      const player = move.player === 'black' ? 'Black' : 'White';
-      rejected.firstLabel = `Move ${moveNumber} (${player} ${formatBoardMoveLabel(move, boardSize)})`;
+      rejected.firstLabel = t(move.player === 'black' ? 'store.sgf.move.black' : 'store.sgf.move.white', {
+        number: moveNumber,
+        point: formatBoardMoveLabel(move, boardSize),
+      });
       rejected.firstReason = lastRejectReason;
     };
 
@@ -847,23 +851,24 @@ export const createLibrarySlice: StateCreator<GameStore, [], [], LibrarySlice> =
       if (!rejected.firstLabel) return null;
       const detail =
         rejected.lines > 1
-          ? `${rejected.moves} moves across ${rejected.lines} lines were not loaded.`
+          ? t('store.sgf.notLoadedLines', { moves: rejected.moves, lines: rejected.lines })
           : rejected.moves > 1
-            ? `It and the ${rejected.moves === 2 ? 'move' : `${rejected.moves - 1} moves`} after it were not loaded.`
-            : 'It was not loaded.';
+            ? t.plural('store.sgf.notLoadedAfter', rejected.moves - 1, { count: rejected.moves - 1 })
+            : t('store.sgf.notLoaded');
+      const move = rejected.firstLabel;
       // Only multi-stone suicide depends on the ruleset. Blaming the ruleset
       // for the other three sent the reader off to change a setting that would
       // not have helped: an occupied point, a ko and a one-stone suicide are
       // illegal under every ruleset here.
       const cause =
         rejected.firstReason === 'occupied'
-          ? 'plays on a point that already holds a stone'
+          ? t('store.sgf.occupied', { move })
           : rejected.firstReason === 'ko'
-            ? 'repeats the position before it, which the ko rule forbids'
+            ? t('store.sgf.ko', { move })
             : rejected.firstReason === 'suicide-single'
-              ? 'is a single-stone suicide, which no ruleset allows'
-              : `is a multi-stone suicide, which ${rulesLabel(rules)} rules forbid. ${suicideAllowingRulesLabel()} rules allow it`;
-      return `${rejected.firstLabel} ${cause}. ${detail}`;
+              ? t('store.sgf.suicideSingle', { move })
+              : t('store.sgf.suicideMulti', { move, rules: rulesLabel(rules), allowed: t.list(suicideAllowingRulesLabels()) });
+      return t.sentences(cause, detail);
     };
 
     set((state) => ({
@@ -871,7 +876,7 @@ export const createLibrarySlice: StateCreator<GameStore, [], [], LibrarySlice> =
       // survive the replacement; nor can a guided review.
       mistakeDrill: null,
       ...guidedReviewTeardown(get()),
-      sgfLoadWarning: [sgf.truncated ? SGF_TRUNCATED_WARNING : null, describeRejected()].filter(Boolean).join(' ') || null,
+      sgfLoadWarning: t.sentences(sgf.truncated && t('store.sgf.truncated'), describeRejected()) || null,
       rootNode: newRoot,
       currentNode: current,
       pinnedVariations: restorePinnedVariations(newRoot),
