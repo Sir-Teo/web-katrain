@@ -758,7 +758,7 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
       }
 
       if (removedNodes === 0) {
-          return { notification: { message: 'No other branches on the current line.', type: 'info' } };
+          return { notification: { message: currentTranslator()('store.branch.noOthers'), type: 'info' } };
       }
 
       const history = pushEditHistory(state);
@@ -775,7 +775,7 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
           ...repathPins(state.rootNode, state.pinnedVariations),
           activeBranchChildIds: rememberActiveBranchPath(state.activeBranchChildIds, state.currentNode),
           notification: {
-              message: `Kept current line and deleted ${removedNodes} other branch node${removedNodes === 1 ? '' : 's'}.`,
+              message: currentTranslator().plural('store.branch.pruned', removedNodes, { count: removedNodes }),
               type: 'success',
           },
           treeVersion: state.treeVersion + 1,
@@ -838,14 +838,14 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
 
   copyCurrentBranch: () => set((state) => {
       if (!state.currentNode.parent || !state.currentNode.move) {
-          return { notification: { message: 'Select a move branch to copy.', type: 'info' } };
+          return { notification: { message: currentTranslator()('store.branch.selectToCopy'), type: 'info' } };
       }
       const copiedBranch = copyBranchSnapshot(state.currentNode);
       const nodes = countClipboardNodes(copiedBranch);
       return {
           copiedBranch,
           notification: {
-              message: `Copied branch (${nodes} node${nodes === 1 ? '' : 's'}).`,
+              message: currentTranslator().plural('store.branch.copied', nodes, { count: nodes }),
               type: 'success',
           },
       };
@@ -854,11 +854,11 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
   pasteCopiedBranch: () => set((state) => {
       const source = state.copiedBranch;
       if (!source) {
-          return { notification: { message: 'No copied branch to paste.', type: 'info' } };
+          return { notification: { message: currentTranslator()('store.branch.nothingToPaste'), type: 'info' } };
       }
       const pasted = pasteBranchSnapshot(state.currentNode, source, isSuicideLegal(state.settings.gameRules));
       if (!pasted) {
-          return { notification: { message: 'Cannot paste branch at this position.', type: 'error' } };
+          return { notification: { message: currentTranslator()('store.branch.cannotPaste'), type: 'error' } };
       }
       const history = pushEditHistory(state);
       state.currentNode.children.push(pasted);
@@ -869,6 +869,7 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
       const nodes = countNodes(pasted);
       const copied = countClipboardNodes(source);
       const dropped = copied - nodes;
+      const t = currentTranslator();
       return {
           ...history,
           currentNode: pasted,
@@ -882,11 +883,11 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
           treeVersion: state.treeVersion + 1,
           notification: dropped > 0
               ? {
-                  message: `Pasted ${nodes} of ${copied} nodes — ${dropped === 1 ? '1 move is' : `${dropped} moves are`} not legal here.`,
+                  message: t.plural('store.branch.pastedPart', dropped, { count: dropped, nodes, copied }),
                   type: 'info' as const,
               }
               : {
-                  message: `Pasted branch (${nodes} node${nodes === 1 ? '' : 's'}).`,
+                  message: t.plural('store.branch.pasted', nodes, { count: nodes }),
                   type: 'success' as const,
               },
       };

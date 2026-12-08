@@ -99,8 +99,11 @@ describe('notification copy', () => {
   it('reads a message past a template nested inside it', () => {
     // The subtle half, and the reason this scanner replaced a regex: stopping
     // at the next backtick cuts the paste message at its inner literal and
-    // reports it as unpunctuated when it ends "not legal here."
-    const pasted = messages().find(({ text }) => text.startsWith('Pasted ${nodes}'));
+    // reports it as unpunctuated when it ends "not legal here." (The store's
+    // copy is a catalog key now, so the message is quoted here.)
+    const source = "message: `Pasted ${nodes} of ${copied} nodes — ${dropped === 1 ? '1 move is' : `${dropped} moves are`} not legal here.`,";
+    const open = source.indexOf('`');
+    const pasted = { text: source.slice(open + 1, literalEnd(source, open)) };
 
     expect(pasted?.text).toContain('moves are');
     expect(pasted?.text.trim().endsWith('not legal here.')).toBe(true);

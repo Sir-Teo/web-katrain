@@ -2100,6 +2100,51 @@ export const en = {
     'Framed as a tsumego with {count} stone. The rest of the board is settled, so only this problem decides the game.',
   'store.tsumego.framed.other':
     'Framed as a tsumego with {count} stones. The rest of the board is settled, so only this problem decides the game.',
+  // Branches, variations and pins (slices/editSlice, slices/playSlice).
+  'store.branch.noOthers': 'No other branches on the current line.',
+  'store.branch.pruned.one': 'Kept current line and deleted {count} other branch node.',
+  'store.branch.pruned.other': 'Kept current line and deleted {count} other branch nodes.',
+  'store.branch.selectToCopy': 'Select a move branch to copy.',
+  'store.branch.copied.one': 'Copied branch ({count} node).',
+  'store.branch.copied.other': 'Copied branch ({count} nodes).',
+  'store.branch.nothingToPaste': 'No copied branch to paste.',
+  'store.branch.cannotPaste': 'Cannot paste branch at this position.',
+  'store.branch.pasted.one': 'Pasted branch ({count} node).',
+  'store.branch.pasted.other': 'Pasted branch ({count} nodes).',
+  // {count} is how many of the copied moves are not legal where they were pasted.
+  'store.branch.pastedPart.one': 'Pasted {nodes} of {copied} nodes — {count} move is not legal here.',
+  'store.branch.pastedPart.other': 'Pasted {nodes} of {copied} nodes — {count} moves are not legal here.',
+  'store.branch.numberUnavailable': 'Branch number unavailable.',
+  'store.branch.alreadyMain': 'Current line is already the main branch.',
+  'store.branch.nothingToCollapse': 'No branch to collapse here.',
+  'store.branch.collapsed.one': 'Collapsed {count} move into one branch.',
+  'store.branch.collapsed.other': 'Collapsed {count} moves into one branch.',
+  'store.branch.expanded.one': 'Expanded {count} move.',
+  'store.branch.expanded.other': 'Expanded {count} moves.',
+  'store.branch.noneCollapsed': 'No collapsed branches.',
+  'store.branch.expandedAll': 'Expanded all branches.',
+  'store.variation.nothingToAdd': 'Nothing to add from this variation.',
+  'store.variation.notPlayable': 'That variation is not playable from here.',
+  'store.variation.inTree.one': 'That variation is already in the tree ({count} move).',
+  'store.variation.inTree.other': 'That variation is already in the tree ({count} moves).',
+  'store.variation.added.one': 'Added {count} move from this variation to the tree.',
+  'store.variation.added.other': 'Added {count} moves from this variation to the tree.',
+  'store.variation.selectToReorder': 'Select a variation to reorder.',
+  'store.variation.atEdge': 'Variation is already at that edge.',
+  'store.variation.movedEarlier': 'Moved variation earlier.',
+  'store.variation.movedLater': 'Moved variation later.',
+  'store.pin.needsMove': 'Play or navigate to a move before pinning a line.',
+  'store.pin.already': 'This line is already pinned.',
+  // {label} is the pin's stored name, such as "Move 12 B Q16".
+  'store.pin.pinned': 'Pinned {label}.',
+  'store.pin.missing': 'That pinned line no longer exists in this game.',
+  // Playing (slices/playSlice, utils/superko, slices/shared/aiMoveWork). "Score"
+  // is the button that counts the position (palette.cmd.scorePosition).
+  'store.play.gameOver': 'Both players passed, so the game is over. Choose Score to count the territory.',
+  'store.play.superkoSituational':
+    'Situational superko: that move repeats an earlier position with the same player to move.',
+  'store.play.superkoPositional': 'Positional superko: that move repeats an earlier position.',
+  'store.play.aiToMove': 'The AI is to move. Wait for its reply, or turn the AI opponent off.',
 } as const;
 
 export type MessageKey = keyof typeof en;
