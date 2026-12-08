@@ -224,13 +224,16 @@ describe('NotificationToast', () => {
     }
   });
 
+  it('stylesheet rule: the mobile toast sits 8px in from the top and sides', () => {
+    // happy-dom does not expand `inset`, so the mobile corner is read from the rule.
+    expect(declaredValue('.notification-toast-region', 'inset', '(max-width: 1023px)')).toBe('0.5rem 0.5rem auto');
+  });
+
   it('overlays mobile notifications without resizing the board', () => {
     // Out of flow on every touch layout, so a toast never pushes the board.
     for (const [width, height] of [[390, 844], [768, 1024], [844, 390]]) {
       expect(renderToast(width, height).region().position, `${width}x${height}`).toBe('absolute');
     }
-    // happy-dom does not expand `inset`, so the mobile corner is read from the rule.
-    expect(declaredValue('.notification-toast-region', 'inset', '(max-width: 1023px)')).toBe('0.5rem 0.5rem auto');
 
     // Clear of the analysis command bar when it shows.
     const tablet = renderToast(768, 1024, { commandBarVisible: true });
