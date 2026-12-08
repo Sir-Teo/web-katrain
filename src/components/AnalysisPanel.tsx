@@ -32,6 +32,7 @@ import { areEngineHintsHidden } from '../utils/readFirst';
 import { formatEvalThreshold, getEffectiveEvalThresholds } from '../utils/studentLevel';
 import { getNextMoveQuality, getPlayedMoveQuality } from '../utils/playedMoveQuality';
 import { setTimedNotification } from '../utils/timedNotification';
+import { currentTranslator } from '../i18n/useT';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { formatEngineErrorReport } from '../utils/engineDiagnostics';
 import { getEngineStatusSummary } from '../utils/engineStatusSummary';
@@ -349,7 +350,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     if (nextVisits === liveVisits) return;
 
     updateSettings({ katagoVisits: nextVisits });
-    setTimedNotification(`Live analysis depth: ${nextVisits} visits`, 'info');
+    setTimedNotification(currentTranslator().plural('toast.liveDepth', nextVisits, { count: nextVisits }), 'info');
     if (isAnalysisMode) {
       window.setTimeout(() => {
         void useGameStore.getState().runAnalysis({ force: true, visits: nextVisits });
@@ -367,7 +368,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
       error: engineError,
     }));
     setEngineErrorCopied(ok);
-    setTimedNotification(ok ? 'Copied engine error details.' : 'Could not copy engine error details.', ok ? 'success' : 'error');
+    setTimedNotification(currentTranslator()(ok ? 'toast.engineErrorCopied' : 'toast.engineErrorCopyFailed'), ok ? 'success' : 'error');
   }, [activeBackend, engineError, engineModelLabel, engineStatus, modelUrl, requestedBackend]);
   const overlayToggle = (
     control: AnalysisOverlayControl,

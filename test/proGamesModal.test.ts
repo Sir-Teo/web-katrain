@@ -22,7 +22,7 @@ describe('ProGamesModal responsive detail', () => {
     expect(source).toContain('{shortPlayerName(g.black)} v {shortPlayerName(g.white)}');
     expect(source).toContain("const first = name.trim().split(/\\s+/)[0];");
     // The full names and ranks stay on the chip's title either way.
-    expect(source).toContain('title={`${playerLine(g.black, g.blackRank)} vs ${playerLine(g.white, g.whiteRank)}`}');
+    expect(source).toContain("title={t('proGames.players', { black: playerLine(g.black, g.blackRank), white: playerLine(g.white, g.whiteRank) })}");
   });
 
   it('uses the final board as a compact thumbnail on narrow screens', () => {

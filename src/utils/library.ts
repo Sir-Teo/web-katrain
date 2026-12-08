@@ -7,7 +7,7 @@ import { countSgfGames, countSgfMoves, sgfTrailingGames, splitSgfGames } from '.
 import { expandSgfPointList } from './sgf';
 import { getIndexedDB, getLocalStorage, readLocalStorage, removeLocalStorage, writeLocalStorage } from './storage';
 import { toSearchTerms } from './searchTerms';
-import { translatePlural } from '../i18n/translate';
+import { translate, translatePlural } from '../i18n/translate';
 import type { AppLocaleId } from '../types';
 
 type LibraryBase = {
@@ -274,9 +274,9 @@ export const getLibraryFolderOptions = (items: readonly LibraryItem[]): LibraryF
 
 // Backups can contain arbitrarily deep folders. Keep indentation bounded while
 // retaining the destination name and its exact nesting level.
-export const formatLibraryFolderOptionLabel = (option: LibraryFolderOption): string => {
+export const formatLibraryFolderOptionLabel = (option: LibraryFolderOption, locale: AppLocaleId = 'en'): string => {
   return option.depth > 4
-    ? `… ${option.name} (level ${option.depth + 1})`
+    ? translate(locale, 'library.folderLevel', { name: option.name, level: option.depth + 1 })
     : `${'-- '.repeat(option.depth)}${option.name}`;
 };
 
@@ -391,11 +391,13 @@ export const formatRecentLibraryFileDetail = (
 export const getLibraryFileMoveSortCount = (item: LibraryFile): number =>
   item.moveCount > 0 ? item.moveCount : item.metadata.setupStoneCount ?? 0;
 
-export const getLibraryFileMoveSummary = (item: LibraryFile): string => {
-  if (item.moveCount > 0) return `${item.moveCount} move${item.moveCount === 1 ? '' : 's'}`;
+export const getLibraryFileMoveSummary = (item: LibraryFile, locale: AppLocaleId = 'en'): string => {
   const setupStoneCount = item.metadata.setupStoneCount ?? 0;
-  if (setupStoneCount > 0) return `${setupStoneCount} setup stone${setupStoneCount === 1 ? '' : 's'}`;
-  return '0 moves';
+  if (item.moveCount <= 0 && setupStoneCount > 0) {
+    return translatePlural(locale, 'library.setupStones', setupStoneCount, { count: setupStoneCount });
+  }
+  const moves = Math.max(0, item.moveCount);
+  return translatePlural(locale, 'library.moves', moves, { count: moves });
 };
 
 /**

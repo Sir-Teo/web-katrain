@@ -21,12 +21,12 @@ describe('a saved game keeps its actions on a touch screen', () => {
   it('carries star and tags in the menu, as the strip does', () => {
     expect(panel).toContain('onClick={() => runContextAction(() => handleToggleFavorite(contextMenuItem))}');
     expect(panel).toContain('onClick={() => runContextAction(() => handleEditTags(contextMenuItem))}');
-    expect(panel).toContain('<FaTag size={12} /> Edit tags');
+    expect(panel).toContain("<FaTag size={12} /> {t('library.menu.editTags')}");
   });
 
   it('advertises the menu with the same button a folder row has', () => {
     // A long press is the only other way in, and nothing announces it.
-    expect(panel).toContain('const moreFileActionsLabel = `More actions for ${item.name}`;');
+    expect(panel).toContain("const moreFileActionsLabel = t('library.row.more', named);");
     expect(panel).toContain('onClick={(event) => openButtonContextMenu(event, item)}');
     expect(panel).toContain('aria-label={moreFileActionsLabel}');
 

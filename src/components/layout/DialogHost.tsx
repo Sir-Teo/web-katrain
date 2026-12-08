@@ -31,6 +31,7 @@ import {
 } from './dialogChunks';
 import { closeDialog, openDialog, useDialogStore, type DialogEntry, type DialogPropsById } from '../../store/dialogStore';
 import { useGameStore } from '../../store/gameStore';
+import { useT } from '../../i18n/useT';
 import { isStaleBuildError } from '../../utils/errorReporting';
 import { normalizeBoardSize } from '../../utils/boardSize';
 import type { FirstRunChoice } from '../../utils/firstRun';
@@ -91,6 +92,7 @@ export interface DialogHostActions {
  */
 export const DialogHost: React.FC<{ actions: DialogHostActions }> = ({ actions }) => {
   const stack = useDialogStore((state) => state.stack);
+  const t = useT();
   const { toast } = actions;
   if (stack.length === 0) return null;
   const reportLoadFailure = (error: unknown) => {
@@ -98,9 +100,7 @@ export const DialogHost: React.FC<{ actions: DialogHostActions }> = ({ actions }
     // A deploy is news, not a fault; only a genuine load failure is an error.
     const stale = isStaleBuildError(message);
     toast(
-      stale
-        ? 'Web KaTrain has been updated. Reload to open this.'
-        : 'That panel could not be opened. Reload to try again.',
+      stale ? t('dialog.updated') : t('dialog.loadFailed'),
       stale ? 'info' : 'error'
     );
   };
@@ -125,6 +125,7 @@ export const DialogHost: React.FC<{ actions: DialogHostActions }> = ({ actions }
 
 /** One open dialog, drawn from its stack entry. Exported for its tests. */
 export const DialogView: React.FC<{ entry: DialogEntry; actions: DialogHostActions }> = ({ entry, actions }) => {
+  const t = useT();
   switch (entry.id) {
     case 'settings':
       return (
@@ -187,7 +188,7 @@ export const DialogView: React.FC<{ entry: DialogEntry; actions: DialogHostActio
           returnFocus={entry.props.returnFocus ?? null}
           onSelectNode={(node: GameNode) => {
             if (useGameStore.getState().isInsertMode) {
-              actions.toast('Finish inserting before navigating.', 'error');
+              actions.toast(t('toast.finishInserting'), 'error');
               return;
             }
             useGameStore.getState().jumpToNode(node);

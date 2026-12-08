@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { en } from '../src/i18n/messages/en';
 
 const collectTsxFiles = (dir: string): string[] => {
   const files: string[] = [];
@@ -15,8 +16,11 @@ const collectTsxFiles = (dir: string): string[] => {
 };
 
 const BUTTON = /<button\b[\s\S]*?(?:\/>|>[\s\S]*?<\/button>)/g;
-const TITLE = /\btitle="([^"]*)"/;
-const ARIA_LABEL = /\baria-label="([^"]*)"/;
+// A literal, or a catalog key read through `t` -- checked in its English text.
+const TITLE = /\btitle=(?:"([^"]*)"|\{t\('([\w.]+)'\)\})/;
+const ARIA_LABEL = /\baria-label=(?:"([^"]*)"|\{t\('([\w.]+)'\)\})/;
+const text = (match: RegExpExecArray): string =>
+  match[1] ?? (en as Record<string, string>)[match[2]!] ?? match[2]!;
 
 const words = (value: string): string[] =>
   value.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(' ').filter(Boolean);
@@ -48,8 +52,8 @@ const iconOnlyButtons = (): Button[] =>
       return [{
         path,
         line: source.slice(0, match.index).split('\n').length,
-        title: title[1]!,
-        label: label[1]!,
+        title: text(title),
+        label: text(label),
       }];
     });
   });

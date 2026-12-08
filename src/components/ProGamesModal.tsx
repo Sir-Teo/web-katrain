@@ -6,6 +6,7 @@ import { StaticBoard } from './StaticBoard';
 import { PRO_GAMES, buildFinalBoard, filterProGames, type ProGameMeta } from '../utils/proGames';
 import { tagsFromResult, narrativeTagToneClass } from '../utils/narrativeTags';
 import { MAX_SEARCH_QUERY_LENGTH } from '../utils/searchTerms';
+import { useT } from '../i18n/useT';
 
 interface ProGamesModalProps {
   onClose: () => void;
@@ -32,6 +33,7 @@ const shortPlayerName = (name: string): string => {
 
 export const ProGamesModal: React.FC<ProGamesModalProps> = ({ onClose, onLoadGame }) => {
   useEscapeToClose(onClose);
+  const t = useT();
   // The search field takes focus with autoFocus; focusing the container ran
   // after it and took focus back, so typed text went nowhere.
   const dialogRef = useInitialDialogFocus<HTMLDivElement>(true, { focusContainer: false });
@@ -77,13 +79,13 @@ export const ProGamesModal: React.FC<ProGamesModalProps> = ({ onClose, onLoadGam
       >
         <div className="pro-games-header ui-bar flex items-center justify-between border-b border-[var(--ui-border)] px-4 py-3">
           <h2 id="pro-games-title" className="text-lg font-semibold text-[var(--ui-text)]">
-            Pro Game Library
+            {t('proGames.title')}
           </h2>
           <button
             type="button"
             onClick={onClose}
             className="ui-control grid place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
-            aria-label="Close pro game library"
+            aria-label={t('proGames.close')}
           >
             <FaTimes aria-hidden="true" />
           </button>
@@ -105,8 +107,8 @@ export const ProGamesModal: React.FC<ProGamesModalProps> = ({ onClose, onLoadGam
                     autoComplete="off"
                     spellCheck={false}
                     onChange={(e) => setQuery(e.target.value)}
-                    aria-label="Search pro games"
-                    placeholder="Search by player, event, date…"
+                    aria-label={t('proGames.search')}
+                    placeholder={t('proGames.searchPlaceholder')}
                     className="min-h-11 w-full rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] py-2 pl-9 pr-3 text-sm text-[var(--ui-text)] desktop-shell:min-h-0"
                     autoFocus
                   />
@@ -115,14 +117,14 @@ export const ProGamesModal: React.FC<ProGamesModalProps> = ({ onClose, onLoadGam
                   type="button"
                   onClick={surpriseMe}
                   className="inline-flex min-h-11 min-w-11 shrink-0 items-center gap-2 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)] desktop-shell:min-h-0 desktop-shell:min-w-0"
-                  title="Jump to a random pro game"
+                  title={t('proGames.random')}
                 >
-                  <FaDice aria-hidden="true" /> <span className="hidden sm:inline">Surprise me</span>
+                  <FaDice aria-hidden="true" /> <span className="hidden sm:inline">{t('proGames.surprise')}</span>
                 </button>
               </div>
               {FEATURED_PRO_GAMES.length > 0 && !query && (
-                <div className="pro-games-featured flex flex-nowrap items-center gap-1.5 overflow-x-auto lg:flex-wrap lg:overflow-visible" aria-label="Featured games">
-                  <span className="text-[0.625rem] font-semibold uppercase tracking-wide text-[var(--ui-text-faint)]">Featured</span>
+                <div className="pro-games-featured flex flex-nowrap items-center gap-1.5 overflow-x-auto lg:flex-wrap lg:overflow-visible" aria-label={t('proGames.featuredLabel')}>
+                  <span className="text-[0.625rem] font-semibold uppercase tracking-wide text-[var(--ui-text-faint)]">{t('proGames.featured')}</span>
                   {FEATURED_PRO_GAMES.map((g) => (
                     <button
                       key={g.id}
@@ -142,7 +144,7 @@ export const ProGamesModal: React.FC<ProGamesModalProps> = ({ onClose, onLoadGam
                           ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft,var(--ui-surface-2))] text-[var(--ui-text)]'
                           : 'border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]',
                       ].join(' ')}
-                      title={`${playerLine(g.black, g.blackRank)} vs ${playerLine(g.white, g.whiteRank)}`}
+                      title={t('proGames.players', { black: playerLine(g.black, g.blackRank), white: playerLine(g.white, g.whiteRank) })}
                     >
                       {shortPlayerName(g.black)} v {shortPlayerName(g.white)}
                     </button>
@@ -152,7 +154,7 @@ export const ProGamesModal: React.FC<ProGamesModalProps> = ({ onClose, onLoadGam
             </div>
             <ul className="pro-games-results min-h-0 flex-1 overflow-y-auto">
               {filtered.length === 0 && (
-                <li className="wrap-anywhere p-4 text-sm text-[var(--ui-text-muted)]" data-search-empty="true">No games match “{query}”.</li>
+                <li className="wrap-anywhere p-4 text-sm text-[var(--ui-text-muted)]" data-search-empty="true">{t('proGames.noMatch', { query })}</li>
               )}
               {filtered.map((g) => {
                 const active = selected?.id === g.id;
@@ -167,13 +169,13 @@ export const ProGamesModal: React.FC<ProGamesModalProps> = ({ onClose, onLoadGam
                       }`}
                     >
                       <div className="font-semibold text-[var(--ui-text)]">
-                        {playerLine(g.black, g.blackRank)} vs {playerLine(g.white, g.whiteRank)}
+                        {t('proGames.players', { black: playerLine(g.black, g.blackRank), white: playerLine(g.white, g.whiteRank) })}
                       </div>
                       <div className="text-xs text-[var(--ui-text-muted)]">
                         {[g.event, g.date, g.result].filter(Boolean).join(' · ')}
                       </div>
                       {(() => {
-                        const tags = tagsFromResult(g.result);
+                        const tags = tagsFromResult(g.result, t.locale);
                         if (tags.length === 0) return null;
                         return (
                           <div className="mt-1 flex flex-wrap gap-1">
@@ -202,21 +204,21 @@ export const ProGamesModal: React.FC<ProGamesModalProps> = ({ onClose, onLoadGam
               <>
                 <div className="pro-games-preview mx-auto w-full max-w-[280px]">
                   {preview ? (
-                    <StaticBoard board={preview.board} ariaLabel="Final position preview" maxPx={280} />
+                    <StaticBoard board={preview.board} ariaLabel={t('proGames.preview')} maxPx={280} />
                   ) : (
                     <div className="aspect-square w-full rounded bg-[var(--ui-surface-2)]" />
                   )}
                 </div>
                 <div className="pro-games-metadata mt-3 space-y-1 text-sm">
                   <div className="font-semibold text-[var(--ui-text)]">
-                    {playerLine(selected.black, selected.blackRank)} vs {playerLine(selected.white, selected.whiteRank)}
+                    {t('proGames.players', { black: playerLine(selected.black, selected.blackRank), white: playerLine(selected.white, selected.whiteRank) })}
                   </div>
                   {selected.event && <div className="text-[var(--ui-text-muted)]">{selected.event}</div>}
                   <div className="flex flex-wrap gap-x-4 text-xs text-[var(--ui-text-muted)]">
                     {selected.date && <span>{selected.date}</span>}
-                    {selected.result && <span>Result: {selected.result}</span>}
+                    {selected.result && <span>{t('proGames.result', { result: selected.result })}</span>}
                     <span>{selected.boardSize}×{selected.boardSize}</span>
-                    {preview && <span>{preview.moveCount} moves</span>}
+                    {preview && <span>{t.plural('proGames.moves', preview.moveCount, { count: preview.moveCount })}</span>}
                     <span>{selected.source}</span>
                   </div>
                 </div>
@@ -225,7 +227,7 @@ export const ProGamesModal: React.FC<ProGamesModalProps> = ({ onClose, onLoadGam
                   onClick={() => void onLoadGame(selected.sgf, selected.name)}
                   className="pro-games-load mt-4 min-h-11 rounded-lg border border-[var(--ui-accent)] bg-[var(--ui-accent-soft,var(--ui-surface-2))] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
                 >
-                  <span className="inline-flex items-center gap-2"><FaDownload aria-hidden="true" /> Load &amp; study this game</span>
+                  <span className="inline-flex items-center gap-2"><FaDownload aria-hidden="true" /> {t('proGames.load')}</span>
                 </button>
                 {selected.editorial && (
                   <p
@@ -237,7 +239,7 @@ export const ProGamesModal: React.FC<ProGamesModalProps> = ({ onClose, onLoadGam
                 )}
               </>
             ) : (
-              <div className="grid flex-1 place-items-center text-sm text-[var(--ui-text-muted)]">Select a game</div>
+              <div className="grid flex-1 place-items-center text-sm text-[var(--ui-text-muted)]">{t('proGames.select')}</div>
             )}
           </div>
         </div>

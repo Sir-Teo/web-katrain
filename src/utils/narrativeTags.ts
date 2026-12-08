@@ -1,4 +1,5 @@
-import type { Player } from '../types';
+import { translate, translatePlural } from '../i18n/translate';
+import type { AppLocaleId, Player } from '../types';
 
 // Chips summarizing how a game ended (resignation, time, a close or lopsided
 // margin), read from the SGF result alone so library and pro-game cards can
@@ -50,23 +51,25 @@ const BLOWOUT_MARGIN = 25;
 const CLOSE_MARGIN = 2;
 
 /** Metadata-only tags derivable from the SGF result string alone. */
-export function tagsFromResult(re?: string | null): NarrativeTag[] {
+export function tagsFromResult(re?: string | null, locale: AppLocaleId = 'en'): NarrativeTag[] {
   const parsed = parseResultString(re);
   const tags: NarrativeTag[] = [];
+  const tag = (id: string, label: string, title: string) => tags.push({ id, label, tone: 'neutral', title });
   if (parsed.winner === 'draw') {
-    tags.push({ id: 'draw', label: 'Draw', tone: 'neutral', title: 'The game was a draw (jigo).' });
+    tag('draw', translate(locale, 'resultTag.draw'), translate(locale, 'resultTag.draw.title'));
     return tags;
   }
   if (parsed.margin != null) {
-    if (parsed.margin >= BLOWOUT_MARGIN) {
-      tags.push({ id: 'blowout', label: 'Blowout', tone: 'neutral', title: `Decided by ${parsed.margin} points.` });
-    } else if (parsed.margin <= CLOSE_MARGIN) {
-      tags.push({ id: 'close', label: 'Close', tone: 'neutral', title: `Decided by only ${parsed.margin} points.` });
+    const count = parsed.margin;
+    if (count >= BLOWOUT_MARGIN) {
+      tag('blowout', translate(locale, 'resultTag.blowout'), translatePlural(locale, 'resultTag.blowout.title', count, { count }));
+    } else if (count <= CLOSE_MARGIN) {
+      tag('close', translate(locale, 'resultTag.close'), translatePlural(locale, 'resultTag.close.title', count, { count }));
     }
   } else if (parsed.byResign) {
-    tags.push({ id: 'resign', label: 'Resignation', tone: 'neutral', title: 'The game ended by resignation.' });
+    tag('resign', translate(locale, 'resultTag.resign'), translate(locale, 'resultTag.resign.title'));
   } else if (parsed.byTime) {
-    tags.push({ id: 'time', label: 'Time', tone: 'neutral', title: 'The game was decided on time.' });
+    tag('time', translate(locale, 'resultTag.time'), translate(locale, 'resultTag.time.title'));
   }
   return tags;
 }

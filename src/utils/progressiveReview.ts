@@ -57,6 +57,44 @@ export function reviewPassBudget(
 }
 
 /**
+ * How many positions the pass searches side by side on WASM and the CPU. The
+ * searches stay one leaf at a time each; their network calls go out as one
+ * batch, which WASM evaluates at well under the cost of the same positions
+ * one by one (engine/katago/searchGroup.ts, docs/engine.md).
+ */
+export const REVIEW_PASS_GROUP_SIZE = 8;
+
+/**
+ * The pass's group size for this engine: 1 (one position at a time) where it
+ * is fast, since a GPU already batches each search's own leaves, and for Local
+ * KataGo, which searches in parallel itself.
+ */
+export function reviewPassGroupSize(engine: ReviewEngineContext): number {
+  return isFastEngine(engine) ? 1 : REVIEW_PASS_GROUP_SIZE;
+}
+
+/**
+ * Positions in the order a search group takes them: `size` stretches of the
+ * line, one per search, and each step the next position of every stretch.
+ * Each stretch is in line order, so its searches can carry the tree from one
+ * position to the next, as one search walking the whole line does.
+ */
+export function searchGroupSteps<T>(items: readonly T[], size: number): T[][] {
+  const stretches = Math.max(1, Math.min(Math.floor(size) || 1, items.length));
+  const length = Math.ceil(items.length / stretches);
+  const steps: T[][] = [];
+  for (let step = 0; step < length; step++) {
+    const group: T[] = [];
+    for (let stretch = 0; stretch < stretches; stretch++) {
+      const index = stretch * length + step;
+      if (index < items.length) group.push(items[index]!);
+    }
+    steps.push(group);
+  }
+  return steps;
+}
+
+/**
  * A position searched at least this deep (or as deep as the Visits setting,
  * when that is lower) already counts as a key-move search: a KaTrain SGF's
  * stored analysis, a second "Review game", or a long look in live analysis.

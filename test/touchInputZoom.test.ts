@@ -43,6 +43,6 @@ describe('the library search field', () => {
     // only text an empty field has.
     expect(panel).toContain("query ? 'pr-9' : 'pr-2',");
     expect(panel).toContain('{query && (');
-    expect(panel).toContain('aria-label="Clear library search"');
+    expect(panel).toContain("aria-label={t('library.clearSearch')}");
   });
 });

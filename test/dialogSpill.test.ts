@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { en } from '../src/i18n/messages/en';
 
 const sweep = readFileSync('scripts/check-viewports.mjs', 'utf8');
 const help = readFileSync('src/components/KeyboardHelpModal.tsx', 'utf8');
@@ -28,7 +29,8 @@ describe('the help rows can wrap when a chip does not fit', () => {
   });
 
   it('still has a phrase long enough to need it', () => {
-    expect(help).toContain("control: 'Middle-click a candidate'");
+    expect(help).toContain("control: 'keys.pointer.middleClick'");
+    expect(en['keys.pointer.middleClick']).toBe('Middle-click a candidate');
   });
 });
 

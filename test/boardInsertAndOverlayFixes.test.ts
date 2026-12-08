@@ -38,6 +38,6 @@ describe('board input while inserting or selecting a region', () => {
 
   it('refuses the mistake keys mid-insert', () => {
     const shortcuts = readFileSync('src/hooks/useKeyboardShortcuts.ts', 'utf8');
-    expect(shortcuts).toMatch(/matches\('prev-mistake'\)\) \{\s*e\.preventDefault\(\);[\s\S]{0,200}if \(isInsertMode\) \{\s*toast\('Finish inserting before navigating\.', 'error'\);/);
+    expect(shortcuts).toMatch(/matches\('prev-mistake'\)\) \{\s*e\.preventDefault\(\);[\s\S]{0,200}if \(isInsertMode\) \{\s*toast\(t\('toast\.finishInserting'\), 'error'\);/);
   });
 });

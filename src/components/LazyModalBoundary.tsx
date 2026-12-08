@@ -1,4 +1,5 @@
 import React from 'react';
+import { useT } from '../i18n/useT';
 
 interface LazyModalBoundaryProps {
   onError: (error: unknown) => void;
@@ -63,16 +64,19 @@ export class LazyModalBoundary extends React.Component<LazyModalBoundaryProps, L
  * resolves within the same commit and React never shows a fallback, so
  * reopening a dialog is untouched by this.
  */
-export const LazyModalFallback: React.FC = () => (
-  <div
-    data-lazy-modal-loading="true"
-    className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-3 mobile-safe-inset mobile-safe-area-bottom"
-  >
+export const LazyModalFallback: React.FC = () => {
+  const t = useT();
+  return (
     <div
-      role="status"
-      className="ui-panel rounded-lg border shadow-xl px-6 py-4 text-sm text-[var(--ui-text-muted)]"
+      data-lazy-modal-loading="true"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-3 mobile-safe-inset mobile-safe-area-bottom"
     >
-      Opening…
+      <div
+        role="status"
+        className="ui-panel rounded-lg border shadow-xl px-6 py-4 text-sm text-[var(--ui-text-muted)]"
+      >
+        {t('dialog.opening')}
+      </div>
     </div>
-  </div>
-);
+  );
+};

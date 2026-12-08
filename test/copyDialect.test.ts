@@ -18,7 +18,7 @@ const collectSourceFiles = (dir: string): string[] => {
 const stripComments = (source: string): string =>
   source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
-const STRING_LITERAL = /'([^'\\\n]{4,})'|"([^"\\\n]{4,})"|`([^`\\]{4,})`/g;
+const STRING_LITERAL = /'([^'\\\n]{4,})'|"([^"\\\n]{4,})"|`([^`\\\n]{4,})`/g;
 
 // Only literals containing a space: a lone identifier is a key or a class name,
 // never a sentence someone reads.

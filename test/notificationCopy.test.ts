@@ -76,7 +76,8 @@ const endsInValue = (text: string): boolean => /\$\{[^{}]*\}$/.test(text.trim())
 
 describe('notification copy', () => {
   it('finds the messages it is checking', () => {
-    expect(messages().length).toBeGreaterThanOrEqual(120);
+    // Most of the rest are catalog keys now (src/i18n/messages/en.ts).
+    expect(messages().length).toBeGreaterThanOrEqual(60);
   });
 
   it('ends every message it can see the end of', () => {

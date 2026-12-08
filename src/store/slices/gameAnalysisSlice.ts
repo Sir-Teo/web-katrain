@@ -11,7 +11,13 @@ import type { KataGoAnalysisPayload } from '../../engine/katago/types';
 import { ENGINE_MAX_TIME_MS } from '../../engine/katago/limits';
 import { clampAnalysisVisits } from '../../utils/visitPresets';
 import { gameNodeAnalyzeArgs } from '../../utils/gameNodeSearch';
-import { reviewKeyMoveBudget, reviewPassBudget, type GameReviewPhase } from '../../utils/progressiveReview';
+import {
+  reviewKeyMoveBudget,
+  reviewPassBudget,
+  reviewPassGroupSize,
+  searchGroupSteps,
+  type GameReviewPhase,
+} from '../../utils/progressiveReview';
 import { getEffectiveEvalThresholds } from '../../utils/studentLevel';
 import { analysisQueue } from '../../utils/analysisQueue';
 import { getCurrentLineNodes } from '../../utils/branchNavigation';
@@ -90,6 +96,34 @@ const searchGameNode = (
 };
 
 /**
+ * Searches `nodes` as one queue job, side by side in a search group
+ * (engine/katago/searchGroup.ts), or the one node alone as searchGameNode
+ * does. An engine without groups (Local KataGo) takes them one by one.
+ */
+const searchGameNodes = async (
+  s: GameStore,
+  nodes: readonly GameNode[],
+  opts: { id: string; label: string; kind: string; priority: number; visits: number; maxTimeMs: number }
+): Promise<KataGoAnalysisPayload[]> => {
+  const first = nodes[0]!;
+  if (nodes.length === 1) return [await searchGameNode(s, first, { ...opts, id: `${opts.id}:${first.id}` })];
+  const entries = nodes.map((node) => gameNodeAnalyzeArgs(s.settings, s.rootNode.gameState.board, node, opts));
+  return analysisQueue.enqueue<KataGoAnalysisPayload[]>({
+    id: `${opts.id}:${first.id}+${nodes.length - 1}`,
+    label: opts.label,
+    group: 'game-analysis',
+    priority: opts.priority,
+    run: async (ctx) => {
+      const client = getKataGoEngineClient();
+      if (client.analyzeGroup) return client.analyzeGroup({ entries, signal: ctx.signal, analysisGroup: 'background' });
+      const analyses: KataGoAnalysisPayload[] = [];
+      for (const entry of entries) analyses.push(await client.analyze({ ...entry, signal: ctx.signal }));
+      return analyses;
+    },
+  });
+};
+
+/**
  * How often a game-analysis run redraws the app with what it has found. Each
  * redraw re-renders everything that reads the tree, on the thread that also
  * has to receive the engine's next answer: at 120 ms "Review game" spent
@@ -100,7 +134,9 @@ const GAME_SEARCH_UI_UPDATE_MS = 1000;
 
 /**
  * Searches `nodes` in order for a game-analysis run, skipping those
- * `satisfied` already covers, and keeps the run's progress up to date.
+ * `satisfied` already covers, and keeps the run's progress up to date. With a
+ * `groupSize` above 1 it searches that many side by side (utils/progressiveReview,
+ * searchGroupSteps), each search walking its own stretch of the line.
  *
  * A node whose job was preempted by the user's own live analysis is retried,
  * not skipped: skipping left holes in the graph at exactly the moves they
@@ -119,6 +155,7 @@ const runGamePositionSearches = async (
     kind: string;
     label: string;
     priority: number;
+    groupSize?: number;
     onStored?: (node: GameNode, analysis: KataGoAnalysisPayload) => void;
   }
 ): Promise<{ done: number; failed: number; lastFailure: string | null } | null> => {
@@ -138,16 +175,20 @@ const runGamePositionSearches = async (
     return true;
   };
 
-  for (let index = 0; index < nodes.length; index++) {
-    const node = nodes[index]!;
+  const steps = searchGroupSteps(nodes, args.groupSize ?? 1);
+  for (let index = 0; index < steps.length; index++) {
+    const step = steps[index]!;
     if (!ownsRun()) return null;
-    if (!args.satisfied(node)) {
+    const searched = step.filter((node) => !args.satisfied(node));
+    // Searched again in this step: preempted, or edited while in flight.
+    let again: GameNode[] = [];
+    if (searched.length > 0) {
       try {
         const s = get();
         const rules = s.settings.gameRules;
-        const positionKey = nodeAnalysisPositionKey(node, rules);
-        const analysis = await searchGameNode(s, node, {
-          id: `${args.kind}:${token}:${node.id}`,
+        const positionKeys = searched.map((node) => nodeAnalysisPositionKey(node, rules));
+        const analyses = await searchGameNodes(s, searched, {
+          id: `${args.kind}:${token}`,
           label: args.label,
           kind: args.kind,
           priority: args.priority,
@@ -160,39 +201,46 @@ const runGamePositionSearches = async (
           set({ engineBackend: engineInfo.backend, engineModelName: engineInfo.modelName, engineBackendNote: engineInfo.backendNote });
           metaSynced = true;
         }
-        // A setup edit while this was in flight changed the position: storing
-        // the old one's result would mark the new one analysed.
-        if (nodeAnalysisPositionKey(node, rules) !== positionKey) {
-          if (retry(node)) {
-            index -= 1;
-            continue;
+        searched.forEach((node, i) => {
+          // A setup edit while this was in flight changed the position: storing
+          // the old one's result would mark the new one analysed.
+          if (nodeAnalysisPositionKey(node, rules) !== positionKeys[i]) {
+            if (retry(node)) {
+              again.push(node);
+              return;
+            }
+            failed++;
+            lastFailure = 'The position kept changing during analysis.';
+            return;
           }
-          throw new Error('The position kept changing during analysis.');
-        }
-        storeGameNodeAnalysis(node, analysis, budget.visits);
-        queuePersistedEvaluation(get(), node, budget.visits);
-        args.onStored?.(node, analysis);
+          storeGameNodeAnalysis(node, analyses[i]!, budget.visits);
+          queuePersistedEvaluation(get(), node, budget.visits);
+          args.onStored?.(node, analyses[i]!);
+        });
       } catch (err) {
         if (isAnalysisCanceled(err)) {
           // Queue-level preemption (e.g. live analysis while the user
           // navigates) aborts the active job without bumping the token.
           if (!ownsRun()) return null;
-          if (retry(node)) {
-            await sleep(25);
-            index -= 1;
-            continue;
+          again = searched.filter(retry);
+          if (again.length < searched.length) {
+            // Out of retries: reported, not silently skipped.
+            failed += searched.length - again.length;
+            lastFailure = 'Interrupted repeatedly by other analysis.';
           }
-          // Out of retries: reported, not silently skipped.
-          failed++;
-          lastFailure = 'Interrupted repeatedly by other analysis.';
+          if (again.length > 0) await sleep(25);
         } else {
-          failed++;
+          failed += searched.length;
           lastFailure = errorMessage(err);
         }
       }
     }
     if (!ownsRun()) return null;
-    done++;
+    done += step.length - again.length;
+    if (again.length > 0) {
+      steps[index] = again;
+      index -= 1;
+    }
     const now = getAnimationNow();
     if (now - lastUiUpdate > GAME_SEARCH_UI_UPDATE_MS || done === total) {
       set((s) => ({
@@ -522,6 +570,7 @@ export const createGameAnalysisSlice: StateCreator<GameStore, [], [], GameAnalys
         kind: 'review-pass',
         label: 'Review game: first pass',
         priority: ANALYSIS_QUEUE_PRIORITY.fastGame,
+        groupSize: reviewPassGroupSize(reviewEngineOf(get())),
       });
       if (!pass || token !== runTokens.gameAnalysis) return;
 

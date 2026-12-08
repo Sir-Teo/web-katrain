@@ -44,6 +44,15 @@ export function useT(): Translator {
 }
 
 /**
+ * The translator for the stored locale as it is now, for text made outside a
+ * render: a toast raised from an event handler or a store. English until the
+ * catalog has loaded, as `useT` is.
+ */
+export function currentTranslator(): Translator {
+  return createTranslator(resolveRenderedLocale(readStoredLocale()));
+}
+
+/**
  * Starts the stored locale's catalog downloading before the first render, so
  * a returning reader's language usually arrives with the app rather than a
  * frame after it. Never waited on: English renders meanwhile.

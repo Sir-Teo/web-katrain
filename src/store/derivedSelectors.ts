@@ -1,6 +1,7 @@
 import { shallow } from 'zustand/shallow';
 import { useGameStore } from './gameStore';
 import type { GameNode } from '../types';
+import { computeNodePointsLost } from '../utils/nodeAnalysis';
 import {
   getActiveChild,
   getBranchInfo,
@@ -35,19 +36,7 @@ type StoreState = ReturnType<typeof useGameStore.getState>;
 
 /** What the move into this node cost its player, from the two evaluations. */
 export function computePointsLost(currentNode: GameNode): number | null {
-  const move = currentNode.move;
-  const parent = currentNode.parent;
-  if (!move || !parent) return null;
-
-  const parentScore = parent.analysis?.rootScoreLead;
-  const childScore = currentNode.analysis?.rootScoreLead;
-  if (typeof parentScore === 'number' && typeof childScore === 'number') {
-    const sign = move.player === 'black' ? 1 : -1;
-    return sign * (parentScore - childScore);
-  }
-
-  const candidate = parent.analysis?.moves.find((m) => m.x === move.x && m.y === move.y);
-  return candidate?.pointsLost ?? null;
+  return computeNodePointsLost(currentNode);
 }
 
 export interface LiveEvaluation {

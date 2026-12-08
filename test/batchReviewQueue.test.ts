@@ -17,6 +17,7 @@ import {
   type BatchReviewJob,
 } from '../src/utils/batchReviewQueue';
 import { createFakeIdb, mapStorage } from './helpers/fakeIndexedDb';
+import { loadLocaleCatalog } from '../src/i18n/translate';
 
 const NOW = Date.UTC(2026, 11, 6, 12);
 
@@ -144,6 +145,21 @@ describe('batch review wording', () => {
     expect(describeBatchJob(job('a', { status: 'failed', error: 'Engine error' }))).toBe('Failed: Engine error');
     expect(batchJobFraction(job('a', { status: 'failed' }))).toBe(0);
     expect(describeBatchJob(job('a', { status: 'canceled' }))).toBe('Canceled');
+  });
+
+  it('words the status line and the rows in the reader’s language', async () => {
+    await Promise.all([loadLocaleCatalog('zh'), loadLocaleCatalog('ko')]);
+    const queued = [job('a', { positions: 10 })];
+    const line = (locale: 'zh' | 'ko', extra: Partial<Parameters<typeof describeBatchQueue>[0]> = {}) =>
+      describeBatchQueue({ jobs: queued, paused: false, hold: null, waitingForEngine: false, otherTab: false, error: null, rates, ...extra }, locale);
+
+    // Chinese runs its sentences together; Korean keeps the space.
+    expect(line('zh', { paused: true })).toMatch(/^已暂停。还剩 1 局，约 \d+ 分钟。$/);
+    expect(line('ko', { hold: 'battery' })).toMatch(/^배터리가 부족하고 충전 중이 아닌 동안 일시 중지합니다\. 1판 남음, 약 \d+분\.$/);
+    expect(formatBatchEta(0, 'zh')).toBe('即将完成');
+    expect(formatBatchEta(90 * 60_000, 'ko')).toBe('약 1.5시간');
+    expect(describeBatchJob(job('a', { status: 'running', phase: 'pass', done: 25, total: 50 }), 'zh')).toBe('第一轮：25/50 个局面');
+    expect(describeBatchJob(job('a', { status: 'done', puzzles: 3 }), 'ko')).toBe('복기 완료, 새 문제 3개');
   });
 });
 

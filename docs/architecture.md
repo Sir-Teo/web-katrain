@@ -42,7 +42,8 @@ win probability and `rootScoreLead` Black's lead.
 ## Engine boundary
 
 `src/engine/katago/client.ts` owns the worker and exposes `init`, `analyze`
-(MCTS) and `evaluate` / `evaluateBatch` (value-only). Messages, defined in
+(MCTS), `analyzeGroup` (several searches side by side, their network calls
+batched together) and `evaluate` / `evaluateBatch` (value-only). Messages, defined in
 `types.ts`, are plain serializable objects. The worker serializes requests;
 newer interactive work supersedes older, and background work is tracked by
 group. With Local KataGo chosen, the same interface is served by
