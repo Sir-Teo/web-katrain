@@ -23,8 +23,9 @@ describe('the desktop Study menu', () => {
     expect(items.map((item) => item.label)).toEqual([
       'Learn Go', 'Score quiz', 'Drill mistakes', 'Practice', 'Batch review', 'Progress', 'Guess the move', 'Problem practice', 'Rank ladder', 'Pro game library',
     ]);
+    // The drawer lists the same items, built by the same function.
     const drawer = readFileSync('src/components/layout/MenuDrawer.tsx', 'utf8');
-    for (const { label } of items) expect(drawer).toContain(`/> ${label}`);
+    expect(drawer).toContain('buildStudyMenuItems(');
     const practice = items.find((item) => item.id === 'practice');
     expect(practice?.badge).toBe('3 due');
     expect(practice?.ariaLabel).toContain('3');

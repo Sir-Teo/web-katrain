@@ -1,5 +1,6 @@
 import { readLocalStorage, writeLocalStorage } from './storage';
-import type { EditTool } from '../types';
+import { translate, type PlainMessageKey } from '../i18n/translate';
+import type { AppLocaleId, EditTool } from '../types';
 
 type ShortcutCategory =
   | 'Navigation'
@@ -28,6 +29,29 @@ type ShortcutDefinition = {
 type ShortcutOverrides = Record<string, ShortcutBinding[] | null>;
 type ShortcutWithBindings = ShortcutDefinition & { bindings: ShortcutBinding[] | null };
 type ShortcutGroup = { title: ShortcutCategory; shortcuts: ShortcutWithBindings[] };
+
+const SHORTCUT_CATEGORY_KEYS: Record<ShortcutCategory, PlainMessageKey> = {
+  Navigation: 'shortcuts.category.navigation',
+  Edit: 'shortcuts.category.edit',
+  'Game Control': 'shortcuts.category.gameControl',
+  Visualization: 'shortcuts.category.visualization',
+  Analysis: 'shortcuts.category.analysis',
+  'File Operations': 'shortcuts.category.fileOperations',
+  Modals: 'shortcuts.category.modals',
+  View: 'shortcuts.category.view',
+};
+
+/** A shortcut group's heading in `locale`. */
+export const shortcutCategoryLabel = (category: ShortcutCategory, locale: AppLocaleId = 'en'): string =>
+  translate(locale, SHORTCUT_CATEGORY_KEYS[category]);
+
+/**
+ * A command's name in `locale`. Every definition has a `shortcuts.label.<id>`
+ * entry in the catalog (test/i18nShortcuts checks), and the English there is
+ * the definition's own label, so English callers can keep using `label`.
+ */
+export const shortcutLabel = (shortcut: { id: string; label: string }, locale: AppLocaleId = 'en'): string =>
+  locale === 'en' ? shortcut.label : translate(locale, `shortcuts.label.${shortcut.id}` as PlainMessageKey);
 export type ShortcutStatusFilter = 'all' | 'custom' | 'disabled';
 
 const STORAGE_KEY = 'web-katrain:shortcuts:v1';
@@ -270,8 +294,8 @@ export const bindingToDisplay = (binding: ShortcutBinding): string => {
   return parts.join('+');
 };
 
-export const shortcutDisplay = (bindings: ShortcutBinding[] | null): string =>
-  bindings === null ? 'Disabled' : bindings.map(bindingToDisplay).join(' / ');
+export const shortcutDisplay = (bindings: ShortcutBinding[] | null, locale: AppLocaleId = 'en'): string =>
+  bindings === null ? translate(locale, 'shortcuts.unbound') : bindings.map(bindingToDisplay).join(' / ');
 
 export const loadShortcutOverrides = (): ShortcutOverrides => {
   try {
@@ -325,17 +349,19 @@ export const getShortcutGroups = (overrides = loadShortcutOverrides()): Shortcut
   return Array.from(groups.entries()).map(([title, shortcuts]) => ({ title, shortcuts }));
 };
 
-export const filterShortcutGroups = (groups: ShortcutGroup[], query: string): ShortcutGroup[] => {
+export const filterShortcutGroups = (groups: ShortcutGroup[], query: string, locale: AppLocaleId = 'en'): ShortcutGroup[] => {
   const normalizedQuery = query.trim().toLowerCase();
   if (!normalizedQuery) return groups;
   return groups
     .map((group) => ({
       ...group,
       shortcuts: group.shortcuts.filter((shortcut) => {
+        // The English names stay searchable beside the translated ones.
         const textHaystack = [
           group.title,
           shortcut.label,
           shortcut.id,
+          ...(locale === 'en' ? [] : [shortcutCategoryLabel(group.title, locale), shortcutLabel(shortcut, locale)]),
         ].join(' ').toLowerCase();
         const bindingDisplay = shortcutDisplay(shortcut.bindings).toLowerCase();
         const bindingMatches = normalizedQuery.includes('+')

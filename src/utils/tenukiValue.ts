@@ -1,4 +1,5 @@
-import type { AnalysisResult, CandidateMove, Player } from '../types';
+import { joinSentences, translate } from '../i18n/translate';
+import type { AnalysisResult, AppLocaleId, CandidateMove, Player } from '../types';
 
 /**
  * How much the move here is worth -- the swing between the side to move taking
@@ -75,10 +76,10 @@ export function opponentFollowUp(afterPass: AnalysisResult | null | undefined): 
  * "gote": the swing measures size, and whether a move keeps the initiative is a
  * separate question this number does not answer.
  */
-export function describeTenukiValue(value: TenukiValue | null): string {
-  if (!value) return 'Play elsewhere value is unavailable.';
-  if (value.negligible) return 'Playing here first is worth less than a point.';
-  return `Playing here first is worth about ${value.points.toFixed(1)} points.`;
+export function describeTenukiValue(value: TenukiValue | null, locale: AppLocaleId = 'en'): string {
+  if (!value) return translate(locale, 'tenuki.value.unavailable');
+  if (value.negligible) return translate(locale, 'tenuki.value.negligible');
+  return translate(locale, 'tenuki.value.worth', { points: value.points.toFixed(1) });
 }
 
 /**
@@ -121,15 +122,18 @@ export function summarizeTenukiRow(args: {
   hasAnalysis: boolean;
   /** Renders a board point as the app labels it, e.g. `Q16`. */
   formatPoint: (x: number, y: number) => string;
+  /** The language the row is shown in; English when left out. */
+  locale?: AppLocaleId;
 }): TenukiRowState {
-  const { tenuki, hasAnalysis, formatPoint } = args;
-  const unavailable = 'Analyze the position first, so there is something to compare a pass against.';
+  const { tenuki, hasAnalysis, formatPoint, locale = 'en' } = args;
+  const unavailable = translate(locale, 'tenuki.needsAnalysis');
+  const playElsewhere = translate(locale, 'tenuki.button');
 
   if (!tenuki) {
     return {
       status: 'idle',
-      buttonLabel: 'Play elsewhere?',
-      summary: hasAnalysis ? 'Price the point at this position.' : 'Analyze the position first.',
+      buttonLabel: playElsewhere,
+      summary: translate(locale, hasAnalysis ? 'tenuki.summary.idle' : 'tenuki.summary.unanalyzed'),
       disabled: !hasAnalysis,
       disabledReason: hasAnalysis ? undefined : unavailable,
     };
@@ -138,8 +142,8 @@ export function summarizeTenukiRow(args: {
   if (tenuki.status === 'running') {
     return {
       status: 'running',
-      buttonLabel: 'Checking\u2026',
-      summary: 'Evaluating the position after a pass\u2026',
+      buttonLabel: translate(locale, 'tenuki.button.checking'),
+      summary: translate(locale, 'tenuki.summary.running'),
       disabled: true,
     };
   }
@@ -147,8 +151,8 @@ export function summarizeTenukiRow(args: {
   if (tenuki.status === 'error') {
     return {
       status: 'error',
-      buttonLabel: 'Play elsewhere?',
-      summary: tenuki.error ?? 'Could not evaluate.',
+      buttonLabel: playElsewhere,
+      summary: tenuki.error ?? translate(locale, 'tenuki.summary.error'),
       disabled: !hasAnalysis,
       disabledReason: hasAnalysis ? undefined : unavailable,
     };
@@ -156,11 +160,13 @@ export function summarizeTenukiRow(args: {
 
   const follow = tenuki.followUp;
   const followLabel =
-    follow && follow.x >= 0 && follow.y >= 0 ? ` Opponent takes ${formatPoint(follow.x, follow.y)}.` : '';
+    follow && follow.x >= 0 && follow.y >= 0
+      ? translate(locale, 'tenuki.followUp', { move: formatPoint(follow.x, follow.y) })
+      : null;
   return {
     status: 'ready',
-    buttonLabel: 'Play elsewhere?',
-    summary: `${describeTenukiValue(tenuki.value)}${followLabel}`,
+    buttonLabel: playElsewhere,
+    summary: joinSentences(locale, [describeTenukiValue(tenuki.value, locale), followLabel]),
     disabled: false,
   };
 }

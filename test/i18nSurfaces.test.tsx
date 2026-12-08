@@ -6,11 +6,13 @@ import { FirstRunChooserView } from '../src/components/FirstRunChooser';
 import { GameReportModal } from '../src/components/GameReportModal';
 import { GuidedReviewCard, type GuidedReviewCardActions } from '../src/components/GuidedReviewCard';
 import { MobileHome } from '../src/components/MobileHome';
+import { BotPersonaPicker } from '../src/components/BotPersonaPicker';
 import { NewGameModal, type AiConfigValues } from '../src/components/NewGameModal';
 import { SettingsModal } from '../src/components/SettingsModal';
 import { LanguageSwitcher } from '../src/components/layout/LanguageSwitcher';
 import { MenuDrawer } from '../src/components/layout/MenuDrawer';
-import { loadLocaleCatalog, resolveRenderedLocale, translatePlural } from '../src/i18n/translate';
+import { TopControlBar } from '../src/components/layout/TopControlBar';
+import { loadLocaleCatalog, resolveRenderedLocale, translate, translatePlural } from '../src/i18n/translate';
 import { useGameStore } from '../src/store/gameStore';
 import { normalizeStoredSettings } from '../src/store/settingsPersistence';
 import type { AppLocaleId } from '../src/types';
@@ -24,8 +26,11 @@ import {
   selectGuidedReviewMoments,
 } from '../src/utils/guidedReview';
 import { APP_LOCALE_OPTIONS, getAppLocaleHtmlLang, SWITCHER_LOCALE_OPTIONS } from '../src/utils/locales';
+import { describeHumanProfile } from '../src/utils/humanProfileLabel';
+import { describeInsertProgress } from '../src/utils/insertMode';
 import { gradeDrillGuess } from '../src/utils/mistakeDrill';
 import { DEFAULT_EVAL_THRESHOLDS } from '../src/utils/nodeAnalysis';
+import { setupPositionSummary } from '../src/utils/setupPosition';
 import {
   computeGameReport,
   describeReportSwing,
@@ -70,6 +75,54 @@ const menuProps = {
   onCopyShareLink: noop,
   onCopyBoardImage: noop,
   onPaste: noop,
+  onSettings: noop,
+  onCommandPalette: noop,
+  onKeyboardHelp: noop,
+  onAbout: noop,
+};
+
+const topBarProps = {
+  updateControls: noop,
+  updateSettings: noop,
+  regionOfInterest: null,
+  setRegionOfInterest: noop,
+  isInsertMode: false,
+  insertProgress: describeInsertProgress(0),
+  isEditMode: false,
+  isAnalysisMode: false,
+  toggleAnalysisMode: noop,
+  engineDot: 'bg-[var(--ui-success)]',
+  setViewMenuOpen: noop,
+  analyzeExtra: noop,
+  startSelectRegionOfInterest: noop,
+  cancelSelectRegionOfInterest: noop,
+  isSelectingRegionOfInterest: false,
+  resetCurrentAnalysis: noop,
+  clearAnalysisCache: noop,
+  toggleInsertMode: noop,
+  selfplayToEnd: noop,
+  toggleContinuousAnalysis: noop,
+  makeAiMove: noop,
+  rotateBoard: noop,
+  toggleTeachMode: noop,
+  isTeachMode: false,
+  isGameAnalysisRunning: false,
+  gameAnalysisType: null,
+  startQuickGameAnalysis: noop,
+  startFastGameAnalysis: noop,
+  stopGameAnalysis: noop,
+  setIsGameAnalysisOpen: noop,
+  setIsGameReportOpen: noop,
+  onOpenTsumegoFrame: noop,
+  onOpenMenu: noop,
+  onQuickNewGame: noop,
+  onNewGame: noop,
+  onSaveSgf: noop,
+  onSaveToLibrary: noop,
+  onLoadSgf: noop,
+  onCopySgf: noop,
+  onPasteSgf: noop,
+  onScanBoard: noop,
   onSettings: noop,
   onCommandPalette: noop,
   onKeyboardHelp: noop,
@@ -350,7 +403,7 @@ describe('translated surfaces', () => {
     }
   });
 
-  it('opens Settings in Simplified Chinese at the top level, deeper controls marked as English', () => {
+  it('opens Settings in Simplified Chinese, down to the deeper sections', () => {
     setStoredLocale('zh');
     const html = renderToStaticMarkup(<SettingsModal onClose={noop} onChooseLevel={noop} />);
     const visible = text(html);
@@ -364,11 +417,12 @@ describe('translated surfaces', () => {
     for (const english of ['Show Coordinates', 'Appearance', 'Default Board Size', 'Sound Effects']) {
       expect(visible).not.toContain(english);
     }
-    // The Input section's controls are not translated yet, and say so.
-    expect(html).toMatch(/>输入<\/h3><div class="mt-4 space-y-4" lang="en">/);
+    // Every section is translated now, so none is marked as English.
+    expect(html).toMatch(/>输入<\/h3><div class="mt-4 space-y-4">/);
+    expect(html).not.toMatch(/<div[^>]* lang="en"/);
   });
 
-  it('sets up a new game in Japanese, the expert strategy knobs marked as English', () => {
+  it('sets up a new game in Japanese, down to the AI strategies, rules and bots', () => {
     setStoredLocale('ja');
     const settings = useGameStore.getState().settings;
     const html = renderToStaticMarkup(
@@ -396,9 +450,100 @@ describe('translated surfaces', () => {
     for (const english of ['Players & game info', 'Handicap Stones', 'You play as', 'Teach me as I play', 'No timer', 'Cancel']) {
       expect(visible).not.toContain(english);
     }
-    // What is still English says so, for screen readers and the browser.
-    expect(html).toMatch(/<p class="text-xs ui-text-faint" lang="en">/);
-    expect(html).toContain('role="radiogroup" aria-label="Choose a bot" lang="en"');
-    expect(html).toMatch(/<div class="hidden" lang="en"><label for="new-game-ai-strategy"/);
+    // The rule summary, the strategy list, the strength estimate and the bot
+    // cards follow the locale too; nothing is left marked as English.
+    for (const phrase of ['地を数える方式、セキの中の地は数えない、単純なコウ。', '棋力指定（KaTrain）', '持碁狙い（KaTrain）',
+      '推定棋力：約4級。', '強さ（目標の棋力）', '宇宙流 · 模様', '1段']) {
+      expect(visible).toContain(phrase);
+    }
+    expect(html).toContain('role="radiogroup" aria-label="ボットを選ぶ"');
+    expect(html).not.toContain('lang="en"');
+    for (const english of ['Territory scoring', 'Rank (KaTrain)', 'Estimated strength', 'Cosmic']) {
+      expect(visible).not.toContain(english);
+    }
+  });
+
+  it('opens the phone top bar and its Tools sheet in Japanese', () => {
+    setStoredLocale('ja');
+    const settings = { ...useGameStore.getState().settings, soundEnabled: false, boardTheme: 'hikaru' as const };
+    const html = renderToStaticMarkup(
+      <TopControlBar {...topBarProps} settings={settings} isMobile={true} viewMenuOpen={true} isEditMode={true} />
+    );
+    const visible = text(html);
+
+    for (const phrase of ['ツール', '解析', 'AI ツール', '追加解析', '範囲を選択', '対局の操作', '解析を停止',
+      '終局まで自己対局', 'キャッシュを消去', '指導モード', 'レポート', '簡易検討', '対局レポート', '表示オプション',
+      '全画面', 'コマンドパレット', 'SGF をコピー', '写真から盤面', '座標', '次の手のプレビュー', 'サウンド',
+      '解析の重ね表示', '候補手', 'ヒートマップ', '地合い', '画面のテーマ', '盤のテーマ', '蛤碁石と那智黒', '雲子', '編集']) {
+      expect(visible).toContain(phrase);
+    }
+    expect(html).toContain('aria-label="メニュー"');
+    expect(html).toContain('aria-label="ツールを閉じる"');
+    expect(html).toContain('サウンドオフ。タップでオン。');
+    // The board-theme button names both themes in Japanese.
+    expect(html).toMatch(/aria-label="盤のテーマ：Hikaru。タップで「[^"A-Za-z]+」に変更。"/);
+    // A toggle's accessible name keeps the key, which is not translated.
+    expect(html).toMatch(/aria-label="座標、ショートカット [^"]+"/);
+    for (const english of ['Extra analysis', 'Game Control', 'Stop analysis', 'Fullscreen', 'Analysis Overlays',
+      'Board theme', 'Sound off', 'Close tools', 'Shell &amp; Slate']) {
+      expect(html).not.toContain(english);
+    }
+
+    // The insert chip and its explanation.
+    expect(describeInsertProgress(3, 'ja').label).toBe('挿入 3');
+    expect(describeInsertProgress(3, 'ja').title).toContain('3 手を挿入済み');
+  });
+
+  it('opens the phone menu drawer in Traditional Chinese', () => {
+    setStoredLocale('zh-TW');
+    const html = renderToStaticMarkup(
+      <MenuDrawer
+        {...menuProps}
+        appLocale="zh-TW"
+        saveLabel="Save to Library"
+        onHome={noop}
+        onLessons={noop}
+        onPractice={noop}
+        practiceDueCount={2}
+        onDrillMistakes={noop}
+        onProGames={noop}
+        recentKind="featured"
+        recentItems={[{ id: 'r1', name: '', createdAt: 0, updatedAt: 0, sgf: '(;GM[1])', moveCount: 42, size: 1536, metadata: {}, contentHash: 'r1', libraryFileId: null }]}
+        onOpenRecent={noop}
+      />
+    );
+    const visible = text(html);
+
+    for (const phrase of ['選單', '對局', '首頁', '快速新對局', '預設值', '新對局', '儲存到棋譜庫', '儲存副本到棋譜庫',
+      '貼上 SGF / OGS', '複製分享連結', '學習與練習', '名局', '未命名對局', '設定', '命令面板', '鍵盤快速鍵', '關於', '安裝應用程式']) {
+      expect(visible).toContain(phrase);
+    }
+    expect(html).toContain('aria-label="關閉選單"');
+    expect(html).toContain('aria-label="主選單"');
+    expect(html).toMatch(/aria-label="新對局，鍵盤快速鍵 [^"]+"/);
+    // The study list is the desktop Study menu's, in the same language.
+    const study = html.slice(html.indexOf('data-menu-action-grid="study"'));
+    const studyLabels = [...study.slice(0, study.indexOf('</div></div>')).matchAll(/<\/svg> ([^<]+)/g)].map((m) => m[1]);
+    expect(studyLabels).toEqual([translate('zh-TW', 'home.action.learnGo'), translate('zh-TW', 'study.drill'),
+      translate('zh-TW', 'home.action.practice'), translate('zh-TW', 'study.proGames')]);
+    for (const english of ['Quick new game', 'Save to Library', 'Copy share link', 'Study &amp; practice', 'Install app',
+      'Famous games', 'Untitled game', 'Close menu']) {
+      expect(html).not.toContain(english);
+    }
+  });
+
+  it('describes a chosen bot and a generated position in Korean', () => {
+    setStoredLocale('ko');
+    const bots = text(renderToStaticMarkup(<BotPersonaPicker selectedId="cascade" onSelect={noop} />));
+    for (const phrase of ['웅대한 모양을 펼쳐 침입을 유도하고 — 그다음 공격합니다.', '수읽기', '전투', '실리', '모험', '3단']) {
+      expect(bots).toContain(phrase);
+    }
+    expect(bots).not.toContain('Builds sweeping frameworks');
+
+    expect(setupPositionSummary({ untilMove: 100, targetAdvantage: -1 }, 'ko')).toBe('100수째에 백이 약 1집 앞섬.');
+    expect(setupPositionSummary({ untilMove: 40, targetAdvantage: 2.5 }, 'zh')).toBe('第 40 手时黑方领先约 2.5 目。');
+    expect(setupPositionSummary({ untilMove: 40, targetAdvantage: 0 }, 'ja')).toBe('40 手目で互角の局面。');
+    expect(describeHumanProfile('rank_5k', 'zh-TW')).toBe('5級');
+    expect(describeHumanProfile('preaz_2d', 'ja')).toBe('2段（AlphaGo 以前のスタイル）');
   });
 });

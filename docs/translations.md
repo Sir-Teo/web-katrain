@@ -2,9 +2,9 @@
 
 A small message layer in `src/i18n/` with partial Simplified Chinese,
 Traditional Chinese, Japanese and Korean, covering the path a newcomer walks
-first: choosing a level, starting a game, and reviewing it, and since then most
-dialogs, the Library and the toasts. Coverage below says what is still
-English.
+first (choosing a level, starting a game, and reviewing it), the board screen
+around it on phone and desktop, Settings, and since then most dialogs, the
+Library and the toasts. Coverage below says what is still English.
 
 ## Status
 
@@ -35,12 +35,15 @@ translated (`language.coverage`) and that they are drafts.
 | Phone home screen | `MobileHome` | Translated |
 | Language pickers | `LanguageSwitcher`, Settings | Translated |
 | Desktop header and its menus | `DesktopDashboard` header, File / Study / Help / View menus, engine popover; `dashboard/studyMenu.ts` | Translated |
-| New game dialog | `NewGameModal` | Translated; AI strategy options, bot blurbs (`BotPersonaPicker`), rule summaries and the generated-position summary are English, marked `lang="en"` |
+| New game dialog | `NewGameModal`, `BotPersonaPicker` | Translated, with the AI strategies, bot cards, rule summaries and the generated-position summary; bot names stay as they are |
 | Guided review | `GuidedReviewCard`, `utils/momentExplanation.ts` (whole-sentence templates per case) | Translated |
 | Game report, on screen and printed | `GameReportModal`, `utils/gameReport.ts`, `utils/timeInsight.ts` | Translated |
 | Mistake drill | the chip and board marks in `GoBoard`, `utils/mistakeDrill.ts` | Translated |
 | Engine status | the pill, the state · backend chip and its tooltip (`utils/engineStatusSummary.ts`), the status text in `Layout` | Translated; backend and model names and the worker's own fallback note stay as reported |
-| Settings, top level | `SettingsModal`: title, search, tab names, section headings, Experience, Appearance, board defaults, sound, Analysis detail | Translated; the Input, Rules, Analysis overlays and Human-like moves sections are marked `lang="en"` |
+| Settings | `SettingsModal` and the panels it renders (`LocalEngineSettings`, `ModelTierPicker`, `AnalysisModelNotice`, `ShortcutSettingsPanel`); theme names; `utils/settingsSearch.ts`; command names and categories in `utils/shortcuts.ts` | Translated; search matches the English labels as well as the shown language. Model, backend and file names, and the model upload, download and bridge errors from `utils/`, stay English |
+| Desktop board column | `DesktopDashboard` below the header: game strip, navigation bar, analysis sidebar, start strip; the swing summary (`utils/territorySwing.ts`) | Translated; the sidebar's game info, move tree, graph, candidate list, notes and timer panels are English |
+| Analysis sidebar controls, both shells | `AnalysisExperienceToggle`, `ReviewGameEntry`, `TenukiRow` (`utils/tenukiValue.ts`), `RememberPositionButton` | Translated; an engine error in the play-elsewhere row is shown as reported |
+| Phone and tablet top bar, menu and tabs | `TopControlBar` and its Tools sheet, `MenuDrawer`, `MobileTabBar` | Translated |
 | Command palette | `CommandPaletteModal`, `layout/commandPaletteCommands.ts` | Translated; each command's English name stays a search keyword, so English searches still find it |
 | Library | `LibraryPanel`, `RecentGamesSection`, `SaveToLibraryDialog`, `OgsSyncModal`, `utils/libraryPrompts.ts`, `utils/libraryImportSummary.ts`, `utils/narrativeTags.ts` | Translated; the OGS sync folder name ("OGS - username") and the reasons OGS, the browser or the parser give for a failure stay as reported |
 | Board from photo | `PhotoBoardModal`, `CameraCaptureModal`, `utils/photoBoard.ts` | Translated; the recognizer's own errors and the SGF it writes (`GN`, `C`) stay English |
@@ -50,18 +53,15 @@ translated (`language.coverage`) and that they are drafts.
 
 Still English, each a follow-up:
 
-- the rest of Settings: timer fields, mistake highlighting, teach mode, the AI
-  and KataGo sections, and the shortcut list; theme names and descriptions;
-  settings search results;
-- the desktop board column: game strip, navigation bar, analysis sidebar and
-  start strip (`DesktopDashboard` below the header);
-- the phone and tablet board top bar and its Tools sheet (`TopControlBar`) and
-  the phone menu drawer (`MenuDrawer`) apart from its language row;
+- the phone and tablet bottom control bar (`BottomControlBar`): pass,
+  navigation, branch and mistake buttons and its More menu;
+- the analysis sidebar's panels: game info (`GameInfoPanel`), move tree
+  (`MoveTree`), graph (`ScoreWinrateGraph`), candidate list
+  (`CandidateMoveList`), notes (`NotesPanel`) and timer (`Timer`), which both
+  shells share, and the scoring panel (`ManualScorePanel`);
 - the practice, rank ladder and progress dialogs (`PracticeModal`,
   `TournamentModal`, `ProgressModal`, `ProgressCharts`) and the lessons' text
   (`data/lessons`);
-- the notes, game info and scoring panels (`NotesPanel`, `GameInfoPanel`,
-  `ManualScorePanel`);
 - messages raised by `store/gameStore.ts` (edit, branch, insert, pin, analysis
   and practice-card messages, the SGF load warnings and the rank ladder's
   note after a result).
@@ -91,7 +91,7 @@ Go terms:
 - Plurals are `foo.one` / `foo.other`, chosen with `Intl.PluralRules`; zh, ja and
   ko give only `.other`. English lists keep the app's "41, 43 and 45"; others use
   `Intl.ListFormat`. Chinese and Japanese join sentences without a space.
-- English ships in the main bundle; each other catalog is a ~12 KB compressed
+- English ships in the main bundle; each other catalog is a ~27 KB compressed
   chunk, requested by `main.tsx` before the first render. Until it arrives the
   app renders English, and `<html lang>` follows what is on screen. A failed
   load is retried on the next pick or visit.

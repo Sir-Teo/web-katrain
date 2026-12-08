@@ -1,25 +1,29 @@
+import { translate } from '../i18n/translate';
+import type { AppLocaleId } from '../types';
+
 /**
  * Turns a KataGo humanSLProfile id into something a player can read:
  * `rank_5k` -> "5 kyu", `preaz_1d` -> "1 dan (pre-AlphaGo style)",
- * `proyear_1950` -> "Pro, 1950".
+ * `proyear_1950` -> "Pro, 1950". In a translated UI the ranks read as the
+ * locale writes them (5级, 5級, 5급).
  */
-export function describeHumanProfile(profile: string): string {
+export function describeHumanProfile(profile: string, locale: AppLocaleId = 'en'): string {
   if (profile.startsWith('proyear_')) {
     const year = profile.slice('proyear_'.length);
-    return `Pro, ${year}`;
+    return translate(locale, 'humanProfile.pro', { year });
   }
   const preAz = profile.startsWith('preaz_');
   if (!preAz && !profile.startsWith('rank_')) return profile;
   const rank = profile.slice(preAz ? 'preaz_'.length : 'rank_'.length);
-  const parts = rank.split('_');
-  const label = parts.map(readRank).join(' vs ');
-  return preAz ? `${label} (pre-AlphaGo style)` : label;
+  const parts = rank.split('_').map((part) => readRank(part, locale));
+  const label = parts.reduce((first, second) => translate(locale, 'humanProfile.versus', { first, second }));
+  return preAz ? translate(locale, 'humanProfile.preAz', { rank: label }) : label;
 }
 
-function readRank(rank: string): string {
+function readRank(rank: string, locale: AppLocaleId): string {
   const match = /^(\d+)([kd])$/.exec(rank);
   if (!match) return rank;
-  return `${match[1]} ${match[2] === 'k' ? 'kyu' : 'dan'}`;
+  return translate(locale, match[2] === 'k' ? 'level.kyu' : 'level.dan', { count: Number(match[1]) });
 }
 
 /**

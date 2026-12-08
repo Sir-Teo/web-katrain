@@ -54,26 +54,28 @@ import type { InsertProgress } from '../../utils/insertMode';
 import { useLiveEvaluation } from '../../store/derivedSelectors';
 import { formatResultScoreLead } from '../../utils/manualScore';
 import { summarizePointsLost } from '../../utils/analysisSummary';
+import { useT } from '../../i18n/useT';
 
 /**
  * The evaluation badges. They follow live analysis, so they read the store
  * themselves: the bar around them stays put while the figures refine.
  */
 const EvaluationBadges: React.FC = () => {
+  const t = useT();
   const { winRate, scoreLead, pointsLost } = useLiveEvaluation();
   const winRateLabel = typeof winRate === 'number' ? `${(winRate * 100).toFixed(1)}%` : null;
   const scoreLeadLabel = typeof scoreLead === 'number' ? formatResultScoreLead(scoreLead) : null;
-  const pointsLostLabel = typeof pointsLost === 'number' ? summarizePointsLost(pointsLost).label : null;
+  const pointsLostLabel = typeof pointsLost === 'number' ? summarizePointsLost(pointsLost, t.locale).label : null;
   return (
     <div className="hidden 2xl:flex items-center gap-1.5 text-xs shrink-0">
       {winRateLabel && (
         <div className="px-2 py-0.5 rounded-md ui-success-soft border text-[var(--ui-success)] font-medium">
-          B win {winRateLabel}
+          {t('topBar.blackWin', { value: winRateLabel })}
         </div>
       )}
       {scoreLeadLabel && (
         <div className="px-2 py-0.5 rounded-md bg-[var(--ui-warning-soft)] border border-[var(--ui-warning)] text-[var(--ui-warning)] font-medium">
-          Score {scoreLeadLabel}
+          {t('topBar.score', { value: scoreLeadLabel })}
         </div>
       )}
       {pointsLostLabel && (
@@ -125,7 +127,6 @@ const TOP_CONTROL_SHORTCUT_IDS = [
 
 type TopControlShortcutId = (typeof TOP_CONTROL_SHORTCUT_IDS)[number];
 
-const stripShortcutSuffix = (title: string): string => title.replace(/\s*\([^)]+\)\s*$/, '');
 const VIEW_MENU_UI_THEME_ID = 'top-control-ui-theme';
 const VIEW_MENU_BOARD_THEME_ID = 'top-control-board-theme';
 
@@ -174,7 +175,8 @@ interface TopControlBarProps {
   onQuickNewGame: () => void;
   onNewGame: () => void;
   onSaveSgf: () => void;
-  saveTitle?: string;
+  /** Layout's save action: to the Library file the game came from, or a download. */
+  saveTitle?: 'Save to Library' | 'Save SGF';
   onSaveToLibrary: () => void;
   onLoadSgf: () => void;
   onCopySgf: () => void;
@@ -250,11 +252,16 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
   isMobile = false,
   analysisCommandBarVisible = false,
 }) => {
+  const t = useT();
   const topIconClass = 'ui-control';
   const shortcutLabels = useShortcutLabels(TOP_CONTROL_SHORTCUT_IDS);
-  const withShortcut = (label: string, id: TopControlShortcutId) => `${label} (${shortcutLabels[id]})`;
-  const saveControlTitle = withShortcut(stripShortcutSuffix(saveTitle), 'save-sgf');
-  const quickNewGameTitle = getQuickNewGameWarning(settings.defaultBoardSize, settings.defaultHandicap);
+  const withShortcut = (label: string, id: TopControlShortcutId) =>
+    t('shortcut.title', { label, shortcut: shortcutLabels[id] });
+  const saveControlTitle = withShortcut(
+    saveTitle === 'Save to Library' ? t('save.toLibrary') : t('dashboard.saveSgf'),
+    'save-sgf',
+  );
+  const quickNewGameTitle = getQuickNewGameWarning(settings.defaultBoardSize, settings.defaultHandicap, t.locale);
   // Simple leaves "Review game" (on the Review tab) the one way into analysis.
   const analysisShortcuts = getLayoutSurfaces(settings.layoutPreset).analysisShortcuts;
   // Simple keeps the board theme in Settings rather than the top bar.
@@ -265,6 +272,10 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
   const nextBoardThemeOption =
     BOARD_THEME_OPTIONS[(activeBoardThemeIndex + 1) % BOARD_THEME_OPTIONS.length] ?? activeBoardThemeOption;
   const activeBoardTheme = getBoardTheme(activeBoardThemeOption.value);
+  const boardThemeCycleLabel = t('topBar.boardThemeCycle', {
+    current: t(`theme.board.${activeBoardThemeOption.value}`),
+    next: t(`theme.board.${nextBoardThemeOption.value}`),
+  });
   const mobileHeaderToggleClass = [
     topIconClass,
     'relative flex items-center justify-center rounded-md transition-colors touch-manipulation',
@@ -437,7 +448,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
       ].filter(Boolean).join(' ')}
       disabled={disabled}
       aria-pressed={on}
-      aria-label={shortcut ? `${label}, shortcut ${shortcut}` : label}
+      aria-label={shortcut ? t('shortcut.label', { label, shortcut }) : label}
       onClick={() => { onToggle(); closeViewMenuIfMobile(); }}
     >
       <span className="flex min-w-0 items-center gap-2">
@@ -453,7 +464,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
       {/* Settings column */}
       <div className="flex flex-col border-r border-[var(--ui-border)]">
         {viewToggleRow({
-          label: 'Fullscreen',
+          label: t('topBar.fullscreen'),
           on: isFullscreen,
           shortcut: shortcutLabels.fullscreen,
           onToggle: toggleFullscreen,
@@ -462,76 +473,76 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
           className="mobile-tools-redundant w-full px-3 py-2 text-left hover:bg-[var(--ui-surface-2)] flex items-center justify-between"
           onClick={() => { closeViewMenu(); onCommandPalette(); }}
         >
-          <span className="flex items-center gap-2"><FaSearch /> Command palette</span><span className="text-xs ui-text-faint">{shortcutLabels['command-palette']}</span>
+          <span className="flex items-center gap-2"><FaSearch /> {t('dashboard.commandPalette')}</span><span className="text-xs ui-text-faint">{shortcutLabels['command-palette']}</span>
         </button>
         <button type="button"
           className="mobile-tools-redundant w-full px-3 py-2 text-left hover:bg-[var(--ui-surface-2)] flex items-center justify-between"
           onClick={() => { closeViewMenu(); onSettings(); }}
         >
-          <span className="flex items-center gap-2"><FaCog /> Settings</span><span className="text-xs ui-text-faint">{shortcutLabels['settings-modal']}</span>
+          <span className="flex items-center gap-2"><FaCog /> {t('home.action.settings')}</span><span className="text-xs ui-text-faint">{shortcutLabels['settings-modal']}</span>
         </button>
         <button type="button"
           className="mobile-tools-redundant w-full px-3 py-2 text-left hover:bg-[var(--ui-surface-2)] flex items-center justify-between"
           onClick={() => { closeViewMenu(); onKeyboardHelp(); }}
         >
-          <span className="flex items-center gap-2"><FaKeyboard /> Keyboard shortcuts</span><span className="text-xs ui-text-faint">{shortcutLabels['keyboard-help']}</span>
+          <span className="flex items-center gap-2"><FaKeyboard /> {t('dashboard.help.shortcuts')}</span><span className="text-xs ui-text-faint">{shortcutLabels['keyboard-help']}</span>
         </button>
         <button type="button"
           className="mobile-tools-redundant w-full px-3 py-2 text-left hover:bg-[var(--ui-surface-2)] flex items-center justify-between"
           onClick={() => { closeViewMenu(); onAbout(); }}
         >
-          <span className="flex items-center gap-2"><FaInfoCircle /> About</span><span className="text-xs ui-text-faint">Build</span>
+          <span className="flex items-center gap-2"><FaInfoCircle /> {t('topBar.about')}</span><span className="text-xs ui-text-faint">{t('topBar.build')}</span>
         </button>
         <div className="mobile-tools-redundant h-px bg-[var(--ui-border)] w-full" />
         <button type="button"
           className="mobile-tools-redundant w-full px-3 py-2 text-left hover:bg-[var(--ui-surface-2)] flex items-center justify-between"
           onClick={() => { onCopySgf(); closeViewMenuIfMobile(); }}
         >
-          <span className="flex items-center gap-2"><FaCopy /> Copy SGF</span><span className="text-xs ui-text-faint">{shortcutLabels['copy-sgf']}</span>
+          <span className="flex items-center gap-2"><FaCopy /> {t('home.action.copySgf')}</span><span className="text-xs ui-text-faint">{shortcutLabels['copy-sgf']}</span>
         </button>
         <button type="button"
           className="mobile-tools-redundant w-full px-3 py-2 text-left hover:bg-[var(--ui-surface-2)] flex items-center justify-between"
           onClick={() => { closeViewMenu(); onPasteSgf(); }}
         >
-          <span className="flex items-center gap-2"><FaPaste /> Paste SGF/OGS</span><span className="text-xs ui-text-faint">{shortcutLabels['paste-sgf']}</span>
+          <span className="flex items-center gap-2"><FaPaste /> {t('home.action.pasteSgf')}</span><span className="text-xs ui-text-faint">{shortcutLabels['paste-sgf']}</span>
         </button>
         <button type="button"
           className="mobile-tools-redundant w-full px-3 py-2 text-left hover:bg-[var(--ui-surface-2)] flex items-center justify-between"
           onClick={() => { onScanBoard(); closeViewMenu(); }}
         >
-          <span className="flex items-center gap-2"><FaCamera /> Board from photo</span>
+          <span className="flex items-center gap-2"><FaCamera /> {t('home.action.photoBoard')}</span>
         </button>
         <div className="mobile-tools-redundant h-px bg-[var(--ui-border)] w-full" />
         {viewToggleRow({
-          label: 'Coordinates',
+          label: t('dashboard.view.coordinates'),
           on: settings.showCoordinates,
           shortcut: shortcutLabels['toggle-coordinates'],
           onToggle: () => updateSettings({ showCoordinates: !settings.showCoordinates }),
         })}
         {viewToggleRow({
-          label: 'Next move preview',
+          label: t('topBar.nextMovePreview'),
           on: settings.showNextMovePreview,
           shortcut: shortcutLabels['toggle-next-move-preview'],
           onToggle: () => updateSettings({ showNextMovePreview: !settings.showNextMovePreview }),
         })}
         {viewToggleRow({
-          label: 'Move numbers',
+          label: t('topBar.moveNumbers'),
           on: settings.showMoveNumbers,
           shortcut: shortcutLabels['toggle-move-numbers'],
           onToggle: () => updateSettings({ showMoveNumbers: !settings.showMoveNumbers }),
         })}
         {viewToggleRow({
-          label: 'Board controls',
+          label: t('topBar.boardControls'),
           on: settings.showBoardControls,
           onToggle: () => updateSettings({ showBoardControls: !settings.showBoardControls }),
         })}
         {viewToggleRow({
-          label: 'Analysis bar',
+          label: t('topBar.analysisBar'),
           on: settings.showAnalysisBar,
           onToggle: () => updateSettings({ showAnalysisBar: !settings.showAnalysisBar }),
         })}
         {viewToggleRow({
-          label: 'Sound',
+          label: t('topBar.sound'),
           on: settings.soundEnabled,
           shortcut: shortcutLabels['toggle-sound'],
           onToggle: () => updateSettings({ soundEnabled: !settings.soundEnabled }),
@@ -542,67 +553,67 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
 
       {/* Overlays and Themes column */}
       <div className="flex flex-col">
-        <div className="px-3 py-2 text-xs font-semibold text-[var(--ui-text-muted)] uppercase tracking-wider bg-[var(--ui-surface-2)]">Analysis Overlays</div>
+        <div className="px-3 py-2 text-xs font-semibold text-[var(--ui-text-muted)] uppercase tracking-wider bg-[var(--ui-surface-2)]">{t('settings.section.overlays')}</div>
         {viewToggleRow({
-          label: 'Children',
+          label: t('overlay.children'),
           on: settings.analysisShowChildren,
           shortcut: shortcutLabels['toggle-children'],
           onToggle: () => updateControls({ analysisShowChildren: !settings.analysisShowChildren }),
         })}
         {viewToggleRow({
-          label: 'Dots',
+          label: t('overlay.dots'),
           on: settings.analysisShowEval,
           shortcut: shortcutLabels['toggle-eval'],
           onToggle: () => updateControls({ analysisShowEval: !settings.analysisShowEval }),
         })}
         {viewToggleRow({
-          label: 'Top moves',
+          label: t('overlay.topMoves'),
           on: settings.analysisShowHints,
           shortcut: shortcutLabels['toggle-hints'],
           onToggle: () => updateControls({ analysisShowHints: !settings.analysisShowHints }),
           disabled: settings.analysisShowPolicy,
         })}
         {viewToggleRow({
-          label: 'Heatmap',
+          label: t('overlay.heatmap'),
           on: settings.analysisShowPolicy,
           shortcut: shortcutLabels['toggle-policy'],
           onToggle: () => updateControls({ analysisShowPolicy: !settings.analysisShowPolicy }),
         })}
         {viewToggleRow({
-          label: 'Territory',
+          label: t('overlay.territory'),
           on: settings.analysisShowOwnership,
           shortcut: shortcutLabels['toggle-territory'],
           onToggle: () => updateControls({ analysisShowOwnership: !settings.analysisShowOwnership }),
         })}
         {viewToggleRow({
-          label: 'Swing',
+          label: t('overlay.swing'),
           on: settings.analysisShowSwing,
           onToggle: () => updateControls({ analysisShowSwing: !settings.analysisShowSwing }),
         })}
 
         <div className="border-t border-[var(--ui-border)] w-full mt-auto" />
-        <div className="px-3 py-2 text-xs font-semibold text-[var(--ui-text-muted)] uppercase tracking-wider bg-[var(--ui-surface-2)] w-full">Themes</div>
+        <div className="px-3 py-2 text-xs font-semibold text-[var(--ui-text-muted)] uppercase tracking-wider bg-[var(--ui-surface-2)] w-full">{t('topBar.themes')}</div>
         <div className="flex flex-col p-3 gap-3">
           <div>
-            <label htmlFor={VIEW_MENU_UI_THEME_ID} className="text-xs ui-text-faint mb-1 block">UI theme</label>
+            <label htmlFor={VIEW_MENU_UI_THEME_ID} className="text-xs ui-text-faint mb-1 block">{t('topBar.uiTheme')}</label>
             <select
               id={VIEW_MENU_UI_THEME_ID}
               value={settings.uiTheme}
               onChange={(e) => { updateSettings({ uiTheme: e.target.value as GameSettings['uiTheme'] }); closeViewMenuIfMobile(); }}
               className="w-full ui-input border rounded px-2 py-1 text-xs text-[var(--ui-text)]"
             >
-              {UI_THEME_OPTIONS.map((theme) => <option key={theme.value} value={theme.value}>{theme.label}</option>)}
+              {UI_THEME_OPTIONS.map((theme) => <option key={theme.value} value={theme.value}>{t(`theme.ui.${theme.value}`)}</option>)}
             </select>
           </div>
           <div>
-            <label htmlFor={VIEW_MENU_BOARD_THEME_ID} className="text-xs ui-text-faint mb-1 block">Board theme</label>
+            <label htmlFor={VIEW_MENU_BOARD_THEME_ID} className="text-xs ui-text-faint mb-1 block">{t('topBar.boardTheme')}</label>
             <select
               id={VIEW_MENU_BOARD_THEME_ID}
               value={settings.boardTheme}
               onChange={(e) => { updateSettings({ boardTheme: e.target.value as GameSettings['boardTheme'] }); closeViewMenuIfMobile(); }}
               className="w-full ui-input border rounded px-2 py-1 text-xs text-[var(--ui-text)]"
             >
-              {BOARD_THEME_OPTIONS.map((theme) => <option key={theme.value} value={theme.value}>{theme.label}</option>)}
+              {BOARD_THEME_OPTIONS.map((theme) => <option key={theme.value} value={theme.value}>{t(`theme.board.${theme.value}`)}</option>)}
             </select>
           </div>
         </div>
@@ -616,26 +627,26 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
   const mobileToolsMenu = (
     <div className="flex flex-col">
       <div className="border-t border-[var(--ui-border)]">
-        <div className={mobileToolsSectionLabel}>AI Tools</div>
+        <div className={mobileToolsSectionLabel}>{t('tools.section.ai')}</div>
         <div className={mobileToolsActionGrid} data-mobile-tools-action-grid="true" data-mobile-tools-section="ai">
           <button type="button" className={mobileToolsGridBtn} onClick={() => { analyzeExtra('extra'); closeMobileToolsAfterAction(); }}>
             <FaSearchPlus size={18} className="text-[var(--ui-text-muted)]" />
-            <span className="text-sm font-medium">Extra analysis</span>
+            <span className="text-sm font-medium">{t('tools.extraAnalysis')}</span>
             <span className="text-[0.6875rem] ui-text-faint">{shortcutLabels['analysis-extra']}</span>
           </button>
           <button type="button" className={mobileToolsGridBtn} onClick={() => { analyzeExtra('equalize'); closeMobileToolsAfterAction(); }}>
             <FaBalanceScale size={18} className="text-[var(--ui-text-muted)]" />
-            <span className="text-sm font-medium">Equalize</span>
+            <span className="text-sm font-medium">{t('tools.equalize')}</span>
             <span className="text-[0.6875rem] ui-text-faint">{shortcutLabels['analysis-equalize']}</span>
           </button>
           <button type="button" className={mobileToolsGridBtn} onClick={() => { analyzeExtra('sweep'); closeMobileToolsAfterAction(); }}>
             <FaBroom size={18} className="text-[var(--ui-text-muted)]" />
-            <span className="text-sm font-medium">Sweep</span>
+            <span className="text-sm font-medium">{t('tools.sweep')}</span>
             <span className="text-[0.6875rem] ui-text-faint">{shortcutLabels['analysis-sweep']}</span>
           </button>
           <button type="button" className={mobileToolsGridBtn} onClick={() => { analyzeExtra('alternative'); closeMobileToolsAfterAction(); }}>
             <FaRandom size={18} className="text-[var(--ui-text-muted)]" />
-            <span className="text-sm font-medium">Alternative</span>
+            <span className="text-sm font-medium">{t('tools.alternative')}</span>
             <span className="text-[0.6875rem] ui-text-faint">{shortcutLabels['analysis-alternative']}</span>
           </button>
           {/* Once selecting starts there is no region yet, so the Clear entry
@@ -653,44 +664,44 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
             }}
           >
             <FaCrosshairs size={18} className={isSelectingRegionOfInterest ? 'text-[var(--ui-accent)]' : 'text-[var(--ui-text-muted)]'} />
-            <span className="text-sm font-medium">{isSelectingRegionOfInterest ? 'Cancel region select' : 'Select region'}</span>
+            <span className="text-sm font-medium">{isSelectingRegionOfInterest ? t('tools.cancelRegion') : t('tools.selectRegion')}</span>
             <span className="text-[0.6875rem] ui-text-faint">{shortcutLabels['select-region']}</span>
           </button>
           {regionOfInterest && (
             <button type="button" className={`${mobileToolsGridBtn} text-[var(--ui-danger)]`} onClick={() => { setRegionOfInterest(null); closeMobileToolsAfterAction(); }}>
               <FaTimes size={18} />
-              <span className="text-sm font-medium">Clear region</span>
+              <span className="text-sm font-medium">{t('tools.clearRegion')}</span>
             </button>
           )}
         </div>
       </div>
 
       <div className="border-t border-[var(--ui-border)]">
-        <div className={mobileToolsSectionLabel}>Game Control</div>
+        <div className={mobileToolsSectionLabel}>{t('tools.section.game')}</div>
         <div className={mobileToolsActionGrid} data-mobile-tools-action-grid="true" data-mobile-tools-section="game">
           <button type="button" className={mobileToolsGridBtn} onClick={() => { toggleContinuousAnalysis(); closeMobileToolsAfterAction(); }} aria-pressed={isAnalysisMode}>
             <FaChartLine size={18} className={isAnalysisMode ? "text-[var(--ui-accent)]" : "text-[var(--ui-text-muted)]"} />
-            <span className="text-sm font-medium">Cont. analysis</span>
+            <span className="text-sm font-medium">{t('tools.continuousAnalysis')}</span>
             <span className="text-[0.6875rem] ui-text-faint">{shortcutLabels['continuous-analysis']}</span>
           </button>
           <button type="button" className={mobileToolsGridBtn} onClick={() => { makeAiMove(); closeMobileToolsAfterAction(); }}>
             <FaPlay size={18} className="text-[var(--ui-success)]" />
-            <span className="text-sm font-medium">AI move</span>
+            <span className="text-sm font-medium">{t('tools.aiMove')}</span>
             <span className="text-[0.6875rem] ui-text-faint">{shortcutLabels['ai-move']}</span>
           </button>
           <button type="button" className={mobileToolsGridBtn} onClick={() => { toggleInsertMode(); closeMobileToolsAfterAction(); }} aria-pressed={isInsertMode}>
             <FaLayerGroup size={18} className={isInsertMode ? "text-[var(--ui-accent)]" : "text-[var(--ui-text-muted)]"} />
-            <span className="text-sm font-medium">Insert mode</span>
+            <span className="text-sm font-medium">{t('tools.insertMode')}</span>
             <span className="text-[0.6875rem] ui-text-faint">{shortcutLabels['toggle-insert']}</span>
           </button>
           <button type="button" className={mobileToolsGridBtn} onClick={() => { selfplayToEnd(); closeMobileToolsAfterAction(); }}>
             <FaFastForward size={18} className="text-[var(--ui-text-muted)]" />
-            <span className="text-sm font-medium">Selfplay to end</span>
+            <span className="text-sm font-medium">{t('tools.selfplay')}</span>
             <span className="text-[0.6875rem] ui-text-faint">{shortcutLabels.selfplay}</span>
           </button>
           <button type="button" className={mobileToolsGridBtn} onClick={() => { onOpenTsumegoFrame(); closeMobileToolsAfterAction(); }}>
             <FaBorderAll size={18} className="text-[var(--ui-text-muted)]" />
-            <span className="text-sm font-medium">Frame as tsumego</span>
+            <span className="text-sm font-medium">{t('tools.tsumegoFrame')}</span>
             <span className="text-[0.6875rem] ui-text-faint">{shortcutLabels['tsumego-frame-modal']}</span>
           </button>
           {/* Stop had no touch route at all: its only caller was the analysis
@@ -701,22 +712,22 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
             type="button"
             className={mobileToolsGridBtn}
             disabled={!canStopAnalysis}
-            title={canStopAnalysis ? 'Stop the current analysis' : 'No analysis is running'}
+            title={canStopAnalysis ? t('tools.stopAnalysis.title') : t('tools.stopAnalysis.idle')}
             onClick={() => { analyzeExtra('stop'); closeMobileToolsAfterAction(); }}
           >
             <FaStop size={18} className="text-[var(--ui-danger)]" />
-            <span className="text-sm font-medium">Stop analysis</span>
+            <span className="text-sm font-medium">{t('tools.stopAnalysis')}</span>
             <span className="text-[0.6875rem] ui-text-faint">{shortcutLabels.escape}</span>
           </button>
           <button
             type="button"
             className={mobileToolsGridBtn}
             disabled={!canResetAnalysis}
-            title={canResetAnalysis ? 'Remove analysis from this position' : 'This position has no analysis'}
+            title={canResetAnalysis ? t('tools.resetAnalysis.title') : t('tools.resetAnalysis.none')}
             onClick={() => { resetCurrentAnalysis(); closeMobileToolsAfterAction(); }}
           >
             <FaRedoAlt size={18} className="text-[var(--ui-text-muted)]" />
-            <span className="text-sm font-medium">Reset analysis</span>
+            <span className="text-sm font-medium">{t('tools.resetAnalysis')}</span>
             <span className="text-[0.6875rem] ui-text-faint">{shortcutLabels['reset-analysis']}</span>
           </button>
           {/* Confirm-gated in Layout: it refuses while a game analysis is
@@ -725,15 +736,15 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
             type="button"
             className={mobileToolsGridBtn}
             disabled={!canClearAnalysisCache}
-            title={canClearAnalysisCache ? 'Clear all cached analysis' : isGameAnalysisRunning ? 'Stop game analysis before clearing the cache' : 'Analysis cache is empty'}
+            title={canClearAnalysisCache ? t('tools.clearCache.title') : isGameAnalysisRunning ? t('tools.clearCache.running') : t('tools.clearCache.empty')}
             onClick={() => { clearAnalysisCache(); closeMobileToolsAfterAction(); }}
           >
             <FaTrash size={18} className="text-[var(--ui-text-muted)]" />
-            <span className="text-sm font-medium">Clear cache</span>
+            <span className="text-sm font-medium">{t('tools.clearCache')}</span>
           </button>
           <button type="button" className={mobileToolsGridBtn} onClick={() => { rotateBoard(); closeMobileToolsAfterAction(); }}>
             <FaSyncAlt size={18} className="text-[var(--ui-text-muted)]" />
-            <span className="text-sm font-medium">Rotate board</span>
+            <span className="text-sm font-medium">{t('tools.rotateBoard')}</span>
             <span className="text-[0.6875rem] ui-text-faint">{shortcutLabels['rotate-board']}</span>
           </button>
           {/* No Board from photo tile: the mobile sheet appends desktopViewMenu below,
@@ -741,41 +752,41 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
               belongs — two tiles for one action in a single open menu. */}
           <button type="button" className={mobileToolsGridBtn} onClick={() => { toggleTeachMode(); closeMobileToolsAfterAction(); }} aria-pressed={isTeachMode}>
             <FaGraduationCap size={18} className={isTeachMode ? "text-[var(--ui-accent)]" : "text-[var(--ui-text-muted)]"} />
-            <span className="text-sm font-medium">Teach mode</span>
+            <span className="text-sm font-medium">{t('tools.teachMode')}</span>
           </button>
         </div>
       </div>
 
       <div className="border-t border-[var(--ui-border)]">
-        <div className={mobileToolsSectionLabel}>Reports</div>
+        <div className={mobileToolsSectionLabel}>{t('tools.section.reports')}</div>
         <div className={mobileToolsActionGrid} data-mobile-tools-action-grid="true" data-mobile-tools-section="reports">
           {analysisShortcuts && (
             <>
               <button type="button" className={mobileToolsGridBtn} onClick={() => { if (isGameAnalysisRunning && gameAnalysisType === 'quick') stopGameAnalysis(); else startQuickGameAnalysis(); closeMobileToolsAfterAction(); }}>
                 <FaChartLine size={18} className="text-[var(--ui-text-muted)]" />
-                <span className="text-sm font-medium">{isGameAnalysisRunning && gameAnalysisType === 'quick' ? 'Stop' : 'Quick graph'}</span>
+                <span className="text-sm font-medium">{isGameAnalysisRunning && gameAnalysisType === 'quick' ? t('tools.stop') : t('tools.quickGraph')}</span>
               </button>
               <button type="button" className={mobileToolsGridBtn} onClick={() => { if (isGameAnalysisRunning && gameAnalysisType === 'fast') stopGameAnalysis(); else startFastGameAnalysis(); closeMobileToolsAfterAction(); }}>
                 <FaFastForward size={18} className="text-[var(--ui-text-muted)]" />
-                <span className="text-sm font-medium">{isGameAnalysisRunning && gameAnalysisType === 'fast' ? 'Stop' : 'Fast review'}</span>
+                <span className="text-sm font-medium">{isGameAnalysisRunning && gameAnalysisType === 'fast' ? t('tools.stop') : t('tools.fastReview')}</span>
               </button>
               <button type="button" className={mobileToolsGridBtn} onClick={() => { setIsGameAnalysisOpen(true); closeViewMenu(); }}>
                 <FaRedoAlt size={18} className="text-[var(--ui-text-muted)]" />
-                <span className="text-sm font-medium">Re-analyze</span>
+                <span className="text-sm font-medium">{t('tools.reanalyze')}</span>
                 <span className="text-[0.6875rem] ui-text-faint">{shortcutLabels['game-analysis-modal']}</span>
               </button>
             </>
           )}
           <button type="button" className={mobileToolsGridBtn} onClick={() => { setIsGameReportOpen(true); closeViewMenu(); }}>
             <FaFileAlt size={18} className="text-[var(--ui-text-muted)]" />
-            <span className="text-sm font-medium">Game report</span>
+            <span className="text-sm font-medium">{t('home.action.report')}</span>
             <span className="text-[0.6875rem] ui-text-faint">{shortcutLabels['game-report-modal']}</span>
           </button>
         </div>
       </div>
 
       <div className="border-t border-[var(--ui-border)]">
-        <div className={mobileToolsSectionLabel}>View Options</div>
+        <div className={mobileToolsSectionLabel}>{t('tools.section.view')}</div>
         <div className="mobile-tools-view-options flex flex-col">
           {desktopViewMenu}
         </div>
@@ -791,7 +802,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
           the only menu trigger there, leaving the drawer unreachable. */}
       <div className="desktop-shell:hidden shrink-0">
         <IconButton
-          title="Menu"
+          title={t('topBar.menu')}
           onClick={(event) => {
             const inputMode = event.detail === 0 ? 'keyboard' : 'pointer';
             setMobileMenuInputMode(inputMode);
@@ -820,22 +831,22 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
         <IconButton title={quickNewGameTitle} onClick={onQuickNewGame} className={topIconClass}>
           <FaBolt />
         </IconButton>
-        <IconButton title={withShortcut('New game', 'new-game')} onClick={onNewGame} className={topIconClass}>
+        <IconButton title={withShortcut(t('home.action.newGame'), 'new-game')} onClick={onNewGame} className={topIconClass}>
           <FaPlus />
         </IconButton>
         <IconButton title={saveControlTitle} onClick={onSaveSgf} className={topIconClass}>
           <FaSave />
         </IconButton>
-        <IconButton title={withShortcut('Save copy to Library', 'save-library')} onClick={onSaveToLibrary} className={topIconClass}>
+        <IconButton title={withShortcut(t('home.action.saveCopy'), 'save-library')} onClick={onSaveToLibrary} className={topIconClass}>
           <FaBook />
         </IconButton>
-        <IconButton title={withShortcut('Open game (SGF, board photo or model weights)', 'open-sgf')} onClick={onLoadSgf} className={topIconClass}>
+        <IconButton title={withShortcut(t('dashboard.openGame'), 'open-sgf')} onClick={onLoadSgf} className={topIconClass}>
           <FaFolderOpen />
         </IconButton>
-        <IconButton title={withShortcut('Paste SGF / OGS', 'paste-sgf')} onClick={onPasteSgf} className={topIconClass}>
+        <IconButton title={withShortcut(t('home.action.pasteSgf'), 'paste-sgf')} onClick={onPasteSgf} className={topIconClass}>
           <FaPaste />
         </IconButton>
-        <IconButton title="Board from photo" onClick={onScanBoard} className={topIconClass}>
+        <IconButton title={t('home.action.photoBoard')} onClick={onScanBoard} className={topIconClass}>
           <FaCamera />
         </IconButton>
       </div>
@@ -872,10 +883,10 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
           <button
             type="button"
             className="px-2 py-0.5 rounded-md border ui-success-soft text-xs font-semibold hover:brightness-110 transition-colors"
-            title="Region of interest active (tap to clear)"
+            title={t('topBar.roiTitle')}
             onClick={() => setRegionOfInterest(null)}
           >
-            ROI
+            {t('topBar.roi')}
           </button>
         )}
         {isInsertMode && (
@@ -898,7 +909,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
         )}
         {isEditMode && (
           <div className="px-2 py-0.5 rounded-md border border-[var(--ui-warning)] bg-[var(--ui-warning-soft)] text-[var(--ui-warning)] text-xs font-semibold">
-            Edit
+            {t('topBar.edit')}
           </div>
         )}
       </div>
@@ -913,7 +924,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
                 ? 'border border-transparent text-[var(--ui-accent)] shadow-[inset_0_-2px_0_var(--ui-accent)]'
                 : 'border border-transparent text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]',
             ].join(' ')}
-            title={withShortcut('Toggle analysis mode', 'toggle-analysis')}
+            title={withShortcut(t('topBar.toggleAnalysis'), 'toggle-analysis')}
             /* The accent colour and underline say whether analysis is on; without
                aria-pressed this reads as a plain "Analyze" button either way, and
                it is the only analysis switch on a phone. The dot beside it is
@@ -922,7 +933,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
             onClick={toggleAnalysisMode}
           >
             <span className={['inline-block h-2 w-2 rounded-full', engineDot].join(' ')} />
-            Analyze
+            {t('dashboard.analyze')}
           </button>
         )}
       </div>
@@ -935,9 +946,9 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
               type="button"
               className={mobileHeaderToggleClass}
               onClick={() => updateSettings({ soundEnabled: !settings.soundEnabled })}
-              aria-label={settings.soundEnabled ? `Sound on. Tap to mute. Shortcut ${shortcutLabels['toggle-sound']}` : `Sound off. Tap to turn on. Shortcut ${shortcutLabels['toggle-sound']}`}
+              aria-label={t(settings.soundEnabled ? 'topBar.soundOnLabel' : 'topBar.soundOffLabel', { shortcut: shortcutLabels['toggle-sound'] })}
               aria-pressed={settings.soundEnabled}
-              title={settings.soundEnabled ? withShortcut('Sound on. Tap to mute.', 'toggle-sound') : withShortcut('Sound off. Tap to turn on.', 'toggle-sound')}
+              title={withShortcut(settings.soundEnabled ? t('topBar.soundOn') : t('topBar.soundOff'), 'toggle-sound')}
               data-mobile-sound-toggle="true"
             >
               {settings.soundEnabled ? <FaVolumeUp aria-hidden="true" /> : <FaVolumeMute aria-hidden="true" />}
@@ -946,8 +957,8 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
               type="button"
               className={mobileHeaderToggleClass}
               onClick={cycleBoardTheme}
-              aria-label={`Board theme: ${activeBoardThemeOption.label}. Tap for ${nextBoardThemeOption.label}.`}
-              title={`Board theme: ${activeBoardThemeOption.label}. Tap for ${nextBoardThemeOption.label}.`}
+              aria-label={boardThemeCycleLabel}
+              title={boardThemeCycleLabel}
               data-mobile-board-theme-cycle="true"
               data-current-board-theme={activeBoardThemeOption.value}
               data-next-board-theme={nextBoardThemeOption.value}
@@ -974,13 +985,13 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
           </>
         )}
         <div className="hidden 2xl:flex items-center gap-1.5">
-          <IconButton title={withShortcut('Command palette', 'command-palette')} onClick={onCommandPalette} className={topIconClass}>
+          <IconButton title={withShortcut(t('dashboard.commandPalette'), 'command-palette')} onClick={onCommandPalette} className={topIconClass}>
             <FaSearch />
           </IconButton>
-          <IconButton title={withShortcut('Settings', 'settings-modal')} onClick={onSettings} className={topIconClass}>
+          <IconButton title={withShortcut(t('home.action.settings'), 'settings-modal')} onClick={onSettings} className={topIconClass}>
             <FaCog />
           </IconButton>
-          <IconButton title={withShortcut('Keyboard shortcuts', 'keyboard-help')} onClick={onKeyboardHelp} className={topIconClass}>
+          <IconButton title={withShortcut(t('dashboard.help.shortcuts'), 'keyboard-help')} onClick={onKeyboardHelp} className={topIconClass}>
             <FaKeyboard />
           </IconButton>
         </div>
@@ -991,7 +1002,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
         >
           {isMobile ? (
             <IconButton
-              title="Tools"
+              title={t('topBar.tools')}
               buttonRef={viewMenuButtonRef}
               onPointerDown={() => updateMobileToolsInputMode('pointer')}
               onClick={(event) => {
@@ -1018,12 +1029,12 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
               onClick={() => {
                 setViewMenuOpen(!viewMenuOpen);
               }}
-              title="View options"
+              title={t('dashboard.view.label')}
               aria-haspopup="dialog"
               aria-expanded={viewMenuOpen}
               aria-controls={viewPopoverId}
             >
-              <FaSlidersH size={14} /> View <FaChevronDown size={10} className="opacity-80" />
+              <FaSlidersH size={14} /> {t('dashboard.view')} <FaChevronDown size={10} className="opacity-80" />
             </button>
           )}
           {viewMenuOpen && (
@@ -1052,7 +1063,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
                     className="sticky top-0 z-10 ui-bar ui-bar-height ui-bar-pad border-b flex items-center justify-between bg-[var(--ui-bar)]/95 backdrop-blur-md"
                     data-mobile-tools-header="true"
                   >
-                    <div id={mobileToolsTitleId} className="text-sm font-semibold">Tools</div>
+                    <div id={mobileToolsTitleId} className="text-sm font-semibold">{t('topBar.tools')}</div>
                     <button
                       ref={mobileToolsCloseRef}
                       type="button"
@@ -1064,8 +1075,8 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
                         true,
                         event.detail === 0 ? 'keyboard' : 'pointer',
                       )}
-                      aria-label="Close tools"
-                      title="Close tools"
+                      aria-label={t('tools.close')}
+                      title={t('tools.close')}
                     >
                       <FaTimes />
                     </button>
@@ -1084,7 +1095,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
                 aria-labelledby={viewPopoverTitleId}
                 data-top-view-menu="true"
               >
-                <div id={viewPopoverTitleId} className="sr-only">View options</div>
+                <div id={viewPopoverTitleId} className="sr-only">{t('dashboard.view.label')}</div>
                 {desktopViewMenu}
               </div>
             )

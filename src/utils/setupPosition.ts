@@ -1,3 +1,6 @@
+import { translate, translatePlural } from '../i18n/translate';
+import type { AppLocaleId } from '../types';
+
 /**
  * KaTrain's "Set up Position": the engine plays both sides to a chosen move
  * number, steering toward a chosen score, so study can start from a realistic
@@ -24,11 +27,12 @@ export const clampSetupPositionAdvantage = (value: number): number => {
 };
 
 /** Plain-language echo of what the generator is about to make. */
-export const setupPositionSummary = (values: SetupPositionRequest): string => {
+export const setupPositionSummary = (values: SetupPositionRequest, locale: AppLocaleId = 'en'): string => {
   const points = Math.abs(values.targetAdvantage);
-  if (points < 0.5) return `An even position at move ${values.untilMove}.`;
+  const move = values.untilMove;
+  if (points < 0.5) return translate(locale, 'setup.summary.even', { move });
   const rounded = Number.isInteger(points) ? points.toFixed(0) : points.toFixed(1);
-  const leader = values.targetAdvantage > 0 ? 'Black' : 'White';
-  return `${leader} ahead by about ${rounded} points at move ${values.untilMove}.`;
+  const base = values.targetAdvantage > 0 ? 'setup.summary.black' : 'setup.summary.white';
+  return translatePlural(locale, base, Number(rounded), { points: rounded, move });
 };
 

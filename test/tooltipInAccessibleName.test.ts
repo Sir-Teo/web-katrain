@@ -1,7 +1,8 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { en } from '../src/i18n/messages/en';
+import { readEnglishSource } from './helpers/englishSource';
 
 const collectTsxFiles = (dir: string): string[] => {
   const files: string[] = [];
@@ -38,7 +39,8 @@ type Button = { path: string; line: number; title: string; label: string };
 
 const iconOnlyButtons = (): Button[] =>
   collectTsxFiles('src').flatMap((path) => {
-    const source = readFileSync(path, 'utf8');
+    // Translated names read as their English, so the words still compare.
+    const source = readEnglishSource(path);
     return [...source.matchAll(BUTTON)].flatMap((match) => {
       const element = match[0];
       const title = TITLE.exec(element);

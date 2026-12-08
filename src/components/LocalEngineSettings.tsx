@@ -1,8 +1,10 @@
 import React from 'react';
 import { shallow } from 'zustand/shallow';
 import { useGameStore } from '../store/gameStore';
+import type { Translator } from '../i18n/translate';
 import { probeKataGoBridge, validateBridgeUrl, type KataGoBridgeStatus } from '../engine/katago/remoteClient';
 import { APP_REPOSITORY_URL } from '../utils/versionMetadata';
+import { useT } from '../i18n/useT';
 
 type TestState =
   | { kind: 'idle' }
@@ -29,12 +31,11 @@ const optionClass = (active: boolean) =>
             : 'border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]',
     ].join(' ');
 
-function describeStatus(status: KataGoBridgeStatus): string {
-    if (!status.ready) return 'Connected. KataGo is still loading its network; analysis starts once it is ready.';
+function describeStatus(status: KataGoBridgeStatus, t: Translator): string {
+    if (!status.ready) return t('localEngine.loading');
     const parts = [status.version ? `KataGo ${status.version}` : 'KataGo'];
     if (status.modelName) parts.push(status.modelName);
-    const human = status.humanModel ? ' Human-like policy is available.' : '';
-    return `Connected to ${parts.join(' · ')}.${human}`;
+    return t.sentences(t('localEngine.connected', { engine: parts.join(' · ') }), status.humanModel && t('localEngine.humanAvailable'));
 }
 
 /**
@@ -90,27 +91,28 @@ export const LocalEngineSettings: React.FC = () => {
     };
 
     const chooseBrowser = () => updateSettings({ engineSource: 'browser' });
+    const t = useT();
 
     return (
         <div className={sectionClass}>
-            <h3 className={sectionTitleClass}>Local KataGo</h3>
+            <h3 className={sectionTitleClass}>{t('localEngine.heading')}</h3>
             <p className={`${subtextClass} mt-2`}>
-                Run the native KataGo on this computer for far deeper analysis than the browser can manage. Start the bridge,
-                then paste the URL it prints.{' '}
+                {t('localEngine.help')}
+                {t.sentenceGap}
                 <a
                     href={DOCS_URL}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex min-h-6 items-center underline text-[var(--ui-accent)]"
                 >
-                    Setup guide
+                    {t('localEngine.setupGuide')}
                 </a>
             </p>
             <code className="mt-2 block overflow-x-auto whitespace-pre rounded-md bg-[var(--ui-surface-2)] px-2 py-1 text-xs text-[var(--ui-text-muted)]">
                 {BRIDGE_COMMAND}
             </code>
 
-            <div className="mt-4 flex flex-col gap-2 sm:flex-row" role="radiogroup" aria-label="Engine">
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row" role="radiogroup" aria-label={t('localEngine.source')}>
                 <button
                     type="button"
                     role="radio"
@@ -119,8 +121,8 @@ export const LocalEngineSettings: React.FC = () => {
                     data-engine-source-option="browser"
                     onClick={chooseBrowser}
                 >
-                    <span className="block text-sm font-semibold">Browser</span>
-                    <span className="block text-xs ui-text-muted">KataGo built into this page</span>
+                    <span className="block text-sm font-semibold">{t('localEngine.browser')}</span>
+                    <span className="block text-xs ui-text-muted">{t('localEngine.browser.description')}</span>
                 </button>
                 <button
                     type="button"
@@ -130,13 +132,13 @@ export const LocalEngineSettings: React.FC = () => {
                     data-engine-source-option="local"
                     onClick={chooseLocal}
                 >
-                    <span className="block text-sm font-semibold">Local KataGo</span>
-                    <span className="block text-xs ui-text-muted">Native engine through the bridge</span>
+                    <span className="block text-sm font-semibold">{t('localEngine.heading')}</span>
+                    <span className="block text-xs ui-text-muted">{t('localEngine.local.description')}</span>
                 </button>
             </div>
 
             <div className="mt-4 space-y-2">
-                <label htmlFor="settings-local-engine-url" className="text-[var(--ui-text-muted)] block text-sm">Bridge URL</label>
+                <label htmlFor="settings-local-engine-url" className="text-[var(--ui-text-muted)] block text-sm">{t('localEngine.url')}</label>
                 <input
                     id="settings-local-engine-url"
                     type="text"
@@ -157,11 +159,11 @@ export const LocalEngineSettings: React.FC = () => {
                 />
                 <div className="flex flex-wrap gap-2">
                     <button type="button" className={buttonClass} onClick={() => void runTest()} disabled={test.kind === 'testing'}>
-                        {test.kind === 'testing' ? 'Testing…' : 'Test connection'}
+                        {test.kind === 'testing' ? t('localEngine.testing') : t('localEngine.test')}
                     </button>
                     {isLocal ? (
                         <button type="button" className={buttonClass} onClick={chooseBrowser}>
-                            Use browser engine
+                            {t('localEngine.useBrowser')}
                         </button>
                     ) : null}
                 </div>
@@ -171,14 +173,14 @@ export const LocalEngineSettings: React.FC = () => {
                     data-local-engine-status={test.kind}
                 >
                     {test.kind === 'testing'
-                        ? 'Connecting…'
+                        ? t('localEngine.connecting')
                         : test.kind === 'ok'
-                            ? describeStatus(test.status)
+                            ? describeStatus(test.status, t)
                             : test.kind === 'error'
                                 ? test.message
                                 : isLocal
-                                    ? 'Analysis runs on the local KataGo. The browser model and backend above are not used.'
-                                    : 'The bridge only listens on this computer and only answers pages that present its token.'}
+                                    ? t('localEngine.inUse')
+                                    : t('localEngine.private')}
                 </p>
             </div>
         </div>
