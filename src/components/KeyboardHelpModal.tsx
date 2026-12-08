@@ -6,7 +6,9 @@ import {
   getShortcutGroups,
   loadShortcutOverrides,
   SHORTCUTS_UPDATED_EVENT,
+  shortcutCategoryLabel,
   shortcutDisplay,
+  shortcutLabel,
 } from '../utils/shortcuts';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
@@ -64,8 +66,8 @@ export const KeyboardHelpModal: React.FC<KeyboardHelpModalProps> = ({ onClose, o
   const groups = React.useMemo(() => getShortcutGroups(overrides), [overrides]);
   const normalizedQuery = query.trim().toLowerCase();
   const visibleGroups = React.useMemo(
-    () => filterShortcutGroups(groups, normalizedQuery),
-    [groups, normalizedQuery]
+    () => filterShortcutGroups(groups, normalizedQuery, t.locale),
+    [groups, normalizedQuery, t.locale]
   );
   const visibleShortcutCount = visibleGroups.reduce((count, group) => count + group.shortcuts.length, 0);
   const visibleGamepadHelp = React.useMemo(
@@ -225,12 +227,12 @@ export const KeyboardHelpModal: React.FC<KeyboardHelpModalProps> = ({ onClose, o
             {visibleGroups.map((category) => (
               <div key={category.title} className="ui-surface rounded-lg p-3 border">
                 <h3 className="text-sm font-semibold text-[var(--ui-text)] mb-2 pb-2 border-b border-[var(--ui-border)]">
-                  {category.title}
+                  {shortcutCategoryLabel(category.title, t.locale)}
                 </h3>
                 <div className="space-y-1">
                   {category.shortcuts.map((shortcut) => (
                     <div key={shortcut.id} data-keyboard-help-row="true" className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
-                      <span className="max-w-full wrap-anywhere ui-text-faint">{shortcut.label}</span>
+                      <span className="max-w-full wrap-anywhere ui-text-faint">{shortcutLabel(shortcut, t.locale)}</span>
                       <kbd className="max-w-full shrink-0 wrap-anywhere px-2 py-0.5 ui-surface-2 rounded text-xs font-mono text-[var(--ui-text)]">
                         {shortcutDisplay(shortcut.bindings)}
                       </kbd>

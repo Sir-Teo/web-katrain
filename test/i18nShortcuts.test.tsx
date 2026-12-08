@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { KeyboardHelpModal } from '../src/components/KeyboardHelpModal';
 import { ShortcutSettingsPanel } from '../src/components/ShortcutSettingsPanel';
 import { en } from '../src/i18n/messages/en';
 import { loadLocaleCatalog } from '../src/i18n/translate';
@@ -68,5 +69,18 @@ describe('Settings shortcut editor', () => {
     for (const english of ['Shortcut Editor', 'Previous move', 'Rotate board', 'Record shortcut for']) {
       expect(html).not.toContain(english);
     }
+  });
+});
+
+describe('keyboard help', () => {
+  it('lists the commands and their groups in the reader’s language', () => {
+    setStoredLocale('ja');
+    const visible = text(renderToStaticMarkup(<KeyboardHelpModal onClose={() => undefined} />));
+    const pass = SHORTCUT_DEFINITIONS.find((shortcut) => shortcut.id === 'pass')!;
+    const rotate = SHORTCUT_DEFINITIONS.find((shortcut) => shortcut.id === 'rotate-board')!;
+    expect(visible).toContain(shortcutLabel(pass, 'ja'));
+    expect(visible).toContain(shortcutLabel(rotate, 'ja'));
+    expect(visible).not.toContain('Rotate board');
+    expect(visible).not.toContain('Previous move');
   });
 });

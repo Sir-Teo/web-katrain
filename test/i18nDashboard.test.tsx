@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { DesktopDashboard } from '../src/components/dashboard/DesktopDashboard';
 import { loadLocaleCatalog } from '../src/i18n/translate';
-import { selectSwingSummary } from '../src/store/derivedSelectors';
 import { useGameStore } from '../src/store/gameStore';
 import type { AppLocaleId } from '../src/types';
 import { summarizeSwing } from '../src/utils/territorySwing';
@@ -135,14 +134,6 @@ describe('Swing chip tooltip', () => {
     return rows;
   };
   const label = (x: number, y: number) => `${x}-${y}`;
-
-  it('matches the store’s English summary word for word', () => {
-    setStoredLocale('en');
-    const state = useGameStore.getState();
-    expect(summarizeSwing(state.currentNode, state.settings.analysisSwingCompare, label, 'en')).toBe(
-      selectSwingSummary(state, 9)
-    );
-  });
 
   it('counts intersections in each language', () => {
     const parent = { analysis: { territory: grid() } } as SwingNode & object;

@@ -239,8 +239,7 @@ export function describeTerritorySwing(swing: TerritorySwing | null, locale: App
 /**
  * The Swing chip's tooltip, in `locale`: what the move that reached `node`
  * changed, or why there is nothing to show. A string, so a store subscriber
- * re-renders only when the text changes. `selectSwingSummary` in the store is
- * the English original.
+ * re-renders only when the text changes.
  */
 export function summarizeSwing(
   node: SwingNode | null | undefined,
