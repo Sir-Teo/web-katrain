@@ -7,7 +7,7 @@
 import * as tf from '@tensorflow/tfjs-core';
 import { isGameRules } from '../../utils/goRules';
 
-import type { KataGoAnalyzeRequest, KataGoWorkerRequest, KataGoWorkerResponse } from './types';
+import type { KataGoAnalyzeGroupRequest, KataGoAnalyzeRequest, KataGoWorkerRequest, KataGoWorkerResponse } from './types';
 import { looksLikeMarkup, modelResponseError } from './modelResponse';
 import { collectAnalysisTransferables } from './analysisTransfer';
 import type { GameRules, KataGoBackendPreference, Player, RegionOfInterest } from '../../types';
@@ -20,6 +20,9 @@ import { ENGINE_MAX_TIME_MS, ENGINE_MAX_VISITS } from './limits';
 import { createAnalyzeAbortCheck } from './analyzeAbort';
 import { MctsSearch, ROOT_EVAL_BUDGET_MS, rootSymmetrySamplesForBackend, type OwnershipMode } from './analyzeMcts';
 import { nnCacheFor } from './nnCache';
+import { JointEvaluator, groupRootViews } from './searchGroup';
+import type { EvaluateBatchFn } from './evaluator';
+import { NUM_SYMMETRIES } from './symmetry';
 import { fillInputsV7FastForPosition } from './positionInputsV7';
 import {
   getKataGoWarmupFallbackBackend,
@@ -92,8 +95,12 @@ function getEvalBatchBuffersV7(batch: number): { spatial: Float32Array; global: 
   };
 }
 
-let search: MctsSearch | null = null;
-let searchKey: {
+/**
+ * What a search was built for. A later request goes on with the same search
+ * (`isSameSearch`), or re-roots it at the move played (`isChildSearch`), only
+ * when these agree.
+ */
+type SearchKey = {
   positionId: string;
   positionKey: string | null;
   repetitionKey: string;
@@ -116,10 +123,86 @@ let searchKey: {
   humanKey: string | null;
   avoidKey: string | null;
   ignorePreRootHistory: boolean;
-} | null = null;
+};
+
+let search: MctsSearch | null = null;
+let searchKey: SearchKey | null = null;
+
+/**
+ * The last search group's searches, by position: the next group re-roots each
+ * at its own next position (searchGroup.ts). Kept apart from `search`, so a
+ * review's groups and the live analysis between them do not undo each other.
+ */
+let groupSearches = new Map<string, { search: MctsSearch; key: SearchKey }>();
+
+function dropSearches(): void {
+  search = null;
+  searchKey = null;
+  groupSearches = new Map();
+}
+
+/** Everything but the position agrees: what both reuse and re-rooting need. */
+function sameSearchSettings(a: SearchKey, b: SearchKey): boolean {
+  return (
+    a.modelUrl === b.modelUrl &&
+    a.maxChildren === b.maxChildren &&
+    a.ownershipMode === b.ownershipMode &&
+    a.komi === b.komi &&
+    a.wideRootNoise === b.wideRootNoise &&
+    a.rootPolicyTemperature === b.rootPolicyTemperature &&
+    a.fillDameBeforePass === b.fillDameBeforePass &&
+    a.playoutDoublingAdvantage === b.playoutDoublingAdvantage &&
+    a.playoutDoublingAdvantagePla === b.playoutDoublingAdvantagePla &&
+    a.rootSymmetrySamples === b.rootSymmetrySamples &&
+    a.rules === b.rules &&
+    a.nnRandomize === b.nnRandomize &&
+    a.conservativePass === b.conservativePass &&
+    a.roiKey === b.roiKey &&
+    a.humanKey === b.humanKey &&
+    a.avoidKey === b.avoidKey &&
+    a.ignorePreRootHistory === b.ignorePreRootHistory
+  );
+}
+
+/** The same position under the same settings: the search simply goes on. */
+function isSameSearch(previous: SearchKey, next: SearchKey): boolean {
+  return (
+    previous.positionId === next.positionId &&
+    previous.positionKey === next.positionKey &&
+    previous.repetitionKey === next.repetitionKey &&
+    previous.boardSize === next.boardSize &&
+    previous.currentPlayer === next.currentPlayer &&
+    sameSearchSettings(previous, next)
+  );
+}
+
+/** The next position is one move on from the previous search's root. */
+function isChildSearch(
+  previous: SearchKey,
+  next: SearchKey,
+  parent: { parentPositionId?: string; parentPositionKey?: string }
+): boolean {
+  return (
+    typeof parent.parentPositionId === 'string' &&
+    previous.positionId === parent.parentPositionId &&
+    previous.positionKey === (parent.parentPositionKey ?? null) &&
+    sameSearchSettings(previous, next)
+  );
+}
+
+/** The point of the last move in `moveHistory`, as the search numbers them; null with no moves. */
+function lastMoveIndex(moveHistory: readonly { x: number; y: number }[]): number | null {
+  const lastMove = moveHistory[moveHistory.length - 1];
+  if (!lastMove) return null;
+  return lastMove.x >= 0 && lastMove.y >= 0 ? lastMove.y * BOARD_SIZE + lastMove.x : PASS_MOVE;
+}
+
 const latestAnalyzeByGroup = new Map<string, number>();
 let interactiveToken = 0;
-const analyzeMeta = new WeakMap<KataGoAnalyzeRequest, { analysisGroup: 'interactive' | 'background'; interactiveToken: number }>();
+const analyzeMeta = new WeakMap<
+  KataGoAnalyzeRequest | KataGoAnalyzeGroupRequest,
+  { analysisGroup: 'interactive' | 'background'; interactiveToken: number }
+>();
 
 function ensureBoardSizeForWorker(boardSize: number): void {
   if (boardSize === scratchBoardSize) return;
@@ -131,8 +214,7 @@ function ensureBoardSizeForWorker(boardSize: number): void {
   evalBatchCapacity = 0;
   evalBatchSpatialV7 = new Float32Array(0);
   evalBatchGlobalV7 = new Float32Array(0);
-  search = null;
-  searchKey = null;
+  dropSearches();
 }
 
 /**
@@ -228,8 +310,7 @@ function watchWebGpuDeviceLoss(): void {
     if (info?.reason === 'destroyed') return;
     model = null;
     humanModel = null;
-    search = null;
-    searchKey = null;
+    dropSearches();
     backendPromise = null;
     backendPreference = null;
     post({ type: 'katago:fatal', message: `WebGPU device lost${info?.message ? ` (${info.message})` : ''}; restarting the engine.` });
@@ -283,8 +364,7 @@ async function ensureBackend(backend?: KataGoBackendPreference): Promise<void> {
   loadedHumanModelUrl = null;
   checkedShapes.main.clear();
   checkedShapes.human.clear();
-  search = null;
-  searchKey = null;
+  dropSearches();
 
   backendPreference = preferredBackend;
   backendPromise = initBackend(preferredBackend)
@@ -502,8 +582,7 @@ function installModel(nextModel: KataGoModelV8Tf, parsed: ParsedKataGoModelV8, m
   model = nextModel;
   loadedModelName = parsed.modelName;
   loadedModelUrl = modelUrl;
-  search = null;
-  searchKey = null;
+  dropSearches();
 }
 
 async function switchToFallbackBackendForRequest(
@@ -939,6 +1018,11 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
     return;
   }
 
+  if (msg.type === 'katago:analyze_group') {
+    await handleAnalyzeGroup(msg);
+    return;
+  }
+
   if (msg.type === 'katago:analyze') {
     const meta = analyzeMeta.get(msg);
     const analysisGroup = meta?.analysisGroup ?? msg.analysisGroup ?? 'background';
@@ -1095,113 +1179,58 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
     const humanMovePriors = humanLogits ? softmaxOverBoard(humanLogits) : null;
 
     const repetitionKey = [...new Set(msg.repetitionHistory ?? [])].sort().join(';');
-    const canReuse =
-      msg.reuseTree === true &&
-      typeof msg.positionId === 'string' &&
-      !!search &&
-      !!searchKey &&
-      searchKey.positionId === msg.positionId &&
-      searchKey.positionKey === (msg.positionKey ?? null) &&
-      searchKey.repetitionKey === repetitionKey &&
-      searchKey.modelUrl === msg.modelUrl &&
-      searchKey.boardSize === boardSize &&
-      searchKey.maxChildren === maxChildren &&
-      searchKey.ownershipMode === ownershipMode &&
-      searchKey.komi === msg.komi &&
-      searchKey.currentPlayer === msg.currentPlayer &&
-      searchKey.wideRootNoise === wideRootNoise &&
-      searchKey.rootPolicyTemperature === rootPolicyTemperature &&
-      searchKey.fillDameBeforePass === fillDameBeforePass &&
-      searchKey.playoutDoublingAdvantage === playoutDoublingAdvantage &&
-      searchKey.playoutDoublingAdvantagePla === playoutDoublingAdvantagePla &&
-      searchKey.rootSymmetrySamples === rootSymmetrySamples &&
-      searchKey.rules === rules &&
-      searchKey.nnRandomize === nnRandomize &&
-      searchKey.conservativePass === conservativePass &&
-      searchKey.roiKey === roiKey &&
-      searchKey.humanKey === humanKey &&
-      searchKey.avoidKey === avoidKey &&
-      searchKey.ignorePreRootHistory === ignorePreRootHistory;
+    const nextKey: SearchKey | null =
+      typeof msg.positionId === 'string'
+        ? {
+            positionId: msg.positionId,
+            positionKey: msg.positionKey ?? null,
+            repetitionKey,
+            modelUrl: msg.modelUrl,
+            boardSize,
+            maxChildren,
+            ownershipMode,
+            komi: msg.komi,
+            currentPlayer: msg.currentPlayer,
+            wideRootNoise,
+            rootPolicyTemperature,
+            fillDameBeforePass,
+            playoutDoublingAdvantage,
+            playoutDoublingAdvantagePla,
+            rootSymmetrySamples,
+            rules,
+            nnRandomize,
+            conservativePass,
+            roiKey,
+            humanKey,
+            avoidKey,
+            ignorePreRootHistory,
+          }
+        : null;
 
-    let reusedSearch = canReuse;
+    let reusedSearch = msg.reuseTree === true && !!search && !!searchKey && !!nextKey && isSameSearch(searchKey, nextKey);
 
     // Re-root the existing search when the new position is a direct child of the current root.
-    if (
-      !reusedSearch &&
-      msg.reuseTree === true &&
-      search &&
-      searchKey &&
-      typeof msg.positionId === 'string' &&
-      typeof msg.parentPositionId === 'string'
-    ) {
-      const canReRoot =
-        searchKey.positionId === msg.parentPositionId &&
-        searchKey.positionKey === (msg.parentPositionKey ?? null) &&
-        searchKey.modelUrl === msg.modelUrl &&
-        searchKey.maxChildren === maxChildren &&
-        searchKey.ownershipMode === ownershipMode &&
-        searchKey.komi === msg.komi &&
-        searchKey.wideRootNoise === wideRootNoise &&
-        searchKey.rootPolicyTemperature === rootPolicyTemperature &&
-        searchKey.fillDameBeforePass === fillDameBeforePass &&
-        searchKey.playoutDoublingAdvantage === playoutDoublingAdvantage &&
-        searchKey.playoutDoublingAdvantagePla === playoutDoublingAdvantagePla &&
-        searchKey.rootSymmetrySamples === rootSymmetrySamples &&
-        searchKey.rules === rules &&
-        searchKey.nnRandomize === nnRandomize &&
-        searchKey.conservativePass === conservativePass &&
-        searchKey.roiKey === roiKey &&
-        searchKey.humanKey === humanKey &&
-        searchKey.avoidKey === avoidKey &&
-        searchKey.ignorePreRootHistory === ignorePreRootHistory;
-
-      if (canReRoot) {
-        const lastMove = msg.moveHistory[msg.moveHistory.length - 1] ?? null;
-        const move =
-          lastMove && lastMove.x >= 0 && lastMove.y >= 0 ? lastMove.y * BOARD_SIZE + lastMove.x : PASS_MOVE;
-        if (lastMove) {
-          const reRooted = await search.reRootToChild({
-            move,
-            board: msg.board,
-            previousBoard: msg.previousBoard,
-            previousPreviousBoard: msg.previousPreviousBoard,
-            currentPlayer: msg.currentPlayer,
-            moveHistory: msg.moveHistory,
-            repetitionHistory: msg.repetitionHistory,
-            komi: msg.komi,
-            rules,
-            regionOfInterest: msg.regionOfInterest,
-            // Re-rooting used to drop the human moves, so with tree reuse on
-            // they lost their guaranteed visits after the first move.
-            humanPolicy: humanMovePriors,
-          });
-          if (reRooted) {
-            reusedSearch = true;
-            searchKey = {
-              positionId: msg.positionId,
-              positionKey: msg.positionKey ?? null,
-              repetitionKey,
-              modelUrl: msg.modelUrl,
-              boardSize,
-              maxChildren,
-              ownershipMode,
-              komi: msg.komi,
-              currentPlayer: msg.currentPlayer,
-              wideRootNoise,
-              rootPolicyTemperature,
-              fillDameBeforePass,
-              playoutDoublingAdvantage,
-              playoutDoublingAdvantagePla,
-              rootSymmetrySamples,
-              rules,
-              nnRandomize,
-              conservativePass,
-              roiKey,
-              humanKey,
-              avoidKey,
-              ignorePreRootHistory,
-            };
-          }
+    if (!reusedSearch && msg.reuseTree === true && search && searchKey && nextKey && isChildSearch(searchKey, nextKey, msg)) {
+      const move = lastMoveIndex(msg.moveHistory);
+      if (move !== null) {
+        const reRooted = await search.reRootToChild({
+          move,
+          board: msg.board,
+          previousBoard: msg.previousBoard,
+          previousPreviousBoard: msg.previousPreviousBoard,
+          currentPlayer: msg.currentPlayer,
+          moveHistory: msg.moveHistory,
+          repetitionHistory: msg.repetitionHistory,
+          komi: msg.komi,
+          rules,
+          regionOfInterest: msg.regionOfInterest,
+          // Re-rooting used to drop the human moves, so with tree reuse on
+          // they lost their guaranteed visits after the first move.
+          humanPolicy: humanMovePriors,
+        });
+        if (reRooted) {
+          reusedSearch = true;
+          searchKey = nextKey;
         }
       }
     }
@@ -1236,34 +1265,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
         avoidMoveUntilWhite,
         ignorePreRootHistory,
       });
-      if (typeof msg.positionId === 'string') {
-        searchKey = {
-          positionId: msg.positionId,
-          positionKey: msg.positionKey ?? null,
-          repetitionKey,
-          modelUrl: msg.modelUrl,
-          boardSize,
-          maxChildren,
-          ownershipMode,
-          komi: msg.komi,
-          currentPlayer: msg.currentPlayer,
-          wideRootNoise,
-          rootPolicyTemperature,
-          fillDameBeforePass,
-          playoutDoublingAdvantage,
-          playoutDoublingAdvantagePla,
-          rootSymmetrySamples,
-          rules,
-          nnRandomize,
-          conservativePass,
-          roiKey,
-          humanKey,
-          avoidKey,
-          ignorePreRootHistory,
-        };
-      } else {
-        searchKey = null;
-      }
+      searchKey = nextKey;
     }
 
     const postAnalysis = (analysis: ReturnType<MctsSearch['getAnalysis']>, type: 'katago:analyze_update' | 'katago:analyze_result') => {
@@ -1366,6 +1368,215 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
   }
 }
 
+/**
+ * Searches a group's positions side by side (searchGroup.ts). Each search is
+ * the one `katago:analyze` would run for its entry, tree reuse included: an
+ * entry whose parent the last group searched re-roots that search. Only the
+ * network calls are shared.
+ */
+async function handleAnalyzeGroup(msg: KataGoAnalyzeGroupRequest): Promise<void> {
+  const meta = analyzeMeta.get(msg);
+  const analysisGroup = meta?.analysisGroup ?? msg.analysisGroup ?? 'background';
+  const shouldAbort = createAnalyzeAbortCheck({
+    analysisGroup,
+    requestId: msg.id,
+    interactiveTokenAtEnqueue: meta?.interactiveToken ?? interactiveToken,
+    latestIdForGroup: () => latestAnalyzeByGroup.get(analysisGroup),
+    currentInteractiveToken: () => interactiveToken,
+  });
+  const postCanceled = () => {
+    for (const entry of msg.entries) {
+      post({ type: 'katago:analyze_result', id: entry.id, ok: false, canceled: true, error: 'canceled' });
+    }
+  };
+
+  const first = msg.entries[0];
+  if (!first) return;
+  if (shouldAbort()) {
+    postCanceled();
+    return;
+  }
+  if (msg.entries.some((entry) => entry.modelUrl !== first.modelUrl || entry.board.length !== first.board.length)) {
+    throw new Error('A search group needs one network and one board size');
+  }
+
+  // Each search sends one root's views, or its own leaves, at a time; the
+  // joint batch is at most that many for every search in the group.
+  const perSearchBatch = Math.max(searchBatchLimit(first.batchSize, 'webgpu'), NUM_SYMMETRIES);
+  lastSearchBatchLimit = Math.min(64, perSearchBatch * msg.entries.length);
+  await ensureModel(first.modelUrl, first.backend, checkNeed(first.board.length));
+  if (!model) throw new Error('Model not loaded');
+  const net = model;
+  if (shouldAbort()) {
+    postCanceled();
+    return;
+  }
+  ensureBoardSizeForWorker(first.board.length);
+  const boardSize = BOARD_SIZE;
+  const backend = tf.getBackend();
+  const rootSymmetrySamples = rootSymmetrySamplesForBackend(backend);
+  // The searches share the network, so they share their entries' time.
+  const groupTimeMs = Math.min(
+    msg.entries.reduce((sum, entry) => sum + Math.max(25, Math.min(entry.maxTimeMs ?? 800, ENGINE_MAX_TIME_MS)), 0),
+    ENGINE_MAX_TIME_MS
+  );
+
+  const plans = msg.entries.map((entry) => {
+    const rules: GameRules = isGameRules(entry.rules) ? entry.rules : 'japanese';
+    const includeMovesOwnership = entry.includeMovesOwnership === true;
+    const ownershipMode: OwnershipMode = includeMovesOwnership ? 'tree' : (entry.ownershipMode ?? 'root');
+    const key: SearchKey = {
+      positionId: entry.positionId ?? `group:${msg.id}:${entry.id}`,
+      positionKey: entry.positionKey ?? null,
+      repetitionKey: [...new Set(entry.repetitionHistory ?? [])].sort().join(';'),
+      modelUrl: entry.modelUrl,
+      boardSize,
+      maxChildren: Math.max(4, Math.min(entry.maxChildren ?? 64, BOARD_AREA)),
+      ownershipMode,
+      komi: entry.komi,
+      currentPlayer: entry.currentPlayer,
+      wideRootNoise: Math.max(0, Math.min(entry.wideRootNoise ?? 0.04, 5)),
+      rootPolicyTemperature: Math.max(0.01, Math.min(entry.rootPolicyTemperature ?? 1, 100)),
+      fillDameBeforePass: entry.fillDameBeforePass !== false,
+      playoutDoublingAdvantage: 0,
+      playoutDoublingAdvantagePla: 'black',
+      rootSymmetrySamples,
+      rules,
+      nnRandomize: entry.nnRandomize !== false,
+      conservativePass: entry.conservativePass !== false,
+      roiKey: null,
+      humanKey: null,
+      avoidKey: null,
+      ignorePreRootHistory: entry.ignorePreRootHistory !== false,
+    };
+    return {
+      entry,
+      key,
+      maxVisits: Math.max(1, Math.min(entry.visits ?? 256, ENGINE_MAX_VISITS)),
+      batchSize: searchBatchLimit(entry.batchSize, backend),
+      topK: Math.max(1, Math.min(entry.topK ?? 10, 50)),
+      analysisPvLen: Math.max(0, Math.min(entry.analysisPvLen ?? 15, 60)),
+      includeMovesOwnership,
+    };
+  });
+
+  // A search of the last group goes on in at most one entry: at its own
+  // position again, or re-rooted one move down the line.
+  const previous = groupSearches;
+  const claim = (positionId: string | undefined): { search: MctsSearch; key: SearchKey } | null => {
+    if (typeof positionId !== 'string') return null;
+    const found = previous.get(positionId) ?? null;
+    if (found) previous.delete(positionId);
+    return found;
+  };
+
+  const tracker = batchLatencyTrackerFor(net, BOARD_AREA);
+  // Each root gets the views it would get alone, or more: the same budget per
+  // root, spent in one batch.
+  const rootViews = groupRootViews(rootSymmetrySamples, plans.length, ROOT_EVAL_BUDGET_MS, tracker);
+  const joint = new JointEvaluator({ tracker });
+  const outcomes = await joint.runAll(
+    plans.map((plan) => async (evaluate: EvaluateBatchFn) => {
+      const { entry, key } = plan;
+      const reuse = entry.reuseTree === true;
+      const own = reuse ? claim(entry.positionId) : null;
+      const parent = reuse && !own ? claim(entry.parentPositionId) : null;
+      let found: MctsSearch | null = own && isSameSearch(own.key, key) ? own.search : null;
+      if (!found && parent && isChildSearch(parent.key, key, entry)) {
+        const move = lastMoveIndex(entry.moveHistory);
+        const reRooted =
+          move !== null &&
+          (await parent.search.reRootToChild({
+            move,
+            board: entry.board,
+            previousBoard: entry.previousBoard,
+            previousPreviousBoard: entry.previousPreviousBoard,
+            currentPlayer: entry.currentPlayer,
+            moveHistory: entry.moveHistory,
+            repetitionHistory: entry.repetitionHistory,
+            komi: entry.komi,
+            rules: key.rules,
+            evaluate,
+            rootSymmetrySamples: rootViews,
+          }));
+        if (reRooted) found = parent.search;
+      }
+      const groupSearch =
+        found ??
+        (await MctsSearch.create({
+          model: net,
+          board: entry.board,
+          previousBoard: entry.previousBoard,
+          previousPreviousBoard: entry.previousPreviousBoard,
+          currentPlayer: entry.currentPlayer,
+          moveHistory: entry.moveHistory,
+          repetitionHistory: entry.repetitionHistory,
+          komi: entry.komi,
+          rules: key.rules,
+          nnRandomize: key.nnRandomize,
+          conservativePass: key.conservativePass,
+          maxChildren: key.maxChildren,
+          ownershipMode: key.ownershipMode,
+          wideRootNoise: key.wideRootNoise,
+          rootPolicyTemperature: key.rootPolicyTemperature,
+          fillDameBeforePass: key.fillDameBeforePass,
+          rootSymmetrySamples: rootViews,
+          nnCache: nnCacheFor(net),
+          ignorePreRootHistory: key.ignorePreRootHistory,
+          evaluate,
+        }));
+      const stopped = await groupSearch.run({
+        visits: plan.maxVisits,
+        maxTimeMs: groupTimeMs,
+        batchSize: plan.batchSize,
+        adaptiveBatch: true,
+        shouldAbort,
+        evaluate,
+      });
+      return { search: groupSearch, stopped };
+    })
+  );
+
+  const kept = new Map<string, { search: MctsSearch; key: SearchKey }>();
+  outcomes.forEach((outcome, index) => {
+    const plan = plans[index]!;
+    if (outcome.status === 'fulfilled') kept.set(plan.key.positionId, { search: outcome.value.search, key: plan.key });
+  });
+  groupSearches = kept;
+
+  if (shouldAbort() || outcomes.some((outcome) => outcome.status === 'fulfilled' && outcome.value.stopped)) {
+    postCanceled();
+    return;
+  }
+  outcomes.forEach((outcome, index) => {
+    const plan = plans[index]!;
+    if (outcome.status === 'rejected') {
+      post({ type: 'katago:analyze_result', id: plan.entry.id, ok: false, error: describeError(outcome.reason) });
+      return;
+    }
+    const analysis = outcome.value.search.getAnalysis({
+      topK: plan.topK,
+      includeMovesOwnership: plan.includeMovesOwnership,
+      analysisPvLen: plan.analysisPvLen,
+      // The search is kept for the next group, so nothing it holds may be transferred.
+      cloneBuffers: true,
+      ownershipRefreshIntervalMs: plan.entry.ownershipRefreshIntervalMs,
+    });
+    post(
+      {
+        type: 'katago:analyze_result',
+        id: plan.entry.id,
+        ok: true,
+        backend,
+        modelName: loadedModelName,
+        analysis,
+        ...speedReport(net),
+      },
+      collectAnalysisTransferables(analysis)
+    );
+  });
+}
+
 self.onmessage = (ev: MessageEvent<KataGoWorkerRequest>) => {
   const msg = ev.data;
   if (msg.type === 'katago:cancel') {
@@ -1377,7 +1588,7 @@ self.onmessage = (ev: MessageEvent<KataGoWorkerRequest>) => {
     }
     return;
   }
-  if (msg.type === 'katago:analyze') {
+  if (msg.type === 'katago:analyze' || msg.type === 'katago:analyze_group') {
     const analysisGroup = msg.analysisGroup ?? 'background';
     latestAnalyzeByGroup.set(analysisGroup, msg.id);
     if (analysisGroup === 'interactive') interactiveToken++;
@@ -1428,6 +1639,17 @@ self.onmessage = (ev: MessageEvent<KataGoWorkerRequest>) => {
           ok: false,
           error: err instanceof Error ? err.message : String(err),
         });
+        return;
+      }
+      if (msg.type === 'katago:analyze_group') {
+        for (const entry of msg.entries) {
+          post({
+            type: 'katago:analyze_result',
+            id: entry.id,
+            ok: false,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
         return;
       }
     });

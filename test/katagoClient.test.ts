@@ -137,6 +137,40 @@ describe('KataGo engine client', () => {
     await expect(second).resolves.toEqual(analysis);
   });
 
+  it('sends a search group as one request and answers each position under its own id', async () => {
+    installFakeWorker();
+    const client = getKataGoEngineClient();
+    const worker = createdFakeWorkers[0]!;
+    const pending = client.analyzeGroup!({ entries: [{ ...analyzeArgs(), positionId: 'a' }, { ...analyzeArgs(), positionId: 'b' }] });
+    const sent = vi.mocked(worker.postMessage).mock.calls[0]![0] as { type: string; id: number; entries: { id: number; positionId: string }[] };
+    expect(sent).toMatchObject({ type: 'katago:analyze_group', analysisGroup: 'background' });
+    expect(sent.entries.map((entry) => entry.positionId)).toEqual(['a', 'b']);
+    const [a, b] = sent.entries.map((entry) => entry.id);
+    // Answered out of order, each under its own id.
+    worker.onmessage?.({ data: { type: 'katago:analyze_result', id: b, ok: true, analysis: { rootVisits: 2, moves: [] } } });
+    worker.onmessage?.({ data: { type: 'katago:analyze_result', id: a, ok: true, analysis: { rootVisits: 1, moves: [] } } });
+    expect((await pending).map((analysis) => analysis.rootVisits)).toEqual([1, 2]);
+  });
+
+  it('cancels every position of a group with one message naming the group', async () => {
+    installFakeWorker();
+    const client = getKataGoEngineClient();
+    const worker = createdFakeWorkers[0]!;
+    const signal = new AnalysisQueueSignal();
+    const pending = client.analyzeGroup!({ signal, entries: [analyzeArgs(), analyzeArgs()] });
+    const sent = vi.mocked(worker.postMessage).mock.calls[0]![0] as { id: number; entries: { id: number }[] };
+    signal.abort('Stopped');
+    await expect(pending).rejects.toMatchObject({ canceled: true });
+    expect(worker.postMessage).toHaveBeenLastCalledWith({ type: 'katago:cancel', id: sent.id, analysisGroup: 'background' });
+
+    // A late answer for the canceled group is ignored; the next request is not confused by it.
+    const next = client.analyze(analyzeArgs());
+    const nextId = (vi.mocked(worker.postMessage).mock.calls.at(-1)![0] as { id: number }).id;
+    worker.onmessage?.({ data: { type: 'katago:analyze_result', id: sent.entries[0]!.id, ok: true, analysis: { rootVisits: 9, moves: [] } } });
+    worker.onmessage?.({ data: { type: 'katago:analyze_result', id: nextId, ok: true, analysis: { rootVisits: 3, moves: [] } } });
+    await expect(next).resolves.toMatchObject({ rootVisits: 3 });
+  });
+
   it('releases a stopped queue job without waiting for a worker acknowledgment', async () => {
     installFakeWorker();
     const client = getKataGoEngineClient();

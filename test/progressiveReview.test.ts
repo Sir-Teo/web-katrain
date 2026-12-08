@@ -4,19 +4,24 @@ import {
   REVIEW_KEY_MOVE_COUNT,
   reviewKeyMoveBudget,
   reviewPassBudget,
+  reviewPassGroupSize,
+  searchGroupSteps,
   selectReviewKeyMoves,
 } from '../src/utils/progressiveReview';
 import type { MoveReportEntry } from '../src/utils/gameReport';
 import type { GameNode } from '../src/types';
 
 const analyzeMock = vi.fn();
+const analyzeGroupMock = vi.fn();
+const engine = { backend: 'wasm' };
 vi.mock('../src/engine/katago/client', () => ({
   getKataGoEngineClient: () => ({
     analyze: analyzeMock,
+    analyzeGroup: analyzeGroupMock,
     evaluateBatch: vi.fn(),
-    getEngineInfo: () => ({ backend: 'wasm', modelName: 'm', backendNote: null }),
+    getEngineInfo: () => ({ backend: engine.backend, modelName: 'm', backendNote: null }),
   }),
-  isKataGoCanceledError: () => false,
+  isKataGoCanceledError: (err: unknown) => (err as Error | null)?.name === 'KataGoCanceledError',
 }));
 
 const browserWasm = { engineSource: 'browser' as const, backend: 'wasm' };
@@ -27,6 +32,24 @@ describe('the two passes of "Review game"', () => {
     expect(reviewPassBudget({ katagoFastVisits: 25 }, { engineSource: 'browser', backend: 'webgpu' })).toEqual({ visits: 25, maxTimeMs: 400 });
     // Never deeper than the fast-review setting asks a quick search to be.
     expect(reviewPassBudget({ katagoFastVisits: 4 }, browserWasm).visits).toBe(4);
+  });
+
+  it('searches the pass side by side on WASM, one by one where the engine is fast', () => {
+    expect(reviewPassGroupSize(browserWasm)).toBe(8);
+    expect(reviewPassGroupSize({ engineSource: 'browser', backend: 'webgpu' })).toBe(1);
+    expect(reviewPassGroupSize({ engineSource: 'local', backend: null })).toBe(1);
+  });
+
+  it('gives each search of a group its own stretch of the line, walked in order', () => {
+    const line = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+    expect(searchGroupSteps(line, 4)).toEqual([
+      [0, 3, 6, 9],
+      [1, 4, 7],
+      [2, 5, 8],
+    ]);
+    expect(searchGroupSteps(line, 1)).toEqual(line.map((n) => [n]));
+    expect(searchGroupSteps(line.slice(0, 3), 8)).toEqual([[0, 1, 2]]);
+    expect(searchGroupSteps([], 8)).toEqual([]);
   });
 
   it('gives the key moves the Visits setting, capped by time', () => {
@@ -77,6 +100,8 @@ describe('the two passes of "Review game"', () => {
 const PASS_SCORES = [0, 0, 0, 0, 0, -6, -6, -6, -6, -6, -2, -2, -2];
 const DEEP_SCORES: Record<number, number> = { 4: 0.5, 9: -6.5 };
 
+type SearchArgs = { moveHistory: unknown[]; visits: number; maxTimeMs: number; reuseTree: boolean };
+
 const analysisFor = (args: { moveHistory: unknown[]; visits: number }) => {
   const index = args.moveHistory.length;
   const deep = args.visits > 8;
@@ -99,8 +124,11 @@ const GAME = '(;GM[1]SZ[9]KM[7]PB[Student]PW[Rival];B[cc];W[gg];B[cg];W[gc];B[ee
 
 describe('"Review game" in the store', () => {
   beforeEach(async () => {
+    engine.backend = 'wasm';
     analyzeMock.mockReset();
-    analyzeMock.mockImplementation(async (args: { moveHistory: unknown[]; visits: number }) => analysisFor(args));
+    analyzeMock.mockImplementation(async (args: SearchArgs) => analysisFor(args));
+    analyzeGroupMock.mockReset();
+    analyzeGroupMock.mockImplementation(async (args: { entries: SearchArgs[] }) => args.entries.map(analysisFor));
     const { analysisQueue } = await import('../src/utils/analysisQueue');
     const { useGameStore } = await import('../src/store/gameStore');
     const { parseSgf } = await import('../src/utils/sgf');
@@ -108,7 +136,7 @@ describe('"Review game" in the store', () => {
     analysisQueue.clearCache();
     useGameStore.getState().resetGame();
     useGameStore.setState((state) => ({
-      engineBackend: 'wasm',
+      engineBackend: engine.backend,
       guidedReview: null,
       readFirst: null,
       notification: null,
@@ -129,22 +157,66 @@ describe('"Review game" in the store', () => {
     unsubscribe();
 
     expect(phases).toEqual(['pass', 'keyMoves', null]);
-    const calls = analyzeMock.mock.calls.map(([args]) => args as { moveHistory: unknown[]; visits: number; maxTimeMs: number; reuseTree: boolean });
-    const pass = calls.filter((args) => args.visits === 8);
-    const deep = calls.filter((args) => args.visits !== 8);
-    expect(pass.map((args) => args.moveHistory.length)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
-    expect(pass.every((args) => args.maxTimeMs === 300)).toBe(true);
+    const calls = analyzeMock.mock.calls.map(([args]) => args as SearchArgs);
+    const groups = analyzeGroupMock.mock.calls.map(([args]) => (args as { entries: SearchArgs[] }).entries);
+    // The pass goes in groups of positions searched side by side, every position once.
+    const pass = groups.flat();
+    expect(calls.filter((args) => args.visits === 8)).toEqual([]);
+    expect(pass.map((args) => args.moveHistory.length).sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(groups.every((entries) => entries.length > 1 && entries.length <= 8)).toBe(true);
+    expect(pass.every((args) => args.visits === 8 && args.maxTimeMs === 300)).toBe(true);
+    // Each search of a group is one move on from one of the group before, so
+    // it carries that search's tree over.
+    for (let i = 1; i < groups.length; i++) {
+      const before = new Set(groups[i - 1]!.map((args) => args.moveHistory.length));
+      expect(groups[i]!.every((args) => before.has(args.moveHistory.length - 1))).toBe(true);
+    }
+    const deep = calls;
     // Before and after each of the two moves that cost something, in line order.
     expect(deep.map((args) => args.moveHistory.length)).toEqual([4, 5, 9, 10]);
     expect(deep.every((args) => args.visits === 5000 && args.maxTimeMs === 1200)).toBe(true);
     // Consecutive positions carry the search tree over.
-    expect(calls.every((args) => args.reuseTree === true)).toBe(true);
+    expect([...pass, ...deep].every((args) => args.reuseTree === true)).toBe(true);
 
     const line: GameNode[] = [useGameStore.getState().rootNode];
     while (line[line.length - 1]!.children[0]) line.push(line[line.length - 1]!.children[0]!);
     expect(line[4]!.analysis?.rootScoreLead).toBe(0.5);
     expect(line[4]!.analysis?.rootVisits).toBe(60);
     expect(line[6]!.analysis?.rootVisits).toBe(8);
+  });
+
+  it('searches the pass one position at a time, in line order, where the engine is fast', async () => {
+    engine.backend = 'webgpu';
+    const { useGameStore } = await import('../src/store/gameStore');
+    useGameStore.setState({ engineBackend: 'webgpu' });
+    useGameStore.getState().startGameReview();
+    await waitFor(() => !useGameStore.getState().isGameAnalysisRunning, 'review done');
+
+    expect(analyzeGroupMock).not.toHaveBeenCalled();
+    const pass = analyzeMock.mock.calls.map(([args]) => args as SearchArgs).filter((args) => args.visits === 25);
+    expect(pass.map((args) => args.moveHistory.length)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  });
+
+  it('searches a group again when other analysis preempts it', async () => {
+    const { useGameStore } = await import('../src/store/gameStore');
+    let preempt = true;
+    analyzeGroupMock.mockImplementation(async (args: { entries: SearchArgs[] }) => {
+      if (preempt && args.entries.some((entry) => entry.moveHistory.length === 0)) {
+        preempt = false;
+        throw Object.assign(new Error('canceled'), { name: 'KataGoCanceledError' });
+      }
+      return args.entries.map(analysisFor);
+    });
+    useGameStore.getState().startGameReview();
+    await waitFor(() => !useGameStore.getState().isGameAnalysisRunning, 'review done');
+
+    const pass = analyzeGroupMock.mock.calls.flatMap(([args]) => (args as { entries: SearchArgs[] }).entries);
+    const first = pass.filter((args) => args.moveHistory.length === 0);
+    expect(first.length).toBe(2);
+    const line: GameNode[] = [useGameStore.getState().rootNode];
+    while (line[line.length - 1]!.children[0]) line.push(line[line.length - 1]!.children[0]!);
+    expect(line.every((node) => node.analysis)).toBe(true);
+    expect(useGameStore.getState().engineError).toBeNull();
   });
 
   it('opens the guided review once the key moves are in, and does not search twice', async () => {

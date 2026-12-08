@@ -17,6 +17,7 @@ use a native KataGo instead ([Local KataGo](#local-katago)).
 | `analyzeMcts.ts` | The search: PUCT, play selection, PVs, ownership. |
 | `evaluator.ts` | Network evaluation for the search: input planes, batches, read-back, root symmetries. |
 | `nnCache.ts` | Network outputs kept by their inputs, across the worker's searches. |
+| `searchGroup.ts` | Search groups: several searches whose network calls go out as one batch. |
 | `evalV8.ts` | Post-processing of value and score outputs. |
 | `backendModules.ts` | Loads each TensorFlow.js backend when it is first selected. |
 | `backendFallback.ts`, `backendSelfCheck.ts` | Backend order, and the WebGPU-against-WASM check. |
@@ -299,8 +300,10 @@ with one evaluation (1.3 s for the first move, which loads the network). A
 
 1. **First pass.** Every position gets a shallow search: 8 visits within 300 ms
    on WASM and the CPU, 25 within 400 ms on WebGPU and Local KataGo (never more
-   than Fast visits). That fills the graph, the move-quality bands, the report
-   and the choice of key moments. The report marks its figures as preliminary.
+   than Fast visits). On WASM and the CPU eight positions are searched side by
+   side as a search group (below). That fills the graph, the move-quality
+   bands, the report and the choice of key moments. The report marks its
+   figures as preliminary.
 2. **Key moves.** The 12 costliest moves are searched again at the analysis
    visits, the position before and after each: up to 1.2 s a position on WASM,
    2.5 s on fast engines. Their figures update in place. The guided review
@@ -335,6 +338,29 @@ previous search's tree when a request names its position as the parent, and
 re-roots it at the move played. Game analysis and play-to-end playouts ask for
 this.
 
+The first pass on WASM batches across positions. An 8-visit search sends one
+leaf at a time: below 16 visits a bigger batch of one search's leaves is
+chosen blind and costs it strength (`VISITS_PER_BATCH_LEAF` in
+`adaptiveBatch.ts`). WASM evaluates a lone position far below its throughput:
+on the bundled network at 19x19 (headless Chromium, two threads, 4 shared
+cores) one position took 20-27 ms against 16-18 ms each in a batch of 8 on a
+quiet machine, and 74-106 ms against 37-42 ms under load.
+
+So on WASM and the CPU the first pass searches eight positions side by side
+(`analyzeGroup` in the client, `katago:analyze_group` in the worker,
+`searchGroup.ts`). Each search is the one it would be alone: its own visits,
+one leaf at a time, its own tree. Only the network call is shared: a search's
+call waits until every search still running is waiting too, and then they go
+out as one batch. The line is cut into eight stretches, one per search, and
+each step searches the next position of every stretch
+(`searchGroupSteps` in `progressiveReview.ts`), so every search re-roots its
+tree one move down, as one search walking the whole line does. The searches
+share their positions' time (eight times 300 ms). Each root averages as many
+symmetries as fit the 100 ms root budget per root in the group's batch, never
+fewer than it would alone (`groupRootViews`). WebGPU batches a search's own
+leaves well and Local KataGo searches in parallel itself, so they take one
+position at a time.
+
 What game analysis finds is also kept across sessions, in its own IndexedDB
 database, `web-katrain-analysis` (`src/utils/analysisPersistence.ts`). Each
 position gets one record: root values, candidate moves with their lines,
@@ -354,6 +380,24 @@ network, the 231-move game, a 4-core machine shared with other work at load
   summary.
 - "Review game" finished the first pass, with the graph and report usable, at
   166 s. It showed the summary at 201 s, with the same three key moments.
+
+Search groups, measured the same way with the builds before and after them
+run in turn, each pair at about the same load. Alone, each search stops at
+300 ms, so under load the pass falls short of its 8 visits; a group's searches
+share their 2.4 s and lose fewer:
+
+| Load | First pass alone | First pass in groups |
+| --- | --- | --- |
+| 7-9 | 53 s; 81 s | 52 s; 49 s |
+| 10-12 | 87 s (7.1 visits) | 80 s (7.6 visits) |
+| 11-16 | 119 s (5.5 visits); 123 s (5.3) | 88 s (7.0 visits); 57 s (8.0) |
+
+The pass alone given all the time its 8 visits need took 138 s and 307 s at
+load 11-17 (through the store on the development build). Against it, over the
+same game, the grouped pass graded 58-69% (Black) and 67-74% (White) in four
+runs, the full 8-visit pass 66-67% and 68-71% in two, and each found two or
+three of the 100-visit search's five costliest moves among its 12 key moves.
+That is the spread between runs of one build, not a kinder grade.
 
 The first pass does not cut its visits to fit a time budget, because a
 shallower search misses refutations and grades kinder. A build that held the
