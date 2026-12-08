@@ -1,4 +1,5 @@
 import React from 'react';
+import { useT } from '../i18n/useT';
 import { useGameStore } from '../store/gameStore';
 import { summarizeTenukiRow } from '../utils/tenukiValue';
 import { formatMoveLabel } from './layout/ui-utils';
@@ -24,6 +25,7 @@ const TenukiRowView: React.FC<{
    */
   trailing?: React.ReactNode;
 }> = ({ className, trailing }) => {
+  const t = useT();
   const tenukiDescriptionId = React.useId();
   const currentNode = useGameStore((state) => state.currentNode);
   // Node analysis mutates in place, so whether there is any is read through the
@@ -38,6 +40,7 @@ const TenukiRowView: React.FC<{
     tenuki: tenukiAnalysis?.nodeId === currentNode.id ? tenukiAnalysis : null,
     hasAnalysis,
     formatPoint: (x, y) => formatMoveLabel(x, y, currentNode.gameState.board.length),
+    locale: t.locale,
   });
 
   return (
@@ -54,7 +57,7 @@ const TenukiRowView: React.FC<{
         className="panel-action-button"
         onClick={() => analyzeTenuki()}
         disabled={row.disabled}
-        title={row.disabledReason ?? 'Evaluate the position again after a pass, to price the point here'}
+        title={row.disabledReason ?? t('tenuki.title')}
         // Named by what it shows, which also carries its busy state; a fixed
         // aria-label hid "Checking..." and did not match the visible text.
         aria-describedby={tenukiDescriptionId}

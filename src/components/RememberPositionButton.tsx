@@ -1,7 +1,9 @@
 import React from 'react';
+import { useT } from '../i18n/useT';
 import { useGameStore } from '../store/gameStore';
 import { Icon } from './dashboard/icons';
 
+/** English, for the command palette; the button itself shows `practice.remember.*`. */
 export const REMEMBER_POSITION_LABEL = 'Remember this position';
 export const REMEMBER_POSITION_NEEDS_ANALYSIS = 'Analyze this position first to save it for practice';
 
@@ -17,9 +19,10 @@ export const REMEMBER_POSITION_NEEDS_ANALYSIS = 'Analyze this position first to 
 const RememberPositionButtonView: React.FC<{ variant: 'dashboard' | 'panel' }> = ({ variant }) => {
   // Node analysis mutates in place, so readiness is read through the store: a
   // flag, which flips once, rather than every analysis update.
+  const t = useT();
   const ready = useGameStore((state) => (state.currentNode.analysis?.moves?.length ?? 0) > 0);
   const rememberPosition = useGameStore((state) => state.rememberPosition);
-  const title = ready ? `${REMEMBER_POSITION_LABEL} — save it to Practice` : REMEMBER_POSITION_NEEDS_ANALYSIS;
+  const title = t(ready ? 'practice.remember.title' : 'practice.remember.needsAnalysis');
 
   return (
     <button
@@ -28,7 +31,7 @@ const RememberPositionButtonView: React.FC<{ variant: 'dashboard' | 'panel' }> =
       onClick={() => rememberPosition()}
       disabled={!ready}
       title={title}
-      aria-label={REMEMBER_POSITION_LABEL}
+      aria-label={t('practice.remember.label')}
       data-remember-position="true"
     >
       <Icon name="bookmark" size={variant === 'dashboard' ? 13 : 12} />

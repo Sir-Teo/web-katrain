@@ -1,5 +1,6 @@
 import React from 'react';
 import { shallow } from 'zustand/shallow';
+import { useT } from '../i18n/useT';
 import { useGameStore } from '../store/gameStore';
 
 /**
@@ -7,6 +8,7 @@ import { useGameStore } from '../store/gameStore';
  * on decisions and move quality; Pro reveals the engine's comparative data.
  */
 const AnalysisExperienceToggleView: React.FC = () => {
+  const t = useT();
   const { experience, updateSettings } = useGameStore(
     (state) => ({
       experience: state.settings.analysisExperience,
@@ -19,26 +21,26 @@ const AnalysisExperienceToggleView: React.FC = () => {
     <div
       className="analysis-experience-toggle"
       role="group"
-      aria-label="Analysis detail"
+      aria-label={t('analysisDetail.label')}
       data-analysis-experience={experience}
     >
       <button
         type="button"
         className={experience === 'coach' ? 'active' : ''}
         aria-pressed={experience === 'coach'}
-        title="Coach: plain-language guidance and move quality"
+        title={t('analysisDetail.coachTitle')}
         onClick={() => updateSettings({ analysisExperience: 'coach' })}
       >
-        Coach
+        {t('settings.detail.coach')}
       </button>
       <button
         type="button"
         className={experience === 'pro' ? 'active' : ''}
         aria-pressed={experience === 'pro'}
-        title="Pro: full win rate, score, visits, policy, and engine detail"
+        title={t('analysisDetail.proTitle')}
         onClick={() => updateSettings({ analysisExperience: 'pro' })}
       >
-        Pro
+        {t('settings.detail.pro')}
       </button>
     </div>
   );
