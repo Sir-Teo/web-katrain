@@ -17,7 +17,7 @@ const search = async (query: string): Promise<HTMLButtonElement[]> => {
       fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
     });
   }
-  const box = await screen.findByRole('combobox', { name: 'Search commands' });
+  const box = await screen.findByRole('combobox', { name: 'Search commands' }, { timeout: 5_000 });
   await act(async () => {
     fireEvent.change(box, { target: { value: query } });
   });

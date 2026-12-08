@@ -10,6 +10,8 @@ import { parseSgf } from '../src/utils/sgf';
 import { DESKTOP, appStylesheet, type StyleQuery } from './helpers/appStylesheet';
 import { idleEngine, settledAnalysis } from './helpers/idleEngine';
 import { analyzeCurrentPosition, freshTab, renderApp, runPaletteCommand, setViewport } from './helpers/renderApp';
+// Loaded up front, so the palette's lazy chunk is ready when a test opens it.
+import '../src/components/CommandPaletteModal';
 
 vi.mock('../src/engine/katago/client', async (importOriginal) =>
   (await import('./helpers/idleEngine')).withIdleEngine(await importOriginal<object>()));

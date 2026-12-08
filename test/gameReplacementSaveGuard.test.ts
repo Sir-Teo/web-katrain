@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGameStore } from '../src/store/gameStore';
 import { parseSgf } from '../src/utils/sgf';
 import { freshTab, renderApp, runPaletteCommand } from './helpers/renderApp';
+// Loaded up front, so the palette's lazy chunk is ready when a test opens it.
+import '../src/components/CommandPaletteModal';
 
 vi.mock('../src/engine/katago/client', async (importOriginal) =>
   (await import('./helpers/idleEngine')).withIdleEngine(await importOriginal<object>()));

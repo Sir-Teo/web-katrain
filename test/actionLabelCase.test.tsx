@@ -4,6 +4,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { en } from '../src/i18n/messages/en';
 import { SHORTCUT_DEFINITIONS } from '../src/utils/shortcuts';
 import { DESKTOP_VIEWPORT, PHONE_VIEWPORT, freshTab, renderApp, runPaletteCommand } from './helpers/renderApp';
+// Loaded up front, so the palette's lazy chunk is ready when a test opens it.
+import '../src/components/CommandPaletteModal';
 
 vi.mock('../src/engine/katago/client', async (importOriginal) =>
   (await import('./helpers/idleEngine')).withIdleEngine(await importOriginal<object>()));

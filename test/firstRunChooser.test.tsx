@@ -8,6 +8,8 @@ import { useGameStore } from '../src/store/gameStore';
 import { SETTINGS_STORAGE_KEY } from '../src/store/settingsPersistence';
 import { FIRST_RUN_OPTIONS, FIRST_RUN_STORAGE_KEY, getFirstRunOptionText } from '../src/utils/firstRun';
 import { DESKTOP_VIEWPORT, freshTab, renderApp, runPaletteCommand, setViewport } from './helpers/renderApp';
+// Loaded up front, so the palette's lazy chunk is ready when a test opens it.
+import '../src/components/CommandPaletteModal';
 
 vi.mock('../src/engine/katago/client', async (importOriginal) =>
   (await import('./helpers/idleEngine')).withIdleEngine(await importOriginal<object>()));

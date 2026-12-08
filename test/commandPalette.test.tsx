@@ -87,7 +87,7 @@ describe('command palette search', () => {
     await freshTab();
     await renderApp();
     const optionsFor = async (query: string) => {
-      const box = await screen.findByRole('combobox', { name: 'Search commands' });
+      const box = await screen.findByRole('combobox', { name: 'Search commands' }, { timeout: 5_000 });
       await act(async () => {
         fireEvent.change(box, { target: { value: query } });
       });
