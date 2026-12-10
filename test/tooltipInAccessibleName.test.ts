@@ -44,18 +44,48 @@ const contains = (name: string[], label: string[]): boolean => {
 
 type Button = { path: string; line: number; title: string; label: string };
 
+/**
+ * Where a JSX opening tag ends: the first `>` outside braces and quotes, so an
+ * arrow function (`onClick={() => ...}`) or a `>=` in an attribute does not
+ * end it early.
+ */
+const openingTagEnd = (element: string): number => {
+  let depth = 0;
+  let quote: string | null = null;
+  for (let index = 0; index < element.length; index += 1) {
+    const char = element[index]!;
+    if (quote) {
+      if (char === '\\') index += 1;
+      else if (char === quote) quote = null;
+    } else if (char === '"' || (depth > 0 && (char === "'" || char === '`'))) {
+      quote = char;
+    } else if (char === '{') {
+      depth += 1;
+    } else if (char === '}') {
+      depth -= 1;
+    } else if (char === '>' && depth === 0) {
+      return index;
+    }
+  }
+  return -1;
+};
+
 const iconOnlyButtons = (): Button[] =>
   collectTsxFiles('src').flatMap((path) => {
     // Translated names read as their English, so the words still compare.
     const source = readEnglishSource(path);
     return [...source.matchAll(BUTTON)].flatMap((match) => {
       const element = match[0];
-      const title = TITLE.exec(element);
-      const label = ARIA_LABEL.exec(element);
+      const end = openingTagEnd(element);
+      if (end < 0) return [];
+      // The button's own attributes, not a child's.
+      const openingTag = element.slice(0, end);
+      const title = TITLE.exec(openingTag);
+      const label = ARIA_LABEL.exec(openingTag);
       if (!title || !label) return [];
       // Icon-only: nothing but elements and expressions between the tags, so
       // the tooltip is the only name a sighted user is given.
-      const inner = element.slice(element.indexOf('>') + 1);
+      const inner = element.slice(end + 1);
       const visible = inner.replace(/\{[^{}]*\}/g, '').replace(/<[^>]*>/g, '').replace('</button>', '').trim();
       if (visible) return [];
       return [{
