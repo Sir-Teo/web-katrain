@@ -1,15 +1,17 @@
-import type { GameSettings } from '../types';
+import { translate } from '../i18n/translate';
+import type { AppLocaleId, GameSettings } from '../types';
 
 type TopMoveMetric = GameSettings['trainerTopMovesShow'];
 type PolicyHeatmapMetric = GameSettings['analysisPolicyMetric'];
 
-export const TOP_MOVE_METRIC_OPTIONS: Array<{ value: TopMoveMetric; label: string; shortLabel: string }> = [
-  { value: 'top_move_delta_score', label: 'Delta score', shortLabel: 'Delta' },
-  { value: 'top_move_visits', label: 'Visits', shortLabel: 'Visits' },
-  { value: 'top_move_score', label: 'Score', shortLabel: 'Score' },
-  { value: 'top_move_winrate', label: 'Winrate', shortLabel: 'Win' },
-  { value: 'top_move_delta_winrate', label: 'Delta winrate', shortLabel: 'Delta win' },
-  { value: 'top_move_nothing', label: 'Nothing', shortLabel: 'Off' },
+/** In the order the analysis bar's Hint chip cycles them. */
+export const TOP_MOVE_METRIC_OPTIONS: Array<{ value: TopMoveMetric }> = [
+  { value: 'top_move_delta_score' },
+  { value: 'top_move_visits' },
+  { value: 'top_move_score' },
+  { value: 'top_move_winrate' },
+  { value: 'top_move_delta_winrate' },
+  { value: 'top_move_nothing' },
 ];
 
 export const TOP_MOVE_METRIC_SELECT_OPTIONS: Array<{ value: TopMoveMetric; label: string }> = [
@@ -21,10 +23,11 @@ export const TOP_MOVE_METRIC_SELECT_OPTIONS: Array<{ value: TopMoveMetric; label
   { value: 'top_move_nothing', label: 'Nothing' },
 ];
 
-export const POLICY_HEATMAP_METRIC_OPTIONS: Array<{ value: PolicyHeatmapMetric; label: string; shortLabel: string }> = [
-  { value: 'policy', label: 'Move probability', shortLabel: 'Prob.' },
-  { value: 'delta_score', label: 'Score change', shortLabel: 'Score' },
-  { value: 'delta_winrate', label: 'Win-rate change', shortLabel: 'Win rate' },
+/** In the order the analysis bar's Map chip cycles them. */
+export const POLICY_HEATMAP_METRIC_OPTIONS: Array<{ value: PolicyHeatmapMetric }> = [
+  { value: 'policy' },
+  { value: 'delta_score' },
+  { value: 'delta_winrate' },
 ];
 
 export const POLICY_HEATMAP_METRIC_SELECT_OPTIONS: Array<{ value: PolicyHeatmapMetric; label: string }> = [
@@ -33,9 +36,19 @@ export const POLICY_HEATMAP_METRIC_SELECT_OPTIONS: Array<{ value: PolicyHeatmapM
   { value: 'delta_winrate', label: 'Win-rate Change' },
 ];
 
-export function getTopMoveMetricLabel(metric: TopMoveMetric, variant: 'long' | 'short' = 'long'): string {
+/**
+ * The metric's name: `short` as the analysis bar's chip prints it ("Delta"),
+ * `long` as Settings names it ("Delta Score (points lost)").
+ */
+export function getTopMoveMetricLabel(
+  metric: TopMoveMetric,
+  variant: 'long' | 'short' = 'long',
+  locale: AppLocaleId = 'en'
+): string {
   const option = TOP_MOVE_METRIC_OPTIONS.find((item) => item.value === metric) ?? TOP_MOVE_METRIC_OPTIONS[0]!;
-  return variant === 'short' ? option.shortLabel : option.label;
+  return variant === 'short'
+    ? translate(locale, `metric.topShort.${option.value}`)
+    : translate(locale, `metric.top.${option.value}`);
 }
 
 export function nextTopMoveMetric(metric: TopMoveMetric): TopMoveMetric {
@@ -45,10 +58,13 @@ export function nextTopMoveMetric(metric: TopMoveMetric): TopMoveMetric {
 
 export function getPolicyHeatmapMetricLabel(
   metric: PolicyHeatmapMetric | undefined,
-  variant: 'long' | 'short' = 'long'
+  variant: 'long' | 'short' = 'long',
+  locale: AppLocaleId = 'en'
 ): string {
   const option = POLICY_HEATMAP_METRIC_OPTIONS.find((item) => item.value === metric) ?? POLICY_HEATMAP_METRIC_OPTIONS[0]!;
-  return variant === 'short' ? option.shortLabel : option.label;
+  return variant === 'short'
+    ? translate(locale, `metric.policyShort.${option.value}`)
+    : translate(locale, `metric.policy.${option.value}`);
 }
 
 export function nextPolicyHeatmapMetric(metric: PolicyHeatmapMetric | undefined): PolicyHeatmapMetric {

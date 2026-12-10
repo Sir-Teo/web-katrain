@@ -1,3 +1,6 @@
+import { translate } from '../i18n/translate';
+import type { AppLocaleId } from '../types';
+
 interface GameAnalysisProgressSummary {
   countLabel: string;
   percentLabel: string;
@@ -11,18 +14,24 @@ function finiteNonNegative(value: number): number {
   return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
 }
 
-export function formatDuration(ms: number): string | null {
+export function formatDuration(ms: number, locale: AppLocaleId = 'en'): string | null {
   if (!Number.isFinite(ms) || ms <= 0) return null;
   const totalSeconds = Math.max(1, Math.ceil(ms / 1000));
-  if (totalSeconds < 60) return `${totalSeconds}s`;
+  if (totalSeconds < 60) return translate(locale, 'graph.panel.seconds', { seconds: totalSeconds });
 
   const totalMinutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
-  if (totalMinutes < 60) return seconds === 0 ? `${totalMinutes}m` : `${totalMinutes}m ${seconds}s`;
+  if (totalMinutes < 60) {
+    return seconds === 0
+      ? translate(locale, 'duration.minutes', { minutes: totalMinutes })
+      : translate(locale, 'duration.minutesSeconds', { minutes: totalMinutes, seconds });
+  }
 
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
-  return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
+  return minutes === 0
+    ? translate(locale, 'duration.hours', { hours })
+    : translate(locale, 'duration.hoursMinutes', { hours, minutes });
 }
 
 export function summarizeGameAnalysisProgress(args: {
@@ -30,7 +39,9 @@ export function summarizeGameAnalysisProgress(args: {
   total: number;
   startedAtMs: number | null;
   nowMs: number;
+  locale?: AppLocaleId;
 }): GameAnalysisProgressSummary | null {
+  const locale = args.locale ?? 'en';
   const total = finiteNonNegative(args.total);
   if (total <= 0) return null;
 
@@ -43,16 +54,17 @@ export function summarizeGameAnalysisProgress(args: {
   if (done > 0 && done < total && typeof args.startedAtMs === 'number' && Number.isFinite(args.startedAtMs)) {
     const elapsed = Math.max(0, args.nowMs - args.startedAtMs);
     const remaining = (elapsed / done) * (total - done);
-    etaLabel = formatDuration(remaining);
+    etaLabel = formatDuration(remaining, locale);
   }
 
-  const captionParts = [countLabel, percentLabel, etaLabel ? `ETA ${etaLabel}` : null].filter(Boolean);
+  const captionParts = [countLabel, percentLabel, etaLabel ? translate(locale, 'reviewProgress.eta', { time: etaLabel }) : null]
+    .filter(Boolean);
   return {
     countLabel,
     percentLabel,
     etaLabel,
     buttonLabel: countLabel,
     captionLabel: captionParts.join(' · '),
-    title: `Game review progress: ${captionParts.join(', ')}`,
+    title: translate(locale, 'reviewProgress.title', { details: captionParts.join(', ') }),
   };
 }

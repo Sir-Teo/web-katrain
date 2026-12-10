@@ -1,4 +1,5 @@
-import type { CandidateMove, GameNode } from '../types';
+import type { AppLocaleId, CandidateMove, GameNode } from '../types';
+import { translate } from '../i18n/translate';
 import { computeNodePointsLost } from './nodeAnalysis';
 import { BLUNDER_LOSS } from './moveTreeNodeMarkers';
 import { formatBoardMoveLabel } from '../lib/gtp';
@@ -14,7 +15,7 @@ interface PunishQuizPrompt {
   pointsLost: number;
 }
 
-interface PunishQuizVerdict {
+export interface PunishQuizVerdict {
   verdict: 'best' | 'close' | 'miss';
   bestLabel: string;
   guessLabel: string;
@@ -66,15 +67,17 @@ export function gradePunishGuess(node: GameNode, guess: { x: number; y: number }
   return { verdict: 'miss', bestLabel, guessLabel, guessPointsLost };
 }
 
-export function punishQuizPromptText(prompt: PunishQuizPrompt): string {
-  return `${prompt.blunderer} just lost ${prompt.pointsLost.toFixed(1)} points — find the punish!`;
+export function punishQuizPromptText(prompt: PunishQuizPrompt, locale: AppLocaleId = 'en'): string {
+  return translate(locale, prompt.blunderer === 'Black' ? 'punish.prompt.black' : 'punish.prompt.white', {
+    points: prompt.pointsLost.toFixed(1),
+  });
 }
 
-export function punishQuizVerdictText(verdict: PunishQuizVerdict): string {
-  if (verdict.verdict === 'best') return `Spot on — ${verdict.bestLabel} is the engine's top punish.`;
+export function punishQuizVerdictText(verdict: PunishQuizVerdict, locale: AppLocaleId = 'en'): string {
+  if (verdict.verdict === 'best') return translate(locale, 'punish.best', { best: verdict.bestLabel });
   if (verdict.verdict === 'close') {
     const lost = verdict.guessPointsLost ?? 0;
-    return `${verdict.guessLabel} works (−${lost.toFixed(1)} vs best). Engine's pick: ${verdict.bestLabel}.`;
+    return translate(locale, 'punish.close', { guess: verdict.guessLabel, lost: lost.toFixed(1), best: verdict.bestLabel });
   }
-  return `Not quite — the engine punishes with ${verdict.bestLabel}.`;
+  return translate(locale, 'punish.miss', { best: verdict.bestLabel });
 }

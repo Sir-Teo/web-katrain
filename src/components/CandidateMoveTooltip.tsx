@@ -2,9 +2,11 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import type { BoardSize, CandidateMove } from '../types';
 import { formatBoardMoveLabel } from '../lib/gtp';
+import { formatLocalizedMoveLabel } from '../utils/localizedMoveLabel';
 import { formatCandidatePointsLost, formatCandidateScore, formatCandidateWinRate } from '../utils/candidateMoveFormat';
 import { chooseAnalysisTooltipPosition, getAnalysisTooltipHorizontal, getAnalysisTooltipTop } from '../utils/analysisTooltipPlacement';
 import { getResizeObserverConstructor } from '../utils/resizeObserver';
+import { useT } from '../i18n/useT';
 
 type Placement = { target: HTMLElement; left: number; top: number; width: number; compact: boolean; columns: 1 | 2; ready: boolean; outside: boolean; covered: number };
 type Metric = { label: string; value: string; description?: string };
@@ -21,6 +23,7 @@ export function CandidateMoveTooltip({ boardRef, anchorX, anchorY, cellSize, boa
   /** Where the board shows this candidate's line, in board pixels: a card over the board keeps off them. */
   pvPoints?: ReadonlyArray<{ x: number; y: number }>;
 }) {
+  const t = useT();
   const cardRef = React.useRef<HTMLDivElement>(null);
   const fullHeight = React.useRef<{ signature: string; height: number } | null>(null);
   const compactHeight = React.useRef<{ signature: string; height: number } | null>(null);
@@ -30,17 +33,17 @@ export function CandidateMoveTooltip({ boardRef, anchorX, anchorY, cellSize, boa
   const [, resize] = React.useReducer(value => value + 1, 0);
   const pv = move.pv?.join(' ') ?? '';
   const metrics: Metric[] = [
-    { label: 'B win', value: formatCandidateWinRate(move.winRate), description: "Black's win rate after this move" },
-    { label: 'B score', value: formatCandidateScore(move.scoreLead), description: 'Score lead for Black after this move' },
-    { label: 'Loss', value: formatCandidatePointsLost(move.pointsLost), description: "Points lost against the position's evaluation" },
-    { label: 'Visits', value: finite(move.visits) ? String(move.visits) : '—' },
+    { label: t('candidates.col.win'), value: formatCandidateWinRate(move.winRate), description: t('candidateTip.winTitle') },
+    { label: t('candidateTip.score'), value: formatCandidateScore(move.scoreLead), description: t('candidates.col.scoreTitle') },
+    { label: t('candidateTip.loss'), value: formatCandidatePointsLost(move.pointsLost), description: t('candidates.col.lostTitle') },
+    { label: t('candidates.col.visits'), value: finite(move.visits) ? String(move.visits) : '—' },
   ];
-  if (finite(move.scoreStdev)) metrics.push({ label: 'Spread', value: `±${move.scoreStdev.toFixed(1)}`, description: 'Standard deviation of the score estimate' });
-  if (finite(move.relativePointsLost)) metrics.push({ label: 'Rel. loss', value: formatCandidatePointsLost(move.relativePointsLost), description: 'Points behind the top candidate' });
-  if (finite(move.winRateLost)) metrics.push({ label: 'Win loss', value: formatCandidateWinRate(move.winRateLost), description: 'Win rate lost by the side to play' });
-  if (finite(move.lcb)) metrics.push({ label: 'LCB', value: formatCandidateWinRate(move.lcb), description: 'Lower confidence bound for Black' });
-  if (finite(move.prior)) metrics.push({ label: 'Prior', value: formatCandidateWinRate(move.prior) });
-  if (finite(move.humanPrior)) metrics.push({ label: 'Human', value: formatCandidateWinRate(move.humanPrior), description: 'Human policy prior' });
+  if (finite(move.scoreStdev)) metrics.push({ label: t('candidateTip.spread'), value: `±${move.scoreStdev.toFixed(1)}`, description: t('candidateTip.spreadTitle') });
+  if (finite(move.relativePointsLost)) metrics.push({ label: t('candidateTip.relLoss'), value: formatCandidatePointsLost(move.relativePointsLost), description: t('candidateTip.relLossTitle') });
+  if (finite(move.winRateLost)) metrics.push({ label: t('candidateTip.winLoss'), value: formatCandidateWinRate(move.winRateLost), description: t('candidateTip.winLossTitle') });
+  if (finite(move.lcb)) metrics.push({ label: t('candidateTip.lcb'), value: formatCandidateWinRate(move.lcb), description: t('candidateTip.lcbTitle') });
+  if (finite(move.prior)) metrics.push({ label: t('candidates.col.prior'), value: formatCandidateWinRate(move.prior) });
+  if (finite(move.humanPrior)) metrics.push({ label: t('candidateTip.human'), value: formatCandidateWinRate(move.humanPrior), description: t('candidateTip.humanTitle') });
 
   // Measure before revealing the card. Only this small component rerenders;
   // geometry updates never resize the board or repaint its canvas layers.
@@ -138,14 +141,23 @@ export function CandidateMoveTooltip({ boardRef, anchorX, anchorY, cellSize, boa
       style={{ left: placement.left, top: placement.top, width: placement.width, visibility: placement.ready ? 'visible' : 'hidden' }}
     >
       <div className="mb-1 flex items-center justify-between gap-1 whitespace-nowrap font-bold" role={pvScrollHint ? 'status' : undefined} data-pv-scroll-hint={pvScrollHint ? 'true' : undefined}>
-        <span>{formatBoardMoveLabel(move, boardSize)}</span>
-        {!!move.pv?.length && <span className="ui-text-muted font-normal" aria-label={pvScrollHint ? `${pvScrollHint.shown} of ${pvScrollHint.total} continuation moves shown` : `${move.pv.length}-move continuation`}>PV {pvScrollHint ? `${pvScrollHint.shown} / ${pvScrollHint.total}` : move.pv.length}</span>}
+        <span>{formatLocalizedMoveLabel(move, boardSize, t.locale)}</span>
+        {!!move.pv?.length && (
+          <span
+            className="ui-text-muted font-normal"
+            aria-label={pvScrollHint
+              ? t('candidateTip.pvShown', { shown: pvScrollHint.shown, total: pvScrollHint.total })
+              : t('candidateTip.pvLength', { count: move.pv.length })}
+          >
+            {t('candidateTip.pv', { count: pvScrollHint ? `${pvScrollHint.shown} / ${pvScrollHint.total}` : move.pv.length })}
+          </span>
+        )}
       </div>
       <dl className={placement.columns === 2 ? 'grid grid-cols-2 gap-x-3' : undefined}>
         {metrics.map(metric => <div key={metric.label} className="flex justify-between gap-1 whitespace-nowrap"><dt title={metric.description} className="ui-text-muted">{metric.label}</dt><dd className="font-mono tabular-nums">{metric.value}</dd></div>)}
       </dl>
-      {!placement.compact && pv && <p className="mt-1 whitespace-normal break-words">PV: {pv}</p>}
-      {pvScrollHint && <p className="mt-1 whitespace-normal ui-text-muted">Middle-click to keep shown moves</p>}
+      {!placement.compact && pv && <p className="mt-1 whitespace-normal break-words">{t('candidateTip.pvLine', { moves: pv })}</p>}
+      {pvScrollHint && <p className="mt-1 whitespace-normal ui-text-muted">{t('candidateTip.keepHint')}</p>}
     </div>,
     placement.target,
   );

@@ -1,5 +1,8 @@
 import { formatReadableScoreLead } from '../../utils/analysisSummary';
 import { formatBoardMoveLabel } from '../../lib/gtp';
+import { translate } from '../../i18n/translate';
+import { formatLocalizedMoveLabel } from '../../utils/localizedMoveLabel';
+import type { AppLocaleId } from '../../types';
 export function rgba(color: readonly [number, number, number, number], alphaOverride?: number): string {
   const a = typeof alphaOverride === 'number' ? alphaOverride : color[3];
   return `rgba(${Math.round(color[0] * 255)}, ${Math.round(color[1] * 255)}, ${Math.round(color[2] * 255)}, ${a})`;
@@ -25,13 +28,19 @@ export function formatBoardAnnouncement(args: {
   boardSize?: number;
   winRate?: number | null;
   scoreLead?: number | null;
+  locale?: AppLocaleId;
 }): string {
-  const { move, moveNumber, totalMoves, boardSize = 19, winRate, scoreLead } = args;
+  const { move, moveNumber, totalMoves, boardSize = 19, winRate, scoreLead, locale = 'en' } = args;
   const position = move
-    ? `Move ${moveNumber} of ${totalMoves}, ${move.player === 'black' ? 'Black' : 'White'} ${formatMoveLabel(move.x, move.y, boardSize)}`
+    ? translate(locale, 'announce.move', {
+        number: moveNumber,
+        total: totalMoves,
+        player: translate(locale, move.player === 'black' ? 'common.black' : 'common.white'),
+        move: formatLocalizedMoveLabel(move, boardSize, locale),
+      })
     : totalMoves > 0
-      ? `Start of game, ${totalMoves} moves`
-      : 'Empty board';
+      ? translate(locale, 'announce.start', { count: totalMoves })
+      : translate(locale, 'announce.empty');
 
   // Evaluation only once it has arrived, and rounded coarser than the display.
   // The engine keeps refining a position as it deepens — 38.1% became 38.3%,
@@ -40,11 +49,13 @@ export function formatBoardAnnouncement(args: {
   // needs, and they hold steady across those refinements.
   if (typeof winRate !== 'number' || !Number.isFinite(winRate)) return position;
   const spokenWinRate = `${Math.round(winRate * 100)}%`;
-  const score =
-    typeof scoreLead === 'number' && Number.isFinite(scoreLead)
-      ? `, ${formatReadableScoreLead(Math.round(scoreLead * 2) / 2)}`
-      : '';
-  return `${position}. Black win ${spokenWinRate}${score}`;
+  return typeof scoreLead === 'number' && Number.isFinite(scoreLead)
+    ? translate(locale, 'announce.evaluationScore', {
+        position,
+        winRate: spokenWinRate,
+        score: formatReadableScoreLead(Math.round(scoreLead * 2) / 2, locale),
+      })
+    : translate(locale, 'announce.evaluation', { position, winRate: spokenWinRate });
 }
 
 export function playerToShort(p: 'black' | 'white'): string {
@@ -57,21 +68,25 @@ export function formatPositionSummary(args: {
   moveNumber: number;
   boardSize?: number;
   positionLabel?: string;
+  locale?: AppLocaleId;
 }): { playerLabel: string; moveNumberLabel: string; pointLabel: string; title: string } {
+  const locale = args.locale ?? 'en';
   const player = args.move?.player ?? args.currentPlayer;
   const playerLabel = playerToShort(player);
+  const isRoot = !args.move && args.positionLabel === undefined;
   const pointLabel = args.move
-    ? formatMoveLabel(args.move.x, args.move.y, args.boardSize)
-    : args.positionLabel ?? 'Root';
-  const playerName = player === 'black' ? 'Black' : 'White';
-  const nonMoveTitle = pointLabel === 'Root'
-    ? `${playerName} to play at root`
-    : `${playerName} to play at ${pointLabel}`;
+    ? formatLocalizedMoveLabel(args.move, args.boardSize, locale)
+    : args.positionLabel ?? translate(locale, 'position.root');
+  const playerName = translate(locale, player === 'black' ? 'common.black' : 'common.white');
   return {
     playerLabel,
     moveNumberLabel: String(args.moveNumber),
     pointLabel,
-    title: args.move ? `${playerName} played ${pointLabel}` : nonMoveTitle,
+    title: args.move
+      ? translate(locale, 'position.played', { player: playerName, point: pointLabel })
+      : isRoot
+        ? translate(locale, 'position.toPlayRoot', { player: playerName })
+        : translate(locale, 'position.toPlayAt', { player: playerName, point: pointLabel }),
   };
 }
 

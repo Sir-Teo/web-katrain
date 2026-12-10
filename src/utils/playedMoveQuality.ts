@@ -1,7 +1,8 @@
-import type { CandidateMove, GameNode, Player } from '../types';
-import { formatBoardMoveLabel } from '../lib/gtp';
+import type { AppLocaleId, CandidateMove, GameNode, Player } from '../types';
+import { translate } from '../i18n/translate';
 import { NO_VALUE, summarizePointsLost, type PointsLostSummary } from './analysisSummary';
 import { getActiveChild, type ActiveBranchMap } from './branchNavigation';
+import { formatLocalizedMoveLabel } from './localizedMoveLabel';
 import { computeNodePointsLost } from './nodeAnalysis';
 
 interface PlayedMoveQuality {
@@ -31,7 +32,8 @@ function findBestCandidate(candidates: CandidateMove[]): CandidateMove | null {
 
 export function getPlayedMoveQuality(
   node: GameNode,
-  pointsLostOverride?: number | null
+  pointsLostOverride?: number | null,
+  locale: AppLocaleId = 'en'
 ): PlayedMoveQuality | null {
   const move = node.move;
   const parent = node.parent;
@@ -47,19 +49,23 @@ export function getPlayedMoveQuality(
 
   const rank = candidate ? candidateRank(candidate, candidates) : null;
   const boardSize = node.gameState.board.length;
-  const moveLabel = formatBoardMoveLabel(move, boardSize);
+  const moveLabel = formatLocalizedMoveLabel(move, boardSize, locale);
   const side = playerLabel(move.player);
-  const rankLabel = rank ? `#${rank}` : 'Unranked';
-  const summary = summarizePointsLost(pointsLost);
-  const valueLabel = summary.label === NO_VALUE && rank === 1 ? 'Best' : summary.label;
-  const tone = valueLabel === 'Best' ? 'success' : summary.tone;
+  const sideLabel = translate(locale, move.player === 'black' ? 'moveQuality.side.black' : 'moveQuality.side.white');
+  const rankLabel = rank ? `#${rank}` : translate(locale, 'moveQuality.unranked');
+  const summary = summarizePointsLost(pointsLost, locale);
+  // The engine's own first choice is the best move even before its loss is known.
+  const isBest = summary.label === NO_VALUE && rank === 1;
+  const valueLabel = isBest ? translate(locale, 'moveQuality.label.best') : summary.label;
+  const tone = isBest ? 'success' : summary.tone;
   const bestCandidate = findBestCandidate(candidates);
-  const bestLabel = bestCandidate ? formatBoardMoveLabel(bestCandidate, boardSize) : null;
+  const bestLabel = bestCandidate ? formatLocalizedMoveLabel(bestCandidate, boardSize, locale) : null;
+  const played = translate(locale, 'moveQuality.played', { side: sideLabel, move: moveLabel });
 
-  const titleParts = [`${side} ${moveLabel}`];
-  if (rank) titleParts.push(`engine candidate ${rankLabel}`);
+  const titleParts = [played];
+  if (rank) titleParts.push(translate(locale, 'moveQuality.engineCandidate', { rank: rankLabel }));
   if (summary.label !== NO_VALUE) titleParts.push(summary.label.toLowerCase());
-  if (bestLabel && bestLabel !== moveLabel) titleParts.push(`best was ${bestLabel}`);
+  if (bestLabel && bestLabel !== moveLabel) titleParts.push(translate(locale, 'moveQuality.bestWas', { move: bestLabel }));
 
   return {
     moveLabel,
@@ -67,7 +73,9 @@ export function getPlayedMoveQuality(
     rank,
     rankLabel,
     valueLabel,
-    detailLabel: rank ? `${side} ${moveLabel} ${rankLabel}` : `${side} ${moveLabel}`,
+    detailLabel: rank
+      ? translate(locale, 'moveQuality.playedRank', { side: sideLabel, move: moveLabel, rank: rankLabel })
+      : played,
     tone,
     title: titleParts.join(' - '),
   };
@@ -75,8 +83,9 @@ export function getPlayedMoveQuality(
 
 export function getNextMoveQuality(
   node: GameNode,
-  activeBranches: ActiveBranchMap = {}
+  activeBranches: ActiveBranchMap = {},
+  locale: AppLocaleId = 'en'
 ): PlayedMoveQuality | null {
   const nextNode = getActiveChild(node, activeBranches);
-  return nextNode ? getPlayedMoveQuality(nextNode) : null;
+  return nextNode ? getPlayedMoveQuality(nextNode, undefined, locale) : null;
 }
