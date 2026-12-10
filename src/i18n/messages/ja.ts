@@ -3403,6 +3403,21 @@ const ja: Catalog = {
   'position.toPlayRoot': '開始局面で{player}の手番',
   'position.toPlayAt': '{point} で{player}の手番',
   'position.root': '開始局面',
+  'pwa.installTitle': 'Web KaTrain をインストール',
+  'pwa.iosTitle': 'iPhone や iPad にインストール',
+  'pwa.updateTitle': '更新の準備ができました',
+  'pwa.offlineTitle': 'オフラインで使えます',
+  'pwa.installHelp': 'ブラウザのメニューから「アプリをインストール」または「ホーム画面に追加」を選んでください。',
+  'pwa.iosDetail': '「共有」から「ホーム画面に追加」をタップすると、アイコンから開けてオフラインでも学習できます。',
+  'pwa.installDetail': '盤面、ライブラリ、モデル、学習ツールをいつでもアイコンから開けます。',
+  'pwa.updateDetail': '再読み込みすると最新の学習ツールが使えます。',
+  'pwa.offlineDetail': 'アプリ本体、盤面の素材、TFJS WASM、同梱の小型モデルを保存しました。',
+  'pwa.blocked': 'インストールの確認が表示されませんでした。ブラウザのインストールメニューを使ってください。',
+  'pwa.working': '処理中…',
+  'pwa.install': 'インストール',
+  'pwa.gotIt': 'わかった',
+  'pwa.reload': '再読み込み',
+  'pwa.ok': 'OK',
 };
 
 export default ja;

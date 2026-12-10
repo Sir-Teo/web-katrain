@@ -3943,6 +3943,24 @@ export const en = {
   'position.toPlayRoot': '{player} to play at root',
   'position.toPlayAt': '{player} to play at {point}',
   'position.root': 'Root',
+  // The install, update and offline cards (components/PwaInstallBanner). Share,
+  // Install app and Add to Home Screen are the browser's and iOS's own menu items:
+  // use the names they have in this language.
+  'pwa.installTitle': 'Install Web KaTrain',
+  'pwa.iosTitle': 'Install on iPhone or iPad',
+  'pwa.updateTitle': 'Update ready',
+  'pwa.offlineTitle': 'Offline ready',
+  'pwa.installHelp': 'Use your browser menu: Install app, or Add to Home Screen.',
+  'pwa.iosDetail': 'Tap Share, then Add to Home Screen for a dock icon and offline study.',
+  'pwa.installDetail': 'Keep the board, library, model, and study tools available from your dock.',
+  'pwa.updateDetail': 'Reload to use the newest study tools.',
+  'pwa.offlineDetail': 'App shell, board assets, TFJS WASM, and the bundled small model are cached.',
+  'pwa.blocked': 'Install prompt was blocked. Use your browser install menu when available.',
+  'pwa.working': 'Working...',
+  'pwa.install': 'Install',
+  'pwa.gotIt': 'Got it',
+  'pwa.reload': 'Reload',
+  'pwa.ok': 'OK',
 } as const;
 
 export type MessageKey = keyof typeof en;

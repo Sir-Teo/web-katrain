@@ -3408,6 +3408,21 @@ const ko: Catalog = {
   'position.toPlayRoot': '시작 국면, {player} 차례',
   'position.toPlayAt': '{point}, {player} 차례',
   'position.root': '시작',
+  'pwa.installTitle': 'Web KaTrain 설치',
+  'pwa.iosTitle': 'iPhone 또는 iPad에 설치',
+  'pwa.updateTitle': '업데이트 준비됨',
+  'pwa.offlineTitle': '오프라인 사용 준비됨',
+  'pwa.installHelp': '브라우저 메뉴에서 앱 설치 또는 홈 화면에 추가를 고르세요.',
+  'pwa.iosDetail': '공유를 누른 뒤 홈 화면에 추가를 누르면 아이콘으로 열고 오프라인에서도 공부할 수 있습니다.',
+  'pwa.installDetail': '바둑판, 라이브러리, 모델, 학습 도구를 아이콘으로 바로 엽니다.',
+  'pwa.updateDetail': '새로 고치면 최신 학습 도구를 쓸 수 있습니다.',
+  'pwa.offlineDetail': '앱 본체, 바둑판 자료, TFJS WASM, 내장된 작은 모델을 저장했습니다.',
+  'pwa.blocked': '설치 확인 창이 막혔습니다. 브라우저의 설치 메뉴를 쓰세요.',
+  'pwa.working': '처리 중...',
+  'pwa.install': '설치',
+  'pwa.gotIt': '알겠습니다',
+  'pwa.reload': '새로 고침',
+  'pwa.ok': '확인',
 };
 
 export default ko;

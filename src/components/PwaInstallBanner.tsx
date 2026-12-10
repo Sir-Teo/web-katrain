@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FaDownload, FaRedo, FaShareSquare, FaWifi } from 'react-icons/fa';
+import { useT } from '../i18n/useT';
 import {
   getPwaBannerAutoDismissMs,
   getPwaInstallDismissed,
@@ -41,10 +42,14 @@ const canOfferInstall = (): boolean =>
   });
 
 export const PwaInstallBanner: React.FC = () => {
+  const t = useT();
   const [banner, setBanner] = useState<BannerState>(() =>
     isIosPwaInstallCandidate() && canOfferInstall() ? { type: 'ios-install' } : null
   );
-  const [actionMessage, setActionMessage] = useState<string | null>(null);
+  // Whether the browser refused to show its install prompt: the card then says
+  // so in place of its usual line. A flag rather than the sentence, so the
+  // sentence follows the language.
+  const [installBlocked, setInstallBlocked] = useState(false);
   const [isWorking, setIsWorking] = useState(false);
   // Hovering or focusing the card holds its timer, so nobody loses a card
   // they are reading or about to press (WCAG 2.2.1).
@@ -61,14 +66,14 @@ export const PwaInstallBanner: React.FC = () => {
       if (!canOfferInstall()) return;
       const prompt = deferredPromptRef.current;
       if (prompt && shouldUseBrowserPwaInstallPrompt()) {
-        setActionMessage(null);
+        setInstallBlocked(false);
         setBanner((current) =>
           shouldReplacePwaBanner(current?.type ?? null, 'install') ? { type: 'install', prompt } : current
         );
         return;
       }
       if (isIosPwaInstallCandidate()) {
-        setActionMessage(null);
+        setInstallBlocked(false);
         setBanner((current) =>
           shouldReplacePwaBanner(current?.type ?? null, 'ios-install') ? { type: 'ios-install' } : current
         );
@@ -83,21 +88,21 @@ export const PwaInstallBanner: React.FC = () => {
     const onAppInstalled = () => {
       deferredPromptRef.current = null;
       setPwaInstallDismissed(false);
-      setActionMessage(null);
+      setInstallBlocked(false);
       setBanner(null);
     };
     const onOfflineReady = () => {
-      setActionMessage(null);
+      setInstallBlocked(false);
       setBanner((current) => current ?? { type: 'offline-ready' });
     };
     const onUpdateReady = () => {
-      setActionMessage(null);
+      setInstallBlocked(false);
       setBanner({ type: 'update-ready' });
     };
     // The menu's Install app item. Dispatched synchronously from its click, so
     // the browser's prompt still has the user activation it needs.
     const onInstallRequest = () => {
-      setActionMessage(null);
+      setInstallBlocked(false);
       if (isStandalonePwa()) return;
       const prompt = deferredPromptRef.current;
       if (prompt && shouldUseBrowserPwaInstallPrompt()) {
@@ -105,7 +110,7 @@ export const PwaInstallBanner: React.FC = () => {
         void runPwaInstallPrompt(prompt).then((outcome) => {
           if (deferredPromptRef.current === prompt) deferredPromptRef.current = null;
           if (outcome === 'failed') {
-            setActionMessage('Install prompt was blocked. Use your browser install menu when available.');
+            setInstallBlocked(true);
             setBanner({ type: 'install-help', requested: true });
             return;
           }
@@ -154,7 +159,7 @@ export const PwaInstallBanner: React.FC = () => {
     if (!banner || autoDismissMs === null || held || isWorking) return;
     const timer = window.setTimeout(() => {
       if (banner.type === 'install' || banner.type === 'ios-install') setPwaInstallDismissed(true);
-      setActionMessage(null);
+      setInstallBlocked(false);
       setBanner((current) => (current === banner ? null : current));
     }, autoDismissMs);
     return () => window.clearTimeout(timer);
@@ -174,44 +179,44 @@ export const PwaInstallBanner: React.FC = () => {
         ? <FaRedo size={13} />
         : <FaWifi size={13} />;
   const title = isInstall || isInstallHelp
-    ? 'Install Web KaTrain'
+    ? t('pwa.installTitle')
     : isIosInstall
-      ? 'Install on iPhone or iPad'
+      ? t('pwa.iosTitle')
       : isUpdate
-        ? 'Update ready'
-        : 'Offline ready';
+        ? t('pwa.updateTitle')
+        : t('pwa.offlineTitle');
   const detail = isInstallHelp
-    ? 'Use your browser menu: Install app, or Add to Home Screen.'
+    ? t('pwa.installHelp')
     : isInstall || isIosInstall
     ? isIosInstall
-      ? 'Tap Share, then Add to Home Screen for a dock icon and offline study.'
-      : 'Keep the board, library, model, and study tools available from your dock.'
+      ? t('pwa.iosDetail')
+      : t('pwa.installDetail')
     : isUpdate
-      ? 'Reload to use the newest study tools.'
-      : 'App shell, board assets, TFJS WASM, and the bundled small model are cached.';
-  const displayedDetail = actionMessage ?? detail;
+      ? t('pwa.updateDetail')
+      : t('pwa.offlineDetail');
+  const displayedDetail = installBlocked ? t('pwa.blocked') : detail;
 
   const primaryAction = async () => {
     if (banner.type === 'install-help') {
-      setActionMessage(null);
+      setInstallBlocked(false);
       setBanner(null);
       return;
     }
     if (banner.type === 'ios-install') {
       setPwaInstallDismissed(true);
-      setActionMessage(null);
+      setInstallBlocked(false);
       setBanner(null);
       return;
     }
     if (banner.type === 'install') {
-      setActionMessage(null);
+      setInstallBlocked(false);
       setIsWorking(true);
       const outcome = await runPwaInstallPrompt(banner.prompt);
       // A prompt event can be shown once; whatever the answer, it is spent.
       if (deferredPromptRef.current === banner.prompt) deferredPromptRef.current = null;
       setIsWorking(false);
       if (outcome === 'failed') {
-        setActionMessage('Install prompt was blocked. Use your browser install menu when available.');
+        setInstallBlocked(true);
         return;
       }
       setPwaInstallDismissed(outcome !== 'accepted');
@@ -226,7 +231,7 @@ export const PwaInstallBanner: React.FC = () => {
   };
   const dismissBanner = () => {
     if (banner.type === 'install' || banner.type === 'ios-install') setPwaInstallDismissed(true);
-    setActionMessage(null);
+    setInstallBlocked(false);
     setBanner(null);
   };
 
@@ -256,10 +261,18 @@ export const PwaInstallBanner: React.FC = () => {
       </div>
       <div className="pwa-install-actions">
         <button type="button" className="pwa-install-secondary" onClick={dismissBanner} disabled={isWorking}>
-          Dismiss
+          {t('start.dismiss')}
         </button>
         <button type="button" className="pwa-install-primary" onClick={() => void primaryAction()} disabled={isWorking}>
-          {isWorking ? 'Working...' : isInstall ? 'Install' : isIosInstall || isInstallHelp ? 'Got it' : isUpdate ? 'Reload' : 'OK'}
+          {isWorking
+            ? t('pwa.working')
+            : isInstall
+              ? t('pwa.install')
+              : isIosInstall || isInstallHelp
+                ? t('pwa.gotIt')
+                : isUpdate
+                  ? t('pwa.reload')
+                  : t('pwa.ok')}
         </button>
       </div>
     </div>

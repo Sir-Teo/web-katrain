@@ -3393,6 +3393,21 @@ const zh: Catalog = {
   'position.toPlayRoot': '开局，轮到{player}',
   'position.toPlayAt': '{point}，轮到{player}',
   'position.root': '开局',
+  'pwa.installTitle': '安装 Web KaTrain',
+  'pwa.iosTitle': '安装到 iPhone 或 iPad',
+  'pwa.updateTitle': '更新已就绪',
+  'pwa.offlineTitle': '可离线使用',
+  'pwa.installHelp': '请使用浏览器菜单中的“安装应用”或“添加到主屏幕”。',
+  'pwa.iosDetail': '点按“分享”，再点“添加到主屏幕”，即可从图标打开并离线学习。',
+  'pwa.installDetail': '随时从图标打开棋盘、棋谱库、模型和学习工具。',
+  'pwa.updateDetail': '重新加载以使用最新的学习工具。',
+  'pwa.offlineDetail': '已缓存应用外壳、棋盘素材、TFJS WASM 和内置的小模型。',
+  'pwa.blocked': '安装提示被拦截了。请在可用时使用浏览器的安装菜单。',
+  'pwa.working': '处理中…',
+  'pwa.install': '安装',
+  'pwa.gotIt': '知道了',
+  'pwa.reload': '重新加载',
+  'pwa.ok': '好',
 };
 
 export default zh;
