@@ -2849,6 +2849,10 @@ const ko: Catalog = {
   'notes.panel.emptyTitle': '메모 추가',
   'notes.panel.emptySelect': '이 영역을 선택해 쓰기 시작',
   'notes.panel.emptySelectOrPress': '이 영역을 선택하거나 다음 키를 누르세요: {shortcut}',
+  'bottomBar.match.status': '대국 상황',
+  'bottomBar.match.captured': '따낸 돌',
+  'bottomBar.match.toMove': '둘 차례',
+  'bottomBar.match.komi': '덤 {komi}',
   // Store notifications
   'store.insert.noContinuation': '삽입 모드: 삽입할 다음 수순이 없습니다.',
   'store.insert.endedParity.other':

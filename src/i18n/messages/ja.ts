@@ -2843,6 +2843,10 @@ const ja: Catalog = {
   'notes.panel.emptyTitle': 'メモを追加',
   'notes.panel.emptySelect': 'ここを選ぶと書き始められます',
   'notes.panel.emptySelectOrPress': 'ここを選ぶか {shortcut} を押します',
+  'bottomBar.match.status': '対局の状況',
+  'bottomBar.match.captured': 'アゲハマ',
+  'bottomBar.match.toMove': '手番',
+  'bottomBar.match.komi': 'コミ {komi}',
   // Store notifications
   'store.insert.noContinuation': '挿入モード：挿入先となる続きの手がありません。',
   'store.insert.endedParity.other':

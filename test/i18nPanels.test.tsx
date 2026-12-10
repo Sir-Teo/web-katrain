@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { BottomControlBar } from '../src/components/layout/BottomControlBar';
+import { MobileMatchStrip } from '../src/components/layout/MobileMatchStrip';
 import { CandidateMoveList } from '../src/components/CandidateMoveList';
 import { GameInfoPanel } from '../src/components/GameInfoPanel';
 import { ManualScorePanel } from '../src/components/ManualScorePanel';
@@ -130,6 +131,31 @@ describe('the phone and tablet bottom bar', () => {
     expect(screen.getByRole('button', { name: /^1\/12수\. 탭해서 원하는 수로 이동합니다\./ })).toBeTruthy();
     expect(screen.getByRole('button', { name: '조작 더 보기' })).toBeTruthy();
     expect(getSaveStatusDisplay(true, { state: 'saved', savedAt: 0 }, 'ko')?.label).toBe('복구용 저장됨');
+  });
+
+  it('says who is to move and the komi in the match strip above it, in Korean', () => {
+    setStoredLocale('ko');
+    const html = renderToStaticMarkup(
+      <MobileMatchStrip
+        currentPlayer="black"
+        blackName=""
+        whiteName="Cho"
+        blackRank=""
+        whiteRank="3d"
+        capturedBlack={0}
+        capturedWhite={2}
+        boardSize={19}
+        komi={6.5}
+        handicap={2}
+      />,
+    );
+    expect(html).toContain('aria-label="대국 상황"');
+    expect(html).toContain('>흑<');
+    expect(html).toContain('title="따낸 돌 2"');
+    expect(html).toContain('<span class="sr-only"> 따낸 돌</span>');
+    expect(html).toContain('<span class="sr-only">둘 차례</span>');
+    expect(html).toContain('>2점<');
+    expect(html).toContain('<span class="mobile-match-fact">덤 6.5</span>');
   });
 });
 

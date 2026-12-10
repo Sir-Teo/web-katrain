@@ -2837,6 +2837,10 @@ const zh: Catalog = {
   'notes.panel.emptyTitle': '添加注释',
   'notes.panel.emptySelect': '选择此区域即可开始书写',
   'notes.panel.emptySelectOrPress': '选择此区域或按 {shortcut}',
+  'bottomBar.match.status': '对局状态',
+  'bottomBar.match.captured': '提子',
+  'bottomBar.match.toMove': '轮到落子',
+  'bottomBar.match.komi': '贴目 {komi}',
   // Store notifications
   'store.insert.noContinuation': '插入模式：没有可插入的后续着手。',
   'store.insert.endedParity.other':

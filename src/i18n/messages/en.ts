@@ -3250,6 +3250,12 @@ export const en = {
   'notes.panel.emptyTitle': 'Add a note',
   'notes.panel.emptySelect': 'Select this area to start writing',
   'notes.panel.emptySelectOrPress': 'Select this area or press {shortcut}',
+  // The phone's match strip above the bottom bar (layout/MobileMatchStrip).
+  // bottomBar.match.captured follows a capture count for screen readers.
+  'bottomBar.match.status': 'Match status',
+  'bottomBar.match.captured': 'captured',
+  'bottomBar.match.toMove': 'to move',
+  'bottomBar.match.komi': 'komi {komi}',
 
   // Store notifications: what the game store says when it acts (store/slices,
   // utils/guessPosition, utils/sgf), worded in the language chosen when the
