@@ -81,6 +81,7 @@ const SETTINGS_SEARCH_SOURCE: ReadonlyArray<Omit<SettingsSearchEntry, 'label'>> 
   { id: 'settings-analysis-policy-heatmap', tab: 'analysis', labelKey: 'settings.heatmapMetric' },
   { id: 'settings-analysis-extra-precision', tab: 'analysis', labelKey: 'settings.extraPrecision' },
   { id: 'settings-analysis-show-ai-dots', tab: 'analysis', labelKey: 'settings.showAiDots' },
+  { id: 'settings-analysis-save-analysis', tab: 'analysis', labelKey: 'settings.saveAnalysis' },
   { id: 'settings-analysis-save-sgf-marks', tab: 'analysis', labelKey: 'settings.saveMarks' },
   { id: 'settings-analysis-lock-ai-details', tab: 'analysis', labelKey: 'settings.lockAi' },
   // Not 'rank': "kyu rank" is the AI opponent's strength, and a search for it
