@@ -7,9 +7,13 @@ import { DEFAULT_EVAL_THRESHOLDS, getEvaluationClass } from '../src/utils/nodeAn
 import { getEffectiveEvalThresholds } from '../src/utils/studentLevel';
 
 // The tiles read a slice of the store; a controllable one sets the player's level.
+// getState and subscribe are what the translator reads the language through.
 const storeState: Record<string, unknown> = {};
 vi.mock('../src/store/gameStore', () => ({
-  useGameStore: (selector: (state: Record<string, unknown>) => unknown) => selector(storeState),
+  useGameStore: Object.assign((selector: (state: Record<string, unknown>) => unknown) => selector(storeState), {
+    getState: () => storeState,
+    subscribe: () => () => undefined,
+  }),
 }));
 
 const { CandidatePvTiles } = await import('../src/components/CandidatePvTiles');

@@ -3874,6 +3874,33 @@ export const en = {
   'editBar.clearDrawingsNone': 'No drawings on this node',
   'editBar.clearNode': 'Clear node',
   'editBar.clearNodeTitle': 'Clear all markers and labels on this node',
+  // The card beside a candidate move under the pointer (components/CandidateMoveTooltip)
+  // and the continuation tiles (components/CandidatePvTiles). PV is the engine's
+  // principal variation: the line it expects after the move.
+  'candidateTip.winTitle': "Black's win rate after this move",
+  'candidateTip.score': 'B score',
+  'candidateTip.loss': 'Loss',
+  'candidateTip.spread': 'Spread',
+  'candidateTip.spreadTitle': 'Standard deviation of the score estimate',
+  'candidateTip.relLoss': 'Rel. loss',
+  'candidateTip.relLossTitle': 'Points behind the top candidate',
+  'candidateTip.winLoss': 'Win loss',
+  'candidateTip.winLossTitle': 'Win rate lost by the side to play',
+  'candidateTip.lcb': 'LCB',
+  'candidateTip.lcbTitle': 'Lower confidence bound for Black',
+  'candidateTip.human': 'Human',
+  'candidateTip.humanTitle': 'Human policy prior',
+  'candidateTip.pv': 'PV {count}',
+  'candidateTip.pvLine': 'PV: {moves}',
+  'candidateTip.pvLength': '{count}-move continuation',
+  'candidateTip.pvShown': '{shown} of {total} continuation moves shown',
+  'candidateTip.keepHint': 'Middle-click to keep shown moves',
+  'pvTiles.region': 'Preview continuations',
+  'pvTiles.preview': 'Preview {move} continuation ({count} moves)',
+  'pvTiles.keepTitle': 'Add the {move} continuation to the move tree',
+  'pvTiles.clear': 'Clear',
+  'pvTiles.clearTitle': 'Clear preview',
+  'pvTiles.clearLabel': 'Clear continuation preview',
 } as const;
 
 export type MessageKey = keyof typeof en;
