@@ -90,7 +90,7 @@ describe('note editor keyboard actions', () => {
     const empty = renderNotes('(;GM[1]FF[4]SZ[9];B[ee])');
     const preview = document.querySelector<HTMLElement>('[data-note-preview="true"]')!;
     expect(preview.getAttribute('role')).toBe('button');
-    expect(preview.getAttribute('aria-label')).toMatch(/^Add note/);
+    expect(preview.getAttribute('aria-label')).toMatch(/^Add a note/);
     expect(preview.textContent).toContain('Add a note');
     expect(document.querySelector('[data-note-edit]')).toBeNull();
     expect(screen.queryByRole('group', { name: 'Note text size' })).toBeNull();
