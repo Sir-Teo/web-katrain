@@ -2,16 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { appStyleRules, rulesFor, type StyleRule } from './helpers/stylesheetRules';
 
 /*
- * Code rules about the stylesheets themselves: they hold for every rule, and
- * no rendered component could show that a rule nobody renders is guarded.
+ * Stylesheet rules about the stylesheets themselves: they hold for every
+ * rule, and no rendered component could show that a rule nobody renders is
+ * guarded.
  */
 
 const rules = appStyleRules();
 const selectorParts = (rule: StyleRule) => rule.selector.split(',').map((p) => p.trim()).filter(Boolean);
 const isHoverGuard = (context: string) => context.replace(/\s/g, '') === '@media(hover:hover)';
 
-describe('code rule: hover styling is for pointers that hover', () => {
-  it('parses the stylesheet it is checking', () => {
+describe('hover styling is for pointers that hover', () => {
+  it('stylesheet rule: parses the stylesheet it is checking', () => {
     expect(rules.length).toBeGreaterThan(500);
     expect(rules.some((r) => r.selector === 'body')).toBe(true);
     // Both stylesheets, not just the big one: the dashboard is the desktop
@@ -19,7 +20,7 @@ describe('code rule: hover styling is for pointers that hover', () => {
     expect(rules.some((r) => r.where.startsWith('src/components/dashboard/'))).toBe(true);
   });
 
-  it('guards every hover selector in the file', () => {
+  it('stylesheet rule: guards every hover selector in the file', () => {
     // A touch tap in Chrome puts :hover on what it hit and every ancestor, and
     // leaves it there until the next tap somewhere else -- measured on
     // .panel-section-header, which stayed in its hover fill after a tap so a
@@ -32,7 +33,7 @@ describe('code rule: hover styling is for pointers that hover', () => {
     expect(unguarded, `unguarded hover rules:\n${unguarded.join('\n')}`).toEqual([]);
   });
 
-  it('kept the keyboard half of the rules it split out of the guard', () => {
+  it('stylesheet rule: kept the keyboard half of the rules it split out of the guard', () => {
     // Splitting is what makes the blanket guard above safe: a rule that listed
     // :hover next to :focus-visible or a state class would otherwise have taken
     // the focus ring away from a tablet with a keyboard.
@@ -56,7 +57,7 @@ describe('code rule: hover styling is for pointers that hover', () => {
     }
   });
 
-  it('leaves a scrollbar thumb unguarded, since no finger reaches one', () => {
+  it('stylesheet rule: leaves a scrollbar thumb unguarded, since no finger reaches one', () => {
     const thumbs = rules.filter((r) => r.selector.includes('scrollbar') && r.selector.includes(':hover'));
     expect(thumbs.length).toBeGreaterThan(0);
     for (const rule of thumbs) {
