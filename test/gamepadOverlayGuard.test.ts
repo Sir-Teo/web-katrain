@@ -98,8 +98,8 @@ describe('gamepad overlay guard', () => {
   });
 });
 
-describe('code rule: the shell keeps no dialog flag of its own', () => {
-  it('leaves no dialog flag outside the stack for the guard to miss', () => {
+describe('the shell keeps no dialog flag of its own', () => {
+  it('code rule: Layout leaves no dialog flag outside the stack for the guard to miss', () => {
     // The guard reads one "any dialog open" flag from the dialog stack. A
     // dialog given its own useState in Layout instead would be invisible to it,
     // as these were when the guard listed them by hand.

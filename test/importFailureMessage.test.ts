@@ -54,8 +54,8 @@ describe('a failure toast says why', () => {
   }, 30_000);
 });
 
-describe('code rule: Layout never catches an error, toasts, and drops the reason', () => {
-  it('leaves no error caught, announced, and explained away', () => {
+describe('Layout never catches an error, toasts, and drops the reason', () => {
+  it('code rule: Layout leaves no error caught, announced, and explained away', () => {
     // Every one of these threw the reason away and said only that something had
     // failed, which cannot tell a corrupt file from a broken app, or a full
     // disk from a bug. Each of the shell's failure toasts is a different path

@@ -84,8 +84,6 @@ const inlineMessages = (): Message[] =>
     );
   });
 
-const messages = (): Message[] => [...inlineMessages(), ...catalogMessages()];
-
 /**
  * A message ending in an interpolation carries whatever punctuation the value
  * brings -- "Analysis error: ${msg}" would read "...timed out.." if this file
@@ -94,11 +92,25 @@ const messages = (): Message[] => [...inlineMessages(), ...catalogMessages()];
  */
 const endsInValue = (text: string): boolean => /\$\{[^{}]*\}$/.test(text.trim());
 
-describe('notification copy', () => {
+/** Messages whose literal end lacks a full stop, question or exclamation mark. */
+const unfinished = (messages: Message[]): string[] =>
+  messages
+    .filter(({ text }) => text.trim())
+    .filter(({ text }) => !endsInValue(text))
+    .filter(({ text }) => !/[.!?…]$/.test(text.trim()))
+    .map(({ where, text }) => `${where} "${text.slice(0, 60)}"`);
+
+/** Messages opening in lower case, or with a double space inside. */
+const untidy = (messages: Message[]): string[] =>
+  messages
+    .filter(({ text }) => text.trim())
+    .filter(({ text }) => /^[a-z]/.test(text) || / {2}/.test(text.replace(/\n\s*/g, ' ')))
+    .map(({ where, text }) => `${where} "${text.slice(0, 60)}"`);
+
+describe('notification copy in the catalog', () => {
+  // Most notifications are catalog keys now (src/i18n/messages/en.ts), the
+  // store's among them (store.*): the English a user reads, as data.
   it('finds the messages it is checking', () => {
-    // Most are catalog keys now (src/i18n/messages/en.ts), the store's among
-    // them (store.*); a few are still written where they are raised.
-    expect(inlineMessages().length).toBeGreaterThanOrEqual(1);
     expect(catalogMessages().length).toBeGreaterThanOrEqual(150);
   });
 
@@ -108,20 +120,28 @@ describe('notification copy', () => {
     // as main branch" -- while Layout wrote the same shape the other way,
     // "Board theme: Kaya." and "Live analysis depth: 500 visits (Balanced)."
     // Two files, each consistent with itself, disagreeing with each other.
-    const offenders = messages()
-      .filter(({ text }) => text.trim())
-      .filter(({ text }) => !endsInValue(text))
-      .filter(({ text }) => !/[.!?…]$/.test(text.trim()))
-      .map(({ where, text }) => `${where} "${text.slice(0, 60)}"`);
+    expect(unfinished(catalogMessages())).toEqual([]);
+  });
 
-    expect(offenders).toEqual([]);
+  it('leaves a message that ends in a value alone', () => {
+    // Present so the rule above is not quietly widened into doubling the full
+    // stop on an error string that already has one.
+    const valued = catalogMessages().filter(({ text }) => endsInValue(text));
+
+    expect(valued.length).toBeGreaterThanOrEqual(2);
+    // The store's "Analysis error: {reason}" reads as the template it replaced.
+    expect(endsInValue('Analysis error: ${msg}')).toBe(true);
+  });
+
+  it('starts each message with a capital and single-spaces it', () => {
+    expect(untidy(catalogMessages())).toEqual([]);
   });
 
   it('reads a message past a template nested inside it', () => {
-    // The subtle half, and the reason this scanner replaced a regex: stopping
-    // at the next backtick cuts the paste message at its inner literal and
-    // reports it as unpunctuated when it ends "not legal here." (The store's
-    // copy is a catalog key now, so the message is quoted here.)
+    // The subtle half of the source scanner below, and the reason it replaced
+    // a regex: stopping at the next backtick cuts the paste message at its
+    // inner literal and reports it as unpunctuated when it ends "not legal
+    // here." (The store's copy is a catalog key now, so it is quoted here.)
     const source = "message: `Pasted ${nodes} of ${copied} nodes — ${dropped === 1 ? '1 move is' : `${dropped} moves are`} not legal here.`,";
     const open = source.indexOf('`');
     const pasted = { text: source.slice(open + 1, literalEnd(source, open)) };
@@ -129,23 +149,25 @@ describe('notification copy', () => {
     expect(pasted?.text).toContain('moves are');
     expect(pasted?.text.trim().endsWith('not legal here.')).toBe(true);
   });
+});
 
-  it('leaves a message that ends in a value alone', () => {
-    // Present so the rule above is not quietly widened into doubling the full
-    // stop on an error string that already has one.
-    const valued = messages().filter(({ text }) => endsInValue(text));
-
-    expect(valued.length).toBeGreaterThanOrEqual(2);
-    // The store's "Analysis error: {reason}" is a catalog key now.
-    expect(endsInValue('Analysis error: ${msg}')).toBe(true);
+/*
+ * A few messages are still written where they are raised, such as the engine
+ * worker's notice when its GPU device is lost and the toast when a branch is
+ * promoted to the main line: reached only when a device fails or a branch is
+ * promoted. Until they move into the catalog, the code is the one place they
+ * all can be read.
+ */
+describe('notification copy written in code', () => {
+  it('code rule: finds the messages still written where they are raised', () => {
+    expect(inlineMessages().length).toBeGreaterThanOrEqual(1);
   });
 
-  it('starts each message with a capital and single-spaces it', () => {
-    const offenders = messages()
-      .filter(({ text }) => text.trim())
-      .filter(({ text }) => /^[a-z]/.test(text) || / {2}/.test(text.replace(/\n\s*/g, ' ')))
-      .map(({ where, text }) => `${where} "${text.slice(0, 60)}"`);
+  it('code rule: ends every message written in code that it can see the end of', () => {
+    expect(unfinished(inlineMessages())).toEqual([]);
+  });
 
-    expect(offenders).toEqual([]);
+  it('code rule: starts each message written in code with a capital and single-spaces it', () => {
+    expect(untidy(inlineMessages())).toEqual([]);
   });
 });

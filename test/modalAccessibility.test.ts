@@ -21,9 +21,13 @@ import type { LibraryFile } from '../src/utils/library';
 import { flushFrames, renderLayout, resetViewport, setViewport } from './helpers/layoutDom';
 import { renderLibraryPanel } from './helpers/libraryDom';
 import { loadReviewedGameIntoStore } from './helpers/storeGame';
+import { appStylesheet, PHONE } from './helpers/appStylesheet';
 import { declaredValue } from './helpers/stylesheetRules';
 
 vi.setConfig({ testTimeout: 30_000 });
+
+// Built once, outside any test's timeout.
+const sheet = await appStylesheet();
 
 const noop = () => undefined;
 
@@ -472,13 +476,16 @@ describe('the mobile menu and Home keep focus while open', () => {
     view.rerender(createElement(Launcher, { open: false }));
     expect(document.activeElement).toBe(launcher);
     expect(launcher.dataset.menuRestoredFocusOrigin).toBe('pointer');
-    expect(launcher.classList.contains('menu-drawer-pointer-focus')).toBe(true);
     expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    // Even where the browser would call that focus visible, the cascade
+    // paints no ring on the launcher.
+    const focusVisible = { ...PHONE, states: [':focus-visible', ':focus'] };
+    expect(sheet.value(launcher, 'outline', focusVisible), sheet.explain(launcher, 'outline', focusVisible).join('\n')).toBe('none');
 
     // A key press hands the ring back.
     fireEvent.keyDown(document, { key: 'Tab' });
     expect(launcher.dataset.menuRestoredFocusOrigin).toBeUndefined();
-    expect(declaredValue('.menu-drawer-pointer-focus:focus-visible', 'outline'), 'stylesheet rule').toBe('none');
+    expect(sheet.value(launcher, 'outline', focusVisible), sheet.explain(launcher, 'outline', focusVisible).join('\n')).toBe('2px solid var(--ui-accent)');
   });
 });
 

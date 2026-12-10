@@ -976,7 +976,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               show: showNotes,
               title: 'Comment',
               actions: onFindNotes && (
-                <button type="button" className="panel-icon-button" aria-label="Find notes" title="Find notes in this game" onClick={(event) => onFindNotes(event.currentTarget)}>
+                <button type="button" className="panel-icon-button" aria-label="Find notes in this game" title="Find notes in this game" onClick={(event) => onFindNotes(event.currentTarget)}>
                   <FaSearch size={12} aria-hidden="true" />
                 </button>
               ),

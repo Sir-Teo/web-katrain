@@ -46,13 +46,13 @@ const selectors = [
     ).values(),
 ];
 
-describe('code rule: every root data attribute the stylesheet reads is set somewhere in src', () => {
-    it('finds some to check', () => {
+describe('every root data attribute the stylesheet reads is set somewhere in src', () => {
+    it('code rule: finds some to check', () => {
         expect(selectors.length).toBeGreaterThan(0);
     });
 
     for (const { attribute, property, value } of selectors) {
-        it(`${attribute}${value ? `='${value}'` : ''} is set by the app`, () => {
+        it(`code rule: ${attribute}${value ? `='${value}'` : ''} is set by the app`, () => {
             const assigns =
                 sources.includes(`dataset.${property} =`) ||
                 sources.includes(`setAttribute('${attribute}'`) ||

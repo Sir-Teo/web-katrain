@@ -1480,7 +1480,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
             {/* Comment / notes */}
             <div className={`section${sections.notes ? ' open' : ''}`}>
               {sectionHead('notes', t('sidebar.comment'), 'comment', onFindNotes && (
-                <button type="button" className="pbtn pico" aria-label={t('notes.find')} title={t('notes.findTitle')} onClick={(event) => onFindNotes(event.currentTarget)}>
+                <button type="button" className="pbtn pico" aria-label={t('notes.findTitle')} title={t('notes.findTitle')} onClick={(event) => onFindNotes(event.currentTarget)}>
                   <Icon name="search" size={13} />
                 </button>
               ))}
