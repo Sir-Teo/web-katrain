@@ -106,6 +106,8 @@ describe('library dialogs', () => {
       fireEvent.click(await screen.findByRole('tab', { name: 'Library' }, { timeout: 10_000 }));
     });
     const create = await screen.findAllByRole('button', { name: 'Create new folder' }, { timeout: 10_000 });
+    // The button is there while the library is still loading, and then only says so.
+    await waitFor(() => expect(document.querySelector('.library-tree')?.getAttribute('aria-busy')).toBe('false'));
     act(() => create[0]!.click());
     const dialog = await screen.findByRole('dialog', { name: 'New Folder' });
     let notPrevented = true;
