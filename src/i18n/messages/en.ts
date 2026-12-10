@@ -3341,6 +3341,33 @@ export const en = {
   'store.sgf.notLoadedAfter.one': 'It and the move after it were not loaded.',
   'store.sgf.notLoadedAfter.other': 'It and the {count} moves after it were not loaded.',
   'store.sgf.notLoadedLines': '{moves} moves across {lines} lines were not loaded.',
+  // The game report's playing level card (PlayingLevelCard) and the rank range it reads
+  // (utils/rankEstimate describeRankEstimate). Ranks are written with level.kyuShort/danShort.
+  'playingLevel.intro': "Compares each player's moves with how players of each rank, from 20 kyu to 9 dan, tend to move, using KataGo's human-style net. The rank that fits best is the reading. It is not a rating: on test games it came within four ranks of the player's actual rank about two times in three, and a short game, mostly opening, reads less reliably.",
+  'playingLevel.start': 'Estimate levels',
+  'playingLevel.tryAgain': 'Try again',
+  'playingLevel.download': 'Downloads the human-style net ({size}) the first time.',
+  'playingLevel.speedGpu': 'Takes a few seconds on the GPU.',
+  'playingLevel.speedCpu': 'Takes a few minutes without a GPU.',
+  'playingLevel.scoring': 'Scoring moves: {done} of {total}',
+  'playingLevel.playsLike.one': 'plays like {estimate}, from {count} move',
+  'playingLevel.playsLike.other': 'plays like {estimate}, from {count} moves',
+  'playingLevel.tooFewMoves': 'played too few moves to say',
+  'playingLevel.thisWasMe': 'This was me',
+  'playingLevel.keptAsMine': 'Kept as mine',
+  'playingLevel.history.reading': 'Your games kept here ({count}) read together as {estimate}.',
+  'playingLevel.history.tooFew.one': 'One game kept, too few moves for a reading yet.',
+  'playingLevel.history.tooFew.other': '{count} games kept, too few moves for a reading yet.',
+  'playingLevel.botMatched': 'The human-style bot plays at your level',
+  'playingLevel.matchBot': 'Match the human-style bot to it',
+  'playingLevel.error': 'Could not estimate levels: {reason}',
+  'playingLevel.rank.orStronger': '{rank} or stronger',
+  'playingLevel.rank.orWeaker': '{rank} or weaker',
+  'playingLevel.rank.noClearLevel': 'no clear level: every rank from {weakest} to {strongest} fits about as well',
+  'playingLevel.rank.atLeast': 'at least {other}, best fit {edge}',
+  'playingLevel.rank.atMost': 'at most {other}, best fit {edge}',
+  'playingLevel.rank.about': 'about {rank}',
+  'playingLevel.rank.aboutRange': 'about {rank} ({weak} to {strong})',
 } as const;
 
 export type MessageKey = keyof typeof en;

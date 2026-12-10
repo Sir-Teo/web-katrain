@@ -37,7 +37,7 @@ translated (`language.coverage`) and that they are drafts.
 | Desktop header and its menus | `DesktopDashboard` header, File / Study / Help / View menus, engine popover; `dashboard/studyMenu.ts` | Translated |
 | New game dialog | `NewGameModal`, `BotPersonaPicker` | Translated, with the AI strategies, bot cards, rule summaries and the generated-position summary; bot names stay as they are |
 | Guided review | `GuidedReviewCard`, `utils/momentExplanation.ts` (whole-sentence templates per case) | Translated |
-| Game report, on screen and printed | `GameReportModal`, `utils/gameReport.ts`, `utils/timeInsight.ts` | Translated |
+| Game report, on screen and printed | `GameReportModal`, `utils/gameReport.ts`, `utils/timeInsight.ts`, the playing level card (`PlayingLevelCard`, `utils/rankEstimate.ts`) | Translated |
 | Mistake drill | the chip and board marks in `GoBoard`, `utils/mistakeDrill.ts` | Translated |
 | Engine status | the pill, the state · backend chip and its tooltip (`utils/engineStatusSummary.ts`), the status text in `Layout` | Translated; backend and model names and the worker's own fallback note stay as reported |
 | Settings | `SettingsModal` and the panels it renders (`LocalEngineSettings`, `ModelTierPicker`, `AnalysisModelNotice`, `ShortcutSettingsPanel`); theme names; `utils/settingsSearch.ts`; command names and categories in `utils/shortcuts.ts` | Translated; search matches the English labels as well as the shown language. Model, backend and file names, and the model upload, download and bridge errors from `utils/`, stay English |
@@ -60,9 +60,7 @@ Still English, each a follow-up:
   (`MoveTree`), graph (`ScoreWinrateGraph`), candidate list
   (`CandidateMoveList`), notes (`NotesPanel`) and timer (`Timer`), which both
   shells share, and the scoring panel (`ManualScorePanel`);
-- the lessons' text (`data/lessons`);
-- the body of the game report's playing level section (`PlayingLevelCard`),
-  including the "This was me" button, which Progress names in English.
+- the lessons' text (`data/lessons`).
 
 Toasts raised outside a render (a store, a module-level guard) read the
 locale when they are raised, through `currentTranslator()` in `i18n/useT.ts`.

@@ -2727,7 +2727,7 @@ const ja: Catalog = {
   'progress.tile.mistakesPer100': '100 手あたりの悪手',
   'progress.tile.mistakesNote': '悪手と大悪手',
   'progress.unknownSide.other':
-    '{count} 局は、あなたがどちらを持ったかわからないため集計から外しています。対局の「棋力」カードで「This was me」を選ぶか、OGS の対局を同期するか、両者の手を集計してください。',
+    '{count} 局は、あなたがどちらを持ったかわからないため集計から外しています。対局の「棋力」カードで「これは自分」を選ぶか、OGS の対局を同期するか、両者の手を集計してください。',
   'progress.chart.accuracyByPhase': '段階ごとの正確度',
   'progress.chart.lossByPhase': '段階ごとの 1 手あたりの損失',
   'progress.chart.errors': '100 手あたりのミス',
@@ -2750,7 +2750,7 @@ const ja: Catalog = {
   'progress.phase.endgame': 'ヨセ',
   'progress.level.about': '約 {rank}',
   'progress.level.empty':
-    '検討した対局を開き、「棋力」カードで「This was me」を選んでください。印を付けた対局ごとに、ここに記録が 1 つ増えます。',
+    '検討した対局を開き、「棋力」カードで「これは自分」を選んでください。印を付けた対局ごとに、ここに記録が 1 つ増えます。',
   'progress.practiceTopic': '{topic}を練習',
   'progress.noMissed': 'これらの対局に間違えた局面はありません。',
   'progress.chart.showTable': '表で表示',
@@ -2879,6 +2879,31 @@ const ja: Catalog = {
   'store.sgf.notLoaded': 'この手は読み込まれませんでした。',
   'store.sgf.notLoadedAfter.other': 'この手とその後の {count} 手は読み込まれませんでした。',
   'store.sgf.notLoadedLines': '{lines} 本の手順にわたる {moves} 手が読み込まれませんでした。',
+  // The game report's playing level card (PlayingLevelCard) and the rank range it reads
+  // (utils/rankEstimate describeRankEstimate). Ranks are written with level.kyuShort/danShort.
+  'playingLevel.intro': 'KataGo の人間ネットワークを使い、各対局者の着手を、20 級から 9 段までの各段級の打ち手がよく打つ手と比べます。最もよく合う段級が読み取り結果です。レーティングではありません。テスト対局では約 3 回に 2 回、実際の段級との差が 4 段級以内でした。短い対局や序盤が中心の対局では、信頼性が下がります。',
+  'playingLevel.start': '棋力を推定',
+  'playingLevel.tryAgain': 'もう一度試す',
+  'playingLevel.download': '初回は人間ネットワーク（{size}）をダウンロードします。',
+  'playingLevel.speedGpu': 'GPU なら数秒で終わります。',
+  'playingLevel.speedCpu': 'GPU がないと数分かかります。',
+  'playingLevel.scoring': '着手を評価中：{done}/{total}',
+  'playingLevel.playsLike.other': '{estimate}の打ち方（{count} 手から判定）',
+  'playingLevel.tooFewMoves': '着手が少なすぎて判定できません',
+  'playingLevel.thisWasMe': 'これは自分',
+  'playingLevel.keptAsMine': '自分の対局として保存済み',
+  'playingLevel.history.reading': 'ここに保存した自分の対局（{count} 局）をまとめると、{estimate}です。',
+  'playingLevel.history.tooFew.other': '{count} 局を保存済みですが、まだ着手が少なすぎて判定できません。',
+  'playingLevel.botMatched': '人間らしい AI はあなたのレベルで打ちます',
+  'playingLevel.matchBot': '人間らしい AI をこのレベルに合わせる',
+  'playingLevel.error': '棋力を推定できませんでした：{reason}',
+  'playingLevel.rank.orStronger': '{rank}以上',
+  'playingLevel.rank.orWeaker': '{rank}以下',
+  'playingLevel.rank.noClearLevel': 'はっきりしたレベルはありません：{weakest}から{strongest}まで、どの段級も同じくらい合います',
+  'playingLevel.rank.atLeast': '少なくとも{other}、最も合うのは{edge}',
+  'playingLevel.rank.atMost': 'せいぜい{other}、最も合うのは{edge}',
+  'playingLevel.rank.about': '約{rank}',
+  'playingLevel.rank.aboutRange': '約{rank}（{weak}～{strong}）',
 };
 
 export default ja;

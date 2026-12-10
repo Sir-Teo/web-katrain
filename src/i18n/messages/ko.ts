@@ -2732,7 +2732,7 @@ const ko: Catalog = {
   'progress.tile.mistakesPer100': '100수당 실수',
   'progress.tile.mistakesNote': '실착과 악수',
   'progress.unknownSide.other':
-    '내가 어느 쪽이었는지 알 수 없어 {count}판을 집계에서 뺐습니다. 대국의 ‘기력’ 카드에서 ‘This was me’를 고르거나, OGS 대국을 동기화하거나, 양쪽 모두를 집계하세요.',
+    '내가 어느 쪽이었는지 알 수 없어 {count}판을 집계에서 뺐습니다. 대국의 ‘기력’ 카드에서 ‘이건 나’를 고르거나, OGS 대국을 동기화하거나, 양쪽 모두를 집계하세요.',
   'progress.chart.accuracyByPhase': '단계별 정확도',
   'progress.chart.lossByPhase': '단계별 수당 손해',
   'progress.chart.errors': '100수당 나쁜 수',
@@ -2755,7 +2755,7 @@ const ko: Catalog = {
   'progress.phase.endgame': '끝내기',
   'progress.level.about': '약 {rank}',
   'progress.level.empty':
-    '복기한 대국을 열고 ‘기력’ 카드에서 ‘This was me’를 고르세요. 표시한 대국마다 여기에 기록이 하나씩 늘어납니다.',
+    '복기한 대국을 열고 ‘기력’ 카드에서 ‘이건 나’를 고르세요. 표시한 대국마다 여기에 기록이 하나씩 늘어납니다.',
   'progress.practiceTopic': '{topic} 연습',
   'progress.noMissed': '이 대국들에는 놓친 국면이 없습니다.',
   'progress.chart.showTable': '표로 보기',
@@ -2884,6 +2884,31 @@ const ko: Catalog = {
   'store.sgf.notLoaded': '이 수는 불러오지 않았습니다.',
   'store.sgf.notLoadedAfter.other': '이 수와 그 뒤 {count}수는 불러오지 않았습니다.',
   'store.sgf.notLoadedLines': '수순 {lines}개에 걸친 {moves}수를 불러오지 않았습니다.',
+  // The game report's playing level card (PlayingLevelCard) and the rank range it reads
+  // (utils/rankEstimate describeRankEstimate). Ranks are written with level.kyuShort/danShort.
+  'playingLevel.intro': 'KataGo의 인간 네트워크로 각 대국자의 수를 20급부터 9단까지 각 급수의 사람이 흔히 두는 수와 비교합니다. 가장 잘 맞는 급수가 판정 결과입니다. 레이팅이 아닙니다. 테스트 대국에서는 대략 세 번 중 두 번꼴로 실제 급수와 네 단계 이내였고, 짧은 대국이나 대부분 포석인 대국은 덜 정확합니다.',
+  'playingLevel.start': '기력 추정',
+  'playingLevel.tryAgain': '다시 시도',
+  'playingLevel.download': '처음에는 인간 네트워크({size})를 내려받습니다.',
+  'playingLevel.speedGpu': 'GPU에서는 몇 초면 됩니다.',
+  'playingLevel.speedCpu': 'GPU가 없으면 몇 분 걸립니다.',
+  'playingLevel.scoring': '수 평가 중: {done}/{total}',
+  'playingLevel.playsLike.other': '{estimate} 수준으로 둠({count}수 기준)',
+  'playingLevel.tooFewMoves': '수가 너무 적어 판단할 수 없음',
+  'playingLevel.thisWasMe': '이건 나',
+  'playingLevel.keptAsMine': '내 대국으로 저장됨',
+  'playingLevel.history.reading': '여기 저장한 내 대국 {count}판을 합치면 {estimate} 수준입니다.',
+  'playingLevel.history.tooFew.other': '{count}판을 저장했지만 아직 수가 너무 적어 판정할 수 없습니다.',
+  'playingLevel.botMatched': '사람 같은 AI가 내 수준으로 둡니다',
+  'playingLevel.matchBot': '사람 같은 AI를 이 수준에 맞추기',
+  'playingLevel.error': '기력을 추정할 수 없습니다: {reason}',
+  'playingLevel.rank.orStronger': '{rank} 이상',
+  'playingLevel.rank.orWeaker': '{rank} 이하',
+  'playingLevel.rank.noClearLevel': '뚜렷한 수준이 없음: {weakest}부터 {strongest}까지 모든 급수가 비슷하게 맞음',
+  'playingLevel.rank.atLeast': '최소 {other}, 가장 잘 맞는 것은 {edge}',
+  'playingLevel.rank.atMost': '최대 {other}, 가장 잘 맞는 것은 {edge}',
+  'playingLevel.rank.about': '약 {rank}',
+  'playingLevel.rank.aboutRange': '약 {rank}({weak}~{strong})',
 };
 
 export default ko;

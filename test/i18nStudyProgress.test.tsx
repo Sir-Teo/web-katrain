@@ -306,7 +306,7 @@ describe('Progress in the reader’s language', () => {
     });
     const html = renderToStaticMarkup(<ProgressReport stats={stats} level={[]} perspective="student" onPracticeTag={noop} />);
     expect(text(html)).toContain('내가 어느 쪽이었는지 알 수 없어 1판을 집계에서 뺐습니다.');
-    expect(text(html)).toContain('‘This was me’를 고르세요');
+    expect(text(html)).toContain('‘이건 나’를 고르세요');
     expect(text(html)).toContain('패 연습');
   });
 
