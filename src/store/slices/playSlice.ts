@@ -45,7 +45,6 @@ import { formatGtpMove, parseGtpMove } from '../../lib/gtp';
 import { isSuicideLegal, rulesOf } from '../../utils/goRules';
 import { readRecordedResult, toSgfResult } from '../../utils/manualScore';
 import { koReferenceBoard } from '../../utils/positionHistory';
-import { superkoRejectionMessage } from '../../utils/superko';
 import { lineViolatesSuperko } from '../../utils/treeSuperko';
 import { getResignResult } from '../../utils/resign';
 import { appendMove } from '../../utils/moveHistory';
@@ -60,6 +59,7 @@ import {
 } from './shared/editHistory';
 import { initialGameState, initialRoot } from './shared/initialState';
 import { scheduleAnalysis, playerMove } from './shared/runState';
+import { currentTranslator } from '../../i18n/useT';
 import type { StoreNotification, GameStore } from './types';
 
 /**
@@ -72,7 +72,7 @@ import type { StoreNotification, GameStore } from './types';
 const announceGameEnd = (set: (partial: { notification: StoreNotification }) => void) => {
   set({
     notification: {
-      message: 'Both players passed, so the game is over. Choose Score to count the territory.',
+      message: currentTranslator()('store.play.gameOver'),
       type: 'info',
     },
   });
@@ -234,7 +234,10 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
     {
       const nextPlayerToMove: Player = state.currentPlayer === 'black' ? 'white' : 'black';
       if (lineViolatesSuperko(state.currentNode, newBoard, nextPlayerToMove, koRule)) {
-        set({ notification: { message: superkoRejectionMessage(koRule), type: 'error' } });
+        const message = currentTranslator()(
+          koRule === 'situational' ? 'store.play.superkoSituational' : 'store.play.superkoPositional'
+        );
+        set({ notification: { message, type: 'error' } });
         return;
       }
     }
@@ -419,7 +422,7 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
 
   switchToBranchIndex: (index) => set((state) => {
       const next = findBranchTargetByIndex(state.currentNode, index);
-      if (!next) return { notification: { message: 'Branch number unavailable.', type: 'info' } };
+      if (!next) return { notification: { message: currentTranslator()('store.branch.numberUnavailable'), type: 'info' } };
 
       return {
           currentNode: next,
@@ -503,7 +506,7 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
           }
           cursor = parent;
       }
-      if (!hasChange) return { notification: { message: 'Current line is already the main branch.', type: 'info' } };
+      if (!hasChange) return { notification: { message: currentTranslator()('store.branch.alreadyMain'), type: 'info' } };
       const history = pushEditHistory(state);
       let node: GameNode | null = selected;
       while (node && node.parent) {
@@ -526,17 +529,18 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
     if (!from) return {};
     const target = getMoveTreeCollapseTarget(from);
     if (!target) {
-      return { notification: { message: 'No branch to collapse here.', type: 'info' as const } };
+      return { notification: { message: currentTranslator()('store.branch.nothingToCollapse'), type: 'info' as const } };
     }
     const collapsing = target.collapsed !== true;
     target.collapsed = collapsing;
     const hidden = countMoveTreeDescendants(target);
+    const t = currentTranslator();
     const patch: Partial<GameStore> = {
       treeVersion: state.treeVersion + 1,
       notification: {
         message: collapsing
-          ? `Collapsed ${hidden} move${hidden === 1 ? '' : 's'} into one branch.`
-          : `Expanded ${hidden} move${hidden === 1 ? '' : 's'}.`,
+          ? t.plural('store.branch.collapsed', hidden, { count: hidden })
+          : t.plural('store.branch.expanded', hidden, { count: hidden }),
         type: 'info' as const,
       },
     };
@@ -564,7 +568,7 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
     const limit = typeof upToMove === 'number' ? Math.floor(upToMove) : pv.length;
     const moves = pv.slice(0, Math.max(0, Math.min(pv.length, limit)));
     if (moves.length === 0) {
-      return { notification: { message: 'Nothing to add from this variation.', type: 'info' as const } };
+      return { notification: { message: currentTranslator()('store.variation.nothingToAdd'), type: 'info' as const } };
     }
     const boardSize = normalizeBoardSize(state.board.length, DEFAULT_BOARD_SIZE);
     // Snapshot now, record only if a node is added: recording up front wiped
@@ -596,17 +600,18 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
     }
 
     if (created === 0 && reused === 0) {
-      return { notification: { message: 'That variation is not playable from here.', type: 'error' as const } };
+      return { notification: { message: currentTranslator()('store.variation.notPlayable'), type: 'error' as const } };
     }
     const total = created + reused;
+    const t = currentTranslator();
     return {
       ...(created > 0 ? commitEditHistory(snapshot) : {}),
       activeBranchChildIds,
       treeVersion: state.treeVersion + 1,
       notification: {
         message: created === 0
-          ? `That variation is already in the tree (${total} move${total === 1 ? '' : 's'}).`
-          : `Added ${created} move${created === 1 ? '' : 's'} from this variation to the tree.`,
+          ? t.plural('store.variation.inTree', total, { count: total })
+          : t.plural('store.variation.added', created, { count: created }),
         type: 'info' as const,
       },
     };
@@ -614,23 +619,23 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
 
   expandAllBranches: () => set((state) => {
     if (!expandAllMoveTreeBranches(state.rootNode)) {
-      return { notification: { message: 'No collapsed branches.', type: 'info' as const } };
+      return { notification: { message: currentTranslator()('store.branch.noneCollapsed'), type: 'info' as const } };
     }
     return {
       treeVersion: state.treeVersion + 1,
-      notification: { message: 'Expanded all branches.', type: 'info' as const },
+      notification: { message: currentTranslator()('store.branch.expandedAll'), type: 'info' as const },
     };
   }),
 
   shiftCurrentVariation: (direction) => set((state) => {
       const node = state.currentNode;
       const parent = node.parent;
-      if (!parent) return { notification: { message: 'Select a variation to reorder.', type: 'info' } };
+      if (!parent) return { notification: { message: currentTranslator()('store.variation.selectToReorder'), type: 'info' } };
 
       const idx = parent.children.findIndex((child) => child.id === node.id);
       const targetIdx = direction === 'left' ? idx - 1 : idx + 1;
       if (idx < 0 || targetIdx < 0 || targetIdx >= parent.children.length) {
-          return { notification: { message: 'Variation is already at that edge.', type: 'info' } };
+          return { notification: { message: currentTranslator()('store.variation.atEdge'), type: 'info' } };
       }
 
       const history = pushEditHistory(state);
@@ -643,7 +648,7 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
           ...repathPins(state.rootNode, state.pinnedVariations),
           treeVersion: state.treeVersion + 1,
           notification: {
-              message: direction === 'left' ? 'Moved variation earlier.' : 'Moved variation later.',
+              message: currentTranslator()(direction === 'left' ? 'store.variation.movedEarlier' : 'store.variation.movedLater'),
               type: 'success',
           },
       };
@@ -686,7 +691,7 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
   pinCurrentVariation: () => set((state) => {
     const node = state.currentNode;
     if (!node.parent) {
-      return { notification: { message: 'Play or navigate to a move before pinning a line.', type: 'info' } };
+      return { notification: { message: currentTranslator()('store.pin.needsMove'), type: 'info' } };
     }
     const path = getNodePath(node);
     const moveNumber = getCurrentLineMoveNumber(node);
@@ -708,7 +713,7 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
     };
     const pathKey = path.join('-');
     if (state.pinnedVariations.some((p) => (p.nodeId ? p.nodeId === node.id : p.path.join('-') === pathKey))) {
-      return { notification: { message: 'This line is already pinned.', type: 'info' } };
+      return { notification: { message: currentTranslator()('store.pin.already'), type: 'info' } };
     }
     // Assigning the WKID root property makes pins recoverable after reloads;
     // bump treeVersion so auto-save picks up the new property.
@@ -718,7 +723,7 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
     return {
       pinnedVariations: pins,
       treeVersion: state.treeVersion + 1,
-      notification: { message: `Pinned ${label}.`, type: 'success' },
+      notification: { message: currentTranslator()('store.pin.pinned', { label }), type: 'success' },
     };
   }),
 
@@ -728,7 +733,7 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
     if (!pin) return;
     const node = resolvePinnedVariation(state.rootNode, pin);
     if (!node) {
-      set({ notification: { message: 'That pinned line no longer exists in this game.', type: 'error' } });
+      set({ notification: { message: currentTranslator()('store.pin.missing'), type: 'error' } });
       return;
     }
     get().jumpToNode(node);
