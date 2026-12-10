@@ -289,6 +289,24 @@ describe('the notes panel', () => {
     );
     expect(text).toBe('コミ：6.5\nルール：日本ルール\n');
   });
+
+  it('names a ruleset the app wrote into the SGF in Japanese, and keeps a file\'s own as written', () => {
+    const infoFor = (ru: string) =>
+      formatRootInfoText(
+        {
+          rootNode: { properties: { RU: [ru] } },
+          currentNode: { gameState: { komi: 6.5 }, properties: {} } as never,
+          gameRules: 'japanese',
+        },
+        'ja'
+      );
+    // A new game writes RU[Japanese]; a Chinese file read back says RU[Chinese].
+    expect(infoFor('Japanese')).toBe('コミ：6.5\nルール：日本ルール\n');
+    expect(infoFor('chinese')).not.toContain('chinese');
+    expect(infoFor('Chinese')).toBe(infoFor('chinese'));
+    // A value the app does not write is the file's own.
+    expect(infoFor('Ing')).toBe('コミ：6.5\nルール：Ing\n');
+  });
 });
 
 describe('the game clock', () => {

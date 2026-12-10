@@ -1,8 +1,6 @@
 import { translate } from '../i18n/translate';
 import type { AppLocaleId, GameNode, GameRules } from '../types';
-import { rulesOf } from './goRules';
-
-
+import { RULES, rulesOf } from './goRules';
 
 const formatInfoKomi = (komi: number): string =>
   Number.isInteger(komi) ? String(komi) : String(Number(komi.toFixed(2)));
@@ -15,12 +13,15 @@ export function formatRootInfoText(
   },
   locale: AppLocaleId = 'en'
 ): string {
-  // The SGF's own RU value is shown as written; only the app's ruleset is named.
+  // An RU value the app writes itself ("Japanese", "AGA") names one of its
+  // rulesets, so it reads in the reader's language, as the New game dialog
+  // names it. Any other value is the file's own and is shown as written.
   const rulesRaw = opts.rootNode.properties?.RU?.[0] ?? opts.currentNode.properties?.RU?.[0];
-  const rules =
-    typeof rulesRaw === 'string' && rulesRaw.trim()
-      ? rulesRaw.trim()
-      : translate(locale, `rules.label.${rulesOf(opts.gameRules).id}`);
+  const written = typeof rulesRaw === 'string' ? rulesRaw.trim() : '';
+  const appRules = written
+    ? Object.values(RULES).find((definition) => definition.sgf.toLowerCase() === written.toLowerCase())
+    : rulesOf(opts.gameRules);
+  const rules = appRules ? translate(locale, `rules.label.${appRules.id}`) : written;
   const komi = translate(locale, 'notes.panel.komiLine', { komi: formatInfoKomi(opts.currentNode.gameState.komi) });
   return `${komi}\n${translate(locale, 'notes.panel.rulesetLine', { rules })}\n`;
 }
