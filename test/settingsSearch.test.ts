@@ -1,53 +1,135 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { createElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SettingsModal } from '../src/components/SettingsModal';
+import { useGameStore } from '../src/store/gameStore';
+import type { GameSettings } from '../src/types';
 import { SETTINGS_SEARCH_INDEX, searchAvailableSettings, searchSettings } from '../src/utils/settingsSearch';
+import type { SettingsTabId } from '../src/utils/settingsTabs';
+
+const initialSettings = useGameStore.getState().settings;
+
+beforeEach(() => {
+  // The model picker asks for the tier manifest; there is no server here.
+  vi.stubGlobal('fetch', async () => new Response('', { status: 404 }));
+});
+afterEach(() => {
+  cleanup();
+  useGameStore.getState().updateSettings(initialSettings);
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+const openSettings = () => render(createElement(SettingsModal, { onClose: () => undefined }));
+const TABS: Array<[SettingsTabId, string]> = [
+  ['general', 'General'],
+  ['analysis', 'Analysis'],
+  ['ai', 'AI/Engine'],
+  ['shortcuts', 'Shortcuts'],
+];
+
+type RenderedControl = { id: string; tab: SettingsTabId; strategy: GameSettings['aiStrategy'] };
 
 /**
- * Re-derives the index from the modal's markup. The index exists because only
- * the active tab is mounted, so nothing at runtime can catch it going stale —
- * this test is the thing that does.
+ * Every labelled control the modal renders, with the tab it is on and the AI
+ * strategy it was drawn under: a `<label for="settings-…">`, or a composite
+ * control that names its own search id. The index exists because only the
+ * active tab is mounted, so nothing at runtime can catch it going stale --
+ * this walks every tab, every AI strategy and the controls behind a toggle,
+ * so it finds what a person can reach.
+ *
+ * Two kinds of label are left to something else. A field inside a composite
+ * (the Bridge URL inside the engine source) is found through the composite.
+ * And the Teach Mode table repeats the same four fields for each of its six
+ * rows, numbered by row (`settings-teach-threshold-0` to `-5`); the index has
+ * never listed them, and six identical "≥ Threshold" results would not help.
  */
-function labelledControlsInModal(): Array<{ id: string; tab: string }> {
-  const source = readFileSync(fileURLToPath(new URL('../src/components/SettingsModal.tsx', import.meta.url)), 'utf8');
-  const found: Array<{ id: string; tab: string }> = [];
-  let tab = '';
-  for (const line of source.split('\n')) {
-    const tabMatch = line.match(/activeTab === '(general|analysis|ai|shortcuts)'/);
-    if (tabMatch) tab = tabMatch[1]!;
-    // Not /<label htmlFor=/: the backend control writes id= first, so a regex
-    // anchored to the first attribute skipped it and the index silently lost a
-    // setting the modal really has.
-    const labelMatch = line.match(/<label[^>]*htmlFor="(settings-[a-z0-9-]+)"/);
-    if (labelMatch) found.push({ id: labelMatch[1]!, tab });
-    const compositeMatch = line.match(/data-settings-search-id="(settings-[a-z0-9-]+)"/);
-    if (compositeMatch) found.push({ id: compositeMatch[1]!, tab });
+let walked: RenderedControl[] | null = null;
+function renderedControls(): RenderedControl[] {
+  walked ??= walkTheModal();
+  return walked;
+}
+
+function walkTheModal(): RenderedControl[] {
+  // The controls that only appear with Human SL on, or with the handicap
+  // bot's stones set by hand.
+  useGameStore.getState().updateSettings({ humanSlEnabled: true, aiHandicapAutomatic: false });
+  openSettings();
+  const found: RenderedControl[] = [];
+  const collect = (tab: SettingsTabId) => {
+    const strategy = useGameStore.getState().settings.aiStrategy;
+    const modal = document.querySelector('.settings-modal')!;
+    for (const label of modal.querySelectorAll<HTMLLabelElement>('label[for^="settings-"]')) {
+      if (label.closest('[data-settings-search-id]') || /-\d+$/.test(label.htmlFor)) continue;
+      found.push({ id: label.htmlFor, tab, strategy });
+    }
+    for (const composite of modal.querySelectorAll<HTMLElement>('[data-settings-search-id^="settings-"]')) {
+      found.push({ id: composite.dataset.settingsSearchId!, tab, strategy });
+    }
+  };
+  for (const [tab, name] of TABS) {
+    fireEvent.click(screen.getByRole('tab', { name }));
+    if (tab !== 'ai') {
+      collect(tab);
+      continue;
+    }
+    fireEvent.click(screen.getByRole('button', { name: /Advanced engine tuning/ }));
+    const select = document.getElementById('settings-ai-strategy') as HTMLSelectElement;
+    for (const strategy of [...select.options].map((option) => option.value)) {
+      fireEvent.change(select, { target: { value: strategy } });
+      collect(tab);
+    }
   }
+  cleanup();
   return found;
 }
 
 describe('settings search index', () => {
   it('covers every labelled control in the modal', () => {
     const indexed = new Set(SETTINGS_SEARCH_INDEX.map((entry) => entry.id));
-    const missing = labelledControlsInModal()
-      .map((control) => control.id)
-      .filter((id) => !indexed.has(id));
+    const missing = [...new Set(renderedControls().map((control) => control.id))].filter((id) => !indexed.has(id));
 
     expect(missing).toEqual([]);
   });
 
   it('files every control under the tab it actually renders on', () => {
-    const actualTab = new Map(labelledControlsInModal().map((control) => [control.id, control.tab]));
-    const misfiled = SETTINGS_SEARCH_INDEX.filter((entry) => actualTab.get(entry.id) !== entry.tab);
+    const tabsOf = new Map<string, Set<SettingsTabId>>();
+    for (const control of renderedControls()) {
+      tabsOf.set(control.id, (tabsOf.get(control.id) ?? new Set()).add(control.tab));
+    }
+    const misfiled = SETTINGS_SEARCH_INDEX
+      .filter((entry) => {
+        const tabs = tabsOf.get(entry.id);
+        return tabs !== undefined && !(tabs.size === 1 && tabs.has(entry.tab));
+      })
+      .map((entry) => ({ id: entry.id, indexed: entry.tab, rendered: [...tabsOf.get(entry.id)!] }));
 
     expect(misfiled).toEqual([]);
   });
 
   it('does not index a control the modal no longer has', () => {
-    const present = new Set(labelledControlsInModal().map((control) => control.id));
-    const stale = SETTINGS_SEARCH_INDEX.filter((entry) => !present.has(entry.id));
+    const present = new Set(renderedControls().map((control) => control.id));
+    const stale = SETTINGS_SEARCH_INDEX.filter((entry) => !present.has(entry.id)).map((entry) => entry.id);
 
     expect(stale).toEqual([]);
+  });
+
+  it("offers a strategy's own controls exactly while that strategy shows them", () => {
+    // A result for a control the current strategy hides would switch tabs
+    // and reveal nothing.
+    const controls = renderedControls();
+    const strategies = [...new Set(controls.map((control) => control.strategy))];
+    expect(strategies.length).toBeGreaterThan(10);
+    const wrong: string[] = [];
+    for (const entry of SETTINGS_SEARCH_INDEX.filter((item) => item.tab === 'ai')) {
+      for (const strategy of strategies) {
+        const drawn = controls.some((control) => control.id === entry.id && control.strategy === strategy);
+        const offered = searchAvailableSettings(entry.label, strategy, [entry]).length > 0;
+        if (offered !== drawn) wrong.push(`${entry.id} under ${strategy}: ${offered ? 'offered, not drawn' : 'drawn, not offered'}`);
+      }
+    }
+    expect(wrong).toEqual([]);
   });
 });
 
@@ -100,16 +182,49 @@ describe('settings search', () => {
     expect(searchAvailableSettings('kyu rank', 'simple')).toEqual([]);
   });
 
-  it('supports active-descendant keyboard navigation in the modal', () => {
-    const source = readFileSync(fileURLToPath(new URL('../src/components/SettingsModal.tsx', import.meta.url)), 'utf8');
+  it('moves an active result with the arrow keys, which the search box names for assistive tech', () => {
+    openSettings();
+    const box = screen.getByRole('combobox', { name: 'Search settings' });
+    expect(box.getAttribute('aria-autocomplete')).toBe('list');
+    expect(box.getAttribute('aria-expanded')).toBe('false');
 
-    expect(source).toContain("e.key === 'ArrowDown'");
-    expect(source).toContain("e.key === 'ArrowUp'");
-    expect(source).toContain('role="combobox"');
-    expect(source).toContain('aria-autocomplete="list"');
-    expect(source).toContain('aria-activedescendant={activeSettingsResult');
-    expect(source).toContain('aria-selected={index === activeSettingsResult}');
-    expect(source).toContain("if (event.pointerType !== 'touch') setActiveSettingsResult(index)");
+    fireEvent.change(box, { target: { value: 'show' } });
+    expect(box.getAttribute('aria-expanded')).toBe('true');
+    const listbox = screen.getByRole('listbox');
+    expect(box.getAttribute('aria-controls')).toBe(listbox.id);
+    const options = within(listbox).getAllByRole('option');
+    expect(options.length).toBeGreaterThan(2);
+
+    const active = () => box.getAttribute('aria-activedescendant');
+    const selected = () => options.filter((option) => option.getAttribute('aria-selected') === 'true').map((option) => option.id);
+    expect(active()).toBeNull();
+    expect(selected()).toEqual([]);
+
+    // Each key is the box's own: the page does not scroll under it.
+    expect(fireEvent.keyDown(box, { key: 'ArrowDown' })).toBe(false);
+    expect(active()).toBe(options[0]!.id);
+    expect(selected()).toEqual([options[0]!.id]);
+    fireEvent.keyDown(box, { key: 'ArrowDown' });
+    expect(active()).toBe(options[1]!.id);
+    expect(selected()).toEqual([options[1]!.id]);
+    expect(fireEvent.keyDown(box, { key: 'ArrowUp' })).toBe(false);
+    expect(active()).toBe(options[0]!.id);
+    // Past either end, round to the other.
+    fireEvent.keyDown(box, { key: 'ArrowUp' });
+    expect(active()).toBe(options.at(-1)!.id);
+    fireEvent.keyDown(box, { key: 'ArrowDown' });
+    expect(active()).toBe(options[0]!.id);
+
+    // A mouse moving over a result makes it the active one; a finger
+    // sliding past on its way to scroll does not.
+    fireEvent.pointerMove(options[2]!, { pointerType: 'mouse' });
+    expect(active()).toBe(options[2]!.id);
+    fireEvent.pointerMove(options[1]!, { pointerType: 'touch' });
+    expect(active()).toBe(options[2]!.id);
+
+    // Typing again starts the choice over.
+    fireEvent.change(box, { target: { value: 'show coordinates' } });
+    expect(active()).toBeNull();
   });
 });
 
