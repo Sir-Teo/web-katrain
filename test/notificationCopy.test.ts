@@ -152,10 +152,11 @@ describe('notification copy in the catalog', () => {
 });
 
 /*
- * A few messages are still written where they are raised: an engine worker's
- * restart notice and a few error and confirmation toasts, each reached only
- * when a request fails or a branch is promoted. Until they move into the
- * catalog, the code is the one place they all can be read.
+ * A few messages are still written where they are raised, such as the engine
+ * worker's notice when its GPU device is lost and the toast when a branch is
+ * promoted to the main line: reached only when a device fails or a branch is
+ * promoted. Until they move into the catalog, the code is the one place they
+ * all can be read.
  */
 describe('notification copy written in code', () => {
   it('code rule: finds the messages still written where they are raised', () => {
