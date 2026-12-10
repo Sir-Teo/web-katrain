@@ -106,6 +106,12 @@ describe('library dialogs', () => {
       fireEvent.click(await screen.findByRole('tab', { name: 'Library' }, { timeout: 10_000 }));
     });
     const create = await screen.findAllByRole('button', { name: 'Create new folder' }, { timeout: 10_000 });
+    // Until the first read finishes the button only says "Library is still
+    // loading.", and on a busy machine that read can outlast the tab switch.
+    await waitFor(
+      () => expect([...document.querySelectorAll('[data-library-storage-badge]')].map((badge) => badge.textContent)).not.toContain('Loading'),
+      { timeout: 10_000 },
+    );
     act(() => create[0]!.click());
     const dialog = await screen.findByRole('dialog', { name: 'New Folder' });
     let notPrevented = true;

@@ -10,9 +10,11 @@ import {
   GAUNTLET_ROUNDS,
   buildGauntletOpponents,
   currentGauntletOpponentKyu,
+  describeGauntletPreset,
   type GauntletPreset,
   type GauntletState,
 } from '../utils/gauntlet';
+import { useT } from '../i18n/useT';
 
 interface TournamentModalProps {
   onClose: () => void;
@@ -38,6 +40,8 @@ const boardButtonClass = (active: boolean) =>
 
 export const TournamentModal: React.FC<TournamentModalProps> = ({ onClose, onPlayGame, onPlayGauntletGame }) => {
   useEscapeToClose(onClose);
+  const t = useT();
+  const rank = (kyu: number) => formatKyuRank(kyu, t.locale);
   const dialogRef = useInitialDialogFocus<HTMLDivElement>();
 
   const ladder = useTournamentStore((s) => s.ladder);
@@ -85,13 +89,13 @@ export const TournamentModal: React.FC<TournamentModalProps> = ({ onClose, onPla
       >
         <div className="tournament-header ui-bar flex items-center justify-between border-b border-[var(--ui-border)] px-4 py-3">
           <h2 id="tournament-title" className="inline-flex items-center gap-2 text-lg font-semibold text-[var(--ui-text)]">
-            <FaTrophy aria-hidden="true" /> Play a series
+            <FaTrophy aria-hidden="true" /> {t('ladder.title')}
           </h2>
           <button
             type="button"
             onClick={onClose}
             className="ui-control grid place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
-            aria-label="Close series"
+            aria-label={t('ladder.close')}
           >
             <FaTimes aria-hidden="true" />
           </button>
@@ -111,7 +115,7 @@ export const TournamentModal: React.FC<TournamentModalProps> = ({ onClose, onPla
                   : 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]',
               ].join(' ')}
             >
-              {m === 'ladder' ? 'Rank ladder' : 'Gauntlet'}
+              {t(m === 'ladder' ? 'ladder.tab.ladder' : 'ladder.tab.gauntlet')}
             </button>
           ))}
         </div>
@@ -121,54 +125,52 @@ export const TournamentModal: React.FC<TournamentModalProps> = ({ onClose, onPla
             isLadderActive && ladder ? (
               <>
                 <p className="text-sm text-[var(--ui-text-muted)]">
-                  Climb the ranks: beat each opponent to face a stronger one. Lose and you stay to try again.
+                  {t('ladder.active.intro')}
                 </p>
 
                 <div className="rounded-lg border border-[var(--ui-accent)] bg-[var(--ui-accent-soft,var(--ui-surface-2))] p-4 text-center">
-                  <div className="text-xs uppercase tracking-wide text-[var(--ui-text-muted)]">Next opponent</div>
-                  <div className="text-3xl font-bold text-[var(--ui-text)]">{formatKyuRank(ladder.currentKyu)}</div>
+                  <div className="text-xs uppercase tracking-wide text-[var(--ui-text-muted)]">{t('ladder.nextOpponent')}</div>
+                  <div className="text-3xl font-bold text-[var(--ui-text)]">{rank(ladder.currentKyu)}</div>
                   <div className="text-xs text-[var(--ui-text-muted)]">
-                    {ladder.boardSize}×{ladder.boardSize} · you play {ladder.userColor}
+                    {t(ladder.userColor === 'black' ? 'ladder.summary.black' : 'ladder.summary.white', { size: ladder.boardSize })}
                   </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 text-sm text-[var(--ui-text)]">
                   <div className={statClass}>
                     <div className="text-lg font-semibold">{ladder.wins}–{ladder.losses}</div>
-                    <div className="text-xs text-[var(--ui-text-muted)]">W–L</div>
+                    <div className="text-xs text-[var(--ui-text-muted)]">{t('ladder.stat.record')}</div>
                   </div>
                   <div className={statClass}>
                     <div className="text-lg font-semibold">{ladder.streak}</div>
-                    <div className="text-xs text-[var(--ui-text-muted)]">Win streak</div>
+                    <div className="text-xs text-[var(--ui-text-muted)]">{t('ladder.stat.streak')}</div>
                   </div>
                   <div className={statClass}>
                     <div className="text-lg font-semibold">
-                      {Number.isFinite(ladder.bestKyu) ? formatKyuRank(ladder.bestKyu) : '—'}
+                      {Number.isFinite(ladder.bestKyu) ? rank(ladder.bestKyu) : '—'}
                     </div>
-                    <div className="text-xs text-[var(--ui-text-muted)]">Best beaten</div>
+                    <div className="text-xs text-[var(--ui-text-muted)]">{t('ladder.stat.best')}</div>
                   </div>
                 </div>
 
                 {ladder.awaitingResult ? (
                   <div className="space-y-2 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-2)] p-3 text-sm">
-                    <div className="font-semibold text-[var(--ui-text)]">Game in progress vs {formatKyuRank(ladder.currentKyu)}</div>
-                    <p className="text-[var(--ui-text-muted)]">
-                      Resign results are detected automatically. If you counted the game out, report it below.
-                    </p>
+                    <div className="font-semibold text-[var(--ui-text)]">{t('ladder.inProgress', { rank: rank(ladder.currentKyu) })}</div>
+                    <p className="text-[var(--ui-text-muted)]">{t('ladder.inProgress.note')}</p>
                     <div className="grid grid-cols-2 gap-2 pt-1">
                       <button
                         type="button"
                         onClick={() => recordResult('win')}
                         className="min-h-11 rounded-lg border border-[var(--ui-success,#38a169)] bg-[var(--ui-surface)] px-3 py-2 font-semibold text-[var(--ui-success,#38a169)] hover:bg-[var(--ui-surface-2)]"
                       >
-                        I won
+                        {t('ladder.report.won')}
                       </button>
                       <button
                         type="button"
                         onClick={() => recordResult('loss')}
                         className="min-h-11 rounded-lg border border-[var(--ui-danger)] bg-[var(--ui-surface)] px-3 py-2 font-semibold text-[var(--ui-danger)] hover:bg-[var(--ui-surface-2)]"
                       >
-                        I lost
+                        {t('ladder.report.lost')}
                       </button>
                     </div>
                     <button
@@ -176,7 +178,7 @@ export const TournamentModal: React.FC<TournamentModalProps> = ({ onClose, onPla
                       onClick={onClose}
                       className="mt-1 min-h-11 w-full text-center text-xs text-[var(--ui-text-muted)] underline hover:text-[var(--ui-text)]"
                     >
-                      Resume game
+                      {t('ladder.resume')}
                     </button>
                   </div>
                 ) : null}
@@ -185,15 +187,18 @@ export const TournamentModal: React.FC<TournamentModalProps> = ({ onClose, onPla
               <>
                 {ladder && ladder.status === 'ended' && (
                   <div className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-2)] p-3 text-sm text-[var(--ui-text)]">
-                    <div className="font-semibold">Run complete</div>
+                    <div className="font-semibold">{t('ladder.ended.title')}</div>
                     <div className="text-[var(--ui-text-muted)]">
-                      Record {ladder.wins}–{ladder.losses}. Strongest opponent beaten:{' '}
-                      {Number.isFinite(ladder.bestKyu) ? formatKyuRank(ladder.bestKyu) : '—'}.
+                      {t('ladder.ended.detail', {
+                        wins: ladder.wins,
+                        losses: ladder.losses,
+                        rank: Number.isFinite(ladder.bestKyu) ? rank(ladder.bestKyu) : '—',
+                      })}
                     </div>
                   </div>
                 )}
                 <p className="tournament-setup-intro text-sm text-[var(--ui-text-muted)]">
-                  Play a series of calibrated bots that get one rank stronger every time you win. How high can you climb?
+                  {t('ladder.setup.intro')}
                 </p>
                 {renderSetup()}
               </>
@@ -201,7 +206,7 @@ export const TournamentModal: React.FC<TournamentModalProps> = ({ onClose, onPla
           ) : isGauntletActive && gauntlet ? (
             <>
               <p className="text-sm text-[var(--ui-text-muted)]">
-                Four games. Lose any one and the gauntlet ends. Win all four to clear it.
+                {t('ladder.gauntlet.intro')}
               </p>
               <div className="flex items-center justify-center gap-2">
                 {gauntlet.opponents.map((kyu, i) => {
@@ -219,33 +224,41 @@ export const TournamentModal: React.FC<TournamentModalProps> = ({ onClose, onPla
                             : 'border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-text-muted)]',
                       ].join(' ')}
                     >
-                      <span className="text-[0.625rem] uppercase">{done ? 'Won' : `G${i + 1}`}</span>
-                      <span>{formatKyuRank(kyu)}</span>
+                      <span className="text-[0.625rem] uppercase">
+                        {done ? t('ladder.gauntlet.chipWon') : t('ladder.gauntlet.chipGame', { index: i + 1 })}
+                      </span>
+                      <span>{rank(kyu)}</span>
                     </div>
                   );
                 })}
               </div>
               <div className="text-center text-sm text-[var(--ui-text-muted)]">
-                {gauntlet.boardSize}×{gauntlet.boardSize} · you play {gauntlet.userColor} · {gauntlet.wins}/{GAUNTLET_ROUNDS} won
+                {t(gauntlet.userColor === 'black' ? 'ladder.gauntlet.summary.black' : 'ladder.gauntlet.summary.white', {
+                  size: gauntlet.boardSize,
+                  wins: gauntlet.wins,
+                  rounds: GAUNTLET_ROUNDS,
+                })}
               </div>
               {gauntlet.awaitingResult ? (
                 <div className="space-y-2 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-2)] p-3 text-sm">
-                  <div className="font-semibold text-[var(--ui-text)]">Game in progress vs {formatKyuRank(currentGauntletOpponentKyu(gauntlet))}</div>
-                  <p className="text-[var(--ui-text-muted)]">Resign results are detected automatically; report a counted game below.</p>
+                  <div className="font-semibold text-[var(--ui-text)]">
+                    {t('ladder.inProgress', { rank: rank(currentGauntletOpponentKyu(gauntlet)) })}
+                  </div>
+                  <p className="text-[var(--ui-text-muted)]">{t('ladder.gauntlet.inProgressNote')}</p>
                   <div className="grid grid-cols-2 gap-2 pt-1">
                     <button
                       type="button"
                       onClick={() => recordGauntletResult('win')}
                       className="min-h-11 rounded-lg border border-[var(--ui-success,#38a169)] bg-[var(--ui-surface)] px-3 py-2 font-semibold text-[var(--ui-success,#38a169)] hover:bg-[var(--ui-surface-2)]"
                     >
-                      I won
+                      {t('ladder.report.won')}
                     </button>
                     <button
                       type="button"
                       onClick={() => recordGauntletResult('loss')}
                       className="min-h-11 rounded-lg border border-[var(--ui-danger)] bg-[var(--ui-surface)] px-3 py-2 font-semibold text-[var(--ui-danger)] hover:bg-[var(--ui-surface-2)]"
                     >
-                      I lost
+                      {t('ladder.report.lost')}
                     </button>
                   </div>
                   <button
@@ -253,7 +266,7 @@ export const TournamentModal: React.FC<TournamentModalProps> = ({ onClose, onPla
                     onClick={onClose}
                     className="mt-1 min-h-11 w-full text-center text-xs text-[var(--ui-text-muted)] underline hover:text-[var(--ui-text)]"
                   >
-                    Resume game
+                    {t('ladder.resume')}
                   </button>
                 </div>
               ) : null}
@@ -269,37 +282,40 @@ export const TournamentModal: React.FC<TournamentModalProps> = ({ onClose, onPla
                       : 'border-[var(--ui-danger)] bg-[var(--ui-surface-2)] text-[var(--ui-text)]',
                   ].join(' ')}
                 >
-                  <div className="font-semibold">{gauntlet.status === 'won' ? 'Gauntlet cleared! 🏆' : 'Gauntlet ended'}</div>
-                  <div className="text-[var(--ui-text-muted)]">Won {gauntlet.wins} of {GAUNTLET_ROUNDS} games.</div>
+                  <div className="font-semibold">{t(gauntlet.status === 'won' ? 'ladder.gauntlet.cleared' : 'ladder.gauntlet.ended')}</div>
+                  <div className="text-[var(--ui-text-muted)]">{t('ladder.gauntlet.wonOf', { wins: gauntlet.wins, rounds: GAUNTLET_ROUNDS })}</div>
                 </div>
               )}
               <p className="tournament-setup-intro text-sm text-[var(--ui-text-muted)]">
-                A four-game gauntlet. Pick a difficulty and try to run the table — one loss ends it.
+                {t('ladder.gauntlet.setupIntro')}
               </p>
               {renderSetup()}
               <div>
-                <div className="mb-1 text-sm font-semibold text-[var(--ui-text)]">Difficulty</div>
+                <div className="mb-1 text-sm font-semibold text-[var(--ui-text)]">{t('ladder.gauntlet.difficulty')}</div>
                 <div className="grid gap-2">
-                  {GAUNTLET_PRESETS.map((p) => (
-                    <button
-                      key={p.value}
-                      type="button"
-                      onClick={() => setPreset(p.value)}
-                      aria-pressed={preset === p.value}
-                      className={[
-                        'rounded-lg border px-3 py-2 text-left',
-                        preset === p.value
-                          ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft,var(--ui-surface-2))]'
-                          : 'border-[var(--ui-border)] bg-[var(--ui-surface)] hover:bg-[var(--ui-surface-2)]',
-                      ].join(' ')}
-                    >
-                      <div className="text-sm font-semibold text-[var(--ui-text)]">{p.label}</div>
-                      <div className="text-xs text-[var(--ui-text-muted)]">{p.detail}</div>
-                    </button>
-                  ))}
+                  {GAUNTLET_PRESETS.map((p) => {
+                    const { label, detail } = describeGauntletPreset(p.value, t.locale);
+                    return (
+                      <button
+                        key={p.value}
+                        type="button"
+                        onClick={() => setPreset(p.value)}
+                        aria-pressed={preset === p.value}
+                        className={[
+                          'rounded-lg border px-3 py-2 text-left',
+                          preset === p.value
+                            ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft,var(--ui-surface-2))]'
+                            : 'border-[var(--ui-border)] bg-[var(--ui-surface)] hover:bg-[var(--ui-surface-2)]',
+                        ].join(' ')}
+                      >
+                        <div className="text-sm font-semibold text-[var(--ui-text)]">{label}</div>
+                        <div className="text-xs text-[var(--ui-text-muted)]">{detail}</div>
+                      </button>
+                    );
+                  })}
                 </div>
                 <div className="mt-2 text-center text-xs text-[var(--ui-text-muted)]">
-                  Opponents: {previewOpponents.map((k) => formatKyuRank(k)).join(' → ')}
+                  {t('ladder.gauntlet.opponents', { list: previewOpponents.map((k) => rank(k)).join(' → ') })}
                 </div>
               </div>
             </>
@@ -315,7 +331,7 @@ export const TournamentModal: React.FC<TournamentModalProps> = ({ onClose, onPla
                   onClick={retire}
                   className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-2 text-sm font-semibold text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)]"
                 >
-                  <span className="inline-flex items-center gap-2"><FaFlag aria-hidden="true" /> Retire</span>
+                  <span className="inline-flex items-center gap-2"><FaFlag aria-hidden="true" /> {t('ladder.retire')}</span>
                 </button>
                 {!ladder.awaitingResult && (
                   <button
@@ -324,7 +340,7 @@ export const TournamentModal: React.FC<TournamentModalProps> = ({ onClose, onPla
                     className="min-h-11 rounded-lg border border-[var(--ui-accent)] bg-[var(--ui-accent-soft,var(--ui-surface-2))] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
                   >
                     <span className="inline-flex items-center gap-2">
-                      <FaPlay aria-hidden="true" /> Play vs {formatKyuRank(ladder.currentKyu)}
+                      <FaPlay aria-hidden="true" /> {t('ladder.play', { rank: rank(ladder.currentKyu) })}
                     </span>
                   </button>
                 )}
@@ -337,7 +353,7 @@ export const TournamentModal: React.FC<TournamentModalProps> = ({ onClose, onPla
                     onClick={reset}
                     className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-2 text-sm font-semibold text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)]"
                   >
-                    Clear
+                    {t('ladder.clear')}
                   </button>
                 )}
                 <button
@@ -345,7 +361,7 @@ export const TournamentModal: React.FC<TournamentModalProps> = ({ onClose, onPla
                   onClick={handleStartLadder}
                   className="min-h-11 rounded-lg border border-[var(--ui-accent)] bg-[var(--ui-accent-soft,var(--ui-surface-2))] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
                 >
-                  <span className="inline-flex items-center gap-2"><FaTrophy aria-hidden="true" /> Start ladder</span>
+                  <span className="inline-flex items-center gap-2"><FaTrophy aria-hidden="true" /> {t('ladder.start')}</span>
                 </button>
               </>
             )
@@ -363,7 +379,7 @@ export const TournamentModal: React.FC<TournamentModalProps> = ({ onClose, onPla
                 onClick={retireGauntlet}
                 className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-2 text-sm font-semibold text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)]"
               >
-                <span className="inline-flex items-center gap-2"><FaFlag aria-hidden="true" /> Give up</span>
+                <span className="inline-flex items-center gap-2"><FaFlag aria-hidden="true" /> {t('ladder.gauntlet.giveUp')}</span>
               </button>
               {!gauntlet.awaitingResult && (
                 <button
@@ -372,7 +388,8 @@ export const TournamentModal: React.FC<TournamentModalProps> = ({ onClose, onPla
                   className="min-h-11 rounded-lg border border-[var(--ui-accent)] bg-[var(--ui-accent-soft,var(--ui-surface-2))] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
                 >
                   <span className="inline-flex items-center gap-2">
-                    <FaPlay aria-hidden="true" /> Play game {gauntlet.index + 1} vs {formatKyuRank(currentGauntletOpponentKyu(gauntlet))}
+                    <FaPlay aria-hidden="true" />{' '}
+                    {t('ladder.gauntlet.play', { index: gauntlet.index + 1, rank: rank(currentGauntletOpponentKyu(gauntlet)) })}
                   </span>
                 </button>
               )}
@@ -385,7 +402,7 @@ export const TournamentModal: React.FC<TournamentModalProps> = ({ onClose, onPla
                   onClick={resetGauntlet}
                   className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-2 text-sm font-semibold text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)]"
                 >
-                  Clear
+                  {t('ladder.clear')}
                 </button>
               )}
               <button
@@ -393,7 +410,7 @@ export const TournamentModal: React.FC<TournamentModalProps> = ({ onClose, onPla
                 onClick={handleStartGauntlet}
                 className="min-h-11 rounded-lg border border-[var(--ui-accent)] bg-[var(--ui-accent-soft,var(--ui-surface-2))] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
               >
-                <span className="inline-flex items-center gap-2"><FaBolt aria-hidden="true" /> Start gauntlet</span>
+                <span className="inline-flex items-center gap-2"><FaBolt aria-hidden="true" /> {t('ladder.gauntlet.start')}</span>
               </button>
             </>
           )}
@@ -406,7 +423,7 @@ export const TournamentModal: React.FC<TournamentModalProps> = ({ onClose, onPla
     return (
       <div className="tournament-setup space-y-3">
         <div>
-          <div className="mb-1 text-sm font-semibold text-[var(--ui-text)]">Board size</div>
+          <div className="mb-1 text-sm font-semibold text-[var(--ui-text)]">{t('ladder.setup.boardSize')}</div>
           <div className="tournament-board-sizes grid grid-cols-3 gap-2">
             {BOARD_OPTIONS.map((sz) => (
               <button key={sz} type="button" onClick={() => setBoardSize(sz)} aria-pressed={boardSize === sz} className={boardButtonClass(boardSize === sz)}>
@@ -417,11 +434,11 @@ export const TournamentModal: React.FC<TournamentModalProps> = ({ onClose, onPla
         </div>
 
         <div>
-          <div className="mb-1 text-sm font-semibold text-[var(--ui-text)]">Your color</div>
+          <div className="mb-1 text-sm font-semibold text-[var(--ui-text)]">{t('ladder.setup.color')}</div>
           <div className="tournament-color-options grid grid-cols-2 gap-2">
             {(['black', 'white'] as Player[]).map((c) => (
               <button key={c} type="button" onClick={() => setUserColor(c)} aria-pressed={userColor === c} className={`${boardButtonClass(userColor === c)} capitalize`}>
-                {c}
+                {t(c === 'black' ? 'common.black' : 'common.white')}
               </button>
             ))}
           </div>
@@ -429,7 +446,7 @@ export const TournamentModal: React.FC<TournamentModalProps> = ({ onClose, onPla
 
         <label className="block">
           <span className="mb-1 block text-sm font-semibold text-[var(--ui-text)]">
-            {mode === 'gauntlet' ? 'Your rank' : 'Starting opponent'}
+            {t(mode === 'gauntlet' ? 'ladder.setup.yourRank' : 'ladder.setup.startingOpponent')}
           </span>
           <select
             value={startKyu}
@@ -437,7 +454,7 @@ export const TournamentModal: React.FC<TournamentModalProps> = ({ onClose, onPla
             className="min-h-11 w-full rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm text-[var(--ui-text)]"
           >
             {RANK_OPTIONS.map((kyu) => (
-              <option key={kyu} value={kyu}>{formatKyuRank(kyu)}</option>
+              <option key={kyu} value={kyu}>{rank(kyu)}</option>
             ))}
           </select>
         </label>

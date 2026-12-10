@@ -22,6 +22,9 @@
  * daily habit this exists to build.
  */
 
+import { translate, translatePlural } from '../i18n/translate';
+import type { AppLocaleId } from '../types';
+
 export const LEITNER_INTERVAL_DAYS = [1, 3, 7, 14, 30] as const;
 export const LEITNER_TOP_BOX = LEITNER_INTERVAL_DAYS.length;
 
@@ -144,13 +147,15 @@ export function selectPracticeSession<T extends Scheduled>(
 }
 
 /** "today", "tomorrow", "in 3 days", for the reveal after an answer. */
-export function describePracticeDue(dueAt: number, now: number): string {
+export function describePracticeDue(dueAt: number, now: number, locale: AppLocaleId = 'en'): string {
   const days = Math.round((startOfLocalDay(dueAt) - startOfLocalDay(now)) / 86_400_000);
-  if (days <= 0) return 'today';
-  if (days === 1) return 'tomorrow';
-  return `in ${days} days`;
+  if (days <= 0) return translate(locale, 'practice.due.today');
+  if (days === 1) return translate(locale, 'practice.due.tomorrow');
+  return translatePlural(locale, 'practice.due.inDays', days, { count: days });
 }
 
-export function describePracticeBox(box: number): string {
-  return box <= 0 ? 'New' : `Box ${Math.min(box, LEITNER_TOP_BOX)} of ${LEITNER_TOP_BOX}`;
+export function describePracticeBox(box: number, locale: AppLocaleId = 'en'): string {
+  return box <= 0
+    ? translate(locale, 'practice.box.new')
+    : translate(locale, 'practice.box.number', { box: Math.min(box, LEITNER_TOP_BOX), total: LEITNER_TOP_BOX });
 }
