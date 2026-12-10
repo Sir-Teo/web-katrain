@@ -61,10 +61,10 @@ export function visitPresetLabel(visits: number, defaultVisits?: number, locale:
   return translate(locale, 'visits.preset.thorough');
 }
 
-export function visitPresetDescription(visits: number): string {
+export function visitPresetDescription(visits: number, locale: AppLocaleId = 'en'): string {
   const clamped = clampAnalysisVisits(visits);
-  if (clamped <= 16) return 'Quick shape checks with minimal waiting.';
-  if (clamped <= 250) return 'Everyday review depth for steady feedback.';
-  if (clamped <= 1000) return 'Deeper reading for fights and close choices.';
-  return 'Maximum confidence; slower on large positions.';
+  if (clamped <= 16) return translate(locale, 'visits.preset.fast.description');
+  if (clamped <= 250) return translate(locale, 'visits.preset.balanced.description');
+  if (clamped <= 1000) return translate(locale, 'visits.preset.deep.description');
+  return translate(locale, 'visits.preset.thorough.description');
 }
