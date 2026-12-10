@@ -37,7 +37,7 @@ translated (`language.coverage`) and that they are drafts.
 | Desktop header and its menus | `DesktopDashboard` header, File / Study / Help / View menus, engine popover; `dashboard/studyMenu.ts` | Translated |
 | New game dialog | `NewGameModal`, `BotPersonaPicker` | Translated, with the AI strategies, bot cards, rule summaries and the generated-position summary; bot names stay as they are |
 | Guided review | `GuidedReviewCard`, `utils/momentExplanation.ts` (whole-sentence templates per case) | Translated |
-| Game report, on screen and printed | `GameReportModal`, `utils/gameReport.ts`, `utils/timeInsight.ts` | Translated |
+| Game report, on screen and printed | `GameReportModal`, `utils/gameReport.ts`, `utils/timeInsight.ts`, the playing level card (`PlayingLevelCard`, `utils/rankEstimate.ts`) | Translated |
 | Mistake drill | the chip and board marks in `GoBoard`, `utils/mistakeDrill.ts` | Translated |
 | Engine status | the pill, the state · backend chip and its tooltip (`utils/engineStatusSummary.ts`), the status text in `Layout` | Translated; backend and model names and the worker's own fallback note stay as reported |
 | Settings | `SettingsModal` and the panels it renders (`LocalEngineSettings`, `ModelTierPicker`, `AnalysisModelNotice`, `ShortcutSettingsPanel`); theme names; `utils/settingsSearch.ts`; command names and categories in `utils/shortcuts.ts` | Translated; search matches the English labels as well as the shown language. Model, backend and file names, and the model upload, download and bridge errors from `utils/`, stay English |
@@ -49,6 +49,7 @@ translated (`language.coverage`) and that they are drafts.
 | Board from photo | `PhotoBoardModal`, `CameraCaptureModal`, `utils/photoBoard.ts` | Translated; the recognizer's own errors and the SGF it writes (`GN`, `C`) stay English |
 | Smaller dialogs | About, auto-save recovery, unsaved changes, resign, clear analysis cache, paste SGF, keyboard help, game notes search, tsumego frame, kifu print, game analysis, the lazy-loading fallback (`layout/DialogHost`) | Translated, keyboard help's command names and groups included (`shortcutLabel`, `shortcutCategoryLabel`), which it also finds by their English names |
 | Study dialogs | `BatchReviewPanel`, `utils/batchReviewQueue.ts`, `ProGamesModal`, `LessonsModal`, `ProblemModal`, `GuessMoveModal`, `ScoreQuizModal` | Translated; player names, events and the lessons' own text are content |
+| Practice, rank ladder and Progress | `PracticeModal` and the study board's key hint (`StaticBoard`), `utils/practiceScheduler.ts`, `utils/practiceCards.ts`, `utils/practiceDailySet.ts`, `utils/puzzleTags.ts`; `TournamentModal`, `utils/tournament.ts`, `utils/gauntlet.ts`; `ProgressModal`, `ProgressCharts`, `utils/progressStats.ts` | Translated, with the charts' titles, axes, tooltips, tables and screen-reader summaries; a card's game title and date are content, and a failed import's reason from the parser or the browser follows in English |
 | Toasts | `Layout`, `hooks/useKeyboardShortcuts.ts`, `NotificationToast`, the board and analysis panels, `store/batchReviewStore.ts`, and the game store's own messages (`store/slices`: edit, insert, branch, variation, pin, analysis, game review, self-play, drill, guess and practice-card messages, the SGF load warning and the rank ladder's note after a result) | Translated; a failure's reason from the engine, the parser or the browser follows in English, as do rule set names and a pinned line's stored name ("Move 12 B Q16") |
 
 Still English, each a follow-up:
@@ -59,9 +60,7 @@ Still English, each a follow-up:
   (`MoveTree`), graph (`ScoreWinrateGraph`), candidate list
   (`CandidateMoveList`), notes (`NotesPanel`) and timer (`Timer`), which both
   shells share, and the scoring panel (`ManualScorePanel`);
-- the practice, rank ladder and progress dialogs (`PracticeModal`,
-  `TournamentModal`, `ProgressModal`, `ProgressCharts`) and the lessons' text
-  (`data/lessons`);
+- the lessons' text (`data/lessons`).
 
 Toasts raised outside a render (a store, a module-level guard) read the
 locale when they are raised, through `currentTranslator()` in `i18n/useT.ts`.

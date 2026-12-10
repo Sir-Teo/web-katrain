@@ -1,4 +1,5 @@
-import type { BoardSize, BoardState, Player } from '../types';
+import type { AppLocaleId, BoardSize, BoardState, Player } from '../types';
+import { translate, type PlainMessageKey } from '../i18n/translate';
 import { parseGtpMove } from '../lib/gtp';
 import { getOpponent } from './gameLogic';
 import { getMovePhase } from './gameReport';
@@ -30,15 +31,20 @@ export type PuzzleTag = 'capture' | 'ladder' | 'ko' | 'semeai' | 'life-and-death
 
 export const PUZZLE_TAGS: readonly PuzzleTag[] = ['capture', 'ladder', 'ko', 'semeai', 'life-and-death', 'connection', 'endgame'];
 
-export const PUZZLE_TAG_LABELS: Record<PuzzleTag, string> = {
-  capture: 'Capture and atari',
-  ladder: 'Ladder',
-  ko: 'Ko',
-  semeai: 'Capturing race',
-  'life-and-death': 'Life and death',
-  connection: 'Connection and cut',
-  endgame: 'Endgame',
-};
+const PUZZLE_TAG_KEYS = {
+  capture: 'practice.topic.capture',
+  ladder: 'practice.topic.ladder',
+  ko: 'practice.topic.ko',
+  semeai: 'practice.topic.semeai',
+  'life-and-death': 'practice.topic.life-and-death',
+  connection: 'practice.topic.connection',
+  endgame: 'practice.topic.endgame',
+} as const satisfies Record<PuzzleTag, PlainMessageKey>;
+
+/** "Capture and atari", "Ko": a tag as Practice and Progress name it. */
+export function puzzleTagLabel(tag: PuzzleTag, locale: AppLocaleId = 'en'): string {
+  return translate(locale, PUZZLE_TAG_KEYS[tag]);
+}
 
 export function isPuzzleTag(value: unknown): value is PuzzleTag {
   return typeof value === 'string' && (PUZZLE_TAGS as readonly string[]).includes(value);

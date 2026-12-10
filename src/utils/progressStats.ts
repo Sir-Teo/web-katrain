@@ -1,6 +1,7 @@
-import type { Player } from '../types';
+import type { AppLocaleId, Player } from '../types';
+import { translate, type PlainMessageKey } from '../i18n/translate';
 import { classifyMoveQuality } from './moveQuality';
-import { PUZZLE_TAG_LABELS, type PuzzleTag } from './puzzleTags';
+import { puzzleTagLabel, type PuzzleTag } from './puzzleTags';
 import { estimateRank, rankLabelOf } from './rankEstimate';
 import type { RankHistoryEntry } from './rankHistory';
 import { REVIEW_PHASES, type ReviewPhase, type ReviewPlayerStats, type ReviewSummary } from './reviewSummary';
@@ -23,24 +24,42 @@ export type ProgressRange = '30d' | '90d' | '365d' | 'all';
 export type ProgressPerspective = 'student' | 'both';
 export type MistakeBand = 'inaccuracy' | 'mistake' | 'blunder';
 
-export const PROGRESS_RANGES: ReadonlyArray<{ id: ProgressRange; label: string; days: number | null }> = [
-  { id: '30d', label: 'Last 30 days', days: 30 },
-  { id: '90d', label: 'Last 90 days', days: 90 },
-  { id: '365d', label: 'Last year', days: 365 },
-  { id: 'all', label: 'All time', days: null },
+export const PROGRESS_RANGES: ReadonlyArray<{ id: ProgressRange; days: number | null }> = [
+  { id: '30d', days: 30 },
+  { id: '90d', days: 90 },
+  { id: '365d', days: 365 },
+  { id: 'all', days: null },
 ];
 
-export const MISTAKE_BANDS: ReadonlyArray<{ band: MistakeBand; label: string }> = [
-  { band: 'inaccuracy', label: 'Inaccuracies' },
-  { band: 'mistake', label: 'Mistakes' },
-  { band: 'blunder', label: 'Blunders' },
+const RANGE_KEYS = {
+  '30d': 'progress.range.30d',
+  '90d': 'progress.range.90d',
+  '365d': 'progress.range.365d',
+  all: 'progress.range.all',
+} as const satisfies Record<ProgressRange, PlainMessageKey>;
+
+/** "Last 30 days" ... "All time", for the range picker. */
+export function progressRangeLabel(range: ProgressRange, locale: AppLocaleId = 'en'): string {
+  return translate(locale, RANGE_KEYS[range]);
+}
+
+/** The bands as the move-quality ladder names them over a count: "Inaccuracies", "Mistakes", "Blunders". */
+export const MISTAKE_BANDS: ReadonlyArray<{ band: MistakeBand; key: PlainMessageKey }> = [
+  { band: 'inaccuracy', key: 'moveQuality.heading.inaccuracy' },
+  { band: 'mistake', key: 'moveQuality.heading.mistake' },
+  { band: 'blunder', key: 'moveQuality.heading.blunder' },
 ];
 
-export const PHASE_LABELS: Record<ReviewPhase, string> = {
-  opening: 'Opening',
-  middleGame: 'Middle game',
-  endgame: 'Endgame',
-};
+const PHASE_KEYS = {
+  opening: 'progress.phase.opening',
+  middleGame: 'progress.phase.middleGame',
+  endgame: 'progress.phase.endgame',
+} as const satisfies Record<ReviewPhase, PlainMessageKey>;
+
+/** "Opening", "Middle game", "Endgame". */
+export function progressPhaseLabel(phase: ReviewPhase, locale: AppLocaleId = 'en'): string {
+  return translate(locale, PHASE_KEYS[phase]);
+}
 
 /** Fewer reviewed games than this and the view shows how to get some instead. */
 export const PROGRESS_MIN_GAMES = 3;
@@ -144,12 +163,14 @@ export interface ProgressStats extends ProgressFigures {
 
 /**
  * Adds up `summaries` (already filtered to the range). `thresholds` is the
- * student's ladder now (utils/studentLevel).
+ * student's ladder now (utils/studentLevel); `locale` names the bands and the
+ * topics, English by default.
  */
 export function computeProgressStats(
   summaries: readonly ReviewSummary[],
-  options: { thresholds: readonly number[]; perspective: ProgressPerspective }
+  options: { thresholds: readonly number[]; perspective: ProgressPerspective; locale?: AppLocaleId }
 ): ProgressStats {
+  const locale = options.locale ?? 'en';
   const all = emptyTotals();
   const phases: Record<ReviewPhase, Totals> = { opening: emptyTotals(), middleGame: emptyTotals(), endgame: emptyTotals() };
   const colors: Record<Player, Totals & { games: number }> = {
@@ -207,12 +228,17 @@ export function computeProgressStats(
     games: perGame.length,
     unknownSide,
     phases: { opening: figures(phases.opening), middleGame: figures(phases.middleGame), endgame: figures(phases.endgame) },
-    bands: MISTAKE_BANDS.map(({ band, label }) => ({ band, label, count: all.bands[band], per100: per100(all.bands[band], all.moves) })),
+    bands: MISTAKE_BANDS.map(({ band, key }) => ({
+      band,
+      label: translate(locale, key),
+      count: all.bands[band],
+      per100: per100(all.bands[band], all.moves),
+    })),
     byColor: { black: colorFigures('black'), white: colorFigures('white') },
     perGame,
     missedTags: [...tags.entries()]
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .map(([tag, count]) => ({ tag, label: PUZZLE_TAG_LABELS[tag], count })),
+      .map(([tag, count]) => ({ tag, label: puzzleTagLabel(tag, locale), count })),
   };
 }
 
@@ -239,5 +265,13 @@ export function levelHistory(entries: readonly RankHistoryEntry[], range: Progre
   return points.sort((a, b) => a.at - b.at);
 }
 
+/** A rank label such as "5k" or "3d" as the locale writes it short: 5k in English, 5级, 5級, 5급 elsewhere. */
+export function localizeRankLabel(rank: string, locale: AppLocaleId = 'en'): string {
+  const match = /^(\d+)([kd])$/.exec(rank);
+  if (!match) return rank;
+  return translate(locale, match[2] === 'k' ? 'level.kyuShort' : 'level.danShort', { count: Number(match[1]) });
+}
+
 /** "5k" for an inverse rank, for the level chart's axis. */
-export const rankAxisLabel = (inverseRank: number): string => rankLabelOf(inverseRank);
+export const rankAxisLabel = (inverseRank: number, locale: AppLocaleId = 'en'): string =>
+  localizeRankLabel(rankLabelOf(inverseRank), locale);
