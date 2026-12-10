@@ -3418,6 +3418,14 @@ const ja: Catalog = {
   'pwa.gotIt': 'わかった',
   'pwa.reload': '再読み込み',
   'pwa.ok': 'OK',
+  'crash.recovered': '前回のクラッシュから復旧しました',
+  'crash.copyDetails': '詳細をコピー',
+  'crash.updatedTitle': 'Web KaTrain が更新されました',
+  'crash.errorTitle': 'Web KaTrain で予期しないエラーが起きました',
+  'crash.updatedBody': 'このタブを開いている間に新しい版が公開されたため、アプリの一部を読み込めなくなりました。再読み込みすると反映されます。',
+  'crash.errorBody': '問題を調べられるよう、ブラウザが診断情報を記録しました。',
+  'crash.reload': 'アプリを再読み込み',
+  'crash.copyDiagnostics': '診断情報をコピー',
 };
 
 export default ja;

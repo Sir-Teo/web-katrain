@@ -3423,6 +3423,14 @@ const ko: Catalog = {
   'pwa.gotIt': '알겠습니다',
   'pwa.reload': '새로 고침',
   'pwa.ok': '확인',
+  'crash.recovered': '이전 오류에서 복구했습니다',
+  'crash.copyDetails': '자세한 정보 복사',
+  'crash.updatedTitle': 'Web KaTrain이 업데이트되었습니다',
+  'crash.errorTitle': 'Web KaTrain에 예기치 않은 오류가 발생했습니다',
+  'crash.updatedBody': '이 탭이 열려 있는 동안 새 버전이 나와 앱 일부를 불러올 수 없게 되었습니다. 새로 고치면 반영됩니다.',
+  'crash.errorBody': '문제를 살펴볼 수 있도록 브라우저가 진단 정보를 기록했습니다.',
+  'crash.reload': '앱 새로 고침',
+  'crash.copyDiagnostics': '진단 정보 복사',
 };
 
 export default ko;

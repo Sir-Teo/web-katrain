@@ -3408,6 +3408,14 @@ const zhTW: Catalog = {
   'pwa.gotIt': '知道了',
   'pwa.reload': '重新載入',
   'pwa.ok': '好',
+  'crash.recovered': '已從上次當機中復原',
+  'crash.copyDetails': '複製詳情',
+  'crash.updatedTitle': 'Web KaTrain 已更新',
+  'crash.errorTitle': 'Web KaTrain 發生了意外錯誤',
+  'crash.updatedBody': '這個分頁開啟期間發布了新版本，因此應用程式的一部分無法再載入。重新載入即可使用新版本。',
+  'crash.errorBody': '瀏覽器已記錄診斷資訊，方便排查問題。',
+  'crash.reload': '重新載入應用程式',
+  'crash.copyDiagnostics': '複製診斷資訊',
 };
 
 export default zhTW;

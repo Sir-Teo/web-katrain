@@ -3408,6 +3408,14 @@ const zh: Catalog = {
   'pwa.gotIt': '知道了',
   'pwa.reload': '重新加载',
   'pwa.ok': '好',
+  'crash.recovered': '已从上次崩溃中恢复',
+  'crash.copyDetails': '复制详情',
+  'crash.updatedTitle': 'Web KaTrain 已更新',
+  'crash.errorTitle': 'Web KaTrain 遇到了意外错误',
+  'crash.updatedBody': '这个标签页打开期间发布了新版本，因此应用的一部分无法再加载。重新加载即可使用新版本。',
+  'crash.errorBody': '浏览器已记录诊断信息，便于排查问题。',
+  'crash.reload': '重新加载应用',
+  'crash.copyDiagnostics': '复制诊断信息',
 };
 
 export default zh;

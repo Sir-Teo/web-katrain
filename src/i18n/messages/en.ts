@@ -3961,6 +3961,16 @@ export const en = {
   'pwa.gotIt': 'Got it',
   'pwa.reload': 'Reload',
   'pwa.ok': 'OK',
+  // The crash screen and the note after a crash (components/AppErrorBoundary).
+  'crash.recovered': 'Recovered from a previous crash',
+  'crash.copyDetails': 'Copy details',
+  'crash.updatedTitle': 'Web KaTrain has been updated',
+  'crash.errorTitle': 'Web KaTrain hit an unexpected error',
+  'crash.updatedBody':
+    'This tab was open while a new version shipped, so part of the app could no longer load. Reload to pick it up.',
+  'crash.errorBody': 'Your browser captured diagnostics so the problem can be inspected without losing the trail.',
+  'crash.reload': 'Reload app',
+  'crash.copyDiagnostics': 'Copy diagnostics',
 } as const;
 
 export type MessageKey = keyof typeof en;
