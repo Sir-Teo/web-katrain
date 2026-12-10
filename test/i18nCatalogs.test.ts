@@ -5,7 +5,7 @@ import zh from '../src/i18n/messages/zh';
 import zhTW from '../src/i18n/messages/zh-TW';
 import ja from '../src/i18n/messages/ja';
 import ko from '../src/i18n/messages/ko';
-import { messagePlaceholders, TRANSLATED_LOCALE_IDS } from '../src/i18n/translate';
+import { loadLocaleCatalog, messagePlaceholders, resolveRenderedLocale, translate, TRANSLATED_LOCALE_IDS } from '../src/i18n/translate';
 
 const CATALOGS: Record<string, Catalog> = { zh, 'zh-TW': zhTW, ja, ko };
 const english = en as Record<string, string>;
@@ -22,10 +22,22 @@ const MAY_STAY_ENGLISH = (key: string) =>
 const sorted = (values: string[]) => [...values].sort();
 
 describe('translation catalogs', () => {
-  it('has a catalog file for every translated locale, and no stray ones', () => {
+  it('loads, for every translated locale, the catalog checked here', async () => {
+    expect(sorted([...TRANSLATED_LOCALE_IDS])).toEqual(sorted(['en', ...Object.keys(CATALOGS)]));
+    for (const [locale, catalog] of Object.entries(CATALOGS)) {
+      const id = locale as (typeof TRANSLATED_LOCALE_IDS)[number];
+      expect(await loadLocaleCatalog(id), locale).toBe(true);
+      expect(resolveRenderedLocale(id), locale).toBe(locale);
+      // The app's own lookup returns this catalog's text, not another's.
+      expect(translate(id, 'menu.close'), locale).toBe(catalog['menu.close']);
+    }
+  });
+
+  it('code rule: no catalog file sits beside them that no locale loads', () => {
+    // A stray file is loaded by nothing, so nothing the app does can show
+    // it; only the directory does.
     const files = readdirSync('src/i18n/messages').map((file) => file.replace(/\.ts$/, ''));
     expect(sorted(files)).toEqual(sorted(['en', ...Object.keys(CATALOGS)]));
-    expect(sorted([...TRANSLATED_LOCALE_IDS])).toEqual(sorted(['en', ...Object.keys(CATALOGS)]));
   });
 
   it.each(Object.entries(CATALOGS))('%s uses only keys that exist in English', (_, catalog) => {
