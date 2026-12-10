@@ -1,8 +1,14 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it, vi } from 'vitest';
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import App from '../src/App';
+import { PwaInstallBanner } from '../src/components/PwaInstallBanner';
+import { openDialog } from '../src/store/dialogStore';
+import { useGameStore } from '../src/store/gameStore';
 import {
   getPwaInstallEngaged,
   markPwaInstallEngaged,
+  PWA_INSTALL_DISMISSED_KEY,
   PWA_INSTALL_ENGAGED_EVENT,
   PWA_INSTALL_ENGAGED_KEY,
   PWA_INSTALL_ENGAGEMENT_MOVES,
@@ -14,6 +20,8 @@ import {
   isNewMovePlayed,
   type PwaEngagementSnapshot,
 } from '../src/utils/pwaEngagement';
+import { createFakeIdb } from './helpers/fakeIndexedDb';
+import { pasteText, preloadLayout, settle } from './helpers/renderLayout';
 
 function makeStorage() {
   const values = new Map<string, string>();
@@ -211,22 +219,156 @@ describe('engagement from the game store', () => {
   });
 });
 
-describe('install card wiring', () => {
-  it('holds the browser prompt until use is recorded, and keeps dismissal final', () => {
-    const banner = readFileSync('src/components/PwaInstallBanner.tsx', 'utf8');
+/** The browser's offer to install, as Chrome fires it on load. */
+function offerInstallFromBrowser() {
+  const prompt = vi.fn(async () => undefined);
+  const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+    prompt,
+    userChoice: Promise.resolve({ outcome: 'accepted' as const, platform: 'web' }),
+  });
+  act(() => {
+    window.dispatchEvent(event);
+  });
+  return prompt;
+}
 
-    expect(banner).toContain('deferredPromptRef.current = event as BeforeInstallPromptEvent;');
-    expect(banner).toContain('window.addEventListener(PWA_INSTALL_ENGAGED_EVENT, offerInstall);');
-    expect(banner).toContain('dismissed: getPwaInstallDismissed(),');
-    expect(banner).toContain('isIosPwaInstallCandidate() && canOfferInstall()');
+const installCard = () => screen.queryByText('Install Web KaTrain');
+const iosInstallCard = () => screen.queryByText('Install on iPhone or iPad');
+
+describe('install card wiring', () => {
+  beforeEach(() => {
+    localStorage.clear();
   });
 
-  it('records saves and opened games where they happen', () => {
-    const layout = readFileSync('src/components/Layout.tsx', 'utf8');
-    const app = readFileSync('src/App.tsx', 'utf8');
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
 
-    expect(app).toContain('usePwaInstallEngagement();');
-    expect(layout).toContain('if (sgf !== undefined) markPwaInstallEngaged();');
-    expect((layout.match(/markPwaInstallEngaged\(\);/g) ?? []).length).toBeGreaterThanOrEqual(5);
+  it('holds the browser prompt until use is recorded, then offers it', async () => {
+    render(<PwaInstallBanner />);
+    const prompt = offerInstallFromBrowser();
+    expect(installCard()).toBeNull();
+
+    act(() => {
+      markPwaInstallEngaged();
+    });
+    expect(installCard()).not.toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Install/ }));
+    });
+    // The prompt kept from the load is the one shown.
+    expect(prompt).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a dismissal final, whatever use follows', () => {
+    localStorage.setItem(PWA_INSTALL_DISMISSED_KEY, 'true');
+    render(<PwaInstallBanner />);
+    offerInstallFromBrowser();
+    act(() => {
+      markPwaInstallEngaged();
+    });
+    expect(installCard()).toBeNull();
+  });
+
+  it('offers the iPhone card at load only to someone who has used the app and not dismissed it', () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+    );
+    const first = render(<PwaInstallBanner />);
+    expect(iosInstallCard()).toBeNull();
+    first.unmount();
+
+    localStorage.setItem(PWA_INSTALL_ENGAGED_KEY, 'true');
+    const used = render(<PwaInstallBanner />);
+    expect(iosInstallCard()).not.toBeNull();
+    used.unmount();
+
+    localStorage.setItem(PWA_INSTALL_DISMISSED_KEY, 'true');
+    render(<PwaInstallBanner />);
+    expect(iosInstallCard()).toBeNull();
+  });
+});
+
+describe('install card engagement in the app', () => {
+  beforeAll(preloadLayout, 60_000);
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.stubGlobal('indexedDB', createFakeIdb().factory);
+    useGameStore.getState().resetGame();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const renderApp = async () => {
+    let result!: ReturnType<typeof render>;
+    await act(async () => {
+      result = render(<App />);
+    });
+    await settle();
+    return result;
+  };
+
+  it('counts opening a game file, and brings up the install card the browser offered', async () => {
+    const app = await renderApp();
+    offerInstallFromBrowser();
+    expect(getPwaInstallEngaged()).toBe(false);
+
+    const input = app.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [new File(['(;GM[1]FF[4]SZ[19];B[pd])'], 'game.sgf')] } });
+    });
+    await waitFor(() => expect(getPwaInstallEngaged()).toBe(true));
+    expect(installCard()).not.toBeNull();
+  });
+
+  it('counts a pasted game', async () => {
+    await renderApp();
+    await act(async () => {
+      pasteText('(;GM[1]FF[4]SZ[19];B[pd];W[dp])');
+    });
+    await waitFor(() => expect(getPwaInstallEngaged()).toBe(true));
+  });
+
+  it('counts saving a game, but not starting a new one', async () => {
+    const app = await renderApp();
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:game');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+
+    act(() => {
+      openDialog('newGame', {});
+    });
+    const newGame = await screen.findByRole('dialog', { name: 'New game' }, { timeout: 10_000 });
+    await act(async () => {
+      fireEvent.click(within(newGame).getByRole('button', { name: 'Start' }));
+    });
+    await settle();
+    expect(screen.queryByRole('dialog', { name: 'New game' })).toBeNull();
+    expect(getPwaInstallEngaged()).toBe(false);
+
+    await act(async () => {
+      fireEvent.click(app.getAllByTitle('Save SGF')[0]!);
+    });
+    await waitFor(() => expect(getPwaInstallEngaged()).toBe(true));
+  });
+
+  it('counts a game’s worth of new moves played on the board', async () => {
+    await renderApp();
+    act(() => {
+      for (let i = 0; i < PWA_INSTALL_ENGAGEMENT_MOVES - 1; i += 1) {
+        useGameStore.getState().playMove(i % 19, 2 * Math.floor(i / 19));
+      }
+    });
+    expect(getPwaInstallEngaged()).toBe(false);
+    act(() => {
+      useGameStore.getState().playMove(18, 18);
+    });
+    expect(getPwaInstallEngaged()).toBe(true);
   });
 });

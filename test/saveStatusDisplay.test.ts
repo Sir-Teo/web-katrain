@@ -1,6 +1,21 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { act, cleanup, waitFor } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { useGameStore } from '../src/store/gameStore';
 import { getSaveStatusDisplay } from '../src/utils/saveStatusDisplay';
+import { findBoardSurface, preloadLayout, renderLayout, settle, type LayoutHarness } from './helpers/renderLayout';
+
+type HappyWindow = Window & { happyDOM: { setViewport: (size: { width: number; height: number }) => void } };
+
+// What the recovery write reports, chosen per test; every call is recorded.
+const autoSave = vi.hoisted(() => ({ result: 'saved' as string, writes: [] as string[] }));
+vi.mock('../src/utils/autoSave', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/utils/autoSave')>()),
+  writeAutoSavedGame: (sgf: string) => {
+    autoSave.writes.push(sgf);
+    return autoSave.result;
+  },
+}));
 
 describe('getSaveStatusDisplay', () => {
   it('hides save state when the current game is clean', () => {
@@ -44,26 +59,58 @@ describe('getSaveStatusDisplay', () => {
  * person: the work in front of them is not coming back.
  */
 describe('an autosave outcome that means the work is unprotected reaches every viewport', () => {
-  const autoSaveEffect = () => {
-    const source = readFileSync('src/components/Layout.tsx', 'utf8');
-    const start = source.indexOf('const result = writeAutoSavedGame(');
-    expect(start, 'the autosave effect moved').toBeGreaterThan(-1);
-    return source.slice(start, source.indexOf('}, 500);', start));
+  // The desktop dashboard has no mobile dock, so a toast is all it shows.
+  beforeAll(async () => {
+    (window as unknown as HappyWindow).happyDOM.setViewport({ width: 1280, height: 800 });
+    // A move would otherwise toast that there is no audio here, and only one
+    // toast shows at a time.
+    useGameStore.getState().updateSettings({ soundEnabled: false });
+    await preloadLayout();
+  }, 60_000);
+
+  afterEach(() => {
+    cleanup();
+    act(() => {
+      useGameStore.getState().resetGame();
+    });
+  });
+
+  const playAndWaitForTheWrite = async (app: LayoutHarness) => {
+    await findBoardSurface(app.container);
+    // Launch first: it may reopen the last test's game from Recent, clean.
+    await settle(10);
+    autoSave.writes.length = 0;
+    const { board, currentNode, treeVersion } = useGameStore.getState();
+    // A new move: an empty point that is not already a next move here.
+    const taken = new Set(currentNode.children.map((child) => `${child.move?.x},${child.move?.y}`));
+    const points = board.flatMap((row, y) => row.map((stone, x) => ({ x, y, stone })));
+    const { x, y } = points.find((point) => point.stone === null && !taken.has(`${point.x},${point.y}`))!;
+    act(() => {
+      useGameStore.getState().playMove(x, y);
+    });
+    expect(useGameStore.getState().treeVersion).toBeGreaterThan(treeVersion);
+    await waitFor(() => expect(autoSave.writes.length).toBeGreaterThan(0), { timeout: 3_000 });
+    await settle();
   };
 
-  it('toasts when the recovery copy is skipped for size', () => {
-    const effect = autoSaveEffect();
-    const branch = effect.slice(effect.indexOf("=== 'too-large'"));
-    expect(branch, 'the too-large branch stopped toasting').toContain('toast(');
-  });
+  it('toasts when the recovery copy is skipped for size', async () => {
+    autoSave.result = 'too-large';
+    const app = await renderLayout();
+    await playAndWaitForTheWrite(app);
+    expect(app.toasts()).toContainEqual({
+      type: 'info',
+      message: expect.stringContaining('Game is too large for recovery auto-save') as string,
+    });
+  }, 30_000);
 
-  it('toasts when the recovery copy fails outright', () => {
-    const effect = autoSaveEffect();
-    // The final `else` -- storage full, or blocked.
-    const branch = effect.slice(effect.indexOf("setAutoSaveStatus({ state: 'failed' })"));
-    expect(
-      branch,
-      'a failed recovery save is silent on any viewport without the mobile dock'
-    ).toContain('toast(');
-  });
+  it('toasts when the recovery copy fails outright', async () => {
+    // Storage full, or blocked.
+    autoSave.result = 'failed';
+    const app = await renderLayout();
+    await playAndWaitForTheWrite(app);
+    expect(app.toasts()).toContainEqual({
+      type: 'error',
+      message: expect.stringContaining('Recovery auto-save failed') as string,
+    });
+  }, 30_000);
 });

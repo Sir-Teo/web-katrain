@@ -76,8 +76,9 @@ const endsInValue = (text: string): boolean => /\$\{[^{}]*\}$/.test(text.trim())
 
 describe('notification copy', () => {
   it('finds the messages it is checking', () => {
-    // Most of the rest are catalog keys now (src/i18n/messages/en.ts).
-    expect(messages().length).toBeGreaterThanOrEqual(60);
+    // Most of the rest are catalog keys now (src/i18n/messages/en.ts), the
+    // store's among them (store.*).
+    expect(messages().length).toBeGreaterThanOrEqual(5);
   });
 
   it('ends every message it can see the end of', () => {
@@ -98,8 +99,11 @@ describe('notification copy', () => {
   it('reads a message past a template nested inside it', () => {
     // The subtle half, and the reason this scanner replaced a regex: stopping
     // at the next backtick cuts the paste message at its inner literal and
-    // reports it as unpunctuated when it ends "not legal here."
-    const pasted = messages().find(({ text }) => text.startsWith('Pasted ${nodes}'));
+    // reports it as unpunctuated when it ends "not legal here." (The store's
+    // copy is a catalog key now, so the message is quoted here.)
+    const source = "message: `Pasted ${nodes} of ${copied} nodes — ${dropped === 1 ? '1 move is' : `${dropped} moves are`} not legal here.`,";
+    const open = source.indexOf('`');
+    const pasted = { text: source.slice(open + 1, literalEnd(source, open)) };
 
     expect(pasted?.text).toContain('moves are');
     expect(pasted?.text.trim().endsWith('not legal here.')).toBe(true);
@@ -111,7 +115,8 @@ describe('notification copy', () => {
     const valued = messages().filter(({ text }) => endsInValue(text));
 
     expect(valued.length).toBeGreaterThanOrEqual(2);
-    expect(valued.map(({ text }) => text)).toContain('Analysis error: ${msg}');
+    // The store's "Analysis error: {reason}" is a catalog key now.
+    expect(endsInValue('Analysis error: ${msg}')).toBe(true);
   });
 
   it('starts each message with a capital and single-spaces it', () => {

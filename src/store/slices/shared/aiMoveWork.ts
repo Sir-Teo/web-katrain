@@ -6,6 +6,7 @@
  */
 import type { Player, GameNode } from '../../../types';
 import { analysisQueue } from '../../../utils/analysisQueue';
+import { currentTranslator } from '../../../i18n/useT';
 import { isPassMove } from '../../gameTree';
 import type { GameStoreGet, StoreNotification } from '../types';
 
@@ -77,8 +78,6 @@ export const isAwaitingAiReply = (state: { isAiPlaying: boolean; aiColor: Player
   && !(isPassMove(state.currentNode.move) && isPassMove(state.currentNode.parent?.move))
   && !state.currentNode.endState;
 
-const AI_REPLY_PENDING_MESSAGE = 'The AI is to move. Wait for its reply, or turn the AI opponent off.';
-
 /**
  * Refuse the player's move on the AI's turn -- and make sure a reply is on
  * its way. Stepping forward onto the end of the line (Redo after an Undo that
@@ -89,7 +88,7 @@ export const refuseWhileAwaitingAi = (
   set: (partial: { notification: StoreNotification }) => void,
   get: () => { isAiThinking: boolean; scheduleAiMove: (delayMs?: number) => void }
 ) => {
-  set({ notification: { message: AI_REPLY_PENDING_MESSAGE, type: 'info' } });
+  set({ notification: { message: currentTranslator()('store.play.aiToMove'), type: 'info' } });
   const state = get();
   if (!state.isAiThinking && scheduledAiMoveTimers.size === 0) state.scheduleAiMove(0);
 };

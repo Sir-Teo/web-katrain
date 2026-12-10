@@ -1,11 +1,16 @@
+// @vitest-environment happy-dom
+import { act, cleanup } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useGameStore } from '../src/store/gameStore';
 import { syncThemeColorMeta } from '../src/utils/themeColor';
+import { PREFERS_DARK_MEDIA_QUERY } from '../src/utils/uiThemes';
+import { computed, installAppStylesheets } from './helpers/installedStylesheets';
+import { preloadLayout, renderLayout } from './helpers/renderLayout';
 
 /**
- * A stand-in for the two document pieces the helper touches. The suite runs in
- * node with no DOM, and the helper reads its styles through doc.defaultView
- * precisely so a caller can supply one.
+ * A stand-in for the two document pieces the helper touches. The helper reads
+ * its styles through doc.defaultView precisely so a caller can supply one.
  */
 function fakeDocument(barColor: string, existing?: string) {
   const meta = existing === undefined ? null : { name: 'theme-color', content: existing };
@@ -66,33 +71,77 @@ describe('theme-color follows the chosen theme', () => {
   });
 });
 
-describe('the shipped values match the default theme', () => {
-  const css = readFileSync('src/index.css', 'utf8');
-  const noir = css.slice(css.indexOf("  :root,\n  :root[data-ui-theme='noir'] {"));
-  const bg = /--ui-bg:\s*(#[0-9a-f]+);/.exec(noir)?.[1];
-  const bar = /--ui-bar:\s*(#[0-9a-f]+);/.exec(noir)?.[1];
-
-  it('paints the pre-JS chrome and the splash in the default theme', () => {
-    // Nothing reads these until the app boots, so they have to be right on
-    // their own: #101827 belonged to no theme at all.
-    const manifest = JSON.parse(readFileSync('public/manifest.webmanifest', 'utf8'));
-    expect(bar).toBeTruthy();
-    expect(readFileSync('index.html', 'utf8')).toContain(`<meta name="theme-color" content="${bar}" />`);
-    expect(manifest.theme_color).toBe(bar);
-    expect(manifest.background_color).toBe(bg);
+describe('with the app’s stylesheets', () => {
+  let removeSheets: () => void = () => undefined;
+  beforeAll(preloadLayout, 60_000);
+  beforeEach(() => {
+    removeSheets = installAppStylesheets();
   });
-});
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    removeSheets();
+    act(() => {
+      useGameStore.getState().updateSettings({ uiTheme: 'noir' });
+    });
+  });
 
-describe('the app keeps the tag in step', () => {
-  const layout = readFileSync('src/components/Layout.tsx', 'utf8');
+  /** A theme's chrome colours, as the stylesheet resolves them. */
+  const themeColors = (theme: string | null) => {
+    if (theme) document.documentElement.dataset.uiTheme = theme;
+    else delete document.documentElement.dataset.uiTheme;
+    const root = document.documentElement;
+    return { bar: computed(root, '--ui-bar'), bg: computed(root, '--ui-bg') };
+  };
+  const themeColorTag = () => document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.content;
 
-  it('syncs on a theme change and when the device scheme flips', () => {
-    expect(layout).toContain("import { syncThemeColorMeta } from '../utils/themeColor';");
-    const start = layout.indexOf('document.documentElement.dataset.uiTheme = getResolvedUiTheme(settings.uiTheme);');
-    const effect = layout.slice(start, start + 900);
-    expect(effect).toContain('syncThemeColorMeta();');
-    // The 'system' listener re-resolves the theme, so it has to re-read too.
-    const listener = effect.slice(effect.indexOf('return subscribeMediaQueryList('));
-    expect(listener).toContain('syncThemeColorMeta();');
+  describe('the shipped values match the default theme', () => {
+    it('paints the pre-JS chrome and the splash in the default theme', () => {
+      // Nothing reads these until the app boots, so they have to be right on
+      // their own: #101827 belonged to no theme at all.
+      const { bar, bg } = themeColors(null);
+      expect(bar).toMatch(/^#[0-9a-f]+$/i);
+      expect(themeColors('noir')).toEqual({ bar, bg });
+      const manifest = JSON.parse(readFileSync('public/manifest.webmanifest', 'utf8'));
+      expect(readFileSync('index.html', 'utf8')).toContain(`<meta name="theme-color" content="${bar}" />`);
+      expect(manifest.theme_color).toBe(bar);
+      expect(manifest.background_color).toBe(bg);
+    });
+  });
+
+  describe('the app keeps the tag in step', () => {
+    it('syncs on a theme change', async () => {
+      await renderLayout();
+      const bars = new Set<string>();
+      for (const uiTheme of ['light', 'kaya', 'studio', 'noir'] as const) {
+        act(() => {
+          useGameStore.getState().updateSettings({ uiTheme });
+        });
+        const { bar } = themeColors(uiTheme);
+        expect(themeColorTag(), uiTheme).toBe(bar);
+        bars.add(bar);
+      }
+      expect(bars.size).toBeGreaterThan(1);
+    }, 30_000);
+
+    it('syncs when the device scheme flips under the system theme', async () => {
+      // The 'system' listener re-resolves the theme, so it has to re-read too.
+      const scheme = Object.assign(new EventTarget(), { matches: true, media: PREFERS_DARK_MEDIA_QUERY });
+      const matchMedia = window.matchMedia.bind(window);
+      vi.spyOn(window, 'matchMedia').mockImplementation((query: string) =>
+        query === PREFERS_DARK_MEDIA_QUERY ? (scheme as unknown as MediaQueryList) : matchMedia(query));
+      await renderLayout();
+      act(() => {
+        useGameStore.getState().updateSettings({ uiTheme: 'system' });
+      });
+      expect(themeColorTag()).toBe(themeColors('noir').bar);
+
+      scheme.matches = false;
+      act(() => {
+        scheme.dispatchEvent(new Event('change'));
+      });
+      expect(document.documentElement.dataset.uiTheme).toBe('light');
+      expect(themeColorTag()).toBe(themeColors('light').bar);
+    }, 30_000);
   });
 });

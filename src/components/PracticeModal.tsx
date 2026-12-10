@@ -6,7 +6,7 @@ import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
 import { StaticBoard, type StaticBoardMarker } from './StaticBoard';
 import { formatBoardMoveLabel } from '../lib/gtp';
-import { playGuess } from '../utils/guessPosition';
+import { illegalGuessText, playGuess } from '../utils/guessPosition';
 import { downloadBlob } from '../utils/objectUrl';
 import {
   isPracticeSolved,
@@ -47,7 +47,7 @@ import {
 } from '../utils/practiceDailySet';
 import { useStudyDialogs } from '../store/studyDialogsStore';
 import { useT } from '../i18n/useT';
-import type { PlainMessageKey, Translator } from '../i18n/translate';
+import type { Translator } from '../i18n/translate';
 
 const buttonBase = 'min-h-11 rounded-lg border px-4 py-2 text-sm font-semibold text-[var(--ui-text)] disabled:opacity-60';
 const secondaryButton = `${buttonBase} border-[var(--ui-border)] bg-[var(--ui-surface)] not-disabled:hover:bg-[var(--ui-surface-2)]`;
@@ -78,21 +78,6 @@ const describeSource = (t: Translator, card: PracticeCard): string => {
   if (card.source.date) parts.push(card.source.date);
   parts.push(t('practice.source.move', { move: card.source.moveNumber }));
   return parts.join(' · ');
-};
-
-/**
- * Why a guess cannot be played, as the dialog says it: the reasons
- * `illegalGuessText` gives in English, which the store's own notification
- * also uses.
- */
-type IllegalGuessReason = Extract<ReturnType<typeof playGuess>, { ok: false }>['reason'];
-
-const ILLEGAL_GUESS_KEYS: Record<IllegalGuessReason, PlainMessageKey> = {
-  suicide: 'practice.illegal.suicide',
-  ko: 'practice.illegal.ko',
-  superko: 'practice.illegal.superko',
-  occupied: 'practice.illegal.emptyPoint',
-  'off-board': 'practice.illegal.emptyPoint',
 };
 
 /** A message with its `{slot}` drawn as an element of its own, so the value can take its own style. */
@@ -535,7 +520,7 @@ export const PracticeModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     if (!immediate) {
       const legal = playGuess(position, point);
       if (!legal.ok) {
-        dispatch({ type: 'illegal', message: t(ILLEGAL_GUESS_KEYS[legal.reason]) });
+        dispatch({ type: 'illegal', message: illegalGuessText(legal.reason, t.locale) });
         return;
       }
     }

@@ -1,8 +1,11 @@
-import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGameStore } from '../src/store/gameStore';
 import { generateSgfFromTree } from '../src/utils/sgf';
 import type { AnalysisResult } from '../src/types';
+import { createFakeIdb } from './helpers/fakeIndexedDb';
+import { preloadLayout, renderLayout, settle } from './helpers/renderLayout';
 
 const territory = Array.from({ length: 19 }, () => Array.from({ length: 19 }, () => 0));
 const analysis = (rootScoreLead: number, bestX = 15): AnalysisResult => ({
@@ -59,10 +62,45 @@ describe('the game content that "unsaved" compares', () => {
     expect(content()).not.toBe(noted);
   });
 
-  it('is what the layout compares, rather than the SGF a save writes', () => {
-    const layout = readFileSync('src/components/Layout.tsx', 'utf8');
-    const check = layout.slice(layout.indexOf('const hasUnsavedChanges = useCallback'), layout.indexOf('const lastDirtyCheckRef'));
-    expect(check).toContain('generateCurrentContentSgf() !== cleanGameSgfRef.current');
-    expect(layout).toContain('generateSgfFromTree(currentRoot, { contentOnly: true })');
+  describe('in the app', () => {
+    beforeAll(preloadLayout, 60_000);
+    beforeEach(() => {
+      vi.stubGlobal('indexedDB', createFakeIdb().factory);
+      localStorage.clear();
+    });
+    afterEach(() => {
+      cleanup();
+      vi.unstubAllGlobals();
+    });
+
+    const bumpTree = () => {
+      act(() => {
+        useGameStore.setState((state) => ({ treeVersion: state.treeVersion + 1 }));
+      });
+    };
+
+    it('is what the layout compares, rather than the SGF a save writes', async () => {
+      const app = await renderLayout();
+      const input = app.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+      const sgf = '(;GM[1]FF[4]SZ[19];B[dd];W[pp])';
+      await act(async () => {
+        fireEvent.change(input, { target: { files: [new File([sgf], 'studied.sgf', { type: 'application/x-go-sgf' })] } });
+      });
+      await waitFor(() => expect(document.title).toMatch(/^studied/));
+
+      // Browsing with analysis on: evaluations land on every node.
+      const root = useGameStore.getState().rootNode;
+      root.analysis = analysis(0);
+      root.children[0]!.analysis = analysis(-4, 16);
+      root.children[0]!.children[0]!.analysis = analysis(-3);
+      bumpTree();
+      await settle();
+      expect(document.title).toMatch(/^studied/);
+
+      // A note of one's own is a change.
+      root.children[0]!.note = 'My own note';
+      bumpTree();
+      await waitFor(() => expect(document.title).toMatch(/^• studied/));
+    }, 30_000);
   });
 });

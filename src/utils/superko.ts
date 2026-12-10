@@ -1,5 +1,4 @@
 import type { BoardState, Player } from '../types';
-import type { KoRule } from './goRules';
 
 /**
  * Superko.
@@ -40,9 +39,3 @@ export const positionalKey = (board: BoardState): string => {
 /** Compact key for a board layout together with the side to move. */
 export const situationalKey = (board: BoardState, playerToMove: Player): string =>
   `${playerToMove[0]}|${positionalKey(board)}`;
-
-/** Wording for the notification when a move is refused for repeating a position. */
-export const superkoRejectionMessage = (ko: KoRule): string =>
-  ko === 'situational'
-    ? 'Situational superko: that move repeats an earlier position with the same player to move.'
-    : 'Positional superko: that move repeats an earlier position.';

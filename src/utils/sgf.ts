@@ -9,6 +9,7 @@ import { stripUnsafeFilenameControls } from './filename';
 import { assertSgfImportSize } from './sgfImportLimits';
 import { MAX_KOMI } from './komiInput';
 import { formatGtpMove } from '../lib/gtp';
+import { en } from '../i18n/messages/en';
 
 // KaTrain convention: auto-generated SGF comments are marked so user notes remain editable.
 export const KATRAIN_SGF_INTERNAL_COMMENTS_MARKER = "\u3164\u200b";
@@ -661,9 +662,11 @@ export interface ParsedSgf {
     truncated?: boolean;
 }
 
-/** Said when a cut-off file is opened anyway; see `truncated` above. */
-export const SGF_TRUNCATED_WARNING =
-    'This file is cut off before the end of the game. The part that could be read was opened.';
+/**
+ * Said when a cut-off file is opened anyway; see `truncated` above. The store
+ * says it in the reader's language (store.sgf.truncated); this is the English.
+ */
+export const SGF_TRUNCATED_WARNING: string = en['store.sgf.truncated'];
 
 
 export const parseSgf = (sgfContent: string): ParsedSgf => {

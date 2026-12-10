@@ -1,4 +1,5 @@
-import type { BoardState, GameNode, GameRules, Player } from '../types';
+import type { AppLocaleId, BoardState, GameNode, GameRules, Player } from '../types';
+import { translate } from '../i18n/translate';
 import { applyCapturesInPlace, applySelfCaptureInPlace, boardsEqual, getLiberties, getOpponent } from './gameLogic';
 import { isSuicideLegal, rulesOf } from './goRules';
 import { komiWithHandicapBonus } from './handicap';
@@ -108,15 +109,15 @@ export function playGuess(position: EnginePosition, point: { x: number; y: numbe
   };
 }
 
-export function illegalGuessText(reason: IllegalGuessReason): string {
+export function illegalGuessText(reason: IllegalGuessReason, locale: AppLocaleId = 'en'): string {
   switch (reason) {
     case 'suicide':
-      return 'That move would capture your own stones — pick a legal move.';
+      return translate(locale, 'store.guess.suicide');
     case 'ko':
-      return 'That retakes the ko immediately — pick a legal move.';
+      return translate(locale, 'store.guess.ko');
     case 'superko':
-      return 'That repeats an earlier position — pick a legal move.';
+      return translate(locale, 'store.guess.superko');
     default:
-      return 'Pick an empty point.';
+      return translate(locale, 'store.guess.occupied');
   }
 }

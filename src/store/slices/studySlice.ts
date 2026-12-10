@@ -46,6 +46,7 @@ import { analysisQueue } from '../../utils/analysisQueue';
 import { getActiveChild } from '../../utils/branchNavigation';
 import { resolveModelUrlForFetch } from '../../utils/modelUrl';
 import { getBoardSizeFromBoard } from '../gameTree';
+import { currentTranslator } from '../../i18n/useT';
 import { ANALYSIS_QUEUE_PRIORITY, analysisCacheKey, isAnalysisCanceled } from './shared/analysisJobs';
 import { gameReviewHasWork } from './shared/gameReview';
 import { guidedReviewTeardown } from './shared/guidedReviewTeardown';
@@ -208,7 +209,7 @@ export const createStudySlice: StateCreator<GameStore, [], [], StudySlice> = (se
   evaluateGuess: (request: GuessEvaluationRequest) => {
     const state = get();
     const after = playGuess(request.position, request.guess);
-    if (!after.ok) return Promise.reject(new Error(illegalGuessText(after.reason)));
+    if (!after.ok) return Promise.reject(new Error(illegalGuessText(after.reason, currentTranslator().locale)));
     const { position } = after;
     const rules = position.rules;
     const boardSize = getBoardSizeFromBoard(position.board);
@@ -268,7 +269,7 @@ export const createStudySlice: StateCreator<GameStore, [], [], StudySlice> = (se
           }),
       })
       .then((payload) => {
-        if (!Number.isFinite(payload.rootScoreLead)) throw new Error('The engine returned no score for that move.');
+        if (!Number.isFinite(payload.rootScoreLead)) throw new Error(currentTranslator()('store.guess.noScore'));
         return {
           x,
           y,
@@ -313,8 +314,10 @@ export const createStudySlice: StateCreator<GameStore, [], [], StudySlice> = (se
       set({
         notification: {
           message: analysed === 0
-            ? 'Run a fast or full review first — a drill grades answers against the engine\u2019s candidate moves, which the quick pass does not compute.'
-            : `No move on this line gave up ${Number(getEffectiveMistakeThreshold(state.settings).toFixed(1))} points or more.`,
+            ? currentTranslator()('store.drill.needsReview')
+            : currentTranslator()('store.drill.noMistakes', {
+                points: Number(getEffectiveMistakeThreshold(state.settings).toFixed(1)),
+              }),
           type: 'info',
         },
       });
@@ -387,7 +390,7 @@ export const createStudySlice: StateCreator<GameStore, [], [], StudySlice> = (se
     if (!legal.ok) {
       // Not graded and not counted: an illegal point is a slip of the finger,
       // and the position is still being asked.
-      set({ notification: { message: illegalGuessText(legal.reason), type: 'info' } });
+      set({ notification: { message: illegalGuessText(legal.reason, currentTranslator().locale), type: 'info' } });
       return;
     }
     set({ mistakeDrill: { ...drill, pendingGuess: guess } });
@@ -407,7 +410,7 @@ export const createStudySlice: StateCreator<GameStore, [], [], StudySlice> = (se
         // not consider" it, which is true -- rather than leave the drill
         // waiting on a search that will never come.
         const message = err instanceof Error ? err.message : String(err);
-        set({ notification: { message: `Could not evaluate that move: ${message}`, type: 'error' } });
+        set({ notification: { message: currentTranslator()('store.guess.failed', { reason: message }), type: 'error' } });
         finish(null);
       });
   },
@@ -448,7 +451,7 @@ export const createStudySlice: StateCreator<GameStore, [], [], StudySlice> = (se
     if (!card) {
       set({
         notification: {
-          message: 'Analyze this position first \u2014 a practice card is graded against the engine\u2019s candidate moves.',
+          message: currentTranslator()('store.practice.needsAnalysis'),
           type: 'info',
         },
       });
@@ -457,8 +460,8 @@ export const createStudySlice: StateCreator<GameStore, [], [], StudySlice> = (se
     void usePracticeStore.getState().addCard(card, { onExisting: 'keep' }).then((result) => {
       set({
         notification: result === 'exists'
-          ? { message: 'This position is already in your practice cards.', type: 'info' }
-          : { message: 'Position saved to Practice.', type: 'success' },
+          ? { message: currentTranslator()('store.practice.exists'), type: 'info' }
+          : { message: currentTranslator()('store.practice.saved'), type: 'success' },
       });
     });
   },
@@ -492,7 +495,7 @@ export const createStudySlice: StateCreator<GameStore, [], [], StudySlice> = (se
       // a thing they did on purpose; say so rather than jumping them somewhere.
       set({
         notification: {
-          message: 'That position is on a different branch. Switch back to the reviewed line to continue the drill.',
+          message: currentTranslator()('store.drill.offLine'),
           type: 'info',
         },
       });
@@ -650,7 +653,7 @@ export const createStudySlice: StateCreator<GameStore, [], [], StudySlice> = (se
     if (!target) {
       set({
         notification: {
-          message: 'That position is on a different branch. Switch back to the reviewed line to continue the review.',
+          message: currentTranslator()('store.review.offLine'),
           type: 'info',
         },
       });
