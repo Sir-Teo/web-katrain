@@ -157,14 +157,10 @@ const printedSegments = (element: Element): string[] => {
 };
 
 /**
- * Known on screen, and left for the branch translating the Notes panel: the
- * empty-note placeholder (a div with role="button") prints "Add a note" and
- * is named "Add note (C)". The source sweep below reads <button> elements
- * only, so it never saw this one.
+ * Labelled controls on screen whose name leaves out the words printed on them.
+ * Read from the page rather than the source, so it also reaches controls that
+ * are not <button> elements, such as the empty note (a div with role="button").
  */
-const KNOWN_ON_SCREEN = ['shows=["Add a note","Select this area or press C"] named="Add note (C)"'];
-
-/** Labelled controls on screen whose name leaves out the words printed on them. */
 const mislabelledOnScreen = () => {
   const controls = [...document.querySelectorAll<HTMLElement>(
     'button[aria-label], [role="button"][aria-label], [role^="menuitem"][aria-label], [role="tab"][aria-label]',
@@ -174,8 +170,7 @@ const mislabelledOnScreen = () => {
   const offenders = controls
     // As in the source check: any one segment carrying the name is enough.
     .filter(({ shows, named }) => !shows.some((segment) => carriesLabel(words(named), words(segment))))
-    .map(({ shows, named }) => `shows=${JSON.stringify(shows)} named="${named}"`)
-    .filter((finding) => !KNOWN_ON_SCREEN.includes(finding));
+    .map(({ shows, named }) => `shows=${JSON.stringify(shows)} named="${named}"`);
   return { checked: controls.length, offenders };
 };
 

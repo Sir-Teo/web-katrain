@@ -593,6 +593,13 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
   };
 
   const touchOnly = useMemo(() => mediaQueryMatches(TOUCH_ONLY_MEDIA), []);
+  // The empty note is a button showing "Add a note" and the way to start one.
+  // Its name starts with the words it shows, so a voice command reading them
+  // finds it; the shortcut follows where the hint prints it too.
+  const emptyNoteShowsShortcut = noteShortcutLabel !== 'Disabled' && !touchOnly;
+  const emptyNoteLabel = emptyNoteShowsShortcut
+    ? t('shortcut.title', { label: t('notes.panel.emptyTitle'), shortcut: noteShortcutLabel })
+    : t('notes.panel.emptyTitle');
 
   const analysisStatusText = useMemo(() => {
     if (!isAnalysisMode) return touchOnly ? t('notes.panel.analysisOff') : t('notes.panel.analysisOffTab');
@@ -772,7 +779,7 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
                   onClick={() => adjustNoteFontScale(-NOTE_FONT_SCALE_STEP)}
                   disabled={fontScale <= NOTE_FONT_SCALE_MIN + 0.001}
                   title={t('notes.panel.smallerTitle')}
-                  aria-label={t('notes.panel.smallerLabel')}
+                  aria-label={t('notes.panel.smallerTitle')}
                 >
                   <FaMinus size={9} aria-hidden="true" />
                 </button>
@@ -782,7 +789,7 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
                   onClick={() => adjustNoteFontScale(NOTE_FONT_SCALE_STEP)}
                   disabled={fontScale >= NOTE_FONT_SCALE_MAX - 0.001}
                   title={t('notes.panel.largerTitle')}
-                  aria-label={t('notes.panel.largerLabel')}
+                  aria-label={t('notes.panel.largerTitle')}
                 >
                   <FaPlus size={9} aria-hidden="true" />
                 </button>
@@ -865,7 +872,7 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
               className="w-full min-h-[88px] max-h-44 ui-input rounded p-2 border focus:border-[var(--ui-accent)] outline-none text-sm font-mono resize-y"
               style={{
                 fontSize: `${fontScale * 0.875}rem`,
-                scrollMarginBlockEnd: `calc(${keyboardInset}px + var(--mobile-tabbar-height, 0px) + var(--mobile-bottom-controls-height, 0px) + var(--pwa-banner-height, 0px) + 24px)`,
+                scrollMarginBlockEnd: `calc(${keyboardInset}px + var(--mobile-tabbar-height, 0px) + var(--mobile-bottom-controls-height, 0px) + 24px)`,
               }}
             />
           ) : (
@@ -876,7 +883,7 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
               onClick={startNoteEdit}
               role={noteHasContent ? undefined : 'button'}
               tabIndex={noteHasContent ? undefined : 0}
-              aria-label={noteHasContent ? undefined : noteActionTitle}
+              aria-label={noteHasContent ? undefined : emptyNoteLabel}
               onKeyDown={noteHasContent ? undefined : (event) => {
                 if (event.key !== 'Enter' && event.key !== ' ') return;
                 event.preventDefault();
@@ -889,9 +896,9 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
                 <div className="flex h-full min-h-[4.5rem] flex-col items-center justify-center text-xs ui-text-faint">
                   <span className="font-semibold text-[var(--ui-text-muted)]">{t('notes.panel.emptyTitle')}</span>
                   <span>
-                    {noteShortcutLabel === 'Disabled' || touchOnly
-                      ? t('notes.panel.emptySelect')
-                      : t('notes.panel.emptySelectOrPress', { shortcut: noteShortcutLabel })}
+                    {emptyNoteShowsShortcut
+                      ? t('notes.panel.emptySelectOrPress', { shortcut: noteShortcutLabel })
+                      : t('notes.panel.emptySelect')}
                   </span>
                 </div>
               )}
