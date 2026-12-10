@@ -1588,10 +1588,10 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
                   </div>
                 ))}
                 {([
-                  [t('report.time.typical'), (i: PlayerTimeInsight) => (i.measuredMoves > 0 ? formatMoveTime(i.medianSeconds) : NO_VALUE)],
-                  [t('report.time.total'), (i: PlayerTimeInsight) => (i.measuredMoves > 0 ? formatMoveTime(i.totalSeconds) : NO_VALUE)],
-                  [t('report.time.longest'), (i: PlayerTimeInsight) => (i.slowest ? `${formatMoveTime(i.slowest.seconds)} · #${i.slowest.moveNumber}` : NO_VALUE)],
-                  [t('report.time.onMistakes'), (i: PlayerTimeInsight) => (i.medianOnMistakes === null ? NO_VALUE : formatMoveTime(i.medianOnMistakes))],
+                  [t('report.time.typical'), (i: PlayerTimeInsight) => (i.measuredMoves > 0 ? formatMoveTime(i.medianSeconds, t.locale) : NO_VALUE)],
+                  [t('report.time.total'), (i: PlayerTimeInsight) => (i.measuredMoves > 0 ? formatMoveTime(i.totalSeconds, t.locale) : NO_VALUE)],
+                  [t('report.time.longest'), (i: PlayerTimeInsight) => (i.slowest ? `${formatMoveTime(i.slowest.seconds, t.locale)} · #${i.slowest.moveNumber}` : NO_VALUE)],
+                  [t('report.time.onMistakes'), (i: PlayerTimeInsight) => (i.medianOnMistakes === null ? NO_VALUE : formatMoveTime(i.medianOnMistakes, t.locale))],
                 ] as const).map(([label, read]) => (
                   <React.Fragment key={`time-row-${label}`}>
                     <div className={labelClass}>{label}</div>

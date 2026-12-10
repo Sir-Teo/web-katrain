@@ -902,7 +902,8 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
             ) : (
               <>
                 <div className="gs-players">
-                  <div className={`gs-player${currentPlayer === 'black' ? ' to-move' : ''}`}>
+                  {/* The "to move" pill is drawn by CSS from data-to-move. */}
+                  <div className={`gs-player${currentPlayer === 'black' ? ' to-move' : ''}`} data-to-move={t('bottomBar.match.toMove')}>
                     <span className="stone-mini b" />
                     <span className="nm" title={blackName || t('common.black')}>{blackName || t('common.black')}</span>
                     {blackRank ? <span className="rk">{blackRank}</span> : null}
@@ -912,7 +913,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                       </span>
                     ) : null}
                   </div>
-                  <div className={`gs-player${currentPlayer === 'white' ? ' to-move' : ''}`}>
+                  <div className={`gs-player${currentPlayer === 'white' ? ' to-move' : ''}`} data-to-move={t('bottomBar.match.toMove')}>
                     <span className="stone-mini w" />
                     <span className="nm" title={whiteName || t('common.white')}>{whiteName || t('common.white')}</span>
                     {whiteRank ? <span className="rk">{whiteRank}</span> : null}
