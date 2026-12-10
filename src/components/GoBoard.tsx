@@ -30,7 +30,13 @@ import { expandSgfPointList, sgfCoordToXy } from '../utils/sgf';
 import { getHorizontalSwipeNavigationAction } from '../utils/swipeNavigation';
 import { buildStonePlacementGrid } from '../utils/stonePlacementMove';
 import { getMoveAnimation } from '../utils/moveAnimation';
-import { getPunishQuizPrompt, gradePunishGuess, punishQuizPromptText, punishQuizVerdictText } from '../utils/punishQuiz';
+import {
+  getPunishQuizPrompt,
+  gradePunishGuess,
+  punishQuizPromptText,
+  punishQuizVerdictText,
+  type PunishQuizVerdict,
+} from '../utils/punishQuiz';
 import { drillEvaluatingText, drillPromptText, drillRevealText, drillSummaryText, drillVerdictText } from '../utils/mistakeDrill';
 import { currentGuidedReviewMoment, isGuidedReviewAsking } from '../utils/guidedReview';
 import { classifyNodeMoveQuality, describeMoveQuality } from '../utils/moveQuality';
@@ -558,7 +564,13 @@ const GoBoardView: React.FC<GoBoardProps> = ({
   // mode. The offer is derived from the position; state only records how the
   // user responded ('armed' redirects the next board click into a graded
   // guess, 'dismissed' hides the chip for this node).
-  const [punishQuizResponse, setPunishQuizResponse] = useState<{ nodeId: string; phase: 'armed' | 'result' | 'dismissed'; text: string } | null>(null);
+  // A result keeps the verdict rather than its sentence, so the chip follows a
+  // change of language.
+  const [punishQuizResponse, setPunishQuizResponse] = useState<{
+    nodeId: string;
+    phase: 'armed' | 'result' | 'dismissed';
+    verdict?: PunishQuizVerdict;
+  } | null>(null);
   const punishQuizResponseForNode = punishQuizResponse?.nodeId === currentNode.id ? punishQuizResponse : null;
   const punishQuizOffer =
     !punishQuizResponseForNode && uiMode === 'analyze' && !isEditMode && !scoringMode && !isAiPlaying && !guidedReview
@@ -566,11 +578,16 @@ const GoBoardView: React.FC<GoBoardProps> = ({
       : null;
   const punishQuiz: { phase: 'offer' | 'armed' | 'result'; text: string } | null =
     punishQuizResponseForNode && punishQuizResponseForNode.phase !== 'dismissed'
-      ? { phase: punishQuizResponseForNode.phase, text: punishQuizResponseForNode.text }
+      ? {
+          phase: punishQuizResponseForNode.phase,
+          text: punishQuizResponseForNode.verdict
+            ? punishQuizVerdictText(punishQuizResponseForNode.verdict, t.locale)
+            : t('punish.armed'),
+        }
       : punishQuizOffer
-        ? { phase: 'offer', text: punishQuizPromptText(punishQuizOffer) }
+        ? { phase: 'offer', text: punishQuizPromptText(punishQuizOffer, t.locale) }
         : null;
-  const dismissPunishQuiz = () => setPunishQuizResponse({ nodeId: currentNode.id, phase: 'dismissed', text: '' });
+  const dismissPunishQuiz = () => setPunishQuizResponse({ nodeId: currentNode.id, phase: 'dismissed' });
 
   // The mistake drill puts the board back into a position the player got wrong
   // and asks for a better move. It only owns the board while it is asking about
@@ -1014,10 +1031,12 @@ const GoBoardView: React.FC<GoBoardProps> = ({
   const [cursorPt, setCursorPt] = useState<BoardKeyboardPoint | null>(null);
   const boardCursorStatusId = React.useId();
   const boardCursorAnnouncement = (() => {
-    if (!isKeyboardCursorActive || !cursorPt) return 'Arrow keys move a cursor over the board; Enter plays there.';
+    if (!isKeyboardCursorActive || !cursorPt) return t('board.cursorHint');
     const stone = board[cursorPt.y]?.[cursorPt.x];
     const point = formatBoardMoveLabel({ x: cursorPt.x, y: cursorPt.y }, boardSize);
-    return `${point}, ${stone ? `${stone} stone` : 'empty'}`;
+    if (stone === 'black') return t('board.cursor.black', { point });
+    if (stone === 'white') return t('board.cursor.white', { point });
+    return t('board.cursor.empty', { point });
   })();
   // Hover affordances are for pointers that can hover. A touch "hover" is just
   // the moment before a tap, so showing them there flashes a tooltip over the
@@ -1939,7 +1958,7 @@ const GoBoardView: React.FC<GoBoardProps> = ({
       if (board[pt.y]?.[pt.x]) return true; // occupied points are not a legal guess
       const verdict = gradePunishGuess(currentNode, pt);
       if (verdict) {
-        setPunishQuizResponse({ nodeId: currentNode.id, phase: 'result', text: punishQuizVerdictText(verdict) });
+        setPunishQuizResponse({ nodeId: currentNode.id, phase: 'result', verdict });
       } else {
         dismissPunishQuiz();
       }
@@ -2403,8 +2422,8 @@ const GoBoardView: React.FC<GoBoardProps> = ({
           : null);
       const text =
         editTool === 'region-count'
-          ? formatRegionStoneCount(countRegionStones(board, rect))
-          : formatRegionOwnership(sumRegionOwnership(inspectTerritory, rect));
+          ? formatRegionStoneCount(countRegionStones(board, rect), t.locale)
+          : formatRegionOwnership(sumRegionOwnership(inspectTerritory, rect), t.locale);
       setRegionResultRaw({ rect, text, nodeId: currentNode.id, tool: editTool });
       return;
     }
@@ -3256,8 +3275,8 @@ const GoBoardView: React.FC<GoBoardProps> = ({
         // assistive tech, and says where its cursor is: moving it was visual
         // only, and nothing told a screen-reader user which point they were on.
         role="application"
-        aria-roledescription="Go board"
-        aria-label="Go board"
+        aria-roledescription={t('board.label')}
+        aria-label={t('board.label')}
         aria-describedby={boardCursorStatusId}
       >
         <span id={boardCursorStatusId} className="sr-only" aria-live="polite">
@@ -3509,15 +3528,15 @@ const GoBoardView: React.FC<GoBoardProps> = ({
                   type="button"
                   className="min-h-11 shrink-0 rounded-md border border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] px-3 font-semibold text-[var(--ui-accent)] hover:brightness-110 desktop-shell:min-h-8 lg:px-2.5"
                   onClick={() =>
-                    setPunishQuizResponse({ nodeId: currentNode.id, phase: 'armed', text: 'Choose the move you would play (hints hidden).' })
+                    setPunishQuizResponse({ nodeId: currentNode.id, phase: 'armed' })
                   }
                 >
-                  Try it
+                  {t('punish.tryIt')}
                 </button>
               )}
               <button
                 type="button"
-                aria-label="Dismiss quiz"
+                aria-label={t('punish.dismiss')}
                 className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface)] hover:text-[var(--ui-text)] desktop-shell:h-8 desktop-shell:w-8"
                 onClick={dismissPunishQuiz}
               >
@@ -3673,7 +3692,7 @@ const GoBoardView: React.FC<GoBoardProps> = ({
               zIndex: 23,
             }}
           >
-            Tap again to place
+            {t('board.tapAgain')}
           </div>
         )}
 
@@ -3814,9 +3833,10 @@ const GoBoardView: React.FC<GoBoardProps> = ({
                 fontSize: passCircle.size * 0.25,
                 lineHeight: 1,
                 fontWeight: 700,
+                whiteSpace: 'nowrap',
               }}
             >
-              Pass
+              {t('nav.pass')}
             </div>
           </div>
         )}
@@ -3849,7 +3869,9 @@ const GoBoardView: React.FC<GoBoardProps> = ({
                 boardHeight={boardHeight}
                 moveNumber={hoveredStoneMoveNumber}
               >
-                <span className="font-semibold whitespace-nowrap">Move {hoveredStoneMoveNumber}</span>
+                <span className="font-semibold whitespace-nowrap">
+                  {t('board.stoneTip.move', { number: hoveredStoneMoveNumber })}
+                </span>
                 {/* Spaces between the parts stay outside the nowrap spans: they
                     are where the line may break when the tooltip is narrowed. */}
                 {hoveredStonePointsLost !== null && ' '}
@@ -3860,12 +3882,15 @@ const GoBoardView: React.FC<GoBoardProps> = ({
                   >
                     {'· '}
                     {hoveredStonePointsLost >= 0.05
-                      ? `−${hoveredStonePointsLost.toFixed(1)} pts`
-                      : 'no loss'}
+                      ? t('metrics.pointsLost', { points: hoveredStonePointsLost.toFixed(1) })
+                      : t('board.stoneTip.noLoss')}
                   </span>
                 )}
                 {' '}
-                <span className="ui-text-faint whitespace-nowrap">· Alt-click to jump</span>
+                <span className="ui-text-faint whitespace-nowrap">
+                  {'· '}
+                  {t('board.stoneTip.jump')}
+                </span>
               </PlayedStoneTooltip>
             );
           })()

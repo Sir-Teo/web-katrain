@@ -1,4 +1,5 @@
-import type { BoardState } from '../types';
+import type { AppLocaleId, BoardState } from '../types';
+import { translate } from '../i18n/translate';
 
 // Helpers for the freehand drawing and region-inspection board tools.
 // Coordinates are internal board units; region rects are inclusive
@@ -80,14 +81,15 @@ export function sumRegionOwnership(
   return { net, points };
 }
 
-export function formatRegionStoneCount(count: RegionStoneCount): string {
-  return `Black ${count.black} · White ${count.white} · ${count.empty} empty`;
+export function formatRegionStoneCount(count: RegionStoneCount, locale: AppLocaleId = 'en'): string {
+  return translate(locale, 'board.region.stones', { black: count.black, white: count.white, empty: count.empty });
 }
 
-export function formatRegionOwnership(summary: RegionOwnershipSummary | null): string {
-  if (!summary) return 'No AI ownership data — analyze this position first';
+export function formatRegionOwnership(summary: RegionOwnershipSummary | null, locale: AppLocaleId = 'en'): string {
+  if (!summary) return translate(locale, 'board.region.noData');
   const rounded = Math.round(summary.net * 10) / 10;
-  if (Math.abs(rounded) < 0.05) return 'AI: even in this region';
-  const side = rounded > 0 ? 'Black' : 'White';
-  return `AI: ${side} +${Math.abs(rounded).toFixed(1)} in this region`;
+  if (Math.abs(rounded) < 0.05) return translate(locale, 'board.region.even');
+  return translate(locale, rounded > 0 ? 'board.region.black' : 'board.region.white', {
+    points: Math.abs(rounded).toFixed(1),
+  });
 }

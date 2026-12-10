@@ -3901,6 +3901,32 @@ export const en = {
   'pvTiles.clear': 'Clear',
   'pvTiles.clearTitle': 'Clear preview',
   'pvTiles.clearLabel': 'Clear continuation preview',
+  // The board itself (components/GoBoard): its name, the keyboard cursor, the
+  // tooltip on a played stone, the region readouts (utils/boardDrawing) and the
+  // find-the-punish quiz (utils/punishQuiz). {point} and {move} are points such
+  // as Q16.
+  'board.label': 'Go board',
+  'board.cursorHint': 'Arrow keys move a cursor over the board; Enter plays there.',
+  'board.cursor.black': '{point}, black stone',
+  'board.cursor.white': '{point}, white stone',
+  'board.cursor.empty': '{point}, empty',
+  'board.stoneTip.move': 'Move {number}',
+  'board.stoneTip.noLoss': 'no loss',
+  'board.stoneTip.jump': 'Alt-click to jump',
+  'board.tapAgain': 'Tap again to place',
+  'board.region.stones': 'Black {black} · White {white} · {empty} empty',
+  'board.region.noData': 'No AI ownership data — analyze this position first',
+  'board.region.even': 'AI: even in this region',
+  'board.region.black': 'AI: Black +{points} in this region',
+  'board.region.white': 'AI: White +{points} in this region',
+  'punish.prompt.black': 'Black just lost {points} points — find the punish!',
+  'punish.prompt.white': 'White just lost {points} points — find the punish!',
+  'punish.armed': 'Choose the move you would play (hints hidden).',
+  'punish.tryIt': 'Try it',
+  'punish.dismiss': 'Dismiss quiz',
+  'punish.best': "Spot on — {best} is the engine's top punish.",
+  'punish.close': "{guess} works (−{lost} vs best). Engine's pick: {best}.",
+  'punish.miss': 'Not quite — the engine punishes with {best}.',
 } as const;
 
 export type MessageKey = keyof typeof en;
