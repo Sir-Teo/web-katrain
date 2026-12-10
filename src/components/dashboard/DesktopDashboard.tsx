@@ -1267,7 +1267,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                     </span>
                     <button type="button" className="pbtn pico" title={t('tree.backToBranchPoint')} aria-label={t('tree.backToBranchPoint')} onClick={undoToBranchPoint}><Icon name="levelUp" size={12} /></button>
                     {!onMainLine ? (
-                      <button type="button" className="pbtn pico" title={t('tree.makeMain')} aria-label={t('tree.makeMainLabel')} onClick={() => { makeCurrentNodeMainBranch(); if (!isInsertMode) toast('Set as main branch.', 'success'); }}><Icon name="star" size={12} /></button>
+                      <button type="button" className="pbtn pico" title={t('tree.makeMain')} aria-label={t('tree.makeMainLabel')} onClick={() => { makeCurrentNodeMainBranch(); if (!isInsertMode) toast(t('editBar.madeMain'), 'success'); }}><Icon name="star" size={12} /></button>
                     ) : null}
                   </div>
                 )}
