@@ -1,17 +1,54 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { act, cleanup } from '@testing-library/react';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { useGameStore } from '../src/store/gameStore';
+import { appStylesheet, DESKTOP } from './helpers/appStylesheet';
+import { freshTab, renderApp } from './helpers/renderApp';
+
+vi.mock('../src/engine/katago/client', async (importOriginal) =>
+  (await import('./helpers/idleEngine')).withIdleEngine(await importOriginal<object>()));
+
+const sheet = await appStylesheet();
 
 describe('desktop dashboard large density', () => {
-  it('honors the large density preference without changing the default scale', () => {
-    const css = readFileSync('src/components/dashboard/dashboard.css', 'utf8');
+  beforeAll(async () => {
+    await freshTab();
+    useGameStore.getState().updateSettings({ uiDensity: 'compact' });
+    await renderApp();
+  });
+  afterAll(cleanup);
 
-    expect(css).toContain(":root[data-ui-density='large'] .wk-dashboard");
-    expect(css).toContain("font-size: 15px;");
-    expect(css).toContain("min-height: 38px;");
-    expect(css).toContain("min-height: 34px;");
-    expect(css).toContain("min-height: 32px;");
+  const element = (selector: string) => {
+    const found = document.querySelector(selector);
+    if (!found) throw new Error(`no ${selector} on the dashboard`);
+    return found;
+  };
+  const wide = { ...DESKTOP, containers: { boardcol: 1100 } };
+
+  it('honors the large density preference without changing the default scale', () => {
+    const dashboard = element('.wk-dashboard');
+    const iconButton = element('.wk-dashboard .iconbtn');
+    const navButton = element('.wk-dashboard .navbtn:not(.navbtn-pair)');
+    expect(sheet.value(dashboard, 'font-size', wide)).not.toBe('15px');
+    expect(sheet.value(iconButton, 'width', wide)).toBe('32px');
+
+    act(() => useGameStore.getState().updateSettings({ uiDensity: 'large' }));
+    expect(document.documentElement.dataset.uiDensity).toBe('large');
+
+    expect(sheet.value(dashboard, 'font-size', wide)).toBe('15px');
+    expect(sheet.value(iconButton, 'width', wide)).toBe('38px');
+    expect(sheet.value(element('.wk-dashboard .tbtn'), 'min-height', wide)).toBe('38px');
+    expect(sheet.value(element('.wk-dashboard .pbtn'), 'min-height', wide)).toBe('34px');
+    expect(sheet.value(navButton, 'height', wide)).toBe('38px');
+    expect(sheet.value(navButton, 'width', wide)).toBe('38px');
+  });
+
+  it('narrows the large nav buttons with the rail tier, raised to 880px', () => {
     // Kept in step with the nav-rail tier, raised to 880px after measuring
     // that the rail needs 865px once those rules stop applying.
-    expect(css).toContain("@container boardcol (max-width: 880px)");
+    act(() => useGameStore.getState().updateSettings({ uiDensity: 'large' }));
+    const navButton = element('.wk-dashboard .navbtn:not(.navbtn-pair)');
+    expect(sheet.value(navButton, 'width', { ...DESKTOP, containers: { boardcol: 880 } })).toBe('30px');
+    expect(sheet.value(navButton, 'width', { ...DESKTOP, containers: { boardcol: 881 } })).toBe('38px');
   });
 });

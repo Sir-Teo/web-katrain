@@ -209,10 +209,10 @@ export async function assertKeyboardWorkflows(devtoolsPort, appUrl, screenshotDi
         await key('Escape', 27);
         await wait('!document.querySelector("#game-notes-search-title")');
         if (mobile) await click('document.querySelector("#mobile-tab-info")');
-        await click(`document.querySelector('[aria-label="Find notes"]')`);
+        await click(`document.querySelector('[aria-label="Find notes in this game"]')`);
         await wait(`${noteSearch}===document.activeElement`);
         await key('Escape', 27);
-        await wait(`document.querySelector('[aria-label="Find notes"]')===document.activeElement`);
+        await wait(`document.querySelector('[aria-label="Find notes in this game"]')===document.activeElement`);
         const longStudy = '(;GM[1]SZ[9]' + Array.from({ length: 130 }, (_, index) => `;C[Study note ${index}]`).join('') + ')';
         await evaluate(cdp, `(async()=>{
           const url=${loadedModuleUrl.toString()};const {parseSgf}=await import(url('/src/utils/sgf.ts'));

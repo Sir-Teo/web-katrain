@@ -19,30 +19,32 @@ import { isComposingKeyEvent } from '../utils/keyboardComposition';
 import { parseDecimalDraft, parseIntegerDraft } from '../utils/numberDraft';
 import { GAME_DRAFT_COMMITTED_EVENT } from '../utils/gameDrafts';
 import { useGameDraftLifecycle } from '../hooks/useGameDraftLifecycle';
+import { useT } from '../i18n/useT';
+import type { PlainMessageKey } from '../i18n/translate';
 
 type GameInfoField = {
   key: string;
-  label: string;
-  placeholder: string;
+  label: PlainMessageKey;
+  placeholder: PlainMessageKey;
   className?: string;
 };
 
 const playerFields: GameInfoField[] = [
-  { key: 'PB', label: 'Black', placeholder: 'Black player' },
-  { key: 'BR', label: 'Rank', placeholder: 'Rank' },
-  { key: 'PW', label: 'White', placeholder: 'White player' },
-  { key: 'WR', label: 'Rank', placeholder: 'Rank' },
+  { key: 'PB', label: 'common.black', placeholder: 'gameInfo.placeholder.black' },
+  { key: 'BR', label: 'gameInfo.field.rank', placeholder: 'gameInfo.field.rank' },
+  { key: 'PW', label: 'common.white', placeholder: 'gameInfo.placeholder.white' },
+  { key: 'WR', label: 'gameInfo.field.rank', placeholder: 'gameInfo.field.rank' },
 ];
 
 const detailFields: GameInfoField[] = [
-  { key: 'GN', label: 'Game', placeholder: 'Game name', className: 'sm:col-span-2' },
-  { key: 'EV', label: 'Event', placeholder: 'Event', className: 'sm:col-span-2' },
-  { key: 'RO', label: 'Round', placeholder: 'Final, Round 3' },
-  { key: 'DT', label: 'Date', placeholder: 'YYYY-MM-DD' },
-  { key: 'PC', label: 'Place', placeholder: 'Location' },
-  { key: 'RE', label: 'Result', placeholder: 'B+R, W+2.5' },
-  { key: 'TM', label: 'Time', placeholder: 'Main time' },
-  { key: 'OT', label: 'Overtime', placeholder: '5x30 byo-yomi' },
+  { key: 'GN', label: 'gameInfo.field.game', placeholder: 'gameInfo.placeholder.game', className: 'sm:col-span-2' },
+  { key: 'EV', label: 'gameInfo.field.event', placeholder: 'gameInfo.field.event', className: 'sm:col-span-2' },
+  { key: 'RO', label: 'gameInfo.field.round', placeholder: 'gameInfo.placeholder.round' },
+  { key: 'DT', label: 'gameInfo.field.date', placeholder: 'gameInfo.placeholder.date' },
+  { key: 'PC', label: 'gameInfo.field.place', placeholder: 'gameInfo.placeholder.place' },
+  { key: 'RE', label: 'gameInfo.field.result', placeholder: 'gameInfo.placeholder.result' },
+  { key: 'TM', label: 'gameInfo.field.time', placeholder: 'gameInfo.placeholder.time' },
+  { key: 'OT', label: 'gameInfo.field.overtime', placeholder: 'gameInfo.placeholder.overtime' },
 ];
 
 const inputClass =
@@ -60,6 +62,7 @@ const GameInfoTextField: React.FC<{
   gameRootId: string;
   onCommit: (key: string, value: string) => void;
 }> = ({ field, value, gameRootId, onCommit }) => {
+  const t = useT();
   const [draft, setDraft] = React.useState(value);
   const [editing, setEditing] = React.useState(false);
   const pending = React.useRef<string | null>(null);
@@ -89,7 +92,7 @@ const GameInfoTextField: React.FC<{
   return (
     <label className={['min-w-0 space-y-1', field.className ?? ''].join(' ')}>
       <span className="block text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">
-        {field.label}
+        {t(field.label)}
       </span>
       <input
         value={draft}
@@ -111,7 +114,7 @@ const GameInfoTextField: React.FC<{
             e.currentTarget.blur();
           }
         }}
-        placeholder={field.placeholder}
+        placeholder={t(field.placeholder)}
         className={inputClass}
         spellCheck={false}
       />
@@ -120,6 +123,7 @@ const GameInfoTextField: React.FC<{
 };
 
 const GameInfoPanelContent: React.FC = () => {
+  const t = useT();
   const rulesHelpId = React.useId();
   const { rootNode, komi, gameRules, setKomi, setHandicap, setRootProperty, updateSettings, treeVersion } = useGameStore(
     (state) => ({
@@ -150,16 +154,16 @@ const GameInfoPanelContent: React.FC = () => {
   const pendingKomiRef = React.useRef<string | null>(null);
   const pendingHandicapRef = React.useRef<string | null>(null);
   const [isEditingInfo, setIsEditingInfo] = React.useState(false);
-  const title = formatGameInfoTitle(rootProps);
+  const title = formatGameInfoTitle(rootProps, t.locale);
   const blackName = readRootInfoValue(rootProps, 'PB');
   const blackRank = readRootInfoValue(rootProps, 'BR');
   const whiteName = readRootInfoValue(rootProps, 'PW');
   const whiteRank = readRootInfoValue(rootProps, 'WR');
-  const visibleDetails = getVisibleGameInfoDetails(rootProps);
-  const sourceLink = getFirstGameInfoLink(rootProps);
+  const visibleDetails = getVisibleGameInfoDetails(rootProps, t.locale);
+  const sourceLink = getFirstGameInfoLink(rootProps, t.locale);
   const hasMetadata = hasGameInfoMetadata(rootProps);
-  const blackDisplay = formatGameInfoPlayer(blackName, blackRank, 'Black');
-  const whiteDisplay = formatGameInfoPlayer(whiteName, whiteRank, 'White');
+  const blackDisplay = formatGameInfoPlayer(blackName, blackRank, t('common.black'));
+  const whiteDisplay = formatGameInfoPlayer(whiteName, whiteRank, t('common.white'));
 
   React.useEffect(() => {
     if (!isEditingKomi) setKomiInput(String(komi));
@@ -253,12 +257,12 @@ const GameInfoPanelContent: React.FC = () => {
           href={sourceLink.href}
           target="_blank"
           rel="noopener noreferrer"
-          title={`Open link from ${sourceLink.sourceLabel}`}
-          aria-label={`Open link from ${sourceLink.sourceLabel}`}
+          title={t('gameInfo.openSource', { source: sourceLink.sourceLabel })}
+          aria-label={t('gameInfo.openSource', { source: sourceLink.sourceLabel })}
           data-game-info-source-link="true"
         >
           <FaExternalLinkAlt size={11} aria-hidden="true" />
-          Source
+          {t('gameInfo.source')}
         </a>
       ) : null}
       <button
@@ -275,7 +279,7 @@ const GameInfoPanelContent: React.FC = () => {
         data-game-info-edit-toggle="true"
       >
         {isEditingInfo ? <FaCheck size={11} aria-hidden="true" /> : <FaEdit size={11} aria-hidden="true" />}
-        {isEditingInfo ? 'Done' : 'Edit'}
+        {isEditingInfo ? t('gameInfo.done') : t('gameInfo.edit')}
       </button>
     </div>
   );
@@ -297,7 +301,7 @@ const GameInfoPanelContent: React.FC = () => {
           <div className="truncate text-sm font-semibold text-[var(--ui-text)]" title={title}>{title}</div>
           {/* Only worth a line when it explains an empty-looking card — otherwise
               the players and details are right below. */}
-          {hasMetadata ? null : <div className="mt-1 text-[0.6875rem] ui-text-faint">No metadata yet</div>}
+          {hasMetadata ? null : <div className="mt-1 text-[0.6875rem] ui-text-faint">{t('gameInfo.noMetadata')}</div>}
         </div>
         {renderPanelActions(true)}
       </div>
@@ -306,14 +310,14 @@ const GameInfoPanelContent: React.FC = () => {
         <div className="flex min-w-0 items-center gap-2 rounded border border-[var(--ui-border)] bg-[var(--ui-panel)] px-2 py-1.5">
           <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-neutral-900 ring-1 ring-white/20" aria-hidden="true" />
           <div className="min-w-0">
-            <div className="text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">Black</div>
+            <div className="text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">{t('common.black')}</div>
             <div className="truncate text-xs text-[var(--ui-text)]" title={blackDisplay}>{blackDisplay}</div>
           </div>
         </div>
         <div className="flex min-w-0 items-center gap-2 rounded border border-[var(--ui-border)] bg-[var(--ui-panel)] px-2 py-1.5">
           <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-white ring-1 ring-black/30" aria-hidden="true" />
           <div className="min-w-0">
-            <div className="text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">White</div>
+            <div className="text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">{t('common.white')}</div>
             <div className="truncate text-xs text-[var(--ui-text)]" title={whiteDisplay}>{whiteDisplay}</div>
           </div>
         </div>
@@ -321,16 +325,16 @@ const GameInfoPanelContent: React.FC = () => {
 
       <dl className="grid grid-cols-2 gap-2">
         <div className="min-w-0">
-          <dt className="text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">Komi</dt>
+          <dt className="text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">{t('gameInfo.komi')}</dt>
           <dd className="truncate text-xs text-[var(--ui-text)]">{formatKomiLabel(komi)}</dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">Rules</dt>
-          <dd className="truncate text-xs text-[var(--ui-text)]">{formatRulesLabel(gameRules)}</dd>
+          <dt className="text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">{t('gameInfo.rules')}</dt>
+          <dd className="truncate text-xs text-[var(--ui-text)]">{formatRulesLabel(gameRules, t.locale)}</dd>
         </div>
         {handicap > 0 ? (
           <div className="min-w-0">
-            <dt className="text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">Handicap</dt>
+            <dt className="text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">{t('gameInfo.handicap')}</dt>
             <dd className="truncate text-xs text-[var(--ui-text)]">{handicap}</dd>
           </div>
         ) : null}
@@ -361,7 +365,7 @@ const GameInfoPanelContent: React.FC = () => {
         {detailFields.map(renderField)}
         <label className="min-w-0 space-y-1">
           <span className="block text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">
-            Komi
+            {t('gameInfo.komi')}
           </span>
           <input
             value={komiInput}
@@ -377,7 +381,7 @@ const GameInfoPanelContent: React.FC = () => {
         </label>
         <label className="min-w-0 space-y-1">
           <span className="block text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">
-            Handicap
+            {t('gameInfo.handicap')}
           </span>
           <input
             value={handicapInput}
@@ -395,10 +399,10 @@ const GameInfoPanelContent: React.FC = () => {
         </label>
         <label className="min-w-0 space-y-1">
           <span className="block text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">
-            Rules
+            {t('gameInfo.rules')}
           </span>
           <select
-            aria-label="Rules"
+            aria-label={t('gameInfo.rules')}
             aria-describedby={rulesHelpId}
             value={gameRules}
             onChange={(e) => updateSettings({ gameRules: e.target.value as GameSettings['gameRules'] })}
@@ -406,10 +410,10 @@ const GameInfoPanelContent: React.FC = () => {
             className={inputClass}
           >
             {RULES_OPTIONS.map((rule) => (
-              <option key={rule.id} value={rule.id}>{rule.label}</option>
+              <option key={rule.id} value={rule.id}>{t(`rules.label.${rule.id}`)}</option>
             ))}
           </select>
-          <p id={rulesHelpId} className="text-xs ui-text-faint">{rulesOf(gameRules).summary}</p>
+          <p id={rulesHelpId} className="text-xs ui-text-faint">{t(`rules.summary.${rulesOf(gameRules).id}`)}</p>
         </label>
       </div>
     </div>
@@ -423,8 +427,8 @@ const GameInfoPanelContent: React.FC = () => {
             labelled and the game title is the next line. Edit mode keeps one
             because "Editing…" is state the reader has to see. */}
         <div className="min-w-0">
-          <div className="truncate text-xs font-semibold text-[var(--ui-text)]">Editing game info</div>
-          <div className="text-[0.625rem] ui-text-faint">SGF root metadata</div>
+          <div className="truncate text-xs font-semibold text-[var(--ui-text)]">{t('gameInfo.editing')}</div>
+          <div className="text-[0.625rem] ui-text-faint">{t('gameInfo.sgfRoot')}</div>
         </div>
         {renderPanelActions()}
       </div>

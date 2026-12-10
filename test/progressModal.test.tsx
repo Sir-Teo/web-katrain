@@ -1,8 +1,11 @@
-import { readFileSync } from 'node:fs';
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
-import { ProgressReport } from '../src/components/ProgressModal';
-import { computeProgressStats } from '../src/utils/progressStats';
+import { describe, expect, it, vi } from 'vitest';
+import { ProgressModal, ProgressReport } from '../src/components/ProgressModal';
+import { useStudyDialogs } from '../src/store/studyDialogsStore';
+import { computeProgressStats, PROGRESS_MIN_GAMES } from '../src/utils/progressStats';
+import { createFakeIdb } from './helpers/fakeIndexedDb';
 import { DEFAULT_EVAL_THRESHOLDS } from '../src/utils/nodeAnalysis';
 import type { ReviewPlayerStats, ReviewSummary } from '../src/utils/reviewSummary';
 
@@ -63,14 +66,23 @@ describe('the Progress view', () => {
   });
 
   it('is themed by the app, not by fixed colors', () => {
-    const charts = readFileSync('src/components/ProgressCharts.tsx', 'utf8');
-    expect(charts).toContain("const MARK = 'var(--ui-accent)';");
-    expect(charts).not.toMatch(/fill="#|stroke="#/);
+    const html = renderToStaticMarkup(<ProgressReport stats={stats} level={[]} perspective="student" onPracticeTag={() => undefined} />);
+    // The marks take the theme's accent; nothing in the charts is a fixed hex colour.
+    expect(html).toMatch(/(fill|stroke)="var\(--ui-accent\)"/);
+    expect(html).not.toMatch(/(fill|stroke)="#/);
   });
 
-  it('points an empty view to Batch review', () => {
-    const modal = readFileSync('src/components/ProgressModal.tsx', 'utf8');
-    expect(modal).toContain('Open Batch review');
-    expect(modal).toContain('PROGRESS_MIN_GAMES');
+  it('points an empty view to Batch review', async () => {
+    vi.stubGlobal('indexedDB', createFakeIdb().factory);
+    try {
+      const { findByText, getByText } = render(<ProgressModal onClose={() => undefined} />);
+      const open = await findByText('Open Batch review');
+      expect(getByText(`Progress adds up your reviewed games, and needs at least ${PROGRESS_MIN_GAMES}.`, { exact: false })).toBeTruthy();
+      fireEvent.click(open);
+      expect(useStudyDialogs.getState().open).toBe('batch-review');
+    } finally {
+      cleanup();
+      vi.unstubAllGlobals();
+    }
   });
 });

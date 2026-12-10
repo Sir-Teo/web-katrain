@@ -26,15 +26,17 @@ import {
   mergeVisitPresets,
   visitPresetLabel,
 } from '../utils/visitPresets';
-import { NO_VALUE, formatAnalysisScoreLead, summarizePointsLost, POINTS_LOST_EXPLANATION } from '../utils/analysisSummary';
+import { NO_VALUE, formatAnalysisScoreLead, summarizePointsLost, pointsLostExplanation } from '../utils/analysisSummary';
 import { getCurrentNodeBestMoveSummary } from '../utils/bestMoveSummary';
 import { areEngineHintsHidden } from '../utils/readFirst';
 import { formatEvalThreshold, getEffectiveEvalThresholds } from '../utils/studentLevel';
 import { getNextMoveQuality, getPlayedMoveQuality } from '../utils/playedMoveQuality';
 import { setTimedNotification } from '../utils/timedNotification';
+import { currentTranslator, useT } from '../i18n/useT';
+import type { PlainMessageKey } from '../i18n/translate';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { formatEngineErrorReport } from '../utils/engineDiagnostics';
-import { getEngineStatusSummary } from '../utils/engineStatusSummary';
+import { formatEngineModelSource, getEngineStatusSummary } from '../utils/engineStatusSummary';
 import { getCurrentLineNodes } from '../utils/branchNavigation';
 import {
   isReportReadyAnalysis,
@@ -89,14 +91,26 @@ type AnalysisCoverageReadoutProps = {
   labelClassName?: string;
 };
 
-const ANALYSIS_OVERLAY_NAMES: Record<AnalysisOverlayControl, string> = {
-  analysisShowChildren: 'child move markers',
-  analysisShowEval: 'move evaluation dots',
-  analysisShowHints: 'top move hints',
-  analysisShowPolicy: 'move heatmap',
-  analysisShowOwnership: 'territory ownership',
-  analysisShowSwing: 'territory swing',
+// The words the desktop sidebar's overlay toggles use, so both shells name
+// an overlay alike. Swing has no toggle in this panel.
+const ANALYSIS_OVERLAY_NAME_KEYS: Record<AnalysisOverlayControl, PlainMessageKey> = {
+  analysisShowChildren: 'overlay.name.children',
+  analysisShowEval: 'overlay.name.eval',
+  analysisShowHints: 'overlay.name.hints',
+  analysisShowPolicy: 'overlay.name.policy',
+  analysisShowOwnership: 'overlay.name.ownership',
+  analysisShowSwing: 'overlay.name.swing',
 };
+
+// Worst first, as the board's colour ladder runs.
+const QUALITY_LEGEND_KEYS = [
+  'moveQuality.label.blunder',
+  'moveQuality.label.mistake',
+  'moveQuality.label.inaccuracy',
+  'dashboard.quality.slightLoss',
+  'moveQuality.label.good',
+  'moveQuality.label.best',
+] as const satisfies ReadonlyArray<PlainMessageKey>;
 
 function pointsSummaryClass(tone: ReturnType<typeof summarizePointsLost>['tone']): string {
   if (tone === 'success') return 'text-[var(--ui-success)]';
@@ -105,17 +119,19 @@ function pointsSummaryClass(tone: ReturnType<typeof summarizePointsLost>['tone']
   return 'text-[var(--ui-text-muted)]';
 }
 
-export const AnalysisQualityLegend: React.FC<{ items: QualityLegendItem[] }> = ({ items }) => (
+export const AnalysisQualityLegend: React.FC<{ items: QualityLegendItem[] }> = ({ items }) => {
+  const t = useT();
+  return (
   <div
     id="analysis-quality-legend"
     className="border-b border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 py-1.5 text-[0.6875rem]"
     data-analysis-quality-legend="true"
   >
     <div className="mb-1 flex items-center justify-between gap-2">
-      <div className="font-semibold text-[var(--ui-text)]">Move quality</div>
-      <div className="ui-text-faint">Points lost</div>
+      <div className="font-semibold text-[var(--ui-text)]">{t('review.table.moveQuality')}</div>
+      <div className="ui-text-faint">{t('phonePanel.legend.pointsLost')}</div>
     </div>
-    <p className="mb-1 ui-text-faint">{POINTS_LOST_EXPLANATION}</p>
+    <p className="mb-1 ui-text-faint">{pointsLostExplanation(t.locale)}</p>
     <div className="grid grid-cols-2 gap-x-2 gap-y-1">
       {items.map((item) => (
         <div key={item.label} className="flex min-w-0 items-center gap-1.5">
@@ -131,16 +147,16 @@ export const AnalysisQualityLegend: React.FC<{ items: QualityLegendItem[] }> = (
     </div>
     <div className="mt-1.5 border-t border-[var(--ui-border)] pt-1.5" data-analysis-overlay-legend="true">
       <div className="mb-1 flex items-center justify-between gap-2">
-        <div className="font-semibold text-[var(--ui-text)]">Overlays</div>
-        <div className="ui-text-faint">Board colors</div>
+        <div className="font-semibold text-[var(--ui-text)]">{t('phonePanel.legend.overlays')}</div>
+        <div className="ui-text-faint">{t('phonePanel.legend.boardColors')}</div>
       </div>
       <div className="grid grid-cols-3 gap-x-2 gap-y-1">
         <div className="min-w-0" data-analysis-overlay-legend-item="top-moves">
           <span className="mb-1 flex h-5 w-full items-center justify-center rounded border border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] font-mono text-[0.625rem] text-[var(--ui-accent)]">
             1
           </span>
-          <span className="block truncate text-[var(--ui-text-muted)]">Top moves</span>
-          <span className="block truncate font-mono text-[var(--ui-text)]">Best lines</span>
+          <span className="block truncate text-[var(--ui-text-muted)]">{t('overlay.topMoves')}</span>
+          <span className="block truncate font-mono text-[var(--ui-text)]">{t('phonePanel.legend.bestLines')}</span>
         </div>
         <div className="min-w-0" data-analysis-overlay-legend-item="policy">
           <span
@@ -148,26 +164,28 @@ export const AnalysisQualityLegend: React.FC<{ items: QualityLegendItem[] }> = (
             style={{ background: 'linear-gradient(90deg, rgba(16, 185, 129, 0.18), rgba(16, 185, 129, 0.85))' }}
             aria-hidden="true"
           />
-          <span className="block truncate text-[var(--ui-text-muted)]">Move prob.</span>
-          <span className="block truncate font-mono text-[var(--ui-text)]">Likely moves</span>
+          <span className="block truncate text-[var(--ui-text-muted)]">{t('phonePanel.legend.moveProb')}</span>
+          <span className="block truncate font-mono text-[var(--ui-text)]">{t('phonePanel.legend.likelyMoves')}</span>
         </div>
         <div className="min-w-0" data-analysis-overlay-legend-item="territory">
           <span className="mb-1 grid h-5 w-full grid-cols-2 overflow-hidden rounded border border-[var(--ui-border)]" aria-hidden="true">
             <span className="bg-black/60" />
             <span className="bg-white/70" />
           </span>
-          <span className="block truncate text-[var(--ui-text-muted)]">Territory</span>
-          <span className="block truncate font-mono text-[var(--ui-text)]">Owner</span>
+          <span className="block truncate text-[var(--ui-text-muted)]">{t('overlay.territory')}</span>
+          <span className="block truncate font-mono text-[var(--ui-text)]">{t('phonePanel.legend.owner')}</span>
         </div>
       </div>
     </div>
   </div>
-);
+  );
+};
 
 export const AnalysisStatsActions: React.FC<AnalysisStatsActionsProps> = ({
   onOpenGameAnalysis,
   onOpenGameReport,
 }) => {
+  const t = useT();
   // Cache size is surfaced by the clear-cache control elsewhere in the panel,
   // so this row only carries the Report / Analyze actions.
   return (
@@ -179,21 +197,21 @@ export const AnalysisStatsActions: React.FC<AnalysisStatsActionsProps> = ({
         type="button"
         className="panel-action-button"
         onClick={onOpenGameReport}
-        title="Open game report"
-        aria-label="Open game report"
+        title={t('dashboard.openReport')}
+        aria-label={t('dashboard.openReport')}
       >
         <FaFileAlt size={11} aria-hidden="true" />
-        <span>Report</span>
+        <span>{t('phonePanel.report')}</span>
       </button>
       <button
         type="button"
         className="panel-action-button"
         onClick={onOpenGameAnalysis}
-        title="Open analysis options"
-        aria-label="Analyze, open analysis options"
+        title={t('phonePanel.analyzeTitle')}
+        aria-label={t('phonePanel.analyzeLabel')}
       >
         <FaRedoAlt size={11} aria-hidden="true" />
-        <span>Analyze</span>
+        <span>{t('phonePanel.analyze')}</span>
       </button>
     </div>
   );
@@ -209,15 +227,17 @@ export const AnalysisCoverageReadout: React.FC<AnalysisCoverageReadoutProps> = (
   summary,
   className,
   labelClassName = 'ui-text-faint',
-}) => (
+}) => {
+  const t = useT();
+  return (
   <div
     className={className}
     title={summary.title}
     data-analysis-coverage="true"
     data-analysis-coverage-tone={summary.tone}
-    aria-label={`${summary.stateLabel}: ${summary.valueLabel} analyzed positions`}
+    aria-label={t('phonePanel.coverage.label', { state: summary.stateLabel, value: summary.valueLabel })}
   >
-    <div className={labelClassName}>Analyzed</div>
+    <div className={labelClassName}>{t('phonePanel.coverage.analyzed')}</div>
     <div className={['font-mono text-sm', analysisCoverageValueClass(summary.tone)].join(' ')}>
       {summary.valueLabel}
     </div>
@@ -225,7 +245,8 @@ export const AnalysisCoverageReadout: React.FC<AnalysisCoverageReadoutProps> = (
       {summary.stateLabel}
     </div>
   </div>
-);
+  );
+};
 
 export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   analysisControls,
@@ -259,6 +280,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   compact = false,
   analysisExperienceOverride,
 }) => {
+  const t = useT();
   const trainerTheme = useGameStore((state) => state.settings.trainerTheme);
   // The ladder scaled to the student's level: the legend has to describe the
   // colours the board is actually using.
@@ -283,7 +305,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     activeBackend: engineBackend,
     modelLabel: engineModelLabel,
     modelUrl,
-  }), [engineBackend, engineError, engineModelLabel, engineStatus, modelUrl, requestedBackend]);
+    locale: t.locale,
+  }), [engineBackend, engineError, engineModelLabel, engineStatus, modelUrl, requestedBackend, t.locale]);
   const activeBackend = engineBackend ?? requestedBackend;
   const qualityLegendItems = React.useMemo(() => {
     const colors = getKaTrainEvalColors(trainerTheme);
@@ -298,23 +321,24 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
       `${thresholds[4]}-${thresholds[3]}`,
       `0-${thresholds[4]}`,
     ];
-    return ['Blunder', 'Mistake', 'Inaccuracy', 'Slight loss', 'Good', 'Best'].map((label, index) => ({
-      label,
-      range: `${ranges[index]} pt`,
+    return QUALITY_LEGEND_KEYS.map((key, index) => ({
+      label: t(key),
+      range: t('dashboard.quality.range', { range: ranges[index]! }),
       color: evalColorToCss(colors[index] ?? colors[colors.length - 1]!),
     }));
-  }, [trainerEvalThresholds, trainerTheme]);
+  }, [t, trainerEvalThresholds, trainerTheme]);
   const liveVisits = React.useMemo(() => clampAnalysisVisits(katagoVisits), [katagoVisits]);
   const liveVisitPresets = React.useMemo(
     () => mergeVisitPresets(ANALYSIS_VISIT_PRESETS, liveVisits),
     [liveVisits]
   );
-  const scoreLeadLabel = formatAnalysisScoreLead(scoreLead);
-  const pointsSummary = summarizePointsLost(pointsLost);
+  const scoreLeadLabel = formatAnalysisScoreLead(scoreLead, t.locale);
+  const pointsSummary = summarizePointsLost(pointsLost, t.locale);
   const currentLineNodes = getCurrentLineNodes(currentNode, activeBranchChildIds);
-  const analysisCoverage = summarizeAnalysisCoverage(currentLineNodes);
+  const analysisCoverage = summarizeAnalysisCoverage(currentLineNodes, { locale: t.locale });
   const reportReadyCoverage = summarizeAnalysisCoverage(currentLineNodes, {
     isAnalyzed: (node) => isReportReadyAnalysis(node.analysis),
+    locale: t.locale,
   });
   const fastMctsButton = getFastMctsPanelButtonState({
     isGameAnalysisRunning,
@@ -322,6 +346,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     gameAnalysisDone,
     gameAnalysisTotal,
     analysisCoverage: reportReadyCoverage,
+    locale: t.locale,
   });
   React.useEffect(() => {
     setEngineErrorCopied(false);
@@ -334,22 +359,22 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     void liveAnalysis;
     // A drill asking about this position is asking for this exact move.
     if (drillHidesAnswer) return null;
-    return getCurrentNodeBestMoveSummary(currentNode);
-  }, [currentNode, drillHidesAnswer, liveAnalysis, treeVersion]);
+    return getCurrentNodeBestMoveSummary(currentNode, t.locale);
+  }, [currentNode, drillHidesAnswer, liveAnalysis, t.locale, treeVersion]);
   const playedMoveQuality = React.useMemo(
-    () => getPlayedMoveQuality(currentNode, pointsLost),
-    [currentNode, pointsLost]
+    () => getPlayedMoveQuality(currentNode, pointsLost, t.locale),
+    [currentNode, pointsLost, t.locale]
   );
   const nextMoveQuality = React.useMemo(
-    () => getNextMoveQuality(currentNode, activeBranchChildIds),
-    [activeBranchChildIds, currentNode]
+    () => getNextMoveQuality(currentNode, activeBranchChildIds, t.locale),
+    [activeBranchChildIds, currentNode, t.locale]
   );
   const applyLiveVisits = React.useCallback((visits: number) => {
     const nextVisits = clampAnalysisVisits(visits);
     if (nextVisits === liveVisits) return;
 
     updateSettings({ katagoVisits: nextVisits });
-    setTimedNotification(`Live analysis depth: ${nextVisits} visits`, 'info');
+    setTimedNotification(currentTranslator().plural('toast.liveDepth', nextVisits, { count: nextVisits }), 'info');
     if (isAnalysisMode) {
       window.setTimeout(() => {
         void useGameStore.getState().runAnalysis({ force: true, visits: nextVisits });
@@ -367,7 +392,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
       error: engineError,
     }));
     setEngineErrorCopied(ok);
-    setTimedNotification(ok ? 'Copied engine error details.' : 'Could not copy engine error details.', ok ? 'success' : 'error');
+    setTimedNotification(currentTranslator()(ok ? 'toast.engineErrorCopied' : 'toast.engineErrorCopyFailed'), ok ? 'success' : 'error');
   }, [activeBackend, engineError, engineModelLabel, engineStatus, modelUrl, requestedBackend]);
   const overlayToggle = (
     control: AnalysisOverlayControl,
@@ -375,12 +400,10 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     icon: React.ReactNode,
     disabled = false
   ) => {
-    const overlayName = ANALYSIS_OVERLAY_NAMES[control];
-    const overlayActionLabel = analysisControls[control] ? `Hide ${overlayName}` : `Show ${overlayName}`;
+    const name = t(ANALYSIS_OVERLAY_NAME_KEYS[control]);
+    const overlayActionLabel = analysisControls[control] ? t('overlay.hide', { name }) : t('overlay.show', { name });
     const topMovesHiddenByPolicy = control === 'analysisShowHints' && disabled;
-    const overlayTitle = topMovesHiddenByPolicy
-      ? 'Move heatmap is showing; top move hints are hidden'
-      : overlayActionLabel;
+    const overlayTitle = topMovesHiddenByPolicy ? t('overlay.hintsHidden') : overlayActionLabel;
 
     // No aria-label: the accessible name is the visible chip text, so voice
     // control can act on the word the user reads, and aria-pressed carries the
@@ -404,16 +427,16 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   };
   const overlayToggleButtons = (
     <>
-      {overlayToggle('analysisShowChildren', 'Children', <FaSitemap size={11} aria-hidden="true" />)}
-      {overlayToggle('analysisShowEval', 'Dots', <FaCircle size={9} aria-hidden="true" />)}
+      {overlayToggle('analysisShowChildren', t('overlay.children'), <FaSitemap size={11} aria-hidden="true" />)}
+      {overlayToggle('analysisShowEval', t('overlay.dots'), <FaCircle size={9} aria-hidden="true" />)}
       {overlayToggle(
         'analysisShowHints',
-        'Top moves',
+        t('overlay.topMoves'),
         <FaLayerGroup size={11} aria-hidden="true" />,
         analysisControls.analysisShowPolicy
       )}
-      {overlayToggle('analysisShowPolicy', 'Heatmap', <FaThLarge size={11} aria-hidden="true" />)}
-      {overlayToggle('analysisShowOwnership', 'Territory', <FaMap size={11} aria-hidden="true" />)}
+      {overlayToggle('analysisShowPolicy', t('overlay.heatmap'), <FaThLarge size={11} aria-hidden="true" />)}
+      {overlayToggle('analysisShowOwnership', t('overlay.territory'), <FaMap size={11} aria-hidden="true" />)}
     </>
   );
   const overlayToggles = (
@@ -421,17 +444,17 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
       {overlayToggleButtons}
     </div>
   );
-  const cachedAnalysisCountLabel = `${analysisCacheSize} cached ${analysisCacheSize === 1 ? 'analysis' : 'analyses'}`;
+  const clearCachedAnalysisLabel = t.plural('phonePanel.cache.clear', analysisCacheSize, { count: analysisCacheSize });
   const analysisCacheTitle = analysisCacheSize > 0
     ? isGameAnalysisRunning
-      ? 'Stop analysis before clearing cache'
-      : `Clear ${cachedAnalysisCountLabel}`
-    : 'No cached analysis to clear';
+      ? t('phonePanel.cache.stopFirst')
+      : clearCachedAnalysisLabel
+    : t('phonePanel.cache.empty');
   const analysisCacheLabel = analysisCacheSize > 0
     ? isGameAnalysisRunning
-      ? 'Analysis cache unavailable while game analysis is running'
-      : `Clear ${cachedAnalysisCountLabel}`
-    : 'No cached analysis to clear';
+      ? t('phonePanel.cache.unavailable')
+      : clearCachedAnalysisLabel
+    : t('phonePanel.cache.empty');
   const analysisCacheControl = (
     <button
       type="button"
@@ -450,8 +473,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
       type="button"
       className={['panel-icon-button', legendOpen ? 'active' : ''].join(' ')}
       onClick={() => setLegendOpen((prev) => !prev)}
-      title={legendOpen ? 'Hide analysis legend' : 'Show analysis legend'}
-      aria-label={legendOpen ? 'Hide analysis legend' : 'Show analysis legend'}
+      title={legendOpen ? t('phonePanel.legend.hide') : t('phonePanel.legend.show')}
+      aria-label={legendOpen ? t('phonePanel.legend.hide') : t('phonePanel.legend.show')}
       aria-expanded={legendOpen}
       aria-controls={legendOpen ? 'analysis-quality-legend' : undefined}
     >
@@ -473,12 +496,12 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
         title={bestMoveSummary.title}
         data-analysis-panel-best-move="true"
       >
-        <div className={labelClassName}>Best</div>
+        <div className={labelClassName}>{t('phonePanel.readout.best')}</div>
         <div className="truncate font-mono text-sm text-[var(--ui-accent)]">
           {bestMoveSummary.moveLabel}
         </div>
         <div className="mt-0.5 truncate text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">
-          {isPro ? bestMoveSummary.detailLabel : "Engine's pick"}
+          {isPro ? bestMoveSummary.detailLabel : t('metrics.enginePick')}
         </div>
       </div>
     ) : null;
@@ -490,12 +513,12 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
       return (
         <div
           className={className}
-          title={qualityKind === 'next' ? `Next move: ${displayedMoveQuality.title}` : displayedMoveQuality.title}
+          title={qualityKind === 'next' ? t('phonePanel.readout.nextTitle', { title: displayedMoveQuality.title }) : displayedMoveQuality.title}
           data-analysis-move-quality={qualityKind}
           data-analysis-played-move={qualityKind === 'played' ? 'true' : undefined}
           data-analysis-next-move={qualityKind === 'next' ? 'true' : undefined}
         >
-          <div className={labelClassName}>{qualityKind === 'next' ? 'Next' : 'Played'}</div>
+          <div className={labelClassName}>{qualityKind === 'next' ? t('phonePanel.readout.next') : t('metrics.played')}</div>
           <div className={['truncate font-mono text-sm', toneClass].join(' ')}>
             {displayedMoveQuality.playerLabel} {displayedMoveQuality.moveLabel}
           </div>
@@ -509,8 +532,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     }
 
     return (
-      <div className={className} title="Move quality">
-        <div className={labelClassName}>Quality</div>
+      <div className={className} title={t('review.table.moveQuality')}>
+        <div className={labelClassName}>{t('candidates.head.quality')}</div>
         <div className={['font-mono text-sm', toneClass].join(' ')}>
           {pointsSummary.label}
         </div>
@@ -527,7 +550,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
    */
   const renderMoveReadout = (className: string, labelClassName = 'ui-text-faint') => (
     <div className={className}>
-      <div className={labelClassName}>Move</div>
+      <div className={labelClassName}>{t('nav.move')}</div>
       <div className="font-mono text-sm text-[var(--ui-text)]">{currentMoveNumber}</div>
     </div>
   );
@@ -542,7 +565,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     >
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <div className="text-[0.6875rem] font-semibold uppercase tracking-wide ui-text-faint">
-          Analysis depth
+          {t('dashboard.engine.depth')}
         </div>
       </div>
       <div className={['grid gap-1', compact ? 'grid-cols-4' : 'grid-cols-2'].join(' ')}>
@@ -561,11 +584,11 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
               onClick={() => applyLiveVisits(preset)}
               disabled={isGameAnalysisRunning}
               aria-pressed={active}
-              title={isGameAnalysisRunning ? 'Stop game analysis before changing live visits' : `Set live analysis to ${preset} visits`}
+              title={isGameAnalysisRunning ? t('dashboard.engine.depthLocked') : t('dashboard.engine.setDepth', { count: preset })}
             >
               <span className="block font-mono text-xs">{preset}</span>
               <span className="block text-[0.625rem] font-semibold uppercase tracking-wide">
-                {visitPresetLabel(preset)}
+                {visitPresetLabel(preset, undefined, t.locale)}
               </span>
             </button>
           );
@@ -591,8 +614,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
             type="button"
             className={['panel-icon-button ml-auto', engineDetailsOpen ? 'active' : ''].join(' ')}
             onClick={() => setEngineDetailsOpen((open) => !open)}
-            title={engineDetailsOpen ? 'Hide engine details' : 'Show engine details'}
-            aria-label={engineDetailsOpen ? 'Hide engine details' : 'Show engine details'}
+            title={engineDetailsOpen ? t('phonePanel.engineDetails.hide') : t('phonePanel.engineDetails.show')}
+            aria-label={engineDetailsOpen ? t('phonePanel.engineDetails.hide') : t('phonePanel.engineDetails.show')}
             aria-expanded={engineDetailsOpen}
             aria-controls={!compact || engineDetailsOpen ? 'analysis-engine-details' : undefined}
           >
@@ -622,7 +645,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
             />
           </div>
           <div className="mt-1 text-[0.6875rem] ui-text-faint">
-            {gameAnalysisDone}/{gameAnalysisTotal} analyzed
+            {t('phonePanel.progress', { done: gameAnalysisDone, total: gameAnalysisTotal })}
           </div>
         </div>
       )}
@@ -634,14 +657,14 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                 "state · backend"), so this grid only carries what the badge omits. */}
             <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[0.6875rem]">
               <div>
-                <div className="ui-text-faint">Model</div>
+                <div className="ui-text-faint">{t('dashboard.engine.model')}</div>
                 <div className="text-[var(--ui-text)] truncate" title={engineModelLabel ?? modelUrl}>
-                  {engineModelLabel ?? 'Not loaded'}
+                  {engineModelLabel ?? t('engine.backend.notLoaded')}
                 </div>
               </div>
               <div>
-                <div className="ui-text-faint">Source</div>
-                <div className="text-[var(--ui-text)]">{engineSummary.modelSource}</div>
+                <div className="ui-text-faint">{t('dashboard.engine.source')}</div>
+                <div className="text-[var(--ui-text)]">{formatEngineModelSource(engineSummary.modelSource, t.locale)}</div>
               </div>
             </div>
             {engineSummary.reasonLabel && (
@@ -653,7 +676,10 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
         )}
         {engineSummary.isFallback && (
           <div className={[compact && !engineDetailsOpen ? '' : 'mt-2', 'text-[0.6875rem] text-[var(--ui-warning)]'].join(' ')}>
-            Requested {engineSummary.requestedBackendLabel}, running {engineSummary.activeBackendLabel}.
+            {t('phonePanel.engineFallback', {
+              requested: engineSummary.requestedBackendLabel,
+              active: engineSummary.activeBackendLabel,
+            })}
           </div>
         )}
         {engineError && (
@@ -664,14 +690,14 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                 type="button"
                 className="panel-icon-button ui-danger-soft shrink-0"
                 onClick={() => void copyEngineError()}
-                title="Copy engine error details"
-                aria-label="Copy engine error details"
+                title={t('phonePanel.copyEngineError')}
+                aria-label={t('phonePanel.copyEngineError')}
               >
                 <FaCopy aria-hidden="true" />
               </button>
             </div>
             {engineErrorCopied && (
-              <div className="mt-1 font-semibold text-[var(--ui-danger)]">Copied</div>
+              <div className="mt-1 font-semibold text-[var(--ui-danger)]">{t('toast.copiedShort')}</div>
             )}
           </div>
         )}
@@ -690,18 +716,18 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
             }}
             title={
               isGameAnalysisRunning && gameAnalysisType === 'quick'
-                ? 'Stop quick graph analysis'
-                : 'Run a quick policy graph pass'
+                ? t('phonePanel.quickGraph.stop')
+                : t('phonePanel.quickGraph.title')
             }
             aria-label={
               isGameAnalysisRunning && gameAnalysisType === 'quick'
-                ? 'Stop quick graph analysis'
-                : 'Run quick graph analysis'
+                ? t('phonePanel.quickGraph.stop')
+                : t('dashboard.quickGraphLabel')
             }
           >
             {isGameAnalysisRunning && gameAnalysisType === 'quick'
-              ? `Stop quick (${gameAnalysisDone}/${gameAnalysisTotal})`
-              : 'Quick graph'}
+              ? t('phonePanel.quickGraph.stopProgress', { done: gameAnalysisDone, total: gameAnalysisTotal })
+              : t('tools.quickGraph')}
           </button>
           <button type="button"
             className={[
@@ -724,10 +750,10 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
             className="panel-action-button danger"
             onClick={stopGameAnalysis}
             disabled={!isGameAnalysisRunning}
-            title="Stop game analysis"
-            aria-label="Stop game analysis"
+            title={t('dashboard.stopGameAnalysis')}
+            aria-label={t('dashboard.stopGameAnalysis')}
           >
-            Stop
+            {t('tools.stop')}
           </button>
           {analysisCacheControl}
           {overlayToggles}
@@ -736,16 +762,16 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
             <button type="button"
               className="panel-icon-button"
               onClick={onOpenGameAnalysis}
-              title="Re-analyze…"
-              aria-label="Re-analyze, open analysis options"
+              title={t('phonePanel.reanalyzeTitle')}
+              aria-label={t('phonePanel.reanalyzeLabel')}
             >
               <FaRedoAlt size={12} />
             </button>
             <button type="button"
               className="panel-icon-button"
               onClick={onOpenGameReport}
-              title="Game report…"
-              aria-label="Open game report"
+              title={t('phonePanel.reportTitle')}
+              aria-label={t('dashboard.openReport')}
             >
               <FaFileAlt size={12} />
             </button>
@@ -776,13 +802,13 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
               {renderBestMoveReadout('min-w-0 px-2 py-1', 'text-[0.6875rem] ui-text-faint')}
               {renderMoveQualityReadout('min-w-0 px-2 py-1', 'text-[0.6875rem] ui-text-faint')}
               <div className="px-2 py-1">
-                <div className="text-[0.6875rem] ui-text-faint">Black win</div>
+                <div className="text-[0.6875rem] ui-text-faint">{t('metrics.blackWin')}</div>
                 <div className="font-mono text-sm text-[var(--ui-success)]">
                   {typeof winRate === 'number' ? `${(winRate * 100).toFixed(1)}%` : NO_VALUE}
                 </div>
               </div>
               <div className="px-2 py-1">
-                <div className="text-[0.6875rem] ui-text-faint">Score</div>
+                <div className="text-[0.6875rem] ui-text-faint">{t('metrics.score')}</div>
                 <div className="font-mono text-sm text-[var(--ui-warning)]">
                   {scoreLeadLabel}
                 </div>
@@ -800,13 +826,13 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
             {renderBestMoveReadout('min-w-0 px-2 py-1', 'text-[0.6875rem] ui-text-faint')}
             {renderMoveQualityReadout('min-w-0 px-2 py-1', 'text-[0.6875rem] ui-text-faint')}
             <div className="px-2 py-1">
-              <div className="text-[0.6875rem] ui-text-faint">Black win</div>
+              <div className="text-[0.6875rem] ui-text-faint">{t('metrics.blackWin')}</div>
               <div className="font-mono text-sm text-[var(--ui-success)]">
                 {typeof winRate === 'number' ? `${(winRate * 100).toFixed(1)}%` : NO_VALUE}
               </div>
             </div>
             <div className="px-2 py-1">
-              <div className="text-[0.6875rem] ui-text-faint">Score</div>
+              <div className="text-[0.6875rem] ui-text-faint">{t('metrics.score')}</div>
               <div className="font-mono text-sm text-[var(--ui-warning)]">
                 {scoreLeadLabel}
               </div>

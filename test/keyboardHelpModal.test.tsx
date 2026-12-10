@@ -1,8 +1,22 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { KeyboardHelpModal } from '../src/components/KeyboardHelpModal';
 import { filterKeyboardReferenceItems } from '../src/utils/keyboardHelp';
+import { applyAppStylesheets } from './helpers/happyDomStylesheets';
+import { resetViewport, setViewport } from './helpers/viewport';
+import { declaredValue } from './helpers/stylesheetRules';
+
+let removeStylesheets: () => void;
+beforeAll(() => {
+  removeStylesheets = applyAppStylesheets();
+});
+afterAll(() => removeStylesheets());
+afterEach(() => {
+  cleanup();
+  resetViewport();
+});
 
 describe('KeyboardHelpModal', () => {
   it('leads with the input every user has, not the one almost none do', () => {
@@ -62,43 +76,73 @@ describe('KeyboardHelpModal', () => {
   });
 
   it('uses one explicit clear action for shortcut search', () => {
-    const css = readFileSync('src/index.css', 'utf8');
+    const { container } = render(<KeyboardHelpModal onClose={() => undefined} />);
+    const search = container.querySelector<HTMLInputElement>('[data-keyboard-help-search="true"]')!;
+    expect(screen.queryByRole('button', { name: 'Clear shortcut search' })).toBe(null);
 
-    expect(css).toMatch(/\[data-keyboard-help-search='true'\]::-webkit-search-cancel-button\s*\{[^}]*display: none/);
+    fireEvent.change(search, { target: { value: 'undo' } });
+    const clear = screen.getAllByRole('button', { name: 'Clear shortcut search' });
+    expect(clear).toHaveLength(1);
+    fireEvent.click(clear[0]!);
+    expect(search.value).toBe('');
+  });
+
+  it('stylesheet rule: the browser does not add a second clear button to the search', () => {
+    // A search field gets the browser's own clear control in Chrome and Safari;
+    // with the dialog's button beside it there were two. happy-dom applies no
+    // browser pseudo-elements, so this is read off the stylesheet.
+    expect(declaredValue("[data-keyboard-help-search='true']::-webkit-search-cancel-button", 'display')).toBe('none');
   });
 
   it('keeps the narrow-screen customize action compact and accessible', () => {
-    const html = renderToStaticMarkup(
-      <KeyboardHelpModal onClose={() => undefined} onOpenShortcutSettings={() => undefined} />,
-    );
-    const css = readFileSync('src/index.css', 'utf8');
-
-    expect(html).toContain('data-keyboard-help-customize="true"');
-    expect(html).toContain('aria-label="Customize keyboard shortcuts"');
-    expect(html).toContain('keyboard-help-customize-label');
-    expect(html).toContain('keyboard-help-title');
     // The label sheds across the whole phone range, not just below 360px: at
     // 375px and 390px it squeezed the dialog's own title into an ellipsis, and
     // 414px and 430px had no slack left for a longer localised title. The
     // threshold is in `em` so a reader's larger text compacts it sooner.
-    expect(css).toMatch(
-      /@media \(max-width: 30em\) \{\s*\[data-keyboard-help-customize='true'\] \{\s*width: 44px/,
-    );
-    expect(css).toMatch(
-      /@media \(max-width: 30em\)[\s\S]{0,400}\.keyboard-help-customize-label \{\s*display: none/,
-    );
-    expect(css).toMatch(/@media \(max-width: 360px\)[\s\S]*\.keyboard-help-title[\s\S]*font-size: 1rem/);
+    const at = (width: number) => {
+      cleanup();
+      setViewport(width, 800);
+      const { container } = render(
+        <KeyboardHelpModal onClose={() => undefined} onOpenShortcutSettings={() => undefined} />,
+      );
+      const customize = container.querySelector<HTMLElement>('[data-keyboard-help-customize="true"]')!;
+      return {
+        customize,
+        label: getComputedStyle(container.querySelector('.keyboard-help-customize-label')!).display,
+        width: getComputedStyle(customize).width,
+        title: getComputedStyle(container.querySelector('.keyboard-help-title')!).fontSize,
+      };
+    };
+
+    const desktop = at(1024);
+    expect(desktop.label).not.toBe('none');
+    expect(desktop.customize.getAttribute('aria-label')).toBe('Customize keyboard shortcuts');
+
+    for (const phone of [430, 414, 390, 375]) {
+      const narrow = at(phone);
+      expect(narrow.label, `${phone}px`).toBe('none');
+      expect(narrow.width, `${phone}px`).toBe('44px');
+      // Still named once the label is gone.
+      expect(narrow.customize.getAttribute('aria-label')).toBe('Customize keyboard shortcuts');
+      expect(narrow.title, `${phone}px`).toBe('18px');
+    }
+    // Below 360px the title itself steps down.
+    expect(at(320).title).toBe('16px');
   });
 
-
   it('keeps its title legible when the reader enlarges their text', () => {
-    const source = readFileSync('src/components/KeyboardHelpModal.tsx', 'utf8');
-
     // The header compacts below 360px, but a viewport threshold cannot know the
     // text is twice as large: at 200% on a 375px phone the controls held their
-    // full width and squeezed the title to 7px of the 161px it needed.
-    expect(source).toContain('<div className="min-w-0 flex-1">');
-    expect(source).toContain('keyboard-help-title truncate');
-    expect(source).toContain('<div className="flex shrink-0 items-center gap-2">');
+    // full width and squeezed the title to 7px of the 161px it needed. The
+    // title takes the room left over and ellipsises; the controls keep theirs.
+    const { container } = render(
+      <KeyboardHelpModal onClose={() => undefined} onOpenShortcutSettings={() => undefined} />,
+    );
+    const title = container.querySelector('#keyboard-help-title')!;
+    expect(title.classList.contains('truncate')).toBe(true);
+    expect(title.parentElement!.className.split(' ')).toEqual(expect.arrayContaining(['min-w-0', 'flex-1']));
+    const controls = container.querySelector('[data-keyboard-help-customize="true"]')!.parentElement!;
+    expect(controls.className.split(' ')).toEqual(expect.arrayContaining(['flex', 'shrink-0']));
+    expect(controls.parentElement).toBe(title.parentElement!.parentElement);
   });
 });

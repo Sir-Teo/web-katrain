@@ -76,6 +76,23 @@ describe('teach-mode undo only judges the move just played', () => {
     await waitFor(() => useGameStore.getState().currentNode.id === before.id);
     expect(useGameStore.getState().notification?.message).toMatch(/Teaching undo/);
   });
+
+  it('never takes back the engine’s own first choice, however far the score dips across it', async () => {
+    const { useGameStore } = await import('../src/store/gameStore');
+    useGameStore.getState().playMove(15, 3);
+    useGameStore.getState().playMove(3, 15);
+    // The parent's search liked A19 best, and still reads +10 against -5 after it.
+    const parentAnalysis = payload(10);
+    parentAnalysis.moves = [{ ...parentAnalysis.moves[0]!, x: 0, y: 0 }];
+    useGameStore.getState().currentNode.analysis = { ...parentAnalysis, territory: [] } as never;
+    analyzeMock.mockResolvedValue(payload(-5));
+    useGameStore.getState().playMove(0, 0);
+    const played = useGameStore.getState().currentNode;
+    await useGameStore.getState().runAnalysis();
+    await waitFor(() => played.autoUndo === false);
+    expect(useGameStore.getState().currentNode.id).toBe(played.id);
+    expect(useGameStore.getState().notification?.message ?? '').not.toMatch(/Teaching undo/);
+  });
 });
 
 describe('replaying an existing move wakes the AI', () => {

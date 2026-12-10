@@ -4,6 +4,7 @@ import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
 import { formatLibraryFolderOptionLabel, type LibraryFolderOption } from '../utils/library';
 import { isComposingKeyEvent } from '../utils/keyboardComposition';
+import { useT } from '../i18n/useT';
 
 interface SaveToLibraryDialogProps {
   open: boolean;
@@ -27,6 +28,7 @@ export const SaveToLibraryDialog: React.FC<SaveToLibraryDialogProps> = ({
   onSave,
   returnFocus,
 }) => {
+  const t = useT();
   const [name, setName] = useState(initialName);
   const [folderId, setFolderId] = useState<string | null>(initialFolderId);
   const [saving, setSaving] = useState(false);
@@ -58,14 +60,14 @@ export const SaveToLibraryDialog: React.FC<SaveToLibraryDialogProps> = ({
       >
         <div className="ui-bar border-b border-[var(--ui-border)] px-4 py-3 flex items-center justify-between">
           <h2 id="save-to-library-title" className="text-base font-semibold text-[var(--ui-text)]">
-            Save Copy to Library
+            {t('saveCopy.title')}
           </h2>
           <button
             type="button"
             onClick={onClose}
             disabled={saving}
             className="ui-control grid shrink-0 place-items-center rounded-lg text-[var(--ui-text-muted)] not-disabled:hover:bg-[var(--ui-surface-2)] not-disabled:hover:text-[var(--ui-text)] disabled:cursor-wait disabled:opacity-50"
-            aria-label="Close save to Library"
+            aria-label={t('saveCopy.close')}
           >
             <FaTimes aria-hidden="true" />
           </button>
@@ -73,7 +75,7 @@ export const SaveToLibraryDialog: React.FC<SaveToLibraryDialogProps> = ({
         <div className="p-4 space-y-3">
           <div className="block space-y-1">
             <label htmlFor={NAME_INPUT_ID} className="block text-sm font-medium text-[var(--ui-text-muted)]">
-              Name
+              {t('library.dialog.name')}
             </label>
             <input
               id={NAME_INPUT_ID}
@@ -92,13 +94,13 @@ export const SaveToLibraryDialog: React.FC<SaveToLibraryDialogProps> = ({
                 }
                 if (event.key === 'Escape') onClose();
               }}
-              placeholder="Game name"
+              placeholder={t('library.dialog.gameName')}
               className="min-h-11 w-full ui-input border rounded px-3 py-2 text-sm text-[var(--ui-text)] focus:border-[var(--ui-accent)] outline-none disabled:cursor-wait disabled:opacity-60 desktop-shell:min-h-0"
             />
           </div>
           <div className="block space-y-1">
             <label htmlFor={FOLDER_SELECT_ID} className="block text-sm font-medium text-[var(--ui-text-muted)]">
-              Save to folder
+              {t('library.dialog.saveToFolder')}
             </label>
             <select
               id={FOLDER_SELECT_ID}
@@ -111,10 +113,10 @@ export const SaveToLibraryDialog: React.FC<SaveToLibraryDialogProps> = ({
               }}
               className="min-h-11 w-full ui-input border rounded px-3 py-2 text-sm text-[var(--ui-text)] focus:border-[var(--ui-accent)] outline-none disabled:cursor-wait disabled:opacity-60 desktop-shell:min-h-0"
             >
-              <option value="">Root</option>
+              <option value="">{t('library.root')}</option>
               {folderOptions.map((option) => (
                 <option key={option.id} value={option.id}>
-                  {formatLibraryFolderOptionLabel(option)}
+                  {formatLibraryFolderOptionLabel(option, t.locale)}
                 </option>
               ))}
             </select>
@@ -130,7 +132,7 @@ export const SaveToLibraryDialog: React.FC<SaveToLibraryDialogProps> = ({
             onClick={onClose}
             disabled={saving}
           >
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             type="button"
@@ -140,7 +142,7 @@ export const SaveToLibraryDialog: React.FC<SaveToLibraryDialogProps> = ({
           >
             <span className="inline-flex items-center gap-2">
               <FaSave aria-hidden="true" />
-              {saving ? 'Saving...' : 'Save copy'}
+              {saving ? t('saveCopy.saving') : t('saveCopy.save')}
             </span>
           </button>
         </div>

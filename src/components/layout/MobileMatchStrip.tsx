@@ -1,4 +1,5 @@
 import React from 'react';
+import { useT } from '../../i18n/useT';
 import type { Player } from '../../types';
 
 interface MobileMatchStripProps {
@@ -26,6 +27,7 @@ interface MatchPlayerProps {
 }
 
 const MatchPlayer: React.FC<MatchPlayerProps> = ({ color, name, rank, captures, toMove, fallback }) => {
+  const t = useT();
   const displayName = name.trim() || fallback;
   return (
     <div
@@ -42,11 +44,11 @@ const MatchPlayer: React.FC<MatchPlayerProps> = ({ color, name, rank, captures, 
       </span>
       {rank ? <span className="mobile-match-rank">{rank}</span> : null}
       {captures > 0 ? (
-        <span className="mobile-match-captures" title={`${captures} captured`}>
-          +{captures}<span className="sr-only"> captured</span>
+        <span className="mobile-match-captures" title={t('gamestrip.captured', { count: captures })}>
+          +{captures}<span className="sr-only">{` ${t('bottomBar.match.captured')}`}</span>
         </span>
       ) : null}
-      {toMove ? <span className="sr-only">to move</span> : null}
+      {toMove ? <span className="sr-only">{t('bottomBar.match.toMove')}</span> : null}
     </div>
   );
 };
@@ -68,35 +70,40 @@ export const MobileMatchStrip: React.FC<MobileMatchStripProps> = ({
   boardSize,
   komi,
   handicap,
-}) => (
-  <div className="mobile-match-strip" role="group" aria-label="Match status" data-mobile-match-strip="true">
-    <MatchPlayer
-      color="black"
-      name={blackName}
-      rank={blackRank}
-      captures={capturedWhite}
-      toMove={currentPlayer === 'black'}
-      fallback="Black"
-    />
-    <MatchPlayer
-      color="white"
-      name={whiteName}
-      rank={whiteRank}
-      captures={capturedBlack}
-      toMove={currentPlayer === 'white'}
-      fallback="White"
-    />
-    {/* Board size and handicap are also in the bottom control bar, which reads
-        them out, so this copy stays decorative rather than saying them twice.
-        Komi is not: the bottom bar has no room for it, so this row is the only
-        place the mobile shell says it at all, and hiding it left a fact the
-        desktop game strip announces with no spoken equivalent on a phone. */}
-    <div className="mobile-match-facts">
-      <span className="mobile-match-fact" aria-hidden="true">{boardSize}×{boardSize}</span>
-      {handicap > 0 ? <span className="mobile-match-fact" aria-hidden="true">H{handicap}</span> : null}
-      <span className="mobile-match-fact">komi {komi}</span>
+}) => {
+  const t = useT();
+  return (
+    <div className="mobile-match-strip" role="group" aria-label={t('bottomBar.match.status')} data-mobile-match-strip="true">
+      <MatchPlayer
+        color="black"
+        name={blackName}
+        rank={blackRank}
+        captures={capturedWhite}
+        toMove={currentPlayer === 'black'}
+        fallback={t('common.black')}
+      />
+      <MatchPlayer
+        color="white"
+        name={whiteName}
+        rank={whiteRank}
+        captures={capturedBlack}
+        toMove={currentPlayer === 'white'}
+        fallback={t('common.white')}
+      />
+      {/* Board size and handicap are also in the bottom control bar, which reads
+          them out, so this copy stays decorative rather than saying them twice.
+          Komi is not: the bottom bar has no room for it, so this row is the only
+          place the mobile shell says it at all, and hiding it left a fact the
+          desktop game strip announces with no spoken equivalent on a phone. */}
+      <div className="mobile-match-facts">
+        <span className="mobile-match-fact" aria-hidden="true">{boardSize}×{boardSize}</span>
+        {handicap > 0 ? (
+          <span className="mobile-match-fact" aria-hidden="true">{t('gamestrip.handicap', { count: handicap })}</span>
+        ) : null}
+        <span className="mobile-match-fact">{t('bottomBar.match.komi', { komi })}</span>
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 MobileMatchStrip.displayName = 'MobileMatchStrip';

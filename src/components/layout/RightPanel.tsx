@@ -19,6 +19,8 @@ import {
 } from 'react-icons/fa';
 import type { Player, GameNode, CandidateMove } from '../../types';
 import { useGameStore } from '../../store/gameStore';
+import { currentTranslator, useT } from '../../i18n/useT';
+import type { Translator } from '../../i18n/translate';
 import { useLiveEvaluation } from '../../store/derivedSelectors';
 import { AnalysisPanel, AnalysisStatsActions } from '../AnalysisPanel';
 import { ReviewGameEntry } from '../ReviewGameEntry';
@@ -36,11 +38,11 @@ import { MOBILE_TAB_PANEL_IDS, mobileTabId, type MobileTab } from './mobileTabs'
 import type { MoveInsight } from '../../utils/moveInsight';
 import {
   getPrimaryMoveQualityMarker,
-  MOVE_TREE_NODE_MARKER_LABELS,
+  moveTreeNodeMarkerLabel,
   type MoveQualityMarker,
 } from '../../utils/moveTreeNodeMarkers';
 import { SectionHeader } from './ui';
-import { formatMoveLabel, formatPositionSummary, panelCardBase, panelCardClosed, panelCardOpen, playerToShort } from './ui-utils';
+import { formatMoveLabel, formatPositionSummary, panelCardBase, panelCardClosed, panelCardOpen } from './ui-utils';
 import {
   getBranchInfo,
   getCurrentLineMoveNumber,
@@ -54,7 +56,7 @@ import { readLocalStorage, writeLocalStorage } from '../../utils/storage';
 import { restoreFocusIfUnclaimed } from '../../utils/focusRestore';
 import { getEffectiveEvalThresholds, getEffectiveMistakeThreshold } from '../../utils/studentLevel';
 import { getLayoutSurfaces } from '../../utils/layoutPreset';
-import { classifyNodeMoveQuality, MOVE_QUALITY_BAND_INFO } from '../../utils/moveQuality';
+import { classifyNodeMoveQuality } from '../../utils/moveQuality';
 import { MoveQualityIcon } from '../MoveQualityIcon';
 
 const RIGHT_PANEL_SHORTCUT_IDS = [
@@ -71,14 +73,22 @@ const RIGHT_PANEL_SHORTCUT_IDS = [
 
 type RightPanelShortcutId = (typeof RIGHT_PANEL_SHORTCUT_IDS)[number];
 
-function getNoMoveNodeLabel(node: GameNode): string {
-  if (!node.parent) return 'Root';
-  if (isGameNodeStep(node)) return `Setup ${getCurrentLineMoveNumber(node)}`;
-  return 'Node';
+function getNoMoveNodeLabel(node: GameNode, t: Translator): string {
+  if (!node.parent) return t('moveTree.root');
+  if (isGameNodeStep(node)) return t('moveTree.setup', { count: getCurrentLineMoveNumber(node) });
+  return t('moveTree.node');
 }
 
-function getNodeMoveNumberLabel(node: GameNode): string {
-  if (!node.parent) return 'Root';
+/** A node as the move and note lists write it: its point, a pass in the shown language, or what it holds. */
+function getNodeLabel(node: GameNode, t: Translator): string {
+  const move = node.move;
+  if (!move) return getNoMoveNodeLabel(node, t);
+  if (move.x < 0 || move.y < 0) return t('nav.pass');
+  return formatMoveLabel(move.x, move.y, node.gameState.board.length);
+}
+
+function getNodeMoveNumberLabel(node: GameNode, t: Translator): string {
+  if (!node.parent) return t('moveTree.root');
   if (isGameNodeStep(node)) return String(getCurrentLineMoveNumber(node));
   return '-';
 }
@@ -216,6 +226,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   noteFocusRequest = 0,
   onFindNotes,
 }) => {
+  const t = useT();
   const showTree = !isMobile || activeMobileTab === 'tree';
   const showAnalysis = !isMobile || activeMobileTab === 'info';
   const showNotes = !isMobile || activeMobileTab === 'info';
@@ -227,7 +238,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
 
   const guardInsertMode = (action: () => void) => {
     if (isInsertMode) {
-      toast('Finish inserting before navigating.', 'error');
+      toast(currentTranslator()('toast.finishInserting'), 'error');
       return;
     }
     action();
@@ -283,7 +294,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   // focus fell to <body>, as it did in the bottom bar before.
   const branchIndexChipRef = React.useRef<HTMLButtonElement>(null);
   const shortcutLabels = useShortcutLabels(RIGHT_PANEL_SHORTCUT_IDS);
-  const withShortcut = (label: string, id: RightPanelShortcutId) => `${label} (${shortcutLabels[id]})`;
+  const withShortcut = (label: string, id: RightPanelShortcutId) =>
+    t('shortcut.title', { label, shortcut: shortcutLabels[id] });
 
   React.useEffect(() => {
     if (!isBranchIndexEditing) {
@@ -335,22 +347,23 @@ export const RightPanel: React.FC<RightPanelProps> = ({
     while (stack.length > 0) {
       const node = stack.pop()!;
       if (node.note && node.note.trim()) {
-        const move = node.move;
-        const label = move ? formatMoveLabel(move.x, move.y, node.gameState.board.length) : getNoMoveNodeLabel(node);
+        const label = getNodeLabel(node, t);
         const snippet = node.note.trim().split('\n')[0]!.slice(0, 60);
         out.push({ node, label, snippet });
       }
       for (let i = node.children.length - 1; i >= 0; i--) stack.push(node.children[i]!);
     }
     return out;
-  }, [rootNode, treeVersion]);
+  }, [rootNode, t, treeVersion]);
 
   const currentPositionSummary = formatPositionSummary({
     move: currentNode.move,
     currentPlayer,
     moveNumber: currentMoveNumber,
     boardSize: currentNode.gameState.board.length,
-    positionLabel: getNoMoveNodeLabel(currentNode),
+    // The root is left to the summary's own word for it, which its title reads.
+    positionLabel: currentNode.parent ? getNoMoveNodeLabel(currentNode, t) : undefined,
+    locale: t.locale,
   });
 
   const renderSection = (args: {
@@ -425,13 +438,13 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   }, [notesListOpen]);
 
   const treeViewControls = (
-    <div className="mobile-tree-view-controls flex items-center gap-2" role="group" aria-label="Game tree view">
+    <div className="mobile-tree-view-controls flex items-center gap-2" role="group" aria-label={t('phonePanel.treeViewGroup')}>
       <button
         type="button"
         className={treeViewTabClass(treeView === 'tree')}
         onClick={() => setTreeView('tree')}
-        title="Tree view"
-        aria-label="Tree view"
+        title={t('phonePanel.treeView.tree')}
+        aria-label={t('phonePanel.treeView.tree')}
         aria-pressed={treeView === 'tree'}
       >
         <FaSitemap size={12} />
@@ -440,8 +453,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
         type="button"
         className={treeViewTabClass(treeView === 'list')}
         onClick={() => setTreeView('list')}
-        title="List view"
-        aria-label="List view"
+        title={t('phonePanel.treeView.list')}
+        aria-label={t('phonePanel.treeView.list')}
         aria-pressed={treeView === 'list'}
       >
         <FaListUl size={12} />
@@ -450,7 +463,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   );
   const gameInfoSection = renderSection({
     show: showGameInfo,
-    title: 'Game Info',
+    title: t('phonePanel.gameInfo'),
     icon: <FaInfoCircle size={12} />,
     open: modePanels.infoOpen,
     onToggle: () => updatePanels((current) => ({ infoOpen: !current.infoOpen })),
@@ -465,8 +478,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
       <button
         type="button"
         className="panel-icon-button"
-        title={withShortcut('To start', 'nav-start')}
-        aria-label={withShortcut('To start', 'nav-start')}
+        title={withShortcut(t('nav.toStart'), 'nav-start')}
+        aria-label={withShortcut(t('nav.toStart'), 'nav-start')}
         onClick={() => guardInsertMode(navigateStart)}
         disabled={isInsertMode || !currentNode.parent}
       >
@@ -475,8 +488,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
       <button
         type="button"
         className="panel-icon-button"
-        title={withShortcut('To end', 'nav-end')}
-        aria-label={withShortcut('To end', 'nav-end')}
+        title={withShortcut(t('nav.toEnd'), 'nav-end')}
+        aria-label={withShortcut(t('nav.toEnd'), 'nav-end')}
         onClick={() => guardInsertMode(navigateEnd)}
         disabled={isInsertMode || currentNode.children.length === 0}
       >
@@ -494,9 +507,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
     marker ? (
       <span
         className={['move-list-quality-dot', marker].join(' ')}
-        title={MOVE_TREE_NODE_MARKER_LABELS[marker]}
+        title={moveTreeNodeMarkerLabel(marker, t.locale)}
       >
-        <span className="sr-only">{MOVE_TREE_NODE_MARKER_LABELS[marker]}</span>
+        <span className="sr-only">{moveTreeNodeMarkerLabel(marker, t.locale)}</span>
       </span>
     ) : null;
 
@@ -509,13 +522,13 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   const renderQualityIcon = (node: GameNode, marker: MoveQualityMarker | null) => {
     const band = classifyNodeMoveQuality(node, evalThresholds);
     if (!band) return null;
-    const label = MOVE_QUALITY_BAND_INFO[band].label;
+    const label = t(`moveQuality.label.${band}`);
     return (
       <MoveQualityIcon
         band={band}
         size={12}
         className="move-list-quality-icon"
-        label={marker && MOVE_TREE_NODE_MARKER_LABELS[marker] === label ? undefined : label}
+        label={marker && moveTreeNodeMarkerLabel(marker, t.locale) === label ? undefined : label}
       />
     );
   };
@@ -528,6 +541,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
     gameAnalysisDone,
     gameAnalysisTotal,
     analysisCoverage: summarizeAnalysisCoverage(treeListNodes, { isAnalyzed: (node) => isReportReadyAnalysis(node.analysis) }),
+    locale: t.locale,
   });
   const quickGraphRunning = isGameAnalysisRunning && gameAnalysisType === 'quick';
   // Simple keeps the drill and leaves Review game the one way into analysis.
@@ -550,10 +564,12 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               type="button"
               className={['panel-action-button', quickGraphRunning ? 'danger active' : ''].join(' ')}
               onClick={() => (quickGraphRunning ? stopGameAnalysis() : startQuickGameAnalysis())}
-              title={quickGraphRunning ? 'Stop quick graph analysis' : 'Run a quick policy graph pass'}
-              aria-label={quickGraphRunning ? 'Stop quick graph analysis' : 'Run quick graph analysis'}
+              title={quickGraphRunning ? t('phonePanel.quickGraph.stop') : t('phonePanel.quickGraph.title')}
+              aria-label={quickGraphRunning ? t('phonePanel.quickGraph.stop') : t('dashboard.quickGraphLabel')}
             >
-              {quickGraphRunning ? `Stop quick (${gameAnalysisDone}/${gameAnalysisTotal})` : 'Quick graph'}
+              {quickGraphRunning
+                ? t('phonePanel.quickGraph.stopProgress', { done: gameAnalysisDone, total: gameAnalysisTotal })
+                : t('tools.quickGraph')}
             </button>
           </>
         )}
@@ -565,9 +581,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             // The drill asks on the board.
             if (isMobile && useGameStore.getState().mistakeDrill) onClose();
           }}
-          title="Replay each position where a mistake was made and find a better move"
+          title={t('phonePanel.drillTitle')}
         >
-          Drill my mistakes
+          {t('palette.cmd.drillMistakes')}
         </button>
       </div>
       {surfaces.analysisShortcuts && (
@@ -589,7 +605,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           onClick={onClose}
         />
       )}
-      <MobilePanelRegion isMobile={isMobile} visible={open} label={activeMobileTab === 'tree' ? 'Game tree' : 'Game review'}>
+      <MobilePanelRegion isMobile={isMobile} visible={open} label={activeMobileTab === 'tree' ? t('sidebar.tree') : t('phonePanel.region.review')}>
       <div
         data-layout-panel="side"
         // Tree and Review are two tabs over one container, so the panel names
@@ -621,15 +637,15 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               type="button"
               className="mobile-panel-back desktop-shell:hidden h-11 min-h-11 min-w-11 px-3 flex items-center gap-2 rounded-md hover:bg-[var(--ui-surface-2)] text-[var(--ui-text-muted)] hover:text-[var(--ui-text)] transition-colors"
               onClick={onClose}
-              title="Back to board"
+              title={t('library.backToBoard')}
             >
               <FaChevronLeft size={12} />
-              <span className="mobile-panel-back-label text-sm font-medium">Board</span>
+              <span className="mobile-panel-back-label text-sm font-medium">{t('mobileTab.board')}</span>
             </button>
           )}
           {isMobile ? (
             <div className="mobile-panel-title flex-1 text-sm font-semibold text-[var(--ui-text)]">
-              {activeMobileTab === 'tree' ? 'Game Tree' : 'Review'}
+              {activeMobileTab === 'tree' ? t('phonePanel.gameTree') : t('mobileTab.info')}
             </div>
           ) : (
             <div className="panel-tab-strip flex-1">
@@ -637,13 +653,13 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 className={modeTabClass(mode === 'play')}
                 onClick={() => setMode('play')}
               >
-                Play
+                {t('sidebar.play')}
               </button>
               <button type="button"
                 className={modeTabClass(mode === 'analyze')}
                 onClick={() => setMode('analyze')}
               >
-                Review
+                {t('sidebar.review')}
               </button>
             </div>
           )}
@@ -674,7 +690,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             {/* Game Tree */}
             {renderSection({
               show: showTree,
-              title: 'Game Tree',
+              title: t('phonePanel.gameTree'),
               icon: <FaSitemap size={12} />,
               open: isMobile || modePanels.treeOpen,
               onToggle: () => updatePanels((current) => ({ treeOpen: !current.treeOpen })),
@@ -691,7 +707,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                     <button
                       type="button"
                       className={branchToolbarActionClass}
-                      title={withShortcut('Previous branch', 'branch-prev')}
+                      title={withShortcut(t('tree.previousBranch'), 'branch-prev')}
                       onClick={() => guardInsertMode(() => switchBranch(-1))}
                       disabled={isInsertMode || !branchInfo.hasBranches}
                     >
@@ -700,7 +716,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                     <button
                       type="button"
                       className={branchToolbarActionClass}
-                      title={withShortcut('Next branch', 'branch-next')}
+                      title={withShortcut(t('tree.nextBranch'), 'branch-next')}
                       onClick={() => guardInsertMode(() => switchBranch(1))}
                       disabled={isInsertMode || !branchInfo.hasBranches}
                     >
@@ -718,7 +734,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                             onKeyDown={handleBranchIndexKeyDown}
                             onBlur={handleBranchIndexBlur}
                             onFocus={(event) => event.currentTarget.select()}
-                            aria-label="Branch number"
+                            aria-label={t('bottomBar.branchNumber')}
                             inputMode="numeric"
                             min={1}
                             max={branchInfo.totalBranches}
@@ -740,12 +756,14 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                           className="min-w-[4.75rem] rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 py-1 text-left text-[0.625rem] leading-none text-[var(--ui-text-muted)] not-disabled:hover:border-[var(--ui-border-strong)] not-disabled:hover:text-[var(--ui-text)] disabled:cursor-not-allowed disabled:opacity-50"
                           title={
                             branchInfo.isAtFork
-                              ? 'Set branch number'
-                              : `Set branch number, ${branchInfo.depthFromBranchRoot} move${branchInfo.depthFromBranchRoot === 1 ? '' : 's'} into this variation`
+                              ? t('phonePanel.branch.set')
+                              : t.plural('phonePanel.branch.setDepth', branchInfo.depthFromBranchRoot, {
+                                count: branchInfo.depthFromBranchRoot,
+                              })
                           }
                           onClick={() => {
                             if (isInsertMode) {
-                              toast('Finish inserting before navigating.', 'error');
+                              toast(currentTranslator()('toast.finishInserting'), 'error');
                               return;
                             }
                             setBranchIndexDraft(String(branchInfo.currentIndex));
@@ -753,7 +771,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                           }}
                           disabled={isInsertMode}
                         >
-                          <span className="uppercase tracking-wide">Branch</span>{' '}
+                          <span className="uppercase tracking-wide">{t('tree.branch')}</span>{' '}
                           <span className="font-mono text-[var(--ui-text)]">
                             {branchInfo.currentIndex}/{branchInfo.totalBranches}
                           </span>
@@ -770,7 +788,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                     <button
                       type="button"
                       className={branchToolbarActionClass}
-                      title={withShortcut('Back to branch point', 'undo-branch-point')}
+                      title={withShortcut(t('tree.backToBranchPoint'), 'undo-branch-point')}
                       onClick={() => guardInsertMode(undoToBranchPoint)}
                       disabled={isInsertMode || !branchInfo.hasBranches}
                     >
@@ -779,7 +797,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                     <button
                       type="button"
                       className={branchToolbarActionClass}
-                      title={withShortcut('Back to main branch', 'undo-main-branch')}
+                      title={withShortcut(t('phonePanel.backToMainBranch'), 'undo-main-branch')}
                       onClick={() => guardInsertMode(undoToMainBranch)}
                       disabled={isInsertMode || !branchInfo.hasBranches}
                     >
@@ -789,7 +807,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                     <button
                       type="button"
                       className={promoteBranchActionClass}
-                      title={withShortcut('Make main branch', 'make-main-branch')}
+                      title={withShortcut(t('tree.makeMain'), 'make-main-branch')}
                       onClick={() => guardInsertMode(makeCurrentNodeMainBranch)}
                       disabled={isInsertMode || isMainLine}
                     >
@@ -817,9 +835,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                         {treeListNodes.map((node) => {
                           const move = node.move;
                           const isCurrent = node.id === currentNode.id;
-                          const label = move ? formatMoveLabel(move.x, move.y, node.gameState.board.length) : getNoMoveNodeLabel(node);
-                          const player = move ? playerToShort(move.player) : '—';
-                          const moveNumberLabel = getNodeMoveNumberLabel(node);
+                          const label = getNodeLabel(node, t);
+                          const player = move ? t(move.player === 'black' ? 'bottomBar.b' : 'bottomBar.w') : '—';
+                          const moveNumberLabel = getNodeMoveNumberLabel(node, t);
                           const hasNote = !!node.note?.trim();
                           const qualityMarker = getPrimaryMoveQualityMarker(node, mistakeThreshold);
                           const playerChipClass = !move
@@ -853,7 +871,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                                 })
                               }
                               disabled={isInsertMode}
-                              title={isInsertMode ? 'Finish inserting before navigating.' : 'Jump to move'}
+                              title={isInsertMode ? t('toast.finishInserting') : t('phonePanel.jumpToMove')}
                             >
                               {move ? (
                                 <>
@@ -874,11 +892,11 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                                 </>
                               ) : (
                                 <span className="text-xs font-medium">
-                                  {!node.parent ? 'Initial position' : label}
+                                  {!node.parent ? t('phonePanel.initialPosition') : label}
                                 </span>
                               )}
                               {hasNote && (
-                                <span className="ml-auto text-[0.5625rem] uppercase tracking-wide text-[var(--ui-warning)]">note</span>
+                                <span className="ml-auto shrink-0 whitespace-nowrap text-[0.5625rem] uppercase tracking-wide text-[var(--ui-warning)]">{t('phonePanel.noteChip')}</span>
                               )}
                             </button>
                           );
@@ -887,15 +905,15 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                           <div className="move-tree-empty-state move-tree-list-split-full" data-move-tree-empty-state="true">
                             <div className="move-tree-empty-state-content">
                               <FaSitemap size={22} aria-hidden="true" />
-                              <div className="move-tree-empty-state-title">No moves yet</div>
-                              <p>Play on the board to start the game tree.</p>
+                              <div className="move-tree-empty-state-title">{t('moveTree.emptyTitle')}</div>
+                              <p>{t('moveTree.emptyBody')}</p>
                               {isMobile && (
                                 <button
                                   type="button"
                                   className="move-tree-empty-state-action"
                                   onClick={onClose}
                                 >
-                                  Play first move
+                                  {t('moveTree.playFirst')}
                                 </button>
                               )}
                             </div>
@@ -919,7 +937,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             {/* Analysis */}
             {renderSection({
               show: showAnalysis && showAnalysisSection,
-              title: 'Analysis',
+              title: t('sidebar.analysis'),
               icon: <FaChartLine size={12} />,
               open: modePanels.analysisOpen,
               onToggle: () => updatePanels((current) => ({ analysisOpen: !current.analysisOpen })),
@@ -961,7 +979,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             {/* Candidates */}
             {renderSection({
               show: showAnalysis && showAnalysisSection,
-              title: 'Candidates',
+              title: t('sidebar.candidates'),
               icon: <FaListOl size={12} />,
               open: candidatesOpen,
               onToggle: () => toggleReviewDetail('candidates'),
@@ -973,9 +991,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             {/* Comment / Notes */}
             {renderSection({
               show: showNotes,
-              title: 'Comment',
+              title: t('sidebar.comment'),
               actions: onFindNotes && (
-                <button type="button" className="panel-icon-button" aria-label="Find notes" title="Find notes in this game" onClick={(event) => onFindNotes(event.currentTarget)}>
+                <button type="button" className="panel-icon-button" aria-label={t('notes.findTitle')} title={t('notes.findTitle')} onClick={(event) => onFindNotes(event.currentTarget)}>
                   <FaSearch size={12} aria-hidden="true" />
                 </button>
               ),
@@ -987,7 +1005,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               children: (
                 <div className="flex flex-col min-h-0">
                   <div className="panel-toolbar text-[0.6875rem] ui-text-faint">
-                    <div className="truncate text-xs text-[var(--ui-text)]" title={currentPositionSummary.title}>
+                    <div className="truncate text-xs text-[var(--ui-text)]" title={currentPositionSummary.title} data-panel-position-summary="true">
                       <span className="font-mono">{currentPositionSummary.playerLabel}</span> ·{' '}
                       <span className="font-mono">{currentPositionSummary.moveNumberLabel}</span> ·{' '}
                       <span className="font-mono">{currentPositionSummary.pointLabel}</span>
@@ -995,11 +1013,13 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                     {shapeCoachEnabled && currentMoveInsight && (
                       <div
                         className="hidden sm:flex min-w-0 max-w-[14rem] items-center gap-1.5 rounded border border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] px-2 py-1 text-[0.625rem] text-[var(--ui-accent)]"
-                        title={currentMoveInsight.detail}
                         data-panel-move-insight={currentMoveInsight.tone}
                       >
-                        <span className="text-[var(--ui-text-faint)]">Shape</span>
-                        <span className="truncate font-semibold">{currentMoveInsight.label}</span>
+                        <span className="text-[var(--ui-text-faint)]">{t('phonePanel.shape')}</span>
+                        {/* The shape coach's own words are English in every locale. */}
+                        <span className="truncate font-semibold" lang="en" title={currentMoveInsight.detail}>
+                          {currentMoveInsight.label}
+                        </span>
                       </div>
                     )}
                     <div className="ml-auto flex items-center gap-1">
@@ -1008,9 +1028,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                           type="button"
                           className={noteToggleClass(shapeCoachEnabled)}
                           onClick={onToggleShapeCoach}
-                          title={shapeCoachEnabled ? 'Hide shape coach' : 'Show shape coach'}
+                          title={shapeCoachEnabled ? t('phonePanel.shapeCoach.hide') : t('phonePanel.shapeCoach.show')}
                           aria-pressed={shapeCoachEnabled}
-                          aria-label={shapeCoachEnabled ? 'Hide shape coach' : 'Show shape coach'}
+                          aria-label={shapeCoachEnabled ? t('phonePanel.shapeCoach.hide') : t('phonePanel.shapeCoach.show')}
                           data-panel-shape-coach-toggle="true"
                         >
                           <FaStar size={12} />
@@ -1020,7 +1040,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                         type="button"
                         className={noteToggleClass(notesListOpen)}
                         onClick={() => setNotesListOpen((prev) => !prev)}
-                        title="Notes list"
+                        title={t('phonePanel.notesList')}
                         aria-pressed={notesListOpen}
                       >
                         <FaListUl size={12} />
@@ -1029,7 +1049,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                         type="button"
                         className={noteToggleClass(modePanels.notes.info)}
                         onClick={() => updatePanels((current) => ({ notes: { ...current.notes, info: !current.notes.info } }))}
-                        title="Info"
+                        title={t('phonePanel.info')}
                         aria-pressed={modePanels.notes.info}
                       >
                         <FaInfoCircle size={12} />
@@ -1040,7 +1060,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                         onClick={() =>
                           updatePanels((current) => ({ notes: { ...current.notes, infoDetails: !current.notes.infoDetails } }))
                         }
-                        title="Details"
+                        title={t('phonePanel.details')}
                         aria-pressed={modePanels.notes.infoDetails}
                       >
                         <FaAlignLeft size={12} />
@@ -1049,7 +1069,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                         type="button"
                         className={noteToggleClass(modePanels.notes.notes)}
                         onClick={() => updatePanels((current) => ({ notes: { ...current.notes, notes: !current.notes.notes } }))}
-                        title="Notes"
+                        title={t('phonePanel.notes')}
                         aria-pressed={modePanels.notes.notes}
                       >
                         <FaStickyNote size={12} />
@@ -1064,7 +1084,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                   {notesListOpen && (
                     <div className="border-b border-[var(--ui-border)] max-h-40 overflow-y-auto">
                       {notesNodes.length === 0 ? (
-                        <div className="px-3 py-2 text-xs ui-text-faint">No notes yet.</div>
+                        <div className="px-3 py-2 text-xs ui-text-faint">{t('phonePanel.noNotes')}</div>
                       ) : (
                         notesNodes.map(({ node, label, snippet }) => {
                           const isCurrent = node.id === currentNode.id;
@@ -1084,7 +1104,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                                 })
                               }
                               disabled={isInsertMode}
-                              title={isInsertMode ? 'Finish inserting before navigating.' : 'Jump to noted move'}
+                              title={isInsertMode ? t('toast.finishInserting') : t('phonePanel.jumpToNote')}
                             >
                               <div className="flex items-center gap-2">
                                 <span className="font-mono ui-text-faint">{label}</span>

@@ -1,3 +1,5 @@
+import { joinSentences, translate, translatePlural } from '../i18n/translate';
+import type { AppLocaleId } from '../types';
 import type { LibraryItem } from './library';
 import { isBoardSize } from './boardSize';
 import { downloadOgsSgf } from './ogs';
@@ -60,23 +62,25 @@ export type OgsSyncOutcome = {
  * to "OGS - alice". 25 already in your library.", which claims a destination
  * nothing was written to. Nothing is added, so no folder is created.
  */
-export const formatOgsSyncSummary = (result: OgsSyncOutcome): string => {
+export const formatOgsSyncSummary = (result: OgsSyncOutcome, locale: AppLocaleId = 'en'): string => {
   const parts: string[] = [];
   if (result.added > 0) {
-    const games = `${result.added} game${result.added === 1 ? '' : 's'}`;
-    parts.push(`Added ${games} to "${ogsSyncFolderName(result.username)}".`);
-    if (result.skipped > 0) parts.push(`${result.skipped} already in your library.`);
+    parts.push(translatePlural(locale, 'ogs.summary.added', result.added, {
+      count: result.added,
+      folder: ogsSyncFolderName(result.username),
+    }));
+    if (result.skipped > 0) parts.push(translate(locale, 'ogs.summary.alsoSkipped', { count: result.skipped }));
   } else if (result.skipped > 0) {
     parts.push(
       result.skipped === 1
-        ? 'No new games. The one OGS listed is already in your library.'
-        : `No new games. All ${result.skipped} are already in your library.`,
+        ? translate(locale, 'ogs.summary.noneNewOne')
+        : translate(locale, 'ogs.summary.noneNew', { count: result.skipped }),
     );
   }
   if (result.failed > 0) {
-    parts.push(`${result.failed} failed to download.`);
+    parts.push(translate(locale, 'ogs.summary.failed', { count: result.failed }));
   }
-  return parts.join(' ');
+  return joinSentences(locale, parts);
 };
 
 export const ogsSyncFileName = (game: OgsGameSummary): string => {
@@ -162,6 +166,16 @@ const fetchJson = async (url: string, options: OgsRequestCancellation): Promise<
   return JSON.parse(await readBoundedResponseText(response, 4 * 1024 * 1024));
 };
 
+/** No player of that name on OGS; the dialog words it in the reader's language. */
+export class OgsPlayerNotFoundError extends Error {
+  readonly username: string;
+  constructor(username: string) {
+    super(`No OGS player named "${username}" was found.`);
+    this.name = 'OgsPlayerNotFoundError';
+    this.username = username;
+  }
+}
+
 export const resolveOgsPlayer = async (username: string, options: OgsRequestCancellation = {}): Promise<OgsPlayer> => {
   const trimmed = username.trim();
   if (!trimmed) throw new Error('Enter an OGS username.');
@@ -170,7 +184,7 @@ export const resolveOgsPlayer = async (username: string, options: OgsRequestCanc
     options
   );
   const player = parseOgsPlayerSearch(payload, trimmed);
-  if (!player) throw new Error(`No OGS player named "${trimmed}" was found.`);
+  if (!player) throw new OgsPlayerNotFoundError(trimmed);
   return player;
 };
 

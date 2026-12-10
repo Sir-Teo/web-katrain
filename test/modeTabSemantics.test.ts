@@ -1,38 +1,59 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { useGameStore } from '../src/store/gameStore';
+import { flushFrames, renderLayout, resetViewport, setViewport } from './helpers/layoutDom';
+
+/*
+ * The desktop sidebar's Play / Review pair. Without aria-pressed the two were
+ * plain buttons: the active mode showed only as the .active class's underline,
+ * so assistive tech had no way to tell which was on.
+ */
+
+const modeTabs = (container: HTMLElement) => {
+  const tabs = container.querySelector('.mode-tabs');
+  expect(tabs, 'the desktop sidebar has its mode switcher').not.toBeNull();
+  return [...tabs!.querySelectorAll<HTMLButtonElement>('button.mode-tab')].map((button) => ({
+    name: button.textContent?.trim(),
+    pressed: button.getAttribute('aria-pressed'),
+    looksOn: button.classList.contains('active'),
+    button,
+  }));
+};
+
+beforeEach(() => {
+  window.localStorage.clear();
+  act(() => useGameStore.getState().resetGame());
+  setViewport(1440, 900);
+});
+afterEach(() => {
+  cleanup();
+  resetViewport();
+});
 
 describe('desktop sidebar mode switcher', () => {
-  const source = () => readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
+  it('says which mode is on, and says it from the same value as the styling', async () => {
+    const { container } = await renderLayout();
+    const state = () => modeTabs(container).map(({ name, pressed, looksOn }) => ({ name, pressed, looksOn }));
+    const before = state();
+    const on = before.find((tab) => tab.pressed === 'true')!;
+    expect(before.filter((tab) => tab.pressed === 'true')).toHaveLength(1);
+    expect(before.filter((tab) => tab.pressed === 'false')).toHaveLength(1);
+    for (const tab of before) expect(tab.looksOn, tab.name).toBe(tab.pressed === 'true');
 
-  it('says which mode is on, not just which one looks on', () => {
-    const text = source();
+    // Switching moves the pressed state and the underline together.
+    const other = modeTabs(container).find((tab) => tab.name !== on.name)!;
+    await act(async () => {
+      fireEvent.click(other.button);
+    });
+    await flushFrames();
+    const after = state();
+    expect(after.find((tab) => tab.name === other.name)).toEqual({ name: other.name, pressed: 'true', looksOn: true });
+    expect(after.find((tab) => tab.name === on.name)).toEqual({ name: on.name, pressed: 'false', looksOn: false });
+  }, 30_000);
 
-    // Without aria-pressed the pair is two plain buttons: the active mode was
-    // conveyed only by the .active class's underline, so assistive tech had no
-    // way to tell Play from Analysis.
-    expect(text).toContain("aria-pressed={mode === 'play'}");
-    expect(text).toContain("aria-pressed={mode === 'analyze'}");
-  });
-
-  it('keeps the pressed state tied to the same value as the styling', () => {
-    const text = source();
-    const start = text.indexOf('<div className="mode-tabs">');
-    const tabs = text.slice(start, text.indexOf('drawer-close', start));
-    expect(tabs.length).toBeGreaterThan(100);
-
-    // Styling and state must not drift apart: both read `mode`.
-    for (const value of ['play', 'analyze']) {
-      expect(tabs).toContain(`mode === '${value}' ? ' active' : ''`);
-      expect(tabs).toContain(`aria-pressed={mode === '${value}'}`);
-    }
-  });
-
-  it('distinguishes the review workspace from the analysis controls inside it', () => {
-    const text = source();
-    const start = text.indexOf('<div className="mode-tabs">');
-    const tabs = text.slice(start, text.indexOf('drawer-close', start));
-
-    expect(tabs).toContain('>Review</button>');
-    expect(tabs).not.toContain('>Analysis</button>');
-  });
+  it('distinguishes the review workspace from the analysis controls inside it', async () => {
+    const { container } = await renderLayout();
+    expect(modeTabs(container).map((tab) => tab.name)).toEqual(['Play', 'Review']);
+  }, 30_000);
 });

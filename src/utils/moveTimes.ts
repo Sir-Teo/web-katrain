@@ -1,4 +1,5 @@
-import type { GameNode, Player } from '../types';
+import { translate } from '../i18n/translate';
+import type { AppLocaleId, GameNode, Player } from '../types';
 
 /**
  * Clock data recorded in the SGF itself: `BL`/`WL` hold the seconds left on a
@@ -170,9 +171,9 @@ export function hasMoveTimeData(times: MoveTime[]): boolean {
 }
 
 /** Compact clock reading, e.g. `8s`, `1:04`, `12:30`. */
-export function formatMoveTime(seconds: number): string {
+export function formatMoveTime(seconds: number, locale: AppLocaleId = 'en'): string {
   const rounded = Math.round(seconds);
-  if (rounded < 60) return `${rounded}s`;
+  if (rounded < 60) return translate(locale, 'graph.panel.seconds', { seconds: rounded });
   const minutes = Math.floor(rounded / 60);
   const remainder = rounded % 60;
   return `${minutes}:${String(remainder).padStart(2, '0')}`;

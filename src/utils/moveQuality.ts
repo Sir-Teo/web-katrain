@@ -1,5 +1,5 @@
 import type { GameNode, Player } from '../types';
-import { DEFAULT_EVAL_THRESHOLDS, computeNodePointsLost, getEvaluationClass } from './nodeAnalysis';
+import { DEFAULT_EVAL_THRESHOLDS, computeNodePointsLost, getEvaluationClass, playedEngineTopMove } from './nodeAnalysis';
 import { en } from '../i18n/messages/en';
 
 /**
@@ -85,14 +85,6 @@ export function classifyMoveQuality(
   const cls = getEvaluationClass(Math.max(0, pointsLost), ladder, ladder.length);
   const severity = Math.min(MOVE_QUALITY_BANDS.length - 1, ladder.length - 1 - cls);
   return MOVE_QUALITY_BANDS[Math.max(0, severity)] ?? null;
-}
-
-function playedEngineTopMove(node: GameNode): boolean {
-  const move = node.move;
-  const candidates = node.parent?.analysis?.moves;
-  if (!move || !candidates || candidates.length === 0) return false;
-  const best = candidates.find((candidate) => candidate.order === 0) ?? candidates[0];
-  return !!best && best.x === move.x && best.y === move.y;
 }
 
 /** The band of the move that reached `node`, or null when it was not analysed. */

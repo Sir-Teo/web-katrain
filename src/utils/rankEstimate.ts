@@ -19,6 +19,9 @@
  * can be summed.
  */
 
+import { translate } from '../i18n/translate';
+import type { AppLocaleId } from '../types';
+
 const RANKS = [
   '9d', '8d', '7d', '6d', '5d', '4d', '3d', '2d', '1d',
   '1k', '2k', '3k', '4k', '5k', '6k', '7k', '8k', '9k', '10k',
@@ -154,18 +157,35 @@ export const botProfileFor = (estimate: RankEstimate): string => rankProfileFor(
  * says something -- an 8k whose few moves fit 20k best may well fit 4k nearly
  * as well -- so it is kept: "at most 4k, best fit 20k or weaker".
  */
-export function describeRankEstimate(estimate: RankEstimate): string {
+export function describeRankEstimate(estimate: RankEstimate, locale: AppLocaleId = 'en'): string {
+  // "5k" and "1d" as the reader writes them (level.kyuShort, level.danShort).
+  const label = (rank: string): string => {
+    const match = /^(\d+)([kd])$/.exec(rank);
+    return match ? translate(locale, match[2] === 'k' ? 'level.kyuShort' : 'level.danShort', { count: Number(match[1]) }) : rank;
+  };
+  const orStronger = (rank: string) => translate(locale, 'playingLevel.rank.orStronger', { rank: label(rank) });
+  const orWeaker = (rank: string) => translate(locale, 'playingLevel.rank.orWeaker', { rank: label(rank) });
   if (estimate.atStrongEdge || estimate.atWeakEdge) {
-    const edge = `${estimate.rank} or ${estimate.atStrongEdge ? 'stronger' : 'weaker'}`;
+    const edge = estimate.atStrongEdge ? orStronger(estimate.rank) : orWeaker(estimate.rank);
     const otherEnd = estimate.atStrongEdge ? estimate.weakest : estimate.strongest;
-    if (otherEnd === null) return `no clear level: every rank from ${rankLabelOf(WEAKEST_INVERSE_RANK)} to ${rankLabelOf(STRONGEST_INVERSE_RANK)} fits about as well`;
+    if (otherEnd === null) {
+      return translate(locale, 'playingLevel.rank.noClearLevel', {
+        weakest: label(rankLabelOf(WEAKEST_INVERSE_RANK)),
+        strongest: label(rankLabelOf(STRONGEST_INVERSE_RANK)),
+      });
+    }
     if (otherEnd === estimate.rank) return edge;
-    return `${estimate.atStrongEdge ? 'at least' : 'at most'} ${otherEnd}, best fit ${edge}`;
+    return translate(locale, estimate.atStrongEdge ? 'playingLevel.rank.atLeast' : 'playingLevel.rank.atMost', {
+      other: label(otherEnd),
+      edge,
+    });
   }
-  const weak = estimate.weakest ?? `${rankLabelOf(WEAKEST_INVERSE_RANK)} or weaker`;
-  const strong = estimate.strongest ?? `${rankLabelOf(STRONGEST_INVERSE_RANK)} or stronger`;
-  if (weak === estimate.rank && strong === estimate.rank) return `about ${estimate.rank}`;
-  return `about ${estimate.rank} (${weak} to ${strong})`;
+  const weak = estimate.weakest === null ? orWeaker(rankLabelOf(WEAKEST_INVERSE_RANK)) : label(estimate.weakest);
+  const strong = estimate.strongest === null ? orStronger(rankLabelOf(STRONGEST_INVERSE_RANK)) : label(estimate.strongest);
+  if (estimate.weakest === estimate.rank && estimate.strongest === estimate.rank) {
+    return translate(locale, 'playingLevel.rank.about', { rank: label(estimate.rank) });
+  }
+  return translate(locale, 'playingLevel.rank.aboutRange', { rank: label(estimate.rank), weak, strong });
 }
 
 /**

@@ -1,5 +1,11 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { act, cleanup, render } from '@testing-library/react';
+import { createElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { MoveTree } from '../src/components/MoveTree';
+import { useGameStore } from '../src/store/gameStore';
+import { parseSgf } from '../src/utils/sgf';
+import { holdLayoutWorker, longGameSgf, type HeldLayoutWorker } from './helpers/moveTreeDom';
 import type { GameNode, GameState } from '../src/types';
 import {
   computeMoveTreeLayout,
@@ -160,34 +166,57 @@ describe('move tree layout', () => {
 });
 
 describe('the layout is keyed on shape, not on identity', () => {
-  const source = readFileSync('src/components/MoveTree.tsx', 'utf8');
-
-  it('does not rebuild the flat tree on every navigation step', () => {
-    /**
-     * The reveal set used to be built from `currentNode`, so it was a fresh Set
-     * on every step and `flatTree` a fresh array with it. That put the layout on
-     * the critical path of walking a game: measured on a 254-node tree, 30
-     * forward steps produced 30 worker round trips, and none of them changed
-     * where a node sat. `structureKey` exists precisely to stop this.
-     *
-     * The set is derived from `revealKey` instead -- a string, so it is stable
-     * by value -- which keeps `flatTree` stable for every consumer rather than
-     * only for the one effect that was hurting.
-     */
-    expect(source).toContain("const revealAncestorIds = useMemo(");
-    const start = source.indexOf('const revealAncestorIds = useMemo(');
-    const block = source.slice(start, source.indexOf(');', source.indexOf('}, [', start)));
-    expect(block).toContain('revealKey');
-    expect(block).not.toContain('currentNode');
+  let worker: HeldLayoutWorker;
+  beforeEach(() => {
+    worker = holdLayoutWorker();
+    act(() => {
+      useGameStore.getState().loadGame(parseSgf(longGameSgf(250, [{ at: 10, length: 6 }])));
+      useGameStore.getState().jumpToNode(useGameStore.getState().rootNode);
+    });
+  });
+  afterEach(() => {
+    cleanup();
+    worker.restore();
+    act(() => useGameStore.getState().resetGame());
   });
 
-  it('carries the revealed collapsed branches in the key', () => {
-    // A reveal changes the flattened tree but not the structure hash, so
-    // dropping flatTree from the deps would otherwise have frozen the layout
-    // when navigating into a collapsed branch.
-    expect(source).toContain('`${rootNode.id}:${structureKey}:${revealKey}:${layoutDirection}`');
-    // Empty whenever nothing is collapsed, which is what keeps ordinary
-    // navigation off the relayout path.
-    expect(source).toContain("if (!hasCollapsedBranches) return '';");
+  it('does not ask for a new layout on every navigation step', () => {
+    /**
+     * The reveal set used to be built from `currentNode`, so it was a fresh Set
+     * on every step and the flat tree a fresh array with it. That put the
+     * layout on the critical path of walking a game: measured on a 254-node
+     * tree, 30 forward steps produced 30 worker round trips, and none of them
+     * changed where a node sat.
+     */
+    render(createElement(MoveTree));
+    worker.reply();
+    const asked = worker.requests.length;
+    for (let step = 0; step < 30; step += 1) act(() => useGameStore.getState().navigateForward());
+    // Analysis results bump the tree version without changing its shape.
+    act(() => useGameStore.setState((state) => ({ treeVersion: state.treeVersion + 1 })));
+    expect(worker.requests.length).toBe(asked);
+  });
+
+  it('asks again when a step reveals a collapsed branch, and not while outside it', () => {
+    // A reveal changes the flattened tree but not its structure, so the key
+    // has to carry it or the layout would freeze when navigating into a
+    // collapsed branch.
+    const { rootNode } = useGameStore.getState();
+    let fork = rootNode;
+    for (let i = 0; i < 9; i += 1) fork = fork.children[0]!;
+    const head = fork.children[1]!;
+    act(() => useGameStore.getState().toggleBranchCollapse(head.id));
+    render(createElement(MoveTree));
+    worker.reply();
+    const asked = worker.requests.length;
+    const hidden = head.children[0]!.children[0]!;
+    expect(worker.requests.at(-1)!.items.some((entry) => entry.id === hidden.id)).toBe(false);
+
+    for (let step = 0; step < 20; step += 1) act(() => useGameStore.getState().navigateForward());
+    expect(worker.requests.length, 'the main line reveals nothing').toBe(asked);
+
+    act(() => useGameStore.getState().jumpToNode(hidden));
+    expect(worker.requests.length).toBe(asked + 1);
+    expect(worker.requests.at(-1)!.items.some((entry) => entry.id === hidden.id)).toBe(true);
   });
 });

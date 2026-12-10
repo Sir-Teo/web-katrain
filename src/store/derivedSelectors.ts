@@ -1,6 +1,7 @@
 import { shallow } from 'zustand/shallow';
 import { useGameStore } from './gameStore';
 import type { GameNode } from '../types';
+import { computeNodePointsLost } from '../utils/nodeAnalysis';
 import {
   getActiveChild,
   getBranchInfo,
@@ -14,8 +15,6 @@ import { getMistakeNavigationAvailability } from '../utils/mistakeNavigation';
 import { getEffectiveMistakeThreshold } from '../utils/studentLevel';
 import { computeMoveTimes, hasMoveTimeData } from '../utils/moveTimes';
 import { computeJapaneseManualScoreFromOwnership, formatResultScoreLead, readRecordedResult, roundToHalf } from '../utils/manualScore';
-import { computeTerritorySwing, describeTerritorySwing, resolveSwingBaseline } from '../utils/territorySwing';
-import { formatMoveLabel } from '../components/layout/ui-utils';
 
 /**
  * Narrow reads of the game store, for components that should not re-render on
@@ -35,19 +34,7 @@ type StoreState = ReturnType<typeof useGameStore.getState>;
 
 /** What the move into this node cost its player, from the two evaluations. */
 export function computePointsLost(currentNode: GameNode): number | null {
-  const move = currentNode.move;
-  const parent = currentNode.parent;
-  if (!move || !parent) return null;
-
-  const parentScore = parent.analysis?.rootScoreLead;
-  const childScore = currentNode.analysis?.rootScoreLead;
-  if (typeof parentScore === 'number' && typeof childScore === 'number') {
-    const sign = move.player === 'black' ? 1 : -1;
-    return sign * (parentScore - childScore);
-  }
-
-  const candidate = parent.analysis?.moves.find((m) => m.x === move.x && m.y === move.y);
-  return candidate?.pointsLost ?? null;
+  return computeNodePointsLost(currentNode);
 }
 
 export interface LiveEvaluation {
@@ -260,30 +247,3 @@ export function selectHasAnalysisMetrics(state: StoreState): boolean {
 /** Whether every fork on the way to the current node takes its first line. */
 export const selectIsOnMainLine = (state: StoreState): boolean => isOnMainLine(state.currentNode);
 
-/**
- * What the move that reached this position changed, for the Swing chip's
- * tooltip. Counted in intersections rather than points on purpose -- see
- * `territorySwing.ts` on why an ownership total must not be quoted as a score.
- *
- * Read from the state on every call rather than memoized on the node: analysis
- * is written onto nodes in place, so the node keeps its identity when this
- * position (or the one before) is analysed, and a memo keyed on it went on
- * saying "needs this move and the one before it analyzed" until a move away
- * and back. A string, so subscribers re-render only when the text changes.
- */
-export function selectSwingSummary(state: StoreState, boardSize: number): string {
-  const { currentNode, settings } = state;
-  const after = currentNode.analysis?.territory;
-  const baseline = resolveSwingBaseline(currentNode, settings.analysisSwingCompare, (x, y) =>
-    formatMoveLabel(x, y, boardSize)
-  );
-  // Say why there is nothing rather than nothing at all: turning the chip on
-  // and seeing the board unchanged reads as a broken toggle, and each reason
-  // wants something different from the reader -- wait, play a move, or "that
-  // is the answer".
-  if (baseline.kind === 'unavailable') return baseline.reason;
-  if (!after) return 'needs this move analyzed';
-  const against = baseline.kind === 'best' ? `vs ${baseline.label}` : 'vs the move before';
-  const summary = describeTerritorySwing(computeTerritorySwing(baseline.territory, after));
-  return summary ? `${against}: ${summary}` : `${against}: nothing moved`;
-}

@@ -3,6 +3,7 @@ import { shallow } from 'zustand/shallow';
 import { getBrowserKataGoEngineClient } from '../engine/katago/client';
 import { KATAGO_HUMAN_MODEL_SIZE } from '../engine/katago/modelDefaults';
 import { useGameStore } from '../store/gameStore';
+import { useT } from '../i18n/useT';
 import type { Player } from '../types';
 import { getCurrentLineNodes } from '../utils/branchNavigation';
 import { resolveModelUrlForFetch } from '../utils/modelUrl';
@@ -59,23 +60,22 @@ export const PlayingLevelView: React.FC<PlayingLevelViewProps> = ({
   onToggleMine,
   onMatchBot,
 }) => {
+  const t = useT();
   const estimates = state.kind === 'done' ? { black: estimateRank(state.curves.black), white: estimateRank(state.curves.white) } : null;
   return (
     <div data-playing-level="true">
-      <p className="mt-2 text-sm text-[var(--ui-text-muted)]">
-        Compares each player&apos;s moves with how players of each rank, from 20 kyu to 9 dan, tend to move, using KataGo&apos;s
-        human-style net. The rank that fits best is the reading. It is not a rating: on test games it came within four ranks of
-        the player&apos;s actual rank about two times in three, and a short game, mostly opening, reads less reliably.
-      </p>
+      <p className="mt-2 text-sm text-[var(--ui-text-muted)]">{t('playingLevel.intro')}</p>
 
       {state.kind === 'idle' || state.kind === 'error' ? (
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <button type="button" className={buttonClass} onClick={onStart} data-playing-level-start="true">
-            {state.kind === 'error' ? 'Try again' : 'Estimate levels'}
+            {state.kind === 'error' ? t('playingLevel.tryAgain') : t('playingLevel.start')}
           </button>
           <span className="text-xs text-[var(--ui-text-faint)]">
-            {humanNetReady ? '' : `Downloads the human-style net (${KATAGO_HUMAN_MODEL_SIZE}) the first time. `}
-            {onGpu ? 'Takes a few seconds on the GPU.' : 'Takes a few minutes without a GPU.'}
+            {t.sentences(
+              !humanNetReady && t('playingLevel.download', { size: KATAGO_HUMAN_MODEL_SIZE }),
+              onGpu ? t('playingLevel.speedGpu') : t('playingLevel.speedCpu')
+            )}
           </span>
         </div>
       ) : null}
@@ -88,10 +88,10 @@ export const PlayingLevelView: React.FC<PlayingLevelViewProps> = ({
       {state.kind === 'running' ? (
         <div className="mt-3 flex flex-wrap items-center gap-3" role="status">
           <span className="text-sm text-[var(--ui-text)]">
-            Scoring moves: {state.done} of {state.total}
+            {t('playingLevel.scoring', { done: state.done, total: state.total })}
           </span>
           <button type="button" className={buttonClass} onClick={onCancel}>
-            Cancel
+            {t('common.cancel')}
           </button>
         </div>
       ) : null}
@@ -107,13 +107,16 @@ export const PlayingLevelView: React.FC<PlayingLevelViewProps> = ({
                   <span className="font-semibold text-[var(--ui-text)]">{playerNames[player]}</span>{' '}
                   <span className="text-[var(--ui-text-muted)]">
                     {estimate
-                      ? `plays like ${describeRankEstimate(estimate)}, from ${estimate.moves} moves`
-                      : 'played too few moves to say'}
+                      ? t.plural('playingLevel.playsLike', estimate.moves, {
+                          estimate: describeRankEstimate(estimate, t.locale),
+                          count: estimate.moves,
+                        })
+                      : t('playingLevel.tooFewMoves')}
                   </span>
                 </span>
                 {estimate ? (
                   <button type="button" className={buttonClass} aria-pressed={saved} onClick={() => onToggleMine(player, estimate)}>
-                    {saved ? 'Kept as mine' : 'This was me'}
+                    {saved ? t('playingLevel.keptAsMine') : t('playingLevel.thisWasMe')}
                   </button>
                 ) : null}
               </li>
@@ -126,8 +129,8 @@ export const PlayingLevelView: React.FC<PlayingLevelViewProps> = ({
         <div className="mt-3 border-t border-[var(--ui-border)] pt-3 text-sm" data-playing-level-history="true">
           <p className="text-[var(--ui-text)]">
             {history.estimate
-              ? `Your games kept here (${history.games}) read together as ${describeRankEstimate(history.estimate)}.`
-              : `${history.games === 1 ? 'One game kept' : `${history.games} games kept`}, too few moves for a reading yet.`}
+              ? t('playingLevel.history.reading', { count: history.games, estimate: describeRankEstimate(history.estimate, t.locale) })
+              : t.plural('playingLevel.history.tooFew', history.games, { count: history.games })}
           </p>
           {history.estimate ? (
             <div className="mt-2 flex flex-wrap items-center gap-3">
@@ -137,7 +140,7 @@ export const PlayingLevelView: React.FC<PlayingLevelViewProps> = ({
                 disabled={botProfile === botProfileFor(history.estimate)}
                 onClick={() => onMatchBot(history.estimate!)}
               >
-                {botProfile === botProfileFor(history.estimate) ? 'The human-style bot plays at your level' : 'Match the human-style bot to it'}
+                {botProfile === botProfileFor(history.estimate) ? t('playingLevel.botMatched') : t('playingLevel.matchBot')}
               </button>
             </div>
           ) : null}
@@ -149,6 +152,7 @@ export const PlayingLevelView: React.FC<PlayingLevelViewProps> = ({
 
 /** The playing-level reading for the game on the board, and the player's kept readings. */
 export const PlayingLevelCard: React.FC<{ playerNames: Record<Player, string> }> = ({ playerNames }) => {
+  const t = useT();
   const { rootNode, currentNode, activeBranchChildIds, settings, engineBackend, updateSettings } = useGameStore(
     (s) => ({
       rootNode: s.rootNode,
@@ -199,7 +203,7 @@ export const PlayingLevelCard: React.FC<{ playerNames: Record<Player, string> }>
       if (!controller.signal.aborted) setState({ kind: 'done', curves });
     } catch (err) {
       if (controller.signal.aborted) return;
-      setState({ kind: 'error', message: `Could not estimate levels: ${err instanceof Error ? err.message : String(err)}` });
+      setState({ kind: 'error', message: t('playingLevel.error', { reason: err instanceof Error ? err.message : String(err) }) });
     }
   };
 

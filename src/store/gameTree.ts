@@ -4,6 +4,7 @@
  * branch copy and paste. All pure functions of the nodes they are given; the
  * store keeps every piece of mutable state.
  */
+import { computeNodeScoreLoss } from '../utils/nodeAnalysis';
 import {
   DEFAULT_BOARD_SIZE,
   type GameRules,
@@ -23,9 +24,9 @@ import { coordinateToSgf, expandSgfPointList } from '../utils/sgf';
 import { getHandicapPoints, getMaxHandicap, normalizeBoardSize } from '../utils/boardSize';
 import { makeGameStateAnalysisPositionKey } from '../utils/analysisPositionKey';
 import { analysisQueue } from '../utils/analysisQueue';
-import { rulesFromSgf, rulesToSgf } from '../utils/goRules';
+import { rulesFromSgf, rulesToSgf, type KoRule } from '../utils/goRules';
 import { koReferenceBoard } from '../utils/positionHistory';
-import { repetitionHistoryForNode } from '../utils/treeSuperko';
+import { lineViolatesSuperko, repetitionHistoryForNode } from '../utils/treeSuperko';
 import { appendMove } from '../utils/moveHistory';
 
 export type BranchClipboardNode = {
@@ -101,24 +102,10 @@ export const nodeIsParentOfMoveInRange = (node: GameNode, moveRange: [number, nu
   return node.children.some((child) => nodeIsInMoveRange(child, moveRange));
 };
 
-const computePointsLostForNode = (node: GameNode): number | null => {
-  const move = node.move;
-  const parent = node.parent;
-  if (!move || !parent) return null;
-
-  const parentScore = parent.analysis?.rootScoreLead;
-  const childScore = node.analysis?.rootScoreLead;
-  if (typeof parentScore === 'number' && typeof childScore === 'number') {
-    const sign = move.player === 'black' ? 1 : -1;
-    return sign * (parentScore - childScore);
-  }
-  return null;
-};
-
 const nodeHasMistakeContext = (node: GameNode, mistakesThreshold: number): boolean => {
-  let maxLoss = Math.max(0, computePointsLostForNode(node) ?? 0);
+  let maxLoss = Math.max(0, computeNodeScoreLoss(node) ?? 0);
   for (const child of node.children) {
-    maxLoss = Math.max(maxLoss, Math.max(0, computePointsLostForNode(child) ?? 0));
+    maxLoss = Math.max(maxLoss, Math.max(0, computeNodeScoreLoss(child) ?? 0));
   }
   return maxLoss > mistakesThreshold;
 };
@@ -698,4 +685,64 @@ export const rebuildDescendants = (node: GameNode, suicideLegal = false): number
     parent.children = kept;
   }
   return pruned;
+};
+
+/** Replay a move for insert mode or adding a variation, under the same ko rules as playMove. */
+export const createChildForMove = (parent: GameNode, move: Move, suicideLegal = false, koRule: KoRule = 'simple'): GameNode | null => {
+  const st = parent.gameState;
+  if (st.currentPlayer !== move.player) return null;
+
+  if (isPassMove(move)) {
+    const nextPlayer: Player = st.currentPlayer === 'black' ? 'white' : 'black';
+    const nextState: GameState = {
+      board: st.board,
+      currentPlayer: nextPlayer,
+      moveHistory: appendMove(st.moveHistory, move),
+      capturedBlack: st.capturedBlack,
+      capturedWhite: st.capturedWhite,
+      komi: st.komi,
+    };
+    const child = createNode(parent, move, nextState);
+    parent.children.push(child);
+    return child;
+  }
+
+  if (st.board[move.y]?.[move.x] !== null) return null;
+  const tentativeBoard = st.board.map((row) => [...row]);
+  tentativeBoard[move.y]![move.x] = st.currentPlayer;
+  const captured = applyCapturesInPlace(tentativeBoard, move.x, move.y, st.currentPlayer);
+  const newBoard = tentativeBoard;
+  let selfCaptured = 0;
+  if (captured.length === 0) {
+    const { liberties, group } = getLiberties(newBoard, move.x, move.y);
+    if (liberties === 0) {
+      if (!suicideLegal || group.length <= 1) return null;
+      selfCaptured = applySelfCaptureInPlace(newBoard, move.x, move.y).length;
+    }
+  }
+  const koBoard = koReferenceBoard(parent);
+  if (koBoard && boardsEqual(newBoard, koBoard)) return null;
+  const nextPlayer: Player = st.currentPlayer === 'black' ? 'white' : 'black';
+  if (lineViolatesSuperko(parent, newBoard, nextPlayer, koRule)) return null;
+
+  const newCapturedBlack =
+    st.capturedBlack +
+    (st.currentPlayer === 'white' ? captured.length : 0) +
+    (st.currentPlayer === 'black' ? selfCaptured : 0);
+  const newCapturedWhite =
+    st.capturedWhite +
+    (st.currentPlayer === 'black' ? captured.length : 0) +
+    (st.currentPlayer === 'white' ? selfCaptured : 0);
+  const nextState: GameState = {
+    board: newBoard,
+    currentPlayer: nextPlayer,
+    moveHistory: appendMove(st.moveHistory, move),
+    capturedBlack: newCapturedBlack,
+    capturedWhite: newCapturedWhite,
+    komi: st.komi,
+  };
+
+  const child = createNode(parent, move, nextState);
+  parent.children.push(child);
+  return child;
 };

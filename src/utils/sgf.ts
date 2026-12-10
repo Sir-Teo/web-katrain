@@ -3,12 +3,13 @@ import { DEFAULT_BOARD_SIZE } from "../types";
 import { encodeKaTrainKtFromAnalysis, KATRAIN_ANALYSIS_FORMAT_VERSION } from './katrainSgfAnalysis';
 import { encodeKayaKaFromAnalysis } from './kayaSgfAnalysis';
 import { MAX_BOARD_SIZE, createEmptyBoard, normalizeBoardSize } from './boardSize';
-import { DEFAULT_EVAL_THRESHOLDS, getEvaluationClass } from './nodeAnalysis';
+import { DEFAULT_EVAL_THRESHOLDS, computeNodePointsLost, getEvaluationClass } from './nodeAnalysis';
 import { downloadBlob } from './objectUrl';
 import { stripUnsafeFilenameControls } from './filename';
 import { assertSgfImportSize } from './sgfImportLimits';
 import { MAX_KOMI } from './komiInput';
 import { formatGtpMove } from '../lib/gtp';
+import { en } from '../i18n/messages/en';
 
 // KaTrain convention: auto-generated SGF comments are marked so user notes remain editable.
 export const KATRAIN_SGF_INTERNAL_COMMENTS_MARKER = "\u3164\u200b";
@@ -118,21 +119,7 @@ function bestMoveFromCandidates(moves: CandidateMove[] | undefined): CandidateMo
     return moves.find((m) => m.order === 0) ?? moves[0] ?? null;
 }
 
-function computePointsLost(node: GameNode): number | null {
-    const move = node.move;
-    const parent = node.parent;
-    if (!move || !parent) return null;
-
-    const parentScore = parent.analysis?.rootScoreLead;
-    const childScore = node.analysis?.rootScoreLead;
-    if (typeof parentScore === 'number' && typeof childScore === 'number') {
-        const sign = move.player === 'black' ? 1 : -1;
-        return sign * (parentScore - childScore);
-    }
-
-    const candidate = parent.analysis?.moves.find((m) => m.x === move.x && m.y === move.y);
-    return typeof candidate?.pointsLost === 'number' ? candidate.pointsLost : null;
-}
+const computePointsLost = computeNodePointsLost;
 
 function policyStats(args: { policy: FloatArray; move: { x: number; y: number }; boardSize: BoardSize }): { rank: number; prob: number; bestMove: string; bestProb: number } | null {
     const policy = args.policy;
@@ -675,9 +662,11 @@ export interface ParsedSgf {
     truncated?: boolean;
 }
 
-/** Said when a cut-off file is opened anyway; see `truncated` above. */
-export const SGF_TRUNCATED_WARNING =
-    'This file is cut off before the end of the game. The part that could be read was opened.';
+/**
+ * Said when a cut-off file is opened anyway; see `truncated` above. The store
+ * says it in the reader's language (store.sgf.truncated); this is the English.
+ */
+export const SGF_TRUNCATED_WARNING: string = en['store.sgf.truncated'];
 
 
 export const parseSgf = (sgfContent: string): ParsedSgf => {

@@ -144,6 +144,12 @@ function getInputScratch(batch: number): InputScratch {
   return inputScratch;
 }
 
+/**
+ * How a search sends its positions to the network: evaluateBatch, or a stand-in
+ * that joins several searches' positions into one batch (searchGroup.ts).
+ */
+export type EvaluateBatchFn = typeof evaluateBatch;
+
 export async function evaluateBatch(args: {
   model: KataGoModelV8Tf;
   includeOwnership?: boolean;
@@ -680,9 +686,12 @@ export async function evaluateRootEval(args: {
   outputScaleMultiplier: number;
   state: EvalState;
   cache?: NnCache | null;
+  /** Where the views go; evaluateBatch unless the search is one of a group. */
+  evaluate?: EvaluateBatchFn;
 }): Promise<NeuralEval> {
+  const evaluateViews = args.evaluate ?? evaluateBatch;
   const evaluate = (symmetries: number[]): Promise<NeuralEval[]> =>
-    evaluateBatch({
+    evaluateViews({
       model: args.model,
       includeOwnership: args.includeOwnership,
       rules: args.rules,

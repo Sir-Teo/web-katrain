@@ -5,6 +5,7 @@ import {
   FaProjectDiagram,
   FaThLarge,
 } from 'react-icons/fa';
+import { useT } from '../../i18n/useT';
 import { mobileTabId, tabPanelId, type MobileTab } from './mobileTabs';
 
 export type { MobileTab } from './mobileTabs';
@@ -28,6 +29,7 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
   commentBadge,
   hasControlBarAbove,
 }) => {
+  const t = useT();
   const [pointerFocusedTab, setPointerFocusedTab] = React.useState<MobileTab | null>(null);
 
   /**
@@ -63,24 +65,24 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
   const tabs: TabConfig[] = [
     {
       id: 'board',
-      label: 'Board',
+      label: t('mobileTab.board'),
       icon: <FaThLarge size={18} />,
     },
     {
       id: 'tree',
-      label: 'Tree',
+      label: t('mobileTab.tree'),
       icon: <FaProjectDiagram size={18} />,
     },
     {
       id: 'info',
-      label: 'Review',
+      label: t('mobileTab.info'),
       icon: <FaInfoCircle size={18} />,
     },
   ];
 
   tabs.push({
     id: 'library',
-    label: 'Library',
+    label: t('mobileTab.library'),
     icon: <FaBook size={18} />,
   });
 
@@ -92,7 +94,7 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
         'w-full mobile-tabbar transition-colors',
         hasControlBarAbove ? 'bg-transparent' : 'ui-bar border-t border-[var(--ui-border)]'
       ].filter(Boolean).join(' ')}
-      aria-label="Main sections"
+      aria-label={t('mobileTab.sections')}
     >
       {/* The tablist sits inside the nav: on the nav itself the role replaced
           the navigation landmark, so the tab bar was in no landmark at all. */}
@@ -100,7 +102,7 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
         className="grid mobile-tabbar-grid"
         style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
         role="tablist"
-        aria-label="Main sections"
+        aria-label={t('mobileTab.sections')}
         onKeyDown={handleTabListKeyDown}
       >
         {tabs.map((tab) => {
@@ -111,7 +113,7 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
           // count rather than the "9+" the 16px circle has room to print.
           const label = badge == null
             ? tab.label
-            : `${tab.label}, ${badge} ${badge === 1 ? 'note' : 'notes'}`;
+            : t.plural('mobileTab.withNotes', badge, { tab: tab.label, count: badge });
           return (
             <button
               key={tab.id}

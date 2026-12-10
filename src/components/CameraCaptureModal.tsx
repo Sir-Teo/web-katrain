@@ -2,16 +2,23 @@ import React from 'react';
 import { FaCamera, FaTimes } from 'react-icons/fa';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
+import { useT } from '../i18n/useT';
 
 interface CameraCaptureModalProps {
   onCapture: (file: File) => void;
   onClose: () => void;
 }
 
-const CAMERA_ACCESS_ERROR = 'Could not access the camera.';
-const CAMERA_UNAVAILABLE_ERROR = 'Live camera capture is unavailable in this browser.';
-const CAMERA_NOT_READY_ERROR = 'Camera preview is not ready yet.';
-const CAMERA_FRAME_ERROR = 'Could not capture a camera frame.';
+// Held as catalog keys and worded at render, in the reader's language.
+const CAMERA_ACCESS_ERROR = 'camera.error.access';
+const CAMERA_UNAVAILABLE_ERROR = 'camera.error.unavailable';
+const CAMERA_NOT_READY_ERROR = 'camera.error.notReady';
+const CAMERA_FRAME_ERROR = 'camera.error.frame';
+type CameraError =
+  | typeof CAMERA_ACCESS_ERROR
+  | typeof CAMERA_UNAVAILABLE_ERROR
+  | typeof CAMERA_NOT_READY_ERROR
+  | typeof CAMERA_FRAME_ERROR;
 
 const stopCameraStream = (stream: MediaStream | null) => {
   stream?.getTracks().forEach((track) => track.stop());
@@ -23,7 +30,8 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onCaptur
   const videoRef = React.useRef<HTMLVideoElement>(null);
   const streamRef = React.useRef<MediaStream | null>(null);
   const closedRef = React.useRef(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const t = useT();
+  const [error, setError] = React.useState<CameraError | null>(null);
   const [ready, setReady] = React.useState(false);
   const [capturing, setCapturing] = React.useState(false);
 
@@ -127,13 +135,13 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onCaptur
         <div className="ui-bar flex items-center justify-between border-b border-[var(--ui-border)] px-3 py-2">
           <h3 id="camera-capture-title" className="flex items-center gap-2 text-base font-semibold text-[var(--ui-text)]">
             <FaCamera aria-hidden="true" />
-            Camera
+            {t('photo.camera')}
           </h3>
           <button
             type="button"
             className="ui-control grid place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
             onClick={handleClose}
-            aria-label="Close camera"
+            aria-label={t('camera.close')}
           >
             <FaTimes aria-hidden="true" />
           </button>
@@ -146,7 +154,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onCaptur
               role="alert"
               data-camera-capture-error="true"
             >
-              {error}
+              {t(error)}
             </div>
           ) : (
             <video
@@ -168,17 +176,17 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onCaptur
             className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-2 text-sm font-semibold text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
             onClick={handleClose}
           >
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             type="button"
             className="min-h-11 rounded-lg border border-[var(--ui-accent)] bg-[var(--ui-accent)] px-4 py-2 text-sm font-semibold text-[var(--ui-accent-contrast)] disabled:cursor-not-allowed disabled:opacity-50"
             onClick={handleCapture}
             disabled={!canCapture}
-            aria-label="Capture board photo"
+            aria-label={t('camera.capture.label')}
             data-camera-capture-shutter="true"
           >
-            {capturing ? 'Capturing...' : 'Capture'}
+            {capturing ? t('camera.capturing') : t('camera.capture')}
           </button>
         </div>
       </div>

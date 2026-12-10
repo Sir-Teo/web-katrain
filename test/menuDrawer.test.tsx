@@ -1,8 +1,11 @@
-import { readFileSync } from 'node:fs';
+// @vitest-environment happy-dom
+import { cleanup, render } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { MenuDrawer } from '../src/components/layout/MenuDrawer';
 import type { RecentGame } from '../src/utils/recentGames';
+import { applyAppStylesheets } from './helpers/happyDomStylesheets';
+import { resetViewport, setViewport } from './helpers/viewport';
 
 const recentFile: RecentGame = {
   id: 'recent-1',
@@ -40,6 +43,14 @@ const baseProps = {
   onKeyboardHelp: () => undefined,
   onAbout: () => undefined,
 };
+
+let removeStyles: (() => void) | null = null;
+afterEach(() => {
+  cleanup();
+  removeStyles?.();
+  removeStyles = null;
+  resetViewport();
+});
 
 describe('MenuDrawer', () => {
   it('shows move count and size for recent games', () => {
@@ -179,28 +190,72 @@ describe('MenuDrawer', () => {
     expect(html).toContain('grid-cols-2');
   });
 
-  it('keeps every drawer action on one line at phone width', () => {
-    const css = readFileSync('src/index.css', 'utf8');
+  /** The drawer at a size, under the app's stylesheet: each action grid and its buttons. */
+  const drawerGrids = (width: number, height: number, study: Partial<Parameters<typeof MenuDrawer>[0]> = {}) => {
+    setViewport(width, height);
+    removeStyles = applyAppStylesheets();
+    render(<MenuDrawer {...baseProps} onPractice={() => undefined} {...study} />);
+    return [...document.querySelectorAll<HTMLElement>('[data-menu-action-grid]')].map((grid) => ({
+      name: grid.dataset.menuActionGrid!,
+      style: getComputedStyle(grid),
+      buttons: [...grid.children].filter((child): child is HTMLButtonElement => child.tagName === 'BUTTON'),
+    }));
+  };
 
+  it('keeps every drawer action on one line at phone width', () => {
     // Seven of the nineteen two-per-row actions wrapped at 390px, and a
     // wrapped cell stretches its whole grid row, so the drawer came out ragged
     // and tall enough to push About below the fold.
-    expect(css).toMatch(
-      /\[data-menu-action-grid\] > button \{[^}]*padding-inline: 0\.5rem !important;[\s\S]*?font-size: 0\.8125rem;/
-    );
-    expect(css).toMatch(/\[data-menu-action-grid\] > button > span \{[^}]*gap: 0\.375rem !important;/);
+    const grids = drawerGrids(390, 844);
+    expect(grids.map((grid) => grid.name)).toEqual(['game', 'edit', 'study', 'settings']);
+    for (const { buttons } of grids) {
+      for (const button of buttons) {
+        const style = getComputedStyle(button);
+        expect([style.paddingInline, style.fontSize], button.textContent ?? '').toEqual(['0.5rem', '13px']);
+        const label = button.querySelector(':scope > span');
+        if (label) expect(getComputedStyle(label).gap).toBe('0.375rem');
+      }
+    }
   });
 
   it('balances incomplete action rows instead of rendering ghost cells', () => {
-    const css = readFileSync('src/index.css', 'utf8');
-
     // Lines are gaps over a border-coloured backdrop, so no count of children
     // decides where a border goes, and a lone last action spans its row.
-    expect(css).toMatch(/\[data-menu-action-grid\] \{\s*gap: 1px;\s*background: var\(--ui-border\) !important;/);
-    expect(css).toMatch(/\[data-menu-action-grid\] > button:last-child:nth-child\(odd\) \{\s*grid-column: 1 \/ -1;/);
-    expect(css).toContain("> button:last-child:nth-child(3n + 2) {\n      grid-column: span 2;");
-    expect(css).not.toMatch(/\[data-menu-action-grid\] > button:nth-child\(odd\) \{\s*border-right/);
-    expect(css).toMatch(/\[data-menu-action-grid='edit'\],[\s\S]{0,120}\[data-menu-action-grid='settings'\] \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\) !important;/);
+    const border = () => getComputedStyle(document.documentElement).getPropertyValue('--ui-border').trim();
+    const lastSpan = (buttons: HTMLButtonElement[]) => getComputedStyle(buttons[buttons.length - 1]!).gridColumn;
+
+    const phone = drawerGrids(390, 844);
+    for (const { name, style, buttons } of phone) {
+      expect([style.gap, style.backgroundColor], name).toEqual(['1px', border()]);
+      for (const button of buttons) expect(['', '0px']).toContain(getComputedStyle(button).borderRightWidth);
+      expect(lastSpan(buttons), `${name}: ${buttons.length} actions in two columns`)
+        .toBe(buttons.length % 2 === 1 ? '1 / -1' : '');
+    }
+    cleanup();
+    removeStyles?.();
+
+    // Three columns suit the game and study groups on a wider screen; Edit and
+    // Settings stay two equal columns. The study group grows with what the
+    // shell offers, so each way a last row can fall short is reached.
+    const spans: string[] = [];
+    const noop = () => undefined;
+    for (const study of [{}, { onLessons: noop }, { onLessons: noop, onGuessMove: noop }]) {
+      const tablet = drawerGrids(700, 1000, study);
+      for (const { name, style, buttons } of tablet) {
+        const columns = name === 'edit' || name === 'settings' ? 2 : 3;
+        expect(style.gridTemplateColumns, name).toBe(`repeat(${columns}, minmax(0, 1fr))`);
+        const left = buttons.length % columns;
+        const expected = columns === 2
+          ? (left === 1 ? '1 / -1' : '')
+          : left === 1 ? '1 / -1' : left === 2 ? 'span 2' : 'auto';
+        expect(lastSpan(buttons), `${name}: ${buttons.length} actions in ${columns} columns`).toBe(expected);
+        if (columns === 3) spans.push(expected);
+      }
+      cleanup();
+      removeStyles?.();
+      removeStyles = null;
+    }
+    expect(new Set(spans)).toEqual(new Set(['auto', '1 / -1', 'span 2']));
   });
 
   it('shows how many practice cards are due on the Practice action', () => {

@@ -23,5 +23,3 @@ export const getPlayerUndoSteps = (state: {
   const human: Player = aiColor === 'black' ? 'white' : 'black';
   return currentNode.parent.move?.player === human ? 2 : 0;
 };
-
-export const NOTHING_TO_TAKE_BACK_MESSAGE = 'Nothing of yours to take back yet: the AI played the first move.';

@@ -1,4 +1,5 @@
-import type { Player } from '../types';
+import type { AppLocaleId, Player } from '../types';
+import { joinSentences, translate, translatePlural } from '../i18n/translate';
 import type { MoveTime } from './moveTimes';
 
 /**
@@ -100,15 +101,21 @@ export function summarizePlayerTime(args: {
  * does not support one. Saying nothing beats saying something shapeless about
  * three measured moves.
  */
-export function describeTimePressure(insight: PlayerTimeInsight): string | null {
+export function describeTimePressure(insight: PlayerTimeInsight, locale: AppLocaleId = 'en'): string | null {
   if (insight.measuredMoves < 10) return null;
   const rushed = insight.rushedMistakes.length;
   if (rushed === 0) return null;
   const worst = insight.rushedMistakes[0]!;
-  const plural = rushed === 1 ? 'mistake was' : 'mistakes were';
-  return (
-    `${rushed} ${plural} played in under ${Math.round(insight.medianSeconds * RUSHED_FRACTION)}s, ` +
-    `well below this player's ${Math.round(insight.medianSeconds)}s typical move. ` +
-    `The costliest was move ${worst.moveNumber}, ${worst.pointsLost.toFixed(1)} points in ${Math.round(worst.seconds)}s.`
-  );
+  return joinSentences(locale, [
+    translatePlural(locale, 'report.timePressure.rushed', rushed, {
+      count: rushed,
+      limit: Math.round(insight.medianSeconds * RUSHED_FRACTION),
+      typical: Math.round(insight.medianSeconds),
+    }),
+    translate(locale, 'report.timePressure.costliest', {
+      move: worst.moveNumber,
+      points: worst.pointsLost.toFixed(1),
+      seconds: Math.round(worst.seconds),
+    }),
+  ]);
 }

@@ -1,11 +1,20 @@
-import { readFileSync } from 'node:fs';
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CommandPaletteModal } from '../src/components/CommandPaletteModal';
+import { appStylesheet, DESKTOP, lengthPx, PHONE } from './helpers/appStylesheet';
+
+const sheet = await appStylesheet();
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 describe('CommandPaletteModal', () => {
   it('prioritizes command names on narrow screens without losing shortcut context', () => {
-    const html = renderToStaticMarkup(
+    render(
       <CommandPaletteModal
         onClose={() => undefined}
         commands={[{
@@ -17,16 +26,19 @@ describe('CommandPaletteModal', () => {
         }]}
       />,
     );
-    const css = readFileSync('src/index.css', 'utf8');
+    const option = screen.getByRole('option', { name: 'Save copy to library, File, Ctrl+Shift+S' });
+    const chip = option.querySelector('kbd')!;
 
-    expect(html).toContain('aria-label="Save copy to library, File, Ctrl+Shift+S"');
-    expect(html).toContain('command-palette-shortcut');
-    expect(html).toContain('aria-hidden="true"');
-    expect(css).toMatch(/@media \(max-width: 360px\)[\s\S]*\.command-palette-shortcut[\s\S]*display: none/);
+    // The chip is read as part of the option's name, not twice.
+    expect(chip.getAttribute('aria-hidden')).toBe('true');
+    expect(chip.textContent).toBe('Ctrl+Shift+S');
+    // On a phone, which has no keyboard to press it on, the chip goes.
+    expect(sheet.value(chip, 'display', DESKTOP)).not.toBe('none');
+    expect(sheet.value(chip, 'display', PHONE)).toBe('none');
   });
 
   it('sets each command on one line so a screenful holds more of them', () => {
-    const html = renderToStaticMarkup(
+    render(
       <CommandPaletteModal
         onClose={() => undefined}
         commands={[
@@ -35,57 +47,87 @@ describe('CommandPaletteModal', () => {
         ]}
       />,
     );
-    const css = readFileSync('src/index.css', 'utf8');
 
     // The category used to sit on a second line under the label, which halved
     // how many commands fit. Beside the shortcut chip it costs no height, and
     // the chip's slot keeps its width so the categories stay in one column
     // whether or not a command has a shortcut.
-    expect(html).toContain('command-palette-category');
-    expect(html.match(/command-palette-shortcut-slot/g) ?? []).toHaveLength(2);
-    expect(html).not.toContain('mt-0.5 block truncate text-xs ui-text-faint');
-    expect(css).toMatch(/\.command-palette-shortcut-slot \{[^}]*min-width: 7rem;/);
-    // Neither reading survives on the shell with no keyboard, where the label
-    // is the whole row; both hide on the same rule the chip already used.
-    expect(css).toMatch(
-      /\.command-palette-shortcut,\s*\.command-palette-shortcut-slot,\s*\.command-palette-category,/,
-    );
+    for (const option of screen.getAllByRole('option')) {
+      const category = option.querySelector('.command-palette-category')!;
+      const slot = option.querySelector('.command-palette-shortcut-slot')!;
+      expect(category.parentElement).toBe(option);
+      expect(category.textContent).toBe('File');
+      expect(slot.parentElement).toBe(option);
+      expect(lengthPx(sheet, slot, 'min-width', DESKTOP)).toBe(112);
+      expect(sheet.value(option, 'display', DESKTOP)).toBe('flex');
+      // Neither reading survives on the shell with no keyboard, where the
+      // label is the whole row.
+      expect(sheet.value(slot, 'display', PHONE)).toBe('none');
+      expect(sheet.value(category, 'display', PHONE)).toBe('none');
+    }
   });
 
   it('does not let a stationary launch pointer replace the initial selection', () => {
-    const source = readFileSync('src/components/CommandPaletteModal.tsx', 'utf8');
+    render(
+      <CommandPaletteModal
+        onClose={() => undefined}
+        commands={[
+          { id: 'first', label: 'First command', category: 'File', run: () => undefined },
+          { id: 'second', label: 'Second command', category: 'File', run: () => undefined },
+        ]}
+      />,
+    );
+    const selected = () => screen.getAllByRole('option').find((option) => option.getAttribute('aria-selected') === 'true')!;
+    const second = screen.getByRole('option', { name: /^Second command/ });
+    expect(selected().textContent).toContain('First command');
 
-    expect(source).not.toContain('onMouseEnter={() => setActiveIndex(index)}');
-    expect(source).toContain('onPointerMove={(event) => {');
-    expect(source).toContain("event.pointerType !== 'touch'");
+    // Opening the palette can put its list under a pointer that has not
+    // moved; entering it is not a choice.
+    fireEvent.mouseEnter(second);
+    fireEvent.mouseOver(second);
+    expect(selected().textContent).toContain('First command');
+    // A touch is not a hover either.
+    fireEvent.pointerMove(second, { pointerType: 'touch' });
+    expect(selected().textContent).toContain('First command');
+    // Moving the mouse over it is.
+    fireEvent.pointerMove(second, { pointerType: 'mouse' });
+    expect(selected()).toBe(second);
   });
 
   it('uses one explicit clear action instead of a duplicate native search control', () => {
-    const css = readFileSync('src/index.css', 'utf8');
+    render(<CommandPaletteModal onClose={() => undefined} commands={[{ id: 'x', label: 'Open settings', category: 'Settings', run: () => undefined }]} />);
+    const search = screen.getByRole('combobox', { name: 'Search commands' }) as HTMLInputElement;
 
-    expect(css).toMatch(/\[data-command-palette-search='true'\]::-webkit-search-cancel-button\s*\{[^}]*display: none/);
+    expect(sheet.value(search, 'display', { ...DESKTOP, pseudo: '::-webkit-search-cancel-button' })).toBe('none');
+    expect(screen.queryByRole('button', { name: 'Clear command search' })).toBeNull();
+    fireEvent.change(search, { target: { value: 'set' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear command search' }));
+    expect(search.value).toBe('');
+    expect(document.activeElement).toBe(search);
   });
 
   it('explains and blocks commands that are unavailable in the current position', () => {
-    const source = readFileSync('src/components/CommandPaletteModal.tsx', 'utf8');
-    const html = renderToStaticMarkup(
+    const run = vi.fn();
+    render(
       <CommandPaletteModal
         onClose={() => undefined}
         commands={[{
           id: 'previous-move',
           label: 'Previous move',
           category: 'Navigation',
-          run: () => undefined,
+          run,
           disabledReason: 'No previous move',
         }]}
       />,
     );
+    const option = screen.getByRole('option', { name: /^Previous move, Unavailable: No previous move/ }) as HTMLButtonElement;
 
-    expect(html).toContain('disabled=""');
-    expect(html).toContain('title="No previous move"');
-    expect(html).toContain('Unavailable: No previous move');
-    expect(html).toContain('>No previous move</span>');
-    expect(source).toContain('if (command.disabledReason) return;');
+    expect(option.disabled).toBe(true);
+    expect(option.title).toBe('No previous move');
+    expect(option.textContent).toContain('No previous move');
+    fireEvent.click(option);
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' });
+    expect(run).not.toHaveBeenCalled();
   });
 
   it('places unavailable commands after actionable commands until search narrows the list', () => {

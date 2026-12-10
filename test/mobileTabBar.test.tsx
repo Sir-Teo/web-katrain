@@ -1,28 +1,92 @@
-import { readFileSync } from 'node:fs';
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MobileTabBar } from '../src/components/layout/MobileTabBar';
+import { applyAppStylesheets } from './helpers/happyDomStylesheets';
+import { renderLayout, resetViewport, setViewport } from './helpers/layoutDom';
+import { declaredValue } from './helpers/stylesheetRules';
 
 describe('MobileTabBar', () => {
-  it('suppresses pointer focus residue without removing keyboard focus styling', () => {
-    const html = renderToStaticMarkup(
-      <MobileTabBar activeTab="board" onTabChange={() => undefined} />,
-    );
-    const source = readFileSync('src/components/layout/MobileTabBar.tsx', 'utf8');
-    const layout = readFileSync('src/components/Layout.tsx', 'utf8');
-    const css = readFileSync('src/index.css', 'utf8');
-
-    expect(html).toContain('role="tablist"');
-    expect(html).toContain('aria-selected="true"');
-    expect(html).toContain('data-mobile-tab-focus-origin="keyboard"');
-    expect(source).toContain('onPointerDown={() => setPointerFocusedTab(tab.id)}');
-    expect(source).toContain("setPointerFocusedTab(event.detail === 0 ? null : tab.id)");
-    expect(source).toContain("pointerFocusedTab === tab.id ? 'mobile-tab-pointer-focus' : ''");
-    expect(layout).toContain('fixed bottom-0 left-0 right-0 z-[44]');
-    expect(css).toMatch(/\.mobile-tabbar \{[\s\S]*position: relative;[\s\S]*isolation: isolate;[\s\S]*z-index: 1;/);
-    expect(css).toMatch(/\.mobile-tab-pointer-focus:focus-visible\s*\{[^}]*outline: none;/);
-    expect(css).toMatch(/button:focus-visible,[\s\S]*outline: 2px solid var\(--ui-accent\)/);
+  afterEach(() => {
+    cleanup();
+    resetViewport();
   });
+
+  it('marks a tab focused by a pointer, and only that, so its focus ring can stand down', () => {
+    // A tapped tab keeps focus, and :focus-visible can still match it on some
+    // browsers; the class lets the stylesheet drop the ring for a tap while a
+    // keyboard user keeps it.
+    const onTabChange = vi.fn();
+    const { container } = render(<MobileTabBar activeTab="board" onTabChange={onTabChange} />);
+    const tab = (label: string) => container.querySelector<HTMLButtonElement>(`[role="tab"][aria-label="${label}"]`)!;
+    const origin = (label: string) => ({
+      marked: tab(label).classList.contains('mobile-tab-pointer-focus'),
+      origin: tab(label).dataset.mobileTabFocusOrigin,
+    });
+
+    expect(container.querySelector('[role="tablist"]')).not.toBeNull();
+    expect(tab('Board').getAttribute('aria-selected')).toBe('true');
+    expect(origin('Tree')).toEqual({ marked: false, origin: 'keyboard' });
+
+    fireEvent.pointerDown(tab('Tree'));
+    expect(origin('Tree')).toEqual({ marked: true, origin: 'pointer' });
+    fireEvent.click(tab('Tree'), { detail: 1 });
+    expect(onTabChange).toHaveBeenLastCalledWith('tree');
+    expect(origin('Tree')).toEqual({ marked: true, origin: 'pointer' });
+    expect(origin('Board').marked).toBe(false);
+
+    // A keyboard activation (a click with no pointer behind it) or a key press
+    // hands the ring back.
+    fireEvent.click(tab('Tree'), { detail: 0 });
+    expect(origin('Tree')).toEqual({ marked: false, origin: 'keyboard' });
+    fireEvent.pointerDown(tab('Review'));
+    fireEvent.keyDown(tab('Review'), { key: 'Tab' });
+    expect(origin('Review').marked).toBe(false);
+    fireEvent.pointerDown(tab('Library'));
+    fireEvent.pointerCancel(tab('Library'));
+    expect(origin('Library').marked).toBe(false);
+    fireEvent.pointerDown(tab('Library'));
+    fireEvent.blur(tab('Library'));
+    expect(origin('Library').marked).toBe(false);
+  });
+
+  it('stylesheet rule: a pointer-focused tab drops the focus ring other buttons keep', () => {
+    // happy-dom does not match :focus-visible, so these are read as declared.
+    expect(declaredValue('.mobile-tab-pointer-focus:focus-visible', 'outline')).toBe('none');
+    expect(declaredValue('.mobile-tab-pointer-focus:focus', 'outline')).toBe('none');
+    expect(declaredValue('button:focus-visible', 'outline')).toBe('2px solid var(--ui-accent)');
+  });
+
+  it('stacks the tab bar as its own layer, fixed above the panels it switches between', async () => {
+    setViewport(390, 844);
+    const removeStylesheets = applyAppStylesheets();
+    try {
+      const { container } = await renderLayout();
+      const nav = container.querySelector<HTMLElement>('nav.mobile-tabbar')!;
+      const style = getComputedStyle(nav);
+      expect([style.position, style.isolation, style.zIndex]).toEqual(['relative', 'isolate', '1']);
+
+      // The dock holding it is pinned to the bottom edge, over the Library and
+      // tab panels (z-40) and under the dialogs (z-50).
+      const dock = nav.closest('.fixed')!;
+      expect(['bottom-0', 'left-0', 'right-0'].every((name) => dock.classList.contains(name))).toBe(true);
+      const layer = (element: Element) => Number(/^z-\[?(\d+)\]?$/.exec([...element.classList].find((name) => /^z-\[?\d+\]?$/.test(name)) ?? '')?.[1]);
+      await act(async () => {
+        fireEvent.click(container.querySelector('[role="tab"][aria-label="Library"]')!);
+      });
+      const library = await waitFor(() => {
+        const found = container.querySelector('.library-panel');
+        if (!found) throw new Error('the library has not opened');
+        return found;
+      });
+      expect(layer(dock)).toBeGreaterThan(layer(library));
+      expect(layer(dock)).toBeLessThan(50);
+      expect(library.contains(nav)).toBe(false);
+    } finally {
+      removeStylesheets();
+    }
+  }, 30_000);
 
   // The badge is the only place the app says a game carries notes. An
   // aria-label replaces the button's whole subtree, so while the label read

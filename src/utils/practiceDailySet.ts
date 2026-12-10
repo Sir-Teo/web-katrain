@@ -1,7 +1,9 @@
 import { readLocalStorage, writeLocalStorage } from './storage';
 import { isPracticeDue, selectPracticeSession } from './practiceScheduler';
-import { PUZZLE_TAG_LABELS, PUZZLE_TAGS, isPuzzleTag } from './puzzleTags';
+import { PUZZLE_TAGS, isPuzzleTag, puzzleTagLabel } from './puzzleTags';
 import type { PracticeCard } from './practiceCards';
+import { translate, type PlainMessageKey } from '../i18n/translate';
+import type { AppLocaleId } from '../types';
 
 /**
  * Steering Practice's daily set: how many cards, on which topic, from which
@@ -24,10 +26,10 @@ export const DEFAULT_PRACTICE_SET: PracticeSetFilter = { tag: null, gameId: null
 export const PRACTICE_SET_KEY = 'web-katrain:practice-set:v1';
 
 /** Where a card came from, as the topic list names it. */
-const ORIGIN_TOPICS: Record<string, string> = {
-  'own-game': 'From your games',
-  drill: 'Missed in drills',
-  remembered: 'Remembered',
+const ORIGIN_TOPICS: Record<string, PlainMessageKey> = {
+  'own-game': 'practice.topic.own-game',
+  drill: 'practice.topic.drill',
+  remembered: 'practice.topic.remembered',
 };
 
 const validSize = (value: unknown): number =>
@@ -103,7 +105,7 @@ export interface PracticeSetOptions {
 }
 
 /** The topics and games there are cards for, with how many each. */
-export function practiceSetOptions(cards: readonly SetCard[]): PracticeSetOptions {
+export function practiceSetOptions(cards: readonly SetCard[], locale: AppLocaleId = 'en'): PracticeSetOptions {
   const counts = new Map<string, number>();
   const games = new Map<string, { title: string; count: number; latest: number }>();
   for (const card of cards) {
@@ -120,13 +122,13 @@ export function practiceSetOptions(cards: readonly SetCard[]): PracticeSetOption
     }
   }
   const topics: PracticeSetOptions['topics'] = [];
-  for (const [tag, label] of Object.entries(ORIGIN_TOPICS)) {
+  for (const [tag, key] of Object.entries(ORIGIN_TOPICS)) {
     const count = counts.get(tag) ?? 0;
-    if (count > 0) topics.push({ tag, label, count });
+    if (count > 0) topics.push({ tag, label: translate(locale, key), count });
   }
   for (const tag of PUZZLE_TAGS) {
     const count = counts.get(tag) ?? 0;
-    if (count > 0) topics.push({ tag, label: PUZZLE_TAG_LABELS[tag], count });
+    if (count > 0) topics.push({ tag, label: puzzleTagLabel(tag, locale), count });
   }
   return {
     topics,
@@ -136,11 +138,19 @@ export function practiceSetOptions(cards: readonly SetCard[]): PracticeSetOption
   };
 }
 
-/** "Ko, 10 cards", "Game: Ann vs Bob", for the set's summary line. */
-export function describePracticeSet(filter: PracticeSetFilter, options: PracticeSetOptions): string {
-  const parts: string[] = [];
-  if (filter.gameId) parts.push(`Game: ${options.games.find((game) => game.gameId === filter.gameId)?.title ?? 'one game'}`);
-  if (filter.tag) parts.push(options.topics.find((topic) => topic.tag === filter.tag)?.label ?? filter.tag);
-  if (parts.length === 0) parts.push('Everything due');
-  return `${parts.join(', ')}, up to ${filter.size} cards`;
+/**
+ * "Ko, up to 10 cards", "Game: Ann vs Bob, up to 5 cards", for the set's
+ * summary line. The topic is named from `options`, so build them in the same
+ * locale.
+ */
+export function describePracticeSet(filter: PracticeSetFilter, options: PracticeSetOptions, locale: AppLocaleId = 'en'): string {
+  const size = filter.size;
+  const game = filter.gameId
+    ? options.games.find((item) => item.gameId === filter.gameId)?.title ?? translate(locale, 'practice.set.oneGame')
+    : null;
+  const topic = filter.tag ? options.topics.find((item) => item.tag === filter.tag)?.label ?? filter.tag : null;
+  if (game !== null && topic !== null) return translate(locale, 'practice.set.summary.gameTopic', { game, topic, size });
+  if (game !== null) return translate(locale, 'practice.set.summary.game', { game, size });
+  if (topic !== null) return translate(locale, 'practice.set.summary.topic', { topic, size });
+  return translate(locale, 'practice.set.summary.all', { size });
 }

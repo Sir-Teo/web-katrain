@@ -133,7 +133,9 @@ describe('SGF export trainer options', () => {
     const store = useGameStore.getState();
     store.resetGame();
 
-    store.playMove(0, 0); // B
+    // Not a move the engine suggested: its own first choice loses nothing,
+    // and a move with nothing to say about it gets no marks.
+    store.playMove(2, 2); // B
     const root = useGameStore.getState().rootNode;
     const n1 = root.children[0]!;
 

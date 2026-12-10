@@ -2,7 +2,7 @@ import type { AppLocaleId, CandidateMove, FloatArray, GameNode, Player } from '.
 import { translate, translatePlural } from '../i18n/translate';
 import { isReportReadyAnalysis } from './analysisCoverage';
 import { getCurrentLineNodes, type ActiveBranchMap } from './branchNavigation';
-import { DEFAULT_EVAL_THRESHOLDS, getEvaluationClass } from './nodeAnalysis';
+import { DEFAULT_EVAL_THRESHOLDS, computeNodeScoreLoss, getEvaluationClass } from './nodeAnalysis';
 import { formatGtpMove } from '../lib/gtp';
 import { labelMoves, type MoveLabel } from './moveLabels';
 
@@ -142,11 +142,7 @@ function computePointsLostStrict(node: GameNode): number | null {
   const parent = node.parent;
   if (!move || !parent) return null;
   if (!hasReportCandidateMoves(parent) || !hasReportPositionAnalysis(node)) return null;
-  const parentScore = parent.analysis?.rootScoreLead;
-  const childScore = node.analysis?.rootScoreLead;
-  if (typeof parentScore !== 'number' || typeof childScore !== 'number') return null;
-  const sign = move.player === 'black' ? 1 : -1;
-  return sign * (parentScore - childScore);
+  return computeNodeScoreLoss(node);
 }
 
 function hasReportPositionAnalysis(node: GameNode): boolean {

@@ -1,6 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { act, cleanup, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useGameStore } from '../src/store/gameStore';
+import { parseSgf } from '../src/utils/sgf';
+import { freshTab, renderApp } from './helpers/renderApp';
 import { APP_NAME, buildDocumentTitle, gameSubject } from '../src/utils/documentTitle';
+
+vi.mock('../src/engine/katago/client', async (importOriginal) =>
+  (await import('./helpers/idleEngine')).withIdleEngine(await importOriginal<object>()));
 
 describe('the tab says which game it holds', () => {
   it('falls back to the app name on an untouched board', () => {
@@ -57,16 +64,27 @@ describe('the tab says which game it holds', () => {
 });
 
 describe('the app keeps the tab in step', () => {
-  const layout = readFileSync('src/components/Layout.tsx', 'utf8');
+  // A game one test leaves behind would be restored into the next.
+  beforeEach(freshTab);
+  afterEach(cleanup);
 
-  it('retitles on the file, the players and the dirty flag', () => {
-    expect(layout).toContain("import { buildDocumentTitle, gameSubject } from '../utils/documentTitle';");
-    expect(layout).toContain('document.title = buildDocumentTitle({');
-    expect(layout).toContain(
-      '  }, [currentGameDirty, titleBlackName, titleFileName, titleWhiteName]);'
-    );
-    // getRootProp is rebuilt every render; depending on it would re-run this
-    // effect on all of them.
-    expect(layout).toContain('  const titleBlackName = getRootProp(\'PB\');');
+  it('retitles on the players, the file and the dirty flag', async () => {
+    act(() => useGameStore.getState().loadGame(parseSgf('(;GM[1]SZ[9]PB[Shusaku]PW[Gennan])')));
+    await renderApp();
+    expect(document.title).toBe('Shusaku vs Gennan — Web KaTrain');
+
+    // An edit makes the game unsaved, which the tab shows the way an editor does.
+    act(() => useGameStore.getState().playMove(2, 2));
+    await waitFor(() => expect(document.title).toBe('• Shusaku vs Gennan — Web KaTrain'));
+
+    // A player renamed in the game info follows into the tab.
+    act(() => useGameStore.getState().setRootProperty('PW', 'Inoue Gennan'));
+    await waitFor(() => expect(document.title).toBe('• Shusaku vs Inoue Gennan — Web KaTrain'));
+  });
+
+  it('goes back to the app name for an untouched board', async () => {
+    act(() => useGameStore.getState().loadGame(parseSgf('(;GM[1]SZ[9])')));
+    await renderApp();
+    expect(document.title).toBe(APP_NAME);
   });
 });

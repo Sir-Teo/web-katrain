@@ -61,7 +61,12 @@ function buildAnalyzedPassGame(boardSize: 9 | 13 | 19, moves: number): void {
       rootScoreLead: scoreLead,
       rootWinRate: 0.5,
       boardSize,
-      moves: [{ x: -1, y: -1, winRate: 0.5, scoreLead, visits: 100, pointsLost: 0, order: 0, prior: 1.0 }],
+      // The engine prefers a board point, so each pass is a real loss: the
+      // engine's own first choice loses nothing however the score moves.
+      moves: [
+        { x: 0, y: 0, winRate: 0.5, scoreLead, visits: 100, pointsLost: 0, order: 0, prior: 0.9 },
+        { x: -1, y: -1, winRate: 0.5, scoreLead: nextScoreLead, visits: 10, pointsLost: loss, order: 1, prior: 0.1 },
+      ],
     });
     state.passTurn();
     useGameStore.getState().currentNode.analysis = analysis({
@@ -225,14 +230,17 @@ describe('computeGameReport', () => {
     expect(report.stats.white.policyAccuracy).toBe(100);
     expect(report.stats.black.policyDistribution).toMatchObject({ aiMove: 1, total: 1 });
     expect(report.stats.white.policyDistribution).toMatchObject({ aiMove: 1, total: 1 });
-    expect(report.stats.black.totalPtSwing).toBe(-5);
-    expect(report.stats.black.meanPtSwing).toBe(-5);
+    // Black played the engine's first choice and the score still fell five
+    // points across it: the positions were searched apart, so that dip is the
+    // search's, not the move's. The engine's own move loses nothing.
+    expect(report.stats.black.totalPtSwing).toBe(0);
+    expect(report.stats.black.meanPtSwing).toBe(0);
     expect(report.stats.white.totalPtSwing).toBe(1);
     expect(report.stats.white.meanPtSwing).toBe(1);
 
-    // Black points lost: 0 - (-5) = 5 -> bucket for ≥ 3 and < 6.
+    // Black's score fell 5 across the engine's top move: no loss -> bucket < 0.5.
     // White points lost: -(( -5 ) - ( -6 )) = -1 -> clamped to 0 -> bucket < 0.5.
-    expect(report.histogram[2]!.black).toBe(1);
+    expect(report.histogram[5]!.black).toBe(1);
     expect(report.histogram[5]!.white).toBe(1);
     expect(report.moveEntries.find((entry) => entry.moveNumber === 1)?.topCandidate).toMatchObject({
       x: 0,

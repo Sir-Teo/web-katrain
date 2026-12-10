@@ -1,10 +1,21 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useGameStore } from '../src/store/gameStore';
 import {
   boardKeyboardCursorHandlesKey,
   getInitialBoardKeyboardCursor,
   moveBoardKeyboardCursor,
 } from '../src/utils/boardKeyboardNavigation';
+import { appStylesheet, DESKTOP } from './helpers/appStylesheet';
+import { recordCanvas, renderBoard, stubLayout } from './helpers/renderBoard';
+
+vi.mock('../src/engine/katago/client', async (importOriginal) =>
+  (await import('./helpers/idleEngine')).withIdleEngine(await importOriginal<object>()));
+
+const s = () => useGameStore.getState();
+// Built once, outside any test's time limit: it runs Tailwind over src/.
+const sheet = await appStylesheet();
 
 describe('board keyboard navigation', () => {
   it('starts at the board center when there is no valid cursor', () => {
@@ -19,14 +30,6 @@ describe('board keyboard navigation', () => {
     expect(moveBoardKeyboardCursor(null, 9, 0, -1)).toEqual({ x: 4, y: 3 });
   });
 
-  it('keeps keyboard-only board feedback separate from pointer focus', () => {
-    const goBoardSource = readFileSync(new URL('../src/components/GoBoard.tsx', import.meta.url), 'utf8');
-
-    expect(goBoardSource).toContain('const boardPointerFocusRef = useRef(false);');
-    expect(goBoardSource).toContain('data-board-input-mode={isKeyboardCursorActive');
-    expect(goBoardSource).toContain('data-board-keyboard-cursor="true"');
-    expect(goBoardSource).not.toContain('focus-visible:outline');
-  });
   it('leaves the arrow keys to the app when the board was only clicked', () => {
     /**
      * The board is focusable, so a click focuses it -- and it was claiming
@@ -61,22 +64,111 @@ describe('board keyboard navigation', () => {
       expect(boardKeyboardCursorHandlesKey(key, { active: true, pointerFocused: false }), key).toBe(false);
     }
   });
+});
 
-  it('reads how the board was focused before anything clears it', () => {
-    const source = readFileSync(new URL('../src/components/GoBoard.tsx', import.meta.url), 'utf8');
-    const start = source.indexOf('const handleBoardKeyDown');
-    const handler = source.slice(start, source.indexOf('const handleTouchStart', start));
-    expect(start).toBeGreaterThan(-1);
+describe('the rendered board and its keyboard cursor', () => {
+  beforeEach(() => {
+    stubLayout();
+    recordCanvas();
+    s().startNewGame({ komi: 6.5, rules: 'japanese', boardSize: 9, handicap: 0 });
+    if (s().isEditMode) s().toggleEditMode();
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
 
-    // The bug was ordering, not the rule: the handler reset the ref on its
-    // first line, so by the time the arrow branch ran, a clicked board looked
-    // exactly like a tabbed one.
-    const read = handler.indexOf('const pointerFocused = boardPointerFocusRef.current;');
-    const cleared = handler.indexOf('boardPointerFocusRef.current = false;');
-    expect(read, 'the handler no longer records how the board was focused').toBeGreaterThan(-1);
-    expect(read).toBeLessThan(cleared);
-    // And it may only be cleared on a key the board actually took.
-    expect(handler.slice(0, cleared)).toContain('if (!cursorOwnsKey) return;');
+  type Board = ReturnType<typeof renderBoard>;
+  const cursorMarker = (board: Board) => board.container.querySelector('[data-board-keyboard-cursor]');
+  const inputMode = (board: Board) => board.surface.getAttribute('data-board-input-mode');
+
+  /** A press of the mouse on a point, which focuses the board as a browser does. */
+  const click = (board: Board) => {
+    fireEvent.pointerDown(board.surface, { ...board.at(4, 4), button: 0, pointerType: 'mouse' });
+    act(() => board.surface.focus());
+  };
+  const tabTo = (board: Board) => act(() => board.surface.focus());
+
+  /**
+   * A key pressed on the board, and who got it: `app` when it went on to
+   * `window` uncancelled -- where the app's own shortcuts listen -- and
+   * `board` when the board cancelled it and kept it to itself.
+   */
+  const press = (board: Board, key: string): 'app' | 'board' | 'neither' => {
+    let reachedWindow = false;
+    const listen = () => {
+      reachedWindow = true;
+    };
+    window.addEventListener('keydown', listen);
+    try {
+      const notCancelled = fireEvent.keyDown(board.surface, { key });
+      if (notCancelled && reachedWindow) return 'app';
+      if (!notCancelled && !reachedWindow) return 'board';
+      return 'neither';
+    } finally {
+      window.removeEventListener('keydown', listen);
+    }
+  };
+
+  it('draws the keyboard cursor and ring for a keyboard user, and neither for a click', () => {
+    const board = renderBoard();
+
+    tabTo(board);
+    expect(inputMode(board)).toBe('keyboard');
+    expect(cursorMarker(board)).not.toBeNull();
+    // happy-dom cannot split `2px solid var(--ui-accent)` into its parts;
+    // the colour and the offset it can.
+    expect(board.surface.style.outlineColor).toBe('var(--ui-accent)');
+    expect(board.surface.style.outlineOffset).toBe('2px');
+
+    act(() => board.surface.blur());
+    click(board);
+    expect(inputMode(board)).toBe('pointer');
+    expect(cursorMarker(board)).toBeNull();
+    expect(board.surface.style.outlineStyle).toBe('none');
+    expect(board.surface.style.outlineOffset).toBe('');
+
+    // The ring is the board's own, drawn for the keyboard cursor: nothing in
+    // the stylesheet outlines the board for being focused, which would ring
+    // it after a click as well.
+    const focused = { ...DESKTOP, states: [':focus-visible', ':focus'] };
+    for (const property of ['outline', 'outline-style', 'outline-width']) {
+      expect(sheet.explain(board.surface, property, focused), property).toEqual([]);
+    }
+  });
+
+  it('takes the arrows and Enter from the first press when the board was tabbed to', () => {
+    const board = renderBoard();
+    tabTo(board);
+
+    expect(press(board, 'ArrowRight')).toBe('board');
+    expect(cursorMarker(board)).not.toBeNull();
+    expect(press(board, 'Enter')).toBe('board');
+    expect(s().currentNode.gameState.moveHistory).toHaveLength(1);
+  });
+
+  it('leaves the arrows and Enter to the app after a click, press after press', () => {
+    // The board kept no record of how it was focused once a key had cleared
+    // it: the handler reset that record on its first line, so by the time the
+    // arrow was weighed a clicked board looked like a tabbed one, and the
+    // first arrow after a click moved a cursor instead of the game.
+    const board = renderBoard();
+    click(board);
+
+    expect(press(board, 'ArrowRight')).toBe('app');
+    // Only a key the board takes may forget the click: the second arrow, and
+    // the arrows after keys the board ignores, are the app's too.
+    expect(press(board, 'ArrowRight')).toBe('app');
+    expect(press(board, 'x')).toBe('app');
+    expect(press(board, 'ArrowDown')).toBe('app');
+    expect(press(board, 'Escape')).toBe('app');
+    expect(press(board, 'ArrowLeft')).toBe('app');
+    expect(press(board, 'Enter')).toBe('app');
+    expect(press(board, 'ArrowUp')).toBe('app');
+
+    expect(inputMode(board)).toBe('pointer');
+    expect(cursorMarker(board)).toBeNull();
+    expect(s().currentNode.gameState.moveHistory).toHaveLength(0);
   });
 });
 

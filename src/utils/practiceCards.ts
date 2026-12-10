@@ -1,4 +1,5 @@
-import type { BoardState, GameNode, GameRules, Move, Player } from '../types';
+import type { AppLocaleId, BoardState, GameNode, GameRules, Move, Player } from '../types';
+import { translate } from '../i18n/translate';
 import { formatBoardMoveLabel } from '../lib/gtp';
 import { createEmptyBoard, isBoardSize } from './boardSize';
 import { applyCapturesInPlace, applySelfCaptureInPlace, boardsEqual, getLiberties, getOpponent } from './gameLogic';
@@ -358,10 +359,10 @@ export function practiceGuessNeedsEvaluation(card: PracticeCard, guess: { x: num
   return drillGuessNeedsEvaluation(practiceCardGradeMoves(card), guess, card.played);
 }
 
-export function practiceVerdictText(verdict: PracticeVerdict): string {
+export function practiceVerdictText(verdict: PracticeVerdict, locale: AppLocaleId = 'en'): string {
   // `drillVerdictText` reads the played figure only for "better", which needs
   // a played move to exist.
-  return drillVerdictText({ ...verdict, playedPointsLost: verdict.playedPointsLost ?? 0 });
+  return drillVerdictText({ ...verdict, playedPointsLost: verdict.playedPointsLost ?? 0 }, locale);
 }
 
 export function isPracticeSolved(kind: DrillVerdictKind): boolean {
@@ -519,14 +520,18 @@ export function normalizePracticeCard(raw: unknown, now: number = Date.now()): P
 }
 
 /** Reads a card file: this app's export, or a bare array of cards. */
-export function parsePracticeCardsFile(text: string, now: number = Date.now()): { cards: PracticeCard[]; skipped: number } {
+export function parsePracticeCardsFile(
+  text: string,
+  now: number = Date.now(),
+  locale: AppLocaleId = 'en'
+): { cards: PracticeCard[]; skipped: number } {
   const parsed = JSON.parse(text) as unknown;
   let rawCards: unknown[];
   if (Array.isArray(parsed)) rawCards = parsed;
   else if (isRecord(parsed) && parsed.format === PRACTICE_CARDS_FORMAT && Array.isArray(parsed.cards)) rawCards = parsed.cards;
-  else throw new Error('Not a practice card file.');
+  else throw new Error(translate(locale, 'practice.file.notCards'));
   if (isRecord(parsed) && finite(parsed.version) && parsed.version > PRACTICE_CARDS_VERSION) {
-    throw new Error('These practice cards come from a newer version of the app.');
+    throw new Error(translate(locale, 'practice.file.newerVersion'));
   }
   const cards: PracticeCard[] = [];
   let skipped = 0;

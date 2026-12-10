@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { BotPersonaPicker } from '../src/components/BotPersonaPicker';
 import { BOT_PERSONAS } from '../src/data/botPersonas';
+import { defaultSettings } from '../src/store/settingsPersistence';
+import { estimateAiRank } from '../src/utils/aiStrength';
 import { formatKyuRank } from '../src/utils/tournament';
 
 describe('BotPersonaPicker', () => {
@@ -47,23 +48,33 @@ describe('BotPersonaPicker', () => {
     // for a beginner and an eight-stone gap for anyone improving.
     expect(Math.max(...ranks)).toBe(18);
     expect(ranks.filter((kyu) => kyu >= 10).length).toBeGreaterThanOrEqual(3);
-    // 18k is the weakest rank CALIBRATED_RANK_ELO names; anything below it
-    // would be a calibration this app does not have.
-    const aiStrength = readFileSync('src/utils/aiStrength.ts', 'utf8');
-    const weakest = Number(/CALIBRATED_RANK_ELO[\s\S]*?=\s*\[\[[^,]+,\s*(\d+)\]/.exec(aiStrength)?.[1]);
-    // Assert the reading itself: a regex that stops matching would otherwise
-    // turn this into `<= NaN` and take the whole check down with it.
-    expect(Number.isFinite(weakest), 'could not read the weakest calibrated rank').toBe(true);
+    // 18k is the weakest rank the calibration names: the strength estimate
+    // for a calibrated strategy bottoms out there however weak it is set.
+    // Anything below it would be a calibration this app does not have.
+    const kyu = (estimate: { rank: number | null }) => 1 - (estimate.rank ?? Number.NaN);
+    const weakest = Math.max(
+      ...[0, 0.001, 0.01, 0.1].flatMap((value) => [
+        kyu(estimateAiRank('pick', { ...defaultSettings, aiPickPickFrac: value, aiPickPickN: value })),
+        kyu(estimateAiRank('local', { ...defaultSettings, aiLocalPickFrac: value, aiLocalPickN: value })),
+      ]),
+      ...[0.01, 1, 100].map((aiWeightedWeakenFac) => kyu(estimateAiRank('weighted', { ...defaultSettings, aiWeightedWeakenFac }))),
+    );
     expect(weakest).toBe(18);
     expect(Math.max(...ranks)).toBeLessThanOrEqual(weakest);
   });
 
   it('sorts stably, so bots sharing a rank keep their declared order', () => {
-    const source = readFileSync('src/components/BotPersonaPicker.tsx', 'utf8');
-    expect(source).toContain('[...BOT_PERSONAS].sort((a, b) => b.rankKyu - a.rankKyu)');
     const shared = BOT_PERSONAS.filter(
       (persona, _, all) => all.filter((other) => other.rankKyu === persona.rankKyu).length > 1
     );
     expect(shared.length, 'the stability guarantee only means something with a shared rank').toBeGreaterThan(1);
+
+    const html = renderToStaticMarkup(<BotPersonaPicker selectedId={null} onSelect={() => undefined} />);
+    const shownNames = [...html.matchAll(/font-semibold text-\[var\(--ui-text\)\]">([^<]+)</g)].map((match) => match[1]!);
+    expect(shownNames).toHaveLength(BOT_PERSONAS.length);
+    for (const rank of new Set(shared.map((persona) => persona.rankKyu))) {
+      const declared = BOT_PERSONAS.filter((persona) => persona.rankKyu === rank).map((persona) => persona.name);
+      expect(shownNames.filter((name) => declared.includes(name))).toEqual(declared);
+    }
   });
 });

@@ -1,238 +1,400 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { describeLibraryImport } from '../src/utils/libraryImportSummary';
+import type { LibraryFile, LibraryFolder, LibraryItem } from '../src/utils/library';
+import { applyAppStylesheets } from './helpers/happyDomStylesheets';
+import { flushFrames, renderLayout, resetViewport, setViewport } from './helpers/layoutDom';
+import { renderLibraryPanel } from './helpers/libraryDom';
+import { appStyleRules, rulesFor } from './helpers/stylesheetRules';
+
+vi.setConfig({ testTimeout: 30_000 });
+
+const AT = Date.UTC(2026, 0, 1);
+const SGF = '(;GM[1]FF[4]SZ[9];B[ee];W[cc])';
+const folder = (id: string, name: string, parentId: string | null = null): LibraryFolder =>
+  ({ id, name, type: 'folder', parentId, createdAt: AT, updatedAt: AT });
+const game = (id: string, name: string, parentId: string | null = null): LibraryFile => ({
+  id, name, type: 'file', parentId, createdAt: AT, updatedAt: AT,
+  sgf: SGF, moveCount: 2, size: SGF.length, metadata: {},
+});
+/** A folder and a game at Root, and a game inside the folder. */
+const LIBRARY = [folder('openings', 'Openings'), game('a', 'Game A'), game('b', 'Game B', 'openings')];
+
+const EXPANDED_KEY = 'web-katrain:library_folders_expanded:v1';
+const stored = (): LibraryItem[] => JSON.parse(window.localStorage.getItem('web-katrain:library:v1') ?? '[]');
+
+const byLabel = <T extends Element = HTMLButtonElement>(root: ParentNode, label: string) =>
+  root.querySelector<T & Element>(`[aria-label="${label}"]`);
+const buttonNamed = (root: ParentNode, text: string) =>
+  [...root.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.trim() === text);
+const row = (root: ParentNode, name: string) => root.querySelector<HTMLElement>(`[data-library-row-name="${name}"]`);
+
+let removeStyles: (() => void) | null = null;
+const withAppStyles = () => {
+  removeStyles = applyAppStylesheets();
+};
+
+const setTouchPoints = (count: number) => {
+  Object.defineProperty(window.navigator, 'maxTouchPoints', { configurable: true, get: () => count });
+};
+
+beforeEach(() => {
+  window.localStorage.clear();
+  resetViewport();
+});
+afterEach(() => {
+  cleanup();
+  removeStyles?.();
+  removeStyles = null;
+  delete (window.navigator as { maxTouchPoints?: number }).maxTouchPoints;
+  vi.restoreAllMocks();
+  resetViewport();
+});
 
 describe('LibraryPanel accessibility', () => {
-  it('leaves the mobile library the way its sibling tabs are left', () => {
-    const source = readFileSync('src/components/LibraryPanel.tsx', 'utf8');
-
+  it('leaves the mobile library the way its sibling tabs are left', async () => {
     // Library, Tree and Review are all tabs in the mobile shell, reached and
-    // left the same way; Library alone used a dismiss cross for it. It shares
-    // RightPanel's back-button classes so the two headers cannot drift.
-    expect(source).toContain('className="mobile-panel-back h-11 min-h-11 min-w-11 shrink-0');
-    expect(source).toContain('<span className="mobile-panel-back-label text-sm font-medium">Board</span>');
-    expect(source).toContain('aria-label="Back to board"');
-    // Docked on desktop it is a panel being closed, so the cross stays there.
-    expect(source).toContain('aria-label="Close library"');
-    expect(source).toContain("showCloseButtonOnDesktop ? '' : 'lg:hidden',");
+    // left the same way; Library alone used a dismiss cross for it.
+    const mobile = await renderLibraryPanel([], { isMobile: true });
+    const back = byLabel(mobile.container, 'Back to board')!;
+    expect(back.classList.contains('mobile-panel-back')).toBe(true);
+    expect(back.querySelector('.mobile-panel-back-label')?.textContent).toBe('Board');
+    expect(byLabel(mobile.container, 'Close library')).toBeNull();
+    fireEvent.click(back);
+    expect(mobile.onClose).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    // Docked on desktop it is a panel being closed, so the cross stays there:
+    // shown when the desktop asks for it, and left to the phone otherwise.
+    const docked = await renderLibraryPanel([], { showCloseButtonOnDesktop: true });
+    expect(byLabel(docked.container, 'Back to board')).toBeNull();
+    expect(byLabel(docked.container, 'Close library')!.classList.contains('lg:hidden')).toBe(false);
+    cleanup();
+    const overlay = await renderLibraryPanel([], { showCloseButtonOnDesktop: false });
+    expect(byLabel(overlay.container, 'Close library')!.classList.contains('lg:hidden')).toBe(true);
   });
 
-  it('keeps the back button a full touch target once it loses its label', () => {
-    const library = readFileSync('src/components/LibraryPanel.tsx', 'utf8');
-    const rightPanel = readFileSync('src/components/layout/RightPanel.tsx', 'utf8');
-    const css = readFileSync('src/index.css', 'utf8');
-
+  it('keeps the back button a full touch target once it loses its label', async () => {
     // The tree tab drops the "Board" word and tightens the padding, which left
-    // the button 36px wide. min-w-11 holds the 44px floor either way.
-    expect(css).toContain("[data-mobile-panel-tab='tree'] .mobile-panel-back-label");
-    expect(library).toContain('h-11 min-h-11 min-w-11');
-    expect(rightPanel).toContain('h-11 min-h-11 min-w-11');
+    // its back button 36px wide; min-w-11 holds the 44px floor either way.
+    // The Library's back button carries the same classes, so the two cannot
+    // drift. (scripts/check-viewports.mjs measures the tree tab's targets.)
+    setViewport(390, 844);
+    withAppStyles();
+    const { container } = await renderLayout();
+    await act(async () => {
+      fireEvent.click(container.querySelector('[role="tab"][aria-label="Tree"]')!);
+    });
+    await flushFrames();
+    const header = await waitFor(() => {
+      const found = container.querySelector<HTMLElement>('[data-mobile-panel-tab="tree"]');
+      if (!found) throw new Error('the tree tab has not opened');
+      return found;
+    });
+    const treeBack = header.querySelector<HTMLElement>('.mobile-panel-back')!;
+    expect(getComputedStyle(treeBack.querySelector('.mobile-panel-back-label')!).display).toBe('none');
+    const touchClasses = ['h-11', 'min-h-11', 'min-w-11'];
+    for (const name of touchClasses) expect(treeBack.classList.contains(name), name).toBe(true);
+    cleanup();
+
+    const library = await renderLibraryPanel([], { isMobile: true });
+    const libraryBack = byLabel(library.container, 'Back to board')!;
+    for (const name of touchClasses) expect(libraryBack.classList.contains(name), name).toBe(true);
   });
 
-  it('opens a first-run library on its contents, not on a closed folder', () => {
-    const source = readFileSync('src/components/LibraryPanel.tsx', 'utf8');
-
+  it('opens a first-run library on its contents, not on a closed folder', async () => {
     // The shipped library is one folder holding every game, and nothing is
     // expanded until someone expands it, so the panel opened on a search box
-    // over empty space. Expand top-level folders the first time, and only
-    // when leaving them closed would show no files at all.
-    expect(source).toContain('const [hadStoredFolderExpansion] = useState(');
-    expect(source).toContain('if (!hadStoredFolderExpansion) {');
-    expect(source).toContain(
-      'const hasVisibleFile = loaded.some((item) => !isFolder(item) && item.parentId === null);'
-    );
-    expect(source).toContain('if (topLevelFolderIds.length > 0) setExpandedFolderIds(new Set(topLevelFolderIds));');
-    // A stored preference — including a deliberately empty one — always wins.
-    expect(source).toContain("const LIBRARY_FOLDERS_EXPANDED_STORAGE_KEY = 'web-katrain:library_folders_expanded:v1';");
+    // over empty space.
+    const onlyFolder = [folder('famous', 'Famous Games'), game('g', 'Shusaku', 'famous')];
+    const first = await renderLibraryPanel(onlyFolder);
+    expect(row(first.container, 'Famous Games')!.getAttribute('aria-expanded')).toBe('true');
+    expect(row(first.container, 'Shusaku')).not.toBeNull();
+    cleanup();
+
+    // Only when closing them would leave nothing to see.
+    window.localStorage.clear();
+    const withRootGame = await renderLibraryPanel([...onlyFolder, game('r', 'Loose game')]);
+    expect(row(withRootGame.container, 'Famous Games')!.getAttribute('aria-expanded')).toBe('false');
+    expect(row(withRootGame.container, 'Shusaku')).toBeNull();
+    cleanup();
+
+    // A stored preference -- including a deliberately empty one -- wins.
+    window.localStorage.clear();
+    window.localStorage.setItem(EXPANDED_KEY, '[]');
+    const remembered = await renderLibraryPanel(onlyFolder);
+    expect(row(remembered.container, 'Famous Games')!.getAttribute('aria-expanded')).toBe('false');
+    expect(row(remembered.container, 'Shusaku')).toBeNull();
   });
 
-  it('names toolbar form controls explicitly', () => {
-    const source = readFileSync('src/components/LibraryPanel.tsx', 'utf8');
+  it('names toolbar form controls explicitly', async () => {
+    const { container } = await renderLibraryPanel(LIBRARY);
+    const search = byLabel<HTMLInputElement>(container, 'Search library')!;
+    expect(search.tagName).toBe('INPUT');
+    expect(search.dataset.librarySearch).toBe('true');
+    expect(byLabel(container, 'Clear library search')).toBeNull();
+    fireEvent.change(search, { target: { value: 'Game' } });
+    expect(byLabel(container, 'Clear library search')!.tagName).toBe('BUTTON');
+    expect(byLabel(container, 'Sort library')!.tagName).toBe('SELECT');
 
-    expect(source).toContain('aria-label="Search library"');
-    expect(source).toContain('aria-label="Clear library search"');
-    expect(source).toContain('data-library-search="true"');
-    expect(source).toContain('aria-label="Sort library"');
-    expect(source).toContain('aria-label="Move selected to folder"');
+    fireEvent.change(search, { target: { value: '' } });
+    fireEvent.click(byLabel(container, 'Select Game A')!);
+    expect(byLabel(container, 'Move selected to folder')!.tagName).toBe('SELECT');
   });
 
-  it('names compact library row and folder navigation actions', () => {
-    const source = readFileSync('src/components/LibraryPanel.tsx', 'utf8');
-    const rowActionLabels = [
-      'selectFileLabel',
-      'duplicateFileLabel',
-      'downloadFileLabel',
-      'renameFileLabel',
-      'deleteFileLabel',
-      'toggleFolderLabel',
-      'selectFolderLabel',
-      'duplicateFolderLabel',
-      'exportFolderLabel',
-      'renameFolderLabel',
-      'deleteFolderLabel',
-      'moreFolderActionsLabel',
-    ];
-
-    for (const label of rowActionLabels) {
-      expect(source).toContain(`aria-label={${label}}`);
+  it('names compact library row and folder navigation actions', async () => {
+    const { container } = await renderLibraryPanel(LIBRARY);
+    for (const label of [
+      'Select Game A', 'Duplicate Game A', 'Download Game A as SGF', 'Rename Game A', 'Delete Game A',
+      'Expand Openings', 'Select Openings', 'Duplicate Openings', 'Export Openings as ZIP',
+      'Rename Openings', 'Delete Openings', 'More actions for Openings',
+    ]) {
+      expect(byLabel(container, label), label).not.toBeNull();
+    }
+    // Every control on a row has a name of its own, and the ⋯ says it opens a menu.
+    const rowButtons = [...container.querySelectorAll<HTMLButtonElement>('.library-tree-node button')];
+    expect(rowButtons.length).toBeGreaterThan(0);
+    for (const button of rowButtons) expect(button.getAttribute('aria-label'), button.outerHTML).toBeTruthy();
+    for (const more of container.querySelectorAll('.library-tree-node-more')) {
+      expect(more.getAttribute('aria-haspopup')).toBe('menu');
     }
 
-    expect(source).toContain('aria-haspopup="menu"');
+    // At Root there is nowhere up to go.
+    const up = byLabel(container, 'Go to parent folder')!;
+    const home = byLabel(container, 'Go to library root')!;
+    expect([up.disabled, home.disabled]).toEqual([true, true]);
+    expect(home.title).toBe('Already at library root');
 
-    expect(source).toContain('aria-label="Go to parent folder"');
-    expect(source).toContain('aria-label="Go to library root"');
-    expect(source).toContain("title={activeFolderId ? 'Go to library root' : 'Already at library root'}");
-    expect(source.match(/disabled=\{!activeFolderId\}/g) ?? []).toHaveLength(2);
-    expect(source).toContain('aria-label={`Open folder ${crumb.name}`}');
-    expect(source).toContain('aria-label="Move selected items"');
+    fireEvent.click(row(container, 'Openings')!);
+    expect([up.disabled, home.disabled]).toEqual([false, false]);
+    expect(home.title).toBe('Go to library root');
+    expect(byLabel(container, 'Open folder Openings')!.getAttribute('aria-current')).toBe('location');
 
-    const rowButtonBlocks = source.match(/<button[\s\S]*?library-tree-node-(?:action|select|arrow)[\s\S]*?<\/button>/g) ?? [];
-    expect(rowButtonBlocks.length).toBeGreaterThan(0);
-    for (const block of rowButtonBlocks) {
-      expect(block).toContain('aria-label=');
+    fireEvent.click(byLabel(container, 'Select Game B')!);
+    expect(byLabel(container, 'Move selected items')!.textContent).toBe('Move');
+  });
+
+  it('keeps desktop library row controls above the WCAG target-size floor', async () => {
+    setViewport(1280, 800);
+    withAppStyles();
+    const { container } = await renderLibraryPanel(LIBRARY);
+    for (const selector of ['.library-tree-node-action', '.library-tree-node-select', '.library-tree-node-arrow']) {
+      const control = container.querySelector(selector)!;
+      const style = getComputedStyle(control);
+      expect([style.width, style.height], selector).toEqual(['24px', '24px']);
     }
   });
 
-  it('keeps desktop library row controls above the WCAG target-size floor', () => {
-    const styles = readFileSync('src/index.css', 'utf8');
+  it('removes the collapsed desktop library from focus and pointer audits', async () => {
+    setViewport(1280, 800);
+    withAppStyles();
+    const { container } = await renderLayout();
+    const aside = container.querySelector<HTMLElement>('aside[aria-label="Game library"]')!;
+    const toggle = container.querySelector<HTMLButtonElement>('.edge-toggle.left')!;
+    if (toggle.getAttribute('aria-expanded') === 'true') {
+      await act(async () => {
+        fireEvent.click(toggle);
+      });
+    }
+    expect(aside.getAttribute('aria-hidden')).toBe('true');
+    expect(aside.hasAttribute('inert')).toBe(true);
+    expect(getComputedStyle(aside).visibility).toBe('hidden');
 
-    expect(styles).toMatch(/\.library-tree-node-action \{[\s\S]*?width: 24px;[\s\S]*?height: 24px;/);
-    expect(styles).toMatch(/\.library-tree-node-select \{[\s\S]*?width: 24px;[\s\S]*?height: 24px;/);
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+    await flushFrames();
+    expect(aside.getAttribute('aria-hidden')).not.toBe('true');
+    expect(aside.hasAttribute('inert')).toBe(false);
+    expect(getComputedStyle(aside).visibility).not.toBe('hidden');
   });
 
-  it('removes the collapsed desktop library from focus and pointer audits', () => {
-    const dashboard = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
-    const styles = readFileSync('src/components/dashboard/dashboard.css', 'utf8');
+  it('keeps infrequent library maintenance actions in one keyboard-accessible menu', async () => {
+    const { container } = await renderLibraryPanel(LIBRARY);
+    const opener = byLabel(container, 'More library actions')!;
+    expect(opener.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(opener);
+    expect(opener.getAttribute('aria-expanded')).toBe('true');
+    const menu = container.querySelector<HTMLElement>('[role="menu"][aria-label="More library actions"]')!;
+    const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+    expect(items.map((item) => item.textContent?.trim())).toEqual([
+      'Create new folder', 'Import files', 'Export library as ZIP', 'Sync from OGS',
+      'Download backup', 'Restore backup', 'Clear library',
+    ]);
+    // The header keeps no second row of them.
+    expect(container.querySelector('.library-header-secondary-action')).toBeNull();
 
-    expect(dashboard).toContain('aria-hidden={!libraryOpen}');
-    expect(dashboard).toContain('inert={!libraryOpen}');
-    expect(styles).toMatch(/\.wk-dashboard\[data-library="closed"\] \.library \{\s*visibility: hidden;/);
+    // It takes the focus, the arrows walk it, and Escape hands it back.
+    await waitFor(() => expect(document.activeElement).toBe(items[0]));
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(menu, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(container.querySelector('[role="menu"][aria-label="More library actions"]')).toBeNull();
+    expect(document.activeElement).toBe(opener);
   });
 
-  it('keeps infrequent library maintenance actions in one keyboard-accessible menu', () => {
-    const source = readFileSync('src/components/LibraryPanel.tsx', 'utf8');
+  it('provides true touch-sized mobile library controls', async () => {
+    setViewport(390, 844);
+    withAppStyles();
+    const { container } = await renderLibraryPanel(LIBRARY, { isMobile: true });
+    const toolbar = container.querySelector<HTMLElement>('[data-library-toolbar="true"]')!;
+    const searchStyle = getComputedStyle(toolbar.querySelector('input[type="search"]')!);
+    expect(searchStyle.minHeight).toBe('44px');
+    const selectAll = getComputedStyle(toolbar.querySelector('.library-select-all')!);
+    expect([selectAll.minWidth, selectAll.width, selectAll.height]).toEqual(['44px', '44px', '44px']);
 
-    expect(source).toContain('aria-label="More library actions"');
-    expect(source).toContain('aria-expanded={headerMenuOpen}');
-    expect(source).toContain('onKeyDown={handleHeaderMenuKeyDown}');
-    expect(source).toContain('> Export library as ZIP');
-    expect(source).toContain('> Sync from OGS');
-    expect(source).toContain('> Download backup');
-    expect(source).toContain('> Restore backup');
-    expect(source).toContain('> Clear library');
-    expect(source).not.toContain('library-header-secondary-action');
+    // A folder row puts its arrow, select and ⋯ on 44px columns.
+    const folderRow = row(container, 'Openings')!;
+    expect(getComputedStyle(folderRow).gridTemplateColumns).toBe('44px 44px 16px minmax(0, 1fr) auto 44px');
+    expect(getComputedStyle(folderRow.querySelector('.library-tree-node-more')!).display).toBe('inline-flex');
+
+    fireEvent.click(folderRow);
+    expect(getComputedStyle(byLabel(container, 'Open folder Openings')!).minHeight).toBe('44px');
+
+    // The header's own create and import buttons give way on a narrow panel;
+    // the menu still offers both, and stops short of the tab bar.
+    const collapsible = [...container.querySelectorAll('.library-header-collapsible-action')];
+    expect(collapsible.map((element) => element.getAttribute('aria-label'))).toEqual([
+      'Create new folder', 'Import SGF, ZIP, or board image files',
+    ]);
+    fireEvent.click(byLabel(container, 'More library actions')!);
+    const menu = container.querySelector<HTMLElement>('[role="menu"][aria-label="More library actions"]')!;
+    expect(buttonNamed(menu, 'Create new folder')).toBeDefined();
+    expect(buttonNamed(menu, 'Import files')).toBeDefined();
+    expect(menu.style.maxHeight).toContain('var(--mobile-tabbar-height)');
+    const menuStyle = getComputedStyle(menu);
+    expect([menuStyle.overflowY, menuStyle.overscrollBehavior]).toEqual(['auto', 'contain']);
+
+    // Both menus close when the window resizes -- the header menu through a
+    // closer of its own, since a bare `close` there would be window.close.
+    const closeWindow = vi.spyOn(window, 'close').mockImplementation(() => undefined);
+    fireEvent(window, new Event('resize'));
+    expect(container.querySelector('[role="menu"][aria-label="More library actions"]')).toBeNull();
+    fireEvent.contextMenu(row(container, 'Game B')!);
+    const contextMenu = container.querySelector<HTMLElement>('.library-context-menu')!;
+    expect(contextMenu.style.maxHeight).toContain('var(--mobile-tabbar-height)');
+    fireEvent(window, new Event('resize'));
+    expect(container.querySelector('.library-context-menu')).toBeNull();
+    expect(closeWindow).not.toHaveBeenCalled();
   });
 
-  it('provides true touch-sized mobile library controls', () => {
-    const source = readFileSync('src/components/LibraryPanel.tsx', 'utf8');
-    const styles = readFileSync('src/index.css', 'utf8');
-
-    expect(source).toContain('data-library-toolbar="true"');
-    expect(source).toContain('className="library-select-all h-6 w-6');
-    expect(source).toContain('library-breadcrumb-button shrink-0');
-    expect(source.match(/library-header-collapsible-action/g) ?? []).toHaveLength(2);
-    expect(source).toContain('<FaPlus size={12} /> Create new folder');
-    expect(source).toContain('<FaFolderOpen size={12} /> Import files');
-    expect(source).toContain("maxHeight: isMobile");
-    expect(source).toContain("var(--mobile-tabbar-height)");
-    // Both menus close on resize -- the header menu through a local closer,
-    // since a bare `close` there is window.close.
-    expect(source.match(/window\.addEventListener\('resize', close\)/g) ?? []).toHaveLength(1);
-    expect(source).toContain("window.addEventListener('resize', closeMenu);");
-    expect(styles).toMatch(/\.library-context-menu \{[\s\S]*overflow-y: auto;[\s\S]*overscroll-behavior: contain;/);
-    expect(styles).toContain(".library-tree-node[data-library-row='folder'] .library-tree-node-more");
-    expect(styles).toContain('grid-template-columns: 44px 44px 16px minmax(0, 1fr) auto 44px;');
-    expect(styles).toMatch(/@media \(max-width: 1023px\)[\s\S]*\[data-library-toolbar='true'\] input\[type='search'\],[\s\S]*\.library-breadcrumb-button \{[\s\S]*min-height: 44px;/);
-    expect(styles).toMatch(/\[data-library-toolbar='true'\] \.library-select-all \{[\s\S]*min-width: 44px;[\s\S]*width: 44px;[\s\S]*height: 44px;/);
-    expect(source).toContain("'library-panel ui-panel border-r flex flex-col overflow-x-hidden relative'");
-    expect(styles).toMatch(/\.library-panel \{[\s\S]*container-type: inline-size;/);
-    expect(styles).toMatch(/@container \(max-width: 430px\)[\s\S]*\.library-panel \.library-header-collapsible-action \{[\s\S]*display: none;/);
+  it('stylesheet rule: a narrow library panel sheds its header create and import buttons', () => {
+    // happy-dom does not evaluate container queries.
+    expect(rulesFor('.library-panel').some((rule) => rule.declarations['container-type'] === 'inline-size')).toBe(true);
+    const narrow = rulesFor('.library-panel .library-header-collapsible-action', '@container (max-width: 430px)');
+    expect(narrow.map((rule) => rule.declarations.display)).toContain('none');
   });
 
-  it('gives a hover-less pointer the row menu at any width', () => {
-    const css = readFileSync('src/index.css', 'utf8');
-    const marker = "@media (max-width: 1023px), (max-height: 499px), (hover: none) {";
-    const start = css.indexOf(marker);
-    expect(start).toBeGreaterThan(-1);
-
+  it('gives a hover-less pointer the row menu at any width', async () => {
     // A row's actions are revealed by hover, with a ⋯ menu standing in where
-    // there is no hover. Keyed on the viewport alone, and with the desktop
-    // shell starting at 1024px, a tablet-sized touchscreen got neither:
-    // measured under emulated `hover: none` at 1366x1024, the ⋯ was
-    // display:none and the actions were a zero-width, zero-opacity group, so
-    // rename/duplicate/export/delete had no target at all.
-    let depth = 0;
-    let end = css.indexOf('{', start);
-    for (let i = end; i < css.length; i += 1) {
-      if (css[i] === '{') depth += 1;
-      else if (css[i] === '}') { depth -= 1; if (depth === 0) { end = i; break; } }
-    }
-    const block = css.slice(start, end);
-    expect(block).toContain(".library-tree-node[data-library-row='folder'] .library-tree-node-more {");
-    expect(block).toContain('display: inline-flex;');
-    expect(block).toContain(".library-tree-node[data-library-row='folder'] .library-tree-node-actions {");
+    // there is no hover. Keyed on the viewport alone, a tablet-sized
+    // touchscreen got neither, and rename/duplicate/export/delete had no target.
+    setViewport(1366, 1024);
+    setTouchPoints(5);
+    withAppStyles();
+    const touch = await renderLibraryPanel(LIBRARY);
+    const folderRow = row(touch.container, 'Openings')!;
+    const fileRow = row(touch.container, 'Game A')!;
+    expect(getComputedStyle(folderRow.querySelector('.library-tree-node-more')!).display).toBe('inline-flex');
+    expect(getComputedStyle(folderRow.querySelector('.library-tree-node-actions')!).display).toBe('none');
+    expect(getComputedStyle(fileRow.querySelector('.library-tree-node-more')!).display).toBe('inline-flex');
+    cleanup();
 
-    // And the touch row layout lives in exactly one place — it was moved into
-    // this query rather than copied, so the two conditions cannot drift apart.
-    expect(css.match(/grid-template-columns: 44px 44px 16px minmax\(0, 1fr\) auto 44px;/g) ?? [])
-      .toHaveLength(1);
+    // A mouse at the same width keeps the hover actions instead.
+    setTouchPoints(0);
+    const mouse = await renderLibraryPanel(LIBRARY);
+    expect(getComputedStyle(row(mouse.container, 'Openings')!.querySelector('.library-tree-node-more')!).display).toBe('none');
   });
 
-  it('keeps the library list open without repeating its workspace title', () => {
-    const source = readFileSync('src/components/LibraryPanel.tsx', 'utf8');
-
-    // The panel bar names the workspace in both shells, and the list is the
-    // only section under it, so a second "Library" heading was a row of
-    // duplicate label whose collapse control only blanked the panel.
-    expect(source).toContain('open: true');
-    expect(source).toContain('hideHeader: true');
-    expect(source).not.toContain('listOpen');
-    // The header's leading control keeps a 44px touch target on mobile and the
-    // desktop panel's smaller square when docked.
-    expect(source).toContain("className=\"mobile-panel-back h-11 min-h-11 min-w-11 shrink-0");
-    expect(source).toContain("'h-9 w-9',");
+  it('stylesheet rule: the touch row layout is declared in exactly one place', () => {
+    // It was moved into the hover-less query rather than copied, so the two
+    // conditions cannot drift apart.
+    const declaring = appStyleRules()
+      .filter((rule) => rule.declarations['grid-template-columns'] === '44px 44px 16px minmax(0, 1fr) auto 44px');
+    expect(declaring.map((rule) => rule.where)).toHaveLength(1);
+    expect(declaring[0]!.context.some((context) => context.includes('(hover: none)'))).toBe(true);
   });
 
-  it('keeps selection exit beside the selection count instead of adding a toolbar row', () => {
-    const source = readFileSync('src/components/LibraryPanel.tsx', 'utf8');
-    const selectionSummaryIndex = source.indexOf('{sortedItems.length} items');
-    const clearSelectionIndex = source.indexOf('aria-label="Clear selection"');
-
-    expect(selectionSummaryIndex).toBeGreaterThan(-1);
-    expect(clearSelectionIndex).toBeGreaterThan(selectionSummaryIndex);
-    expect(source.match(/aria-label="Clear selection"/g) ?? []).toHaveLength(1);
+  it('keeps the library list open without repeating its workspace title', async () => {
+    // The panel bar names the workspace, and the list is the only section
+    // under it, so a second "Library" heading only offered to blank the panel.
+    const { container } = await renderLibraryPanel(LIBRARY);
+    const saysLibrary = (element: Element) => element.textContent?.trim() === 'Library';
+    const titled = [...container.querySelectorAll('*')]
+      .filter((element) => saysLibrary(element) && ![...element.children].some(saysLibrary));
+    expect(titled).toHaveLength(1);
+    expect([...container.querySelectorAll('button[aria-expanded]')].filter(saysLibrary)).toHaveLength(0);
+    // Docked on the desktop its leading control is the panel's smaller square.
+    const close = byLabel(container, 'Close library')!;
+    expect(close.classList.contains('h-9') && close.classList.contains('w-9')).toBe(true);
   });
 
-  it('carries the folder trail on the toolbar row rather than a band of its own', () => {
-    const source = readFileSync('src/components/LibraryPanel.tsx', 'utf8');
-    const toolbarIndex = source.indexOf('<div className="panel-toolbar">');
-    const breadcrumbsIndex = source.indexOf('className="library-breadcrumbs');
-    const summaryIndex = source.indexOf('{sortedItems.length} items');
+  it('keeps selection exit beside the selection count instead of adding a toolbar row', async () => {
+    const { container } = await renderLibraryPanel(LIBRARY);
+    fireEvent.click(byLabel(container, 'Select Game A')!);
+    const clear = container.querySelectorAll('[aria-label="Clear selection"]');
+    expect(clear).toHaveLength(1);
+    expect(clear[0]!.parentElement!.textContent).toMatch(/\d+ items · 1 selected/);
+    expect(clear[0]!.closest('[data-library-toolbar="true"]')).not.toBeNull();
+    fireEvent.click(clear[0]!);
+    expect(byLabel(container, 'Clear selection')).toBeNull();
+  });
 
+  it('carries the folder trail on the toolbar row rather than a band of its own', async () => {
     // The trail sat under a toolbar row that was empty between the root button
-    // and the item count — 26px of phone panel for one short line.
-    expect(breadcrumbsIndex).toBeGreaterThan(toolbarIndex);
-    expect(breadcrumbsIndex).toBeLessThan(summaryIndex);
-    expect(source).not.toContain('library-breadcrumbs px-3 py-1');
+    // and the item count -- 26px of phone panel for one short line.
+    const { container } = await renderLibraryPanel(LIBRARY);
+    const toolbar = container.querySelector('[data-library-toolbar="true"]')!;
+    const trail = container.querySelector('[aria-label="Current folder path"]')!;
+    expect(trail.closest('[data-library-toolbar="true"]')).toBe(toolbar);
+    const count = [...toolbar.querySelectorAll('div')].find((element) => /^\d+ items/.test(element.textContent ?? ''))!;
+    expect(trail.compareDocumentPosition(count) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('sanitizes folder download names with the shared filename guard', () => {
-    const source = readFileSync('src/components/LibraryPanel.tsx', 'utf8');
-
-    expect(source).toContain("import { stripUnsafeFilenameControls } from '../utils/filename';");
-    expect(source).toContain('stripUnsafeFilenameControls(name)');
+  it('sanitizes folder download names with the shared filename guard', async () => {
+    // A bidi override in a folder name could make "evil.exe" read as
+    // something else in the download bar.
+    const names: string[] = [];
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:library');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      names.push(this.download);
+    });
+    const unsafe = 'Joseki‮slo: <a>';
+    const { container, onToast } = await renderLibraryPanel([folder('f', unsafe), game('g', 'Inside', 'f')]);
+    await act(async () => {
+      fireEvent.click(byLabel(container, `Export ${unsafe} as ZIP`)!);
+    });
+    await waitFor(() => expect(names).toHaveLength(1));
+    expect(names[0]).toBe('Josekislo_ _a_.zip');
+    expect(onToast).toHaveBeenCalledWith(expect.stringContaining('Exported'), 'success');
   });
 
-  it('validates direct SGF file imports before storing them', () => {
-    const source = readFileSync('src/components/LibraryPanel.tsx', 'utf8');
+  it('validates direct SGF file imports before storing them', async () => {
+    const { container, onToast } = await renderLibraryPanel([game('a', 'Game A')]);
+    const input = container.querySelector<HTMLInputElement>('input[type="file"][multiple]')!;
+    const importFiles = async (...files: File[]) => {
+      await act(async () => {
+        fireEvent.change(input, { target: { files } });
+      });
+    };
 
-    expect(source).toContain("import { assertValidLibrarySgfImport } from '../utils/libraryImportValidation';");
-    expect(source).toContain('assertValidLibrarySgfImport(text);');
-    expect(source).toContain('skippedInvalidSgfFiles += 1;');
+    await importFiles(new File(['not a game record'], 'broken.sgf'));
+    await waitFor(() => expect(onToast).toHaveBeenLastCalledWith(
+      expect.stringMatching(/^No valid games were imported\. Could not import "broken\.sgf"/),
+      'error',
+    ));
+    expect(stored().map((item) => item.name)).toEqual(['Game A']);
 
-    // The wording moved into describeLibraryImport when every import outcome
-    // was gathered there. What matters is that an invalid file is still named
-    // both when it is the only thing dropped and when others came in with it.
+    await importFiles(new File([SGF], 'good.sgf'), new File(['still not one'], 'bad.sgf'));
+    await waitFor(() => expect(onToast).toHaveBeenLastCalledWith(expect.stringContaining('invalid game file'), expect.any(String)));
+    await waitFor(() => expect(stored().map((item) => item.name).sort()).toEqual(['Game A', 'good']));
+
+    // The wording lives in describeLibraryImport, which names an invalid file
+    // both alone and alongside others.
     const report = (over: Record<string, number>) =>
       describeLibraryImport({
         importedEntries: 0,
@@ -250,35 +412,43 @@ describe('LibraryPanel accessibility', () => {
     );
   });
 
-  it('warns about irreversible Library deletion and initially focuses Cancel', () => {
-    const source = readFileSync('src/components/LibraryPanel.tsx', 'utf8');
+  it('warns about irreversible Library deletion and initially focuses Cancel', async () => {
+    const { container } = await renderLibraryPanel(LIBRARY);
+    const opener = byLabel(container, 'Delete Game A')!;
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-labelledby="library-confirm-dialog-title"]')!;
+    expect(dialog.textContent).toContain('This cannot be undone.');
+    // Cancel takes the focus, not the destructive action -- and closing hands
+    // it back to the control that opened the dialog.
+    await waitFor(() => expect(document.activeElement).toBe(buttonNamed(dialog, 'Cancel')));
+    fireEvent.click(buttonNamed(dialog, 'Cancel')!);
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+    expect(row(container, 'Game A')).not.toBeNull();
 
-    // Selection scope is covered by hierarchy data tests and native browser
-    // confirmation checks, independently of the traversal implementation.
-    expect(source).toContain('This cannot be undone.');
-    expect(source).not.toContain('Delete ${visibleSelectedIds.size} item(s) from Library?');
-    // Cancel takes the focus, not the destructive action. Asserted by intent
-    // rather than by its spelling: this used to read `autoFocus`, which is
-    // applied during commit -- before any effect -- so the dialog's focus hook
-    // recorded Cancel as the element to restore to and the restore silently did
-    // nothing. Routing the same placement through `initialFocusRef` fixed that,
-    // and pinning the old spelling failed on the change that made it better.
-    const confirmDialog = source.slice(source.indexOf('const LibraryConfirmDialog'));
-    expect(confirmDialog).toContain('initialFocusRef: cancelRef');
-    expect(confirmDialog).toMatch(/onClick=\{onClose\} ref=\{cancelRef\}[\s\S]{0,40}Cancel/);
+    // A selection is counted in words, not "item(s)".
+    fireEvent.click(byLabel(container, 'Select all')!);
+    fireEvent.click(byLabel(container, 'Delete selected')!);
+    const bulk = document.querySelector<HTMLElement>('[role="dialog"][aria-labelledby="library-confirm-dialog-title"]')!;
+    expect(bulk.textContent).toMatch(/Delete \d+ library items\? This cannot be undone\./);
+    expect(bulk.textContent).not.toContain('item(s)');
   });
 
-
-  it('lets the game list fill the panel instead of stopping at a fixed height', () => {
-    const css = readFileSync('src/index.css', 'utf8');
-    const panel = readFileSync('src/components/LibraryPanel.tsx', 'utf8');
-
+  it('lets the game list fill the panel instead of stopping at a fixed height', async () => {
     // Measured with 128 games at 1440x900: the old 240px cap showed seven rows
-    // and left about 410px of the panel empty, so everything past the seventh
-    // sat behind a scroll of a 231px window. Sizing to the viewport gives 611px
-    // there and still falls back to 240px on the shortest desktop window.
-    expect(css).toContain('max-height: max(240px, calc(100dvh - 280px));');
-    // Only the desktop branch uses it; mobile already sizes itself this way.
-    expect(panel).toContain("isMobile ? 'max-h-[calc(100dvh-220px)]' : 'panel-compact-list'");
+    // and left about 410px of the panel empty. Sizing to the viewport still
+    // falls back to 240px on the shortest desktop window.
+    setViewport(1440, 900);
+    withAppStyles();
+    const desktop = await renderLibraryPanel(LIBRARY);
+    const desktopTree = desktop.container.querySelector<HTMLElement>('.library-tree')!;
+    expect(getComputedStyle(desktopTree).maxHeight).toBe('max(240px, calc(100dvh - 280px))');
+    cleanup();
+
+    // The phone's list already sizes itself to the viewport.
+    const phone = await renderLibraryPanel(LIBRARY, { isMobile: true });
+    const phoneTree = phone.container.querySelector<HTMLElement>('.library-tree')!;
+    expect(phoneTree.classList.contains('max-h-[calc(100dvh-220px)]')).toBe(true);
+    expect(phoneTree.classList.contains('panel-compact-list')).toBe(false);
   });
 });

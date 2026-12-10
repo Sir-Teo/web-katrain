@@ -21,7 +21,8 @@ const collectTsxFiles = (dir: string): string[] => {
 };
 
 describe('external link hardening', () => {
-  it('keeps target blank anchors isolated from the opener window', () => {
+  // A tab opened without it can reach back through window.opener.
+  it('code rule: every target="_blank" link in src/components carries rel="noopener noreferrer"', () => {
     const offenders = collectTsxFiles('src/components').flatMap((path) => {
       const source = readFileSync(path, 'utf8');
       return (source.match(/<a\b[^>]*target="_blank"[^>]*>/gs) ?? [])

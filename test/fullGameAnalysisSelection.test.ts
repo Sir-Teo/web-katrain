@@ -69,9 +69,10 @@ describe('selectFullGameAnalysisNodes', () => {
     const n1 = root.children[0]!;
     const n2 = n1.children[0]!;
 
+    // Black's move was not the engine's choice (that loses nothing).
     root.analysis = analysis({
       rootScoreLead: 0,
-      moves: [{ x: 0, y: 0, winRate: 0.5, scoreLead: 0, visits: 100, pointsLost: 0, order: 0 }],
+      moves: [{ x: 2, y: 2, winRate: 0.5, scoreLead: 0, visits: 100, pointsLost: 0, order: 0 }],
     });
     n1.analysis = analysis({
       rootScoreLead: -5,

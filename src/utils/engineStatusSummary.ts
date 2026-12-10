@@ -70,7 +70,12 @@ interface EngineStatusSummaryArgs {
 }
 
 interface EngineStatusSummary {
+  /** What the engine is doing, as an id to compare against. */
+  state: 'error' | 'loading' | 'ready' | 'idle';
+  /** The English name of the state, kept for callers that compare it. */
   stateLabel: string;
+  /** The state in the reader's language, to show. */
+  stateText: string;
   activeBackendLabel: string;
   requestedBackendLabel: string;
   modelSource: string;
@@ -212,13 +217,14 @@ export function getEngineStatusSummary(args: EngineStatusSummaryArgs): EngineSta
   const hasLoadedBackend = !!args.activeBackend?.trim();
   const hasConfiguredModel = !!args.modelLabel?.trim();
   const reportsReadyWhileIdle = args.status === 'idle' && (hasLoadedBackend || hasConfiguredModel);
-  const stateLabel = args.error
-    ? 'Error'
+  const state: EngineStatusSummary['state'] = args.error
+    ? 'error'
     : args.status === 'loading'
-      ? 'Loading'
+      ? 'loading'
       : args.status === 'ready' || reportsReadyWhileIdle
-        ? 'Ready'
-        : 'Idle';
+        ? 'ready'
+        : 'idle';
+  const stateLabel = en[`engine.state.${state}`];
   const activeBackend = args.activeBackend ?? args.requestedBackend;
   const activeBackendLabel = formatEngineBackendLabel(activeBackend, locale);
   const requestedBackendLabel = formatEngineBackendLabel(args.requestedBackend, locale);
@@ -226,7 +232,7 @@ export function getEngineStatusSummary(args: EngineStatusSummaryArgs): EngineSta
   // is still selected underneath it.
   const isNative = isNativeKataGoBackend(args.activeBackend);
   const isFallback = !isNative && !!args.activeBackend && args.activeBackend !== args.requestedBackend;
-  const stateText = translate(locale, `engine.state.${stateLabel.toLowerCase() as 'error' | 'loading' | 'ready' | 'idle'}`);
+  const stateText = translate(locale, `engine.state.${state}`);
   const stateDisplay = isFallback ? translate(locale, 'engine.state.fallback', { state: stateText }) : stateText;
   // Model names are long developer detail (often a training-run hash); the
   // compact label stays at state · backend and the title carries the model.
@@ -238,7 +244,7 @@ export function getEngineStatusSummary(args: EngineStatusSummaryArgs): EngineSta
   const backendKnown = hasLoadedBackend || !!args.error;
   const parts = backendKnown ? [stateDisplay, activeBackendLabel] : [stateDisplay];
   const modelSource = isNative ? 'Native KataGo' : getEngineModelSource(args.modelUrl);
-  const isReady = stateLabel === 'Ready';
+  const isReady = state === 'ready';
   const reasonLabel = getEngineBackendReason({
     locale,
     status: args.status,
@@ -265,7 +271,9 @@ export function getEngineStatusSummary(args: EngineStatusSummaryArgs): EngineSta
   ].filter(Boolean);
 
   return {
+    state,
     stateLabel,
+    stateText,
     activeBackendLabel,
     requestedBackendLabel,
     modelSource,

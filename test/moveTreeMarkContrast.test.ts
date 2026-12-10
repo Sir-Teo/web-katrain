@@ -1,8 +1,11 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-
-const css = readFileSync('src/index.css', 'utf8');
-const tree = readFileSync('src/components/MoveTree.tsx', 'utf8');
+// @vitest-environment happy-dom
+import { act, cleanup, render } from '@testing-library/react';
+import { createElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { MoveTree } from '../src/components/MoveTree';
+import { useGameStore } from '../src/store/gameStore';
+import { applyAppStylesheets } from './helpers/happyDomStylesheets';
+import { loadReviewedGameIntoStore } from './helpers/storeGame';
 
 const srgb = (channel: number) => {
   const c = channel / 255;
@@ -19,53 +22,83 @@ const contrast = (a: string, b: string) => {
   return (hi! + 0.05) / (lo! + 0.05);
 };
 
-/** A theme's block, from the `:root` selector that opens it to its brace. */
-function tokensOf(themeSelector: string): Record<string, string> {
-  const start = css.indexOf(themeSelector);
-  expect(start, themeSelector).toBeGreaterThan(-1);
-  const block = css.slice(start, css.indexOf('\n  }', start));
-  return Object.fromEntries(
-    [...block.matchAll(/(--[\w-]+):\s*(#[0-9a-fA-F]{3,6});/g)].map((m) => [m[1]!, m[2]!])
-  );
-}
-
-const base = tokensOf("  :root,\n  :root[data-ui-theme='noir'] {");
-const light = tokensOf("  :root[data-ui-theme='light'] {");
 const MARKS = ['--tree-edge', '--tree-current', '--tree-best'] as const;
+const THEMES = ['noir', 'kaya', 'studio', 'light'] as const;
+
+let removeStyles: () => void;
+beforeEach(() => {
+  removeStyles = applyAppStylesheets();
+});
+afterEach(() => {
+  cleanup();
+  removeStyles();
+  delete document.documentElement.dataset.uiTheme;
+  act(() => useGameStore.getState().resetGame());
+});
+
+/** The custom properties the cascade gives the page in `theme`. */
+const tokensIn = (theme: (typeof THEMES)[number]) => {
+  document.documentElement.dataset.uiTheme = theme;
+  const style = getComputedStyle(document.documentElement);
+  return Object.fromEntries(
+    [...MARKS, '--ui-panel'].map((token) => [token, style.getPropertyValue(token).trim()]),
+  ) as Record<(typeof MARKS)[number] | '--ui-panel', string>;
+};
 
 describe('the move tree marks read on every theme', () => {
   it('defines each mark on the base and overrides it for light', () => {
     // Kaya and Studio inherit the base values: they are dark panels too, and
     // the originals measured 6.7 to 11.2 against them.
+    const [noir, kaya, studio, light] = THEMES.map(tokensIn);
     for (const token of MARKS) {
-      expect(base[token], token).toBeTruthy();
-      expect(light[token], token).toBeTruthy();
-      expect(light[token], token).not.toBe(base[token]);
+      expect(noir![token], token).toMatch(/^#[0-9a-f]{3,6}$/i);
+      expect(light![token], token).toMatch(/^#[0-9a-f]{3,6}$/i);
+      expect(light![token], token).not.toBe(noir![token]);
+      expect(kaya![token], token).toBe(noir![token]);
+      expect(studio![token], token).toBe(noir![token]);
     }
   });
 
   it('clears the 3:1 a graphic needs, on its own theme panel', () => {
-    for (const token of MARKS) {
-      expect(contrast(base[token]!, base['--ui-panel']!), `${token} on noir`).toBeGreaterThan(3);
-      expect(contrast(light[token]!, light['--ui-panel']!), `${token} on light`).toBeGreaterThan(3);
+    for (const theme of THEMES) {
+      const tokens = tokensIn(theme);
+      for (const token of MARKS) {
+        expect(contrast(tokens[token], tokens['--ui-panel']), `${token} on ${theme}`).toBeGreaterThan(3);
+      }
     }
   });
 
   it('is what the marks are actually drawn with', () => {
-    expect(css).toContain('  .move-tree-edge {\n    stroke: var(--tree-edge);\n  }');
-    expect(css).toContain('    stroke: var(--tree-current);');
-    expect(css).toContain('    fill: var(--tree-best);');
-    expect(css).toContain('    stroke: var(--tree-best);');
-    expect(tree).toContain('className="move-tree-edge"');
-    expect(tree).toContain('className="move-tree-node-ring-current"');
+    const line = loadReviewedGameIntoStore();
+    // Make the first move the engine's own, so it carries the best-move marks.
+    const [best] = line[0]!.analysis!.moves;
+    Object.assign(best!, { x: line[1]!.move!.x, y: line[1]!.move!.y });
+    act(() => {
+      useGameStore.setState((state) => ({ treeVersion: state.treeVersion + 1 }));
+      useGameStore.getState().jumpToNode(line[3]!);
+    });
+    const { container } = render(createElement(MoveTree));
+    const strokeOf = (selector: string) => {
+      const element = container.querySelector(selector);
+      expect(element, selector).not.toBeNull();
+      return getComputedStyle(element!).stroke;
+    };
+    for (const theme of ['noir', 'light'] as const) {
+      const tokens = tokensIn(theme);
+      const drawn = (value: string) => (value.startsWith('var(') ? tokens[value.slice(4, -1).trim() as (typeof MARKS)[number]] : value);
+      expect(drawn(strokeOf('.move-tree-edge')), `edges on ${theme}`).toBe(tokens['--tree-edge']);
+      expect(drawn(strokeOf('.move-tree-node-ring-current')), `current ring on ${theme}`).toBe(tokens['--tree-current']);
+      expect(drawn(strokeOf('.move-tree-node-halo-best')), `best halo on ${theme}`).toBe(tokens['--tree-best']);
+      expect(drawn(getComputedStyle(container.querySelector('.move-tree-node-marker.best')!).fill), `best dot on ${theme}`).toBe(tokens['--tree-best']);
+    }
     // The two that were fixed hexes in the component are gone from it.
-    expect(tree).not.toContain('#9CA3AF');
-    expect(tree).not.toContain('#FACC15');
+    expect(container.innerHTML.toUpperCase()).not.toContain('#9CA3AF');
+    expect(container.innerHTML.toUpperCase()).not.toContain('#FACC15');
   });
 
   it('leaves the marks that already passed everywhere', () => {
     // #EF4444 3.76 on light, #dc2626 4.83, #a855f7 3.96 -- measured, not missed.
-    const panels = [base['--ui-panel']!, light['--ui-panel']!];
+    const panels = THEMES.map((theme) => tokensIn(theme)['--ui-panel']);
     for (const hex of ['#EF4444', '#dc2626', '#a855f7']) {
       for (const panel of panels) {
         expect(contrast(hex, panel), `${hex} on ${panel}`).toBeGreaterThan(3);

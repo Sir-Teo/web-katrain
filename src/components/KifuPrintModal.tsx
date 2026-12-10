@@ -11,18 +11,13 @@ import { buildKifuDiagrams, type MovesPerDiagram } from '../utils/kifuDiagrams';
 import { printWindow } from '../utils/print';
 import { formatGameInfoPlayer, readRootInfoValue } from '../utils/gameInfoDisplay';
 import type { GameNode } from '../types';
+import { useT } from '../i18n/useT';
 
 interface KifuPrintModalProps {
   onClose: () => void;
 }
 
-const MOVES_PER_DIAGRAM_OPTIONS: Array<{ value: MovesPerDiagram; label: string }> = [
-  { value: 10, label: '10' },
-  { value: 25, label: '25' },
-  { value: 50, label: '50' },
-  { value: 100, label: '100' },
-  { value: 'all', label: 'All on one' },
-];
+const MOVES_PER_DIAGRAM_OPTIONS: MovesPerDiagram[] = [10, 25, 50, 100, 'all'];
 
 function rootPropertiesForNode(node: GameNode): Record<string, string[]> {
   let root = node;
@@ -73,6 +68,7 @@ const KIFU_PRINT_STYLE = `
 `;
 
 export const KifuPrintModal: React.FC<KifuPrintModalProps> = ({ onClose }) => {
+  const t = useT();
   useEscapeToClose(onClose);
   const dialogRef = useInitialDialogFocus<HTMLDivElement>();
   const [movesPerDiagram, setMovesPerDiagram] = useState<MovesPerDiagram>(50);
@@ -102,11 +98,11 @@ export const KifuPrintModal: React.FC<KifuPrintModalProps> = ({ onClose }) => {
     return {
       diagrams: buildKifuDiagrams(moveNodes, movesPerDiagram),
       playerNames: {
-        black: formatGameInfoPlayer(readRootInfoValue(rootProps, 'PB'), readRootInfoValue(rootProps, 'BR'), 'Black'),
-        white: formatGameInfoPlayer(readRootInfoValue(rootProps, 'PW'), readRootInfoValue(rootProps, 'WR'), 'White'),
+        black: formatGameInfoPlayer(readRootInfoValue(rootProps, 'PB'), readRootInfoValue(rootProps, 'BR'), t('common.black')),
+        white: formatGameInfoPlayer(readRootInfoValue(rootProps, 'PW'), readRootInfoValue(rootProps, 'WR'), t('common.white')),
       },
     };
-  }, [activeBranchChildIds, currentNode, movesPerDiagram, treeVersion]);
+  }, [activeBranchChildIds, currentNode, movesPerDiagram, treeVersion, t]);
 
   const toStaticMarkers = (markers: { x: number; y: number; text: string; player: 'black' | 'white' }[]): StaticBoardMarker[] =>
     markers.map((m) => ({
@@ -118,7 +114,7 @@ export const KifuPrintModal: React.FC<KifuPrintModalProps> = ({ onClose }) => {
       textColor: m.player === 'black' ? '#f9fafb' : '#0b0b0b',
     }));
   const canPrint = diagrams.length > 0;
-  const printActionLabel = canPrint ? 'Print kifu or save as PDF' : 'No moves to print';
+  const printActionLabel = canPrint ? t('kifu.printTitle') : t('kifu.printNone');
 
   const dialog = (
     <div
@@ -132,33 +128,33 @@ export const KifuPrintModal: React.FC<KifuPrintModalProps> = ({ onClose }) => {
       <div className="kifu-print ui-panel flex max-h-[92dvh] w-[92vw] max-w-3xl flex-col overflow-hidden rounded-2xl border shadow-2xl">
         <div className="kifu-controls relative flex flex-col items-stretch gap-3 border-b border-[var(--ui-border)] px-3 py-3 ui-bar sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
           <div className="min-w-0 pr-12 sm:pr-0">
-            <div className="text-xs uppercase tracking-[0.2em] ui-text-faint">Print kifu</div>
+            <div className="text-xs uppercase tracking-[0.2em] ui-text-faint">{t('kifu.eyebrow')}</div>
             <h2 id="kifu-print-title" className="text-lg font-semibold text-[var(--ui-text)]">
-              <span className="sr-only">Print Kifu: </span>
-              {playerNames.black} vs {playerNames.white}
+              <span className="sr-only">{t('kifu.srTitle')} </span>
+              {t('home.players', { black: playerNames.black, white: playerNames.white })}
             </h2>
           </div>
           <div className="flex min-w-0 w-full items-center gap-1 sm:w-auto sm:gap-2">
-            <div className="flex min-w-0 flex-1 items-center overflow-hidden rounded-lg border border-[var(--ui-border)] sm:flex-none" role="group" aria-label="Moves per diagram">
-              {MOVES_PER_DIAGRAM_OPTIONS.map((opt) => {
-                const active = movesPerDiagram === opt.value;
+            <div className="flex min-w-0 flex-1 items-center overflow-hidden rounded-lg border border-[var(--ui-border)] sm:flex-none" role="group" aria-label={t('kifu.perDiagram')}>
+              {MOVES_PER_DIAGRAM_OPTIONS.map((value) => {
+                const active = movesPerDiagram === value;
                 return (
                   <button
-                    key={String(opt.value)}
+                    key={String(value)}
                     type="button"
-                    onClick={() => setMovesPerDiagram(opt.value)}
+                    onClick={() => setMovesPerDiagram(value)}
                     aria-pressed={active}
                     className={[
                       'min-h-11 min-w-11 flex-1 px-2 py-2 text-sm font-semibold sm:flex-none sm:px-3 desktop-shell:min-h-0 desktop-shell:min-w-0',
                       active ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent)]' : 'text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)]',
                     ].join(' ')}
                   >
-                    {opt.value === 'all' ? (
+                    {value === 'all' ? (
                       <>
-                        <span className="sm:hidden">All</span>
-                        <span className="hidden sm:inline">{opt.label}</span>
+                        <span className="sm:hidden">{t('kifu.all')}</span>
+                        <span className="hidden sm:inline">{t('kifu.allOnOne')}</span>
                       </>
-                    ) : opt.label}
+                    ) : value}
                   </button>
                 );
               })}
@@ -171,13 +167,13 @@ export const KifuPrintModal: React.FC<KifuPrintModalProps> = ({ onClose }) => {
               aria-label={printActionLabel}
               title={printActionLabel}
             >
-              <FaPrint aria-hidden="true" /> <span className="hidden lg:inline">Print / PDF</span>
+              <FaPrint aria-hidden="true" /> <span className="hidden lg:inline">{t('kifu.print')}</span>
             </button>
             <button
               type="button"
               onClick={onClose}
               className="ui-control absolute right-3 top-3 grid shrink-0 place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)] sm:static"
-              aria-label="Close kifu print"
+              aria-label={t('kifu.close')}
             >
               <FaTimes aria-hidden="true" />
             </button>
@@ -187,16 +183,18 @@ export const KifuPrintModal: React.FC<KifuPrintModalProps> = ({ onClose }) => {
         <div className="kifu-scroll overflow-y-auto p-5">
           <div className="kifu-controls mb-4 text-xs ui-text-muted">
             {diagrams.length === 0
-              ? 'No moves to print yet.'
-              : `${diagrams.length} diagram${diagrams.length === 1 ? '' : 's'} · ${movesPerDiagram === 'all' ? 'all moves on one board' : `${movesPerDiagram} moves per diagram`}.`}
+              ? t('kifu.empty')
+              : movesPerDiagram === 'all'
+                ? t.plural('kifu.summaryAll', diagrams.length, { count: diagrams.length })
+                : t.plural('kifu.summaryPer', diagrams.length, { count: diagrams.length, moves: movesPerDiagram })}
           </div>
           <div className="kifu-diagram-grid grid grid-cols-1 gap-6 sm:grid-cols-2">
             {diagrams.map((diagram) => (
               <div key={diagram.index} className="kifu-diagram-page flex flex-col items-center">
                 <div className="kifu-diagram-caption mb-2 text-sm font-semibold text-[var(--ui-text)]">
                   {diagram.startMove === diagram.endMove
-                    ? `Move ${diagram.startMove}`
-                    : `Moves ${diagram.startMove}–${diagram.endMove}`}
+                    ? t('kifu.move', { number: diagram.startMove })
+                    : t('kifu.moveRange', { start: diagram.startMove, end: diagram.endMove })}
                 </div>
                 <StaticBoard
                   board={diagram.board}
@@ -206,7 +204,7 @@ export const KifuPrintModal: React.FC<KifuPrintModalProps> = ({ onClose }) => {
                   // two-column preview its ~350px column still governs. It is
                   // the printed page's single column that this lets it fill.
                   maxPx={720}
-                  ariaLabel={`Kifu diagram moves ${diagram.startMove} to ${diagram.endMove}`}
+                  ariaLabel={t('kifu.diagramLabel', { start: diagram.startMove, end: diagram.endMove })}
                 />
                 {diagram.repeats.length > 0 && (
                   /* The kifu convention for a point played twice in one
@@ -214,7 +212,7 @@ export const KifuPrintModal: React.FC<KifuPrintModalProps> = ({ onClose }) => {
                      it. Without this the numbers were drawn on top of each
                      other. */
                   <div className="kifu-diagram-repeats mt-1 text-xs text-[var(--ui-text-muted)]">
-                    {diagram.repeats.map((repeat) => `${repeat.move} at ${repeat.at}`).join(', ')}
+                    {diagram.repeats.map((repeat) => t('kifu.repeat', { move: repeat.move, at: repeat.at })).join(', ')}
                   </div>
                 )}
               </div>

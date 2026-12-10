@@ -6,7 +6,8 @@ import { getEffectiveEvalThresholds } from '../utils/studentLevel';
 import type { CandidateMove } from '../types';
 import { DEFAULT_EVAL_THRESHOLDS, getEvaluationClass } from '../utils/nodeAnalysis';
 import { evalColorToCss, getKaTrainEvalColors } from '../utils/katrainTheme';
-import { formatBoardMoveLabel } from '../lib/gtp';
+import { formatLocalizedMoveLabel } from '../utils/localizedMoveLabel';
+import { useT } from '../i18n/useT';
 
 interface CandidatePvTilesProps {
   /** `${x},${y}` of the currently pinned candidate, or null. */
@@ -23,6 +24,7 @@ const moveKey = (move: CandidateMove) => `${move.x},${move.y}`;
  * ghost sequence without navigating. Tap again (or another tile) to swap/clear.
  */
 export const CandidatePvTiles: React.FC<CandidatePvTilesProps> = ({ pinnedKey, onPin }) => {
+  const t = useT();
   const stripRef = useRef<HTMLDivElement>(null);
   const [scrollEdges, setScrollEdges] = useState({ overflow: false, atStart: true, atEnd: true });
   const { moves, boardSize, nodeId, trainerTheme, evalThresholds, addPvVariation } = useGameStore(
@@ -105,7 +107,7 @@ export const CandidatePvTiles: React.FC<CandidatePvTilesProps> = ({ pinnedKey, o
         scrollEdges.overflow && !scrollEdges.atStart ? 'has-overflow-left' : '',
         scrollEdges.overflow && !scrollEdges.atEnd ? 'has-overflow-right' : '',
       ].join(' ')}
-      aria-label="Preview continuations"
+      aria-label={t('pvTiles.region')}
     >
       {tiles.map((move) => {
         const key = moveKey(move);
@@ -116,6 +118,7 @@ export const CandidatePvTiles: React.FC<CandidatePvTilesProps> = ({ pinnedKey, o
           evalColors.length
         );
         const dot = evalColorToCss(evalColors[cls] ?? evalColors[evalColors.length - 1]!);
+        const label = formatLocalizedMoveLabel(move, boardSize, t.locale);
         return (
           <button
             key={key}
@@ -128,10 +131,10 @@ export const CandidatePvTiles: React.FC<CandidatePvTilesProps> = ({ pinnedKey, o
                 ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-text)]'
                 : 'border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)]',
             ].join(' ')}
-            title={`Preview ${formatBoardMoveLabel(move, boardSize)} continuation (${move.pv?.length ?? 0} moves)`}
+            title={t('pvTiles.preview', { move: label, count: move.pv?.length ?? 0 })}
           >
             <span className="h-2 w-2 rounded-full" style={{ backgroundColor: dot }} aria-hidden="true" />
-            <span>{formatBoardMoveLabel(move, boardSize)}</span>
+            <span>{label}</span>
           </button>
         );
       })}
@@ -140,9 +143,9 @@ export const CandidatePvTiles: React.FC<CandidatePvTilesProps> = ({ pinnedKey, o
           type="button"
           onClick={() => addPvVariation(pinnedMove.pv ?? [])}
           className="candidate-pv-tile shrink-0 rounded-lg border border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] px-2 py-1 text-xs font-semibold text-[var(--ui-accent)] hover:brightness-110 touch-manipulation"
-          title={`Add the ${formatBoardMoveLabel(pinnedMove, boardSize)} continuation to the move tree`}
+          title={t('pvTiles.keepTitle', { move: formatLocalizedMoveLabel(pinnedMove, boardSize, t.locale) })}
         >
-          Keep in tree
+          {t('candidates.pv.keep')}
         </button>
       )}
       {pinnedKey && (
@@ -150,10 +153,10 @@ export const CandidatePvTiles: React.FC<CandidatePvTilesProps> = ({ pinnedKey, o
           type="button"
           onClick={() => onPin(null)}
           className="candidate-pv-tile shrink-0 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 py-1 text-xs text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] touch-manipulation"
-          title="Clear preview"
-          aria-label="Clear continuation preview"
+          title={t('pvTiles.clearTitle')}
+          aria-label={t('pvTiles.clearLabel')}
         >
-          Clear
+          {t('pvTiles.clear')}
         </button>
       )}
     </div>

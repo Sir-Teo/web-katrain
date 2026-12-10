@@ -1,18 +1,60 @@
+// @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { BottomControlBar } from '../src/components/layout/BottomControlBar';
+import { applyAppStylesheets } from './helpers/happyDomStylesheets';
+import { resetViewport, setViewport } from './helpers/viewport';
 
-const css = readFileSync('src/index.css', 'utf8');
 const sweep = readFileSync('scripts/check-viewports.mjs', 'utf8');
 
-const SHORT_SHELL = '  @media (max-height: 499px) and (max-width: 699px) {';
+const noop = () => undefined;
+const barProps = {
+  isMobile: true,
+  passTurn: noop,
+  navigateBack: noop,
+  navigateForward: noop,
+  navigateToMove: noop,
+  navigateStart: noop,
+  navigateEnd: noop,
+  branchInfo: { hasBranches: false, currentIndex: 0, totalBranches: 1, depthFromBranchRoot: 0, isAtFork: false },
+  switchBranch: noop,
+  switchToBranchIndex: noop,
+  findMistake: noop,
+  rotateBoard: noop,
+  currentPlayer: 'black' as const,
+  currentMoveNumber: 12,
+  totalMovesInCurrentLine: 40,
+  boardSize: 19,
+  handicap: 0,
+  isInsertMode: false,
+  passPolicyColor: null,
+  passPv: null,
+  jumpBack: noop,
+  jumpForward: noop,
+  onToggleEdit: noop,
+  onToggleScore: noop,
+};
 
-/** The short-shell block's body. Called inside each test so a missing block
- *  fails that test by name rather than erroring the whole file at collection. */
-function shortShell(): string {
-  const start = css.indexOf(SHORT_SHELL);
-  expect(start, SHORT_SHELL).toBeGreaterThan(-1);
-  return css.slice(start, css.indexOf('\n  }\n', start));
-}
+let removeStylesheets: () => void;
+beforeAll(() => {
+  removeStylesheets = applyAppStylesheets();
+});
+afterAll(() => removeStylesheets());
+afterEach(() => {
+  cleanup();
+  resetViewport();
+});
+
+/** The phone strip at a viewport, with its More sheet open, and the computed style of its parts. */
+const stripAt = (width: number, height: number) => {
+  setViewport(width, height);
+  const view = render(createElement(BottomControlBar, barProps));
+  fireEvent.click(screen.getByRole('button', { name: /More controls/ }));
+  const style = (selector: string) => getComputedStyle(document.querySelector(selector)!);
+  return { view, style };
+};
 
 /**
  * In the short shell the bottom tab bar shares the control row, so the strip
@@ -26,32 +68,41 @@ function shortShell(): string {
  */
 describe('the bottom controls in the short shell', () => {
   it('sheds the mode actions into the sheet that already holds them', () => {
-    expect(shortShell()).toContain('.mobile-bottom-mode-actions {\n      display: none !important;');
-    expect(shortShell()).toContain('.mobile-bottom-overflow-mode-actions {\n      display: grid;');
+    const { style } = stripAt(568, 320);
+    expect(style('.mobile-bottom-mode-actions').display).toBe('none');
+    // Hiding them without the sheet would take Edit and Score off the phone.
+    expect(style('.mobile-bottom-overflow-mode-actions').display).toBe('grid');
   });
 
-  it('keeps the shed controls reachable rather than dropping them', () => {
-    // Hiding them without the sheet would take Edit and Score off the phone.
-    expect(css).toContain('.mobile-bottom-overflow-mode-actions {\n    display: none;\n  }');
-    expect(shortShell()).toContain('display: grid;');
+  it('keeps the mode actions on the strip, not in the sheet, where there is room', () => {
+    const { style } = stripAt(390, 844);
+    expect(style('.mobile-bottom-mode-actions').display).not.toBe('none');
+    expect(style('.mobile-bottom-overflow-mode-actions').display).toBe('none');
   });
 
   it('tightens the same gaps the narrow-portrait rules tighten', () => {
     // The shed alone left 140px where the group wants about 154.
-    expect(shortShell()).toContain('.mobile-bottom-navigation {\n      gap: 2px !important;');
-    expect(shortShell()).toContain('.mobile-bottom-controls {\n      gap: 2px !important;');
+    const { style } = stripAt(568, 320);
+    expect(style('.mobile-bottom-navigation').gap).toBe('2px');
+    expect(style('.mobile-bottom-controls').gap).toBe('2px');
   });
 
   it('never shrinks a control below the touch floor to buy the room', () => {
-    expect(css).toContain('.mobile-bottom-controls button {\n    min-width: 44px;\n    min-height: 44px;\n  }');
-    expect(shortShell()).not.toContain('min-width');
-    expect(shortShell()).not.toContain('min-height');
+    const { view } = stripAt(568, 320);
+    const buttons = [...view.container.querySelectorAll('.mobile-bottom-controls button')];
+    expect(buttons.length).toBeGreaterThan(3);
+    for (const button of buttons) {
+      expect(parseFloat(getComputedStyle(button).minWidth), button.outerHTML.slice(0, 80)).toBeGreaterThanOrEqual(44);
+      expect(parseFloat(getComputedStyle(button).minHeight), button.outerHTML.slice(0, 80)).toBeGreaterThanOrEqual(44);
+    }
   });
 
   it('leaves the wide short shell alone', () => {
-    // 1280x460 is in the sweep and has room for everything; the cap is what
-    // keeps this rule off it.
-    expect(css).toContain('@media (max-height: 499px) and (max-width: 699px) {');
+    // 1280x460 is in the sweep and has room for everything; the width cap is
+    // what keeps this rule off it (the phone strip is what such a window
+    // shows when the desktop shell's height floor is not met).
+    const { style } = stripAt(1280, 460);
+    expect(style('.mobile-bottom-mode-actions').display).not.toBe('none');
   });
 });
 

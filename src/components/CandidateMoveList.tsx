@@ -2,9 +2,11 @@ import React, { useMemo, useRef, useState } from 'react';
 import { shallow } from 'zustand/shallow';
 import { useGameStore } from '../store/gameStore';
 import { copyTextToClipboard } from '../utils/clipboard';
+import { currentTranslator, useT } from '../i18n/useT';
+import { translate } from '../i18n/translate';
 import { areEngineHintsHidden, isReadFirstHiding } from '../utils/readFirst';
 import { getEffectiveEvalThresholds } from '../utils/studentLevel';
-import type { CandidateMove } from '../types';
+import type { AppLocaleId, CandidateMove } from '../types';
 import { DEFAULT_EVAL_THRESHOLDS, getEvaluationClass } from '../utils/nodeAnalysis';
 import { evalColorToCss, getKaTrainEvalColors } from '../utils/katrainTheme';
 import { formatBoardMoveLabel } from '../lib/gtp';
@@ -80,10 +82,10 @@ const formatStdev = (stdev: number | undefined): string =>
  * behind the best" beside a G2 1.9 points ahead of it, and a zero-cost move
  * that was not the top one read as "the engine's top choice".
  */
-const coachQualityText = (quality: string, pointsLost: number): string => {
+const coachQualityText = (quality: string, pointsLost: number, locale: AppLocaleId): string => {
   const lost = Number.isFinite(pointsLost) ? Math.max(0, pointsLost) : 0;
-  if (lost < 0.05) return `${quality}, costs nothing by the engine's estimate`;
-  return `${quality}, costs about ${lost.toFixed(1)} points by the engine's estimate`;
+  if (lost < 0.05) return translate(locale, 'candidates.coach.free', { quality });
+  return translate(locale, 'candidates.coach.cost', { quality, points: lost.toFixed(1) });
 };
 
 const CandidateMoveListView: React.FC<CandidateMoveListProps> = ({ hoveredKey, onHover, maxRows = 8 }) => {
@@ -110,6 +112,7 @@ const CandidateMoveListView: React.FC<CandidateMoveListProps> = ({ hoveredKey, o
     shallow
   );
 
+  const t = useT();
   const evalColors = useMemo(() => getKaTrainEvalColors(trainerTheme), [trainerTheme]);
   /**
    * The board fades a candidate the search has barely looked at, and Settings
@@ -123,7 +126,15 @@ const CandidateMoveListView: React.FC<CandidateMoveListProps> = ({ hoveredKey, o
   const lowVisitsThreshold = Math.max(1, lowVisits);
   const evalThresholds = thresholds.length > 0 ? thresholds : DEFAULT_EVAL_THRESHOLDS;
   const isPro = analysisExperience === 'pro';
-  const qualityLabels = ['Blunder', 'Mistake', 'Inaccuracy', 'Slight', 'Good', 'Best'] as const;
+  const qualityLabels = [
+    t('moveQuality.label.blunder'),
+    t('moveQuality.label.mistake'),
+    t('moveQuality.label.inaccuracy'),
+    t('candidates.quality.slight'),
+    t('moveQuality.label.good'),
+    t('moveQuality.label.best'),
+  ] as const;
+  const goodLabel = t('moveQuality.label.good');
   const [sortKey, setSortKey] = useState<SortKey>('rank');
   // Pro can open two more columns: the policy prior and the score's spread.
   // Off by default so the narrow panel keeps its four figures readable.
@@ -156,8 +167,8 @@ const CandidateMoveListView: React.FC<CandidateMoveListProps> = ({ hoveredKey, o
       type="button"
       className={`cl-num cl-sort${sortKey === key ? ' is-sorted' : ''}`}
       onClick={() => setSortKey(sortKey === key ? 'rank' : key)}
-      title={`${title}. Click to sort by it; click again for the engine's order.`}
-      aria-label={`Sort by ${label.toLowerCase()}`}
+      title={t('candidates.sortTitle', { title })}
+      aria-label={t('candidates.sortBy', { label: label.toLowerCase() })}
       aria-pressed={sortKey === key}
     >
       {label}
@@ -168,12 +179,12 @@ const CandidateMoveListView: React.FC<CandidateMoveListProps> = ({ hoveredKey, o
     // Three different nothings. Saying "no candidates" while a drill is
     // deliberately withholding them would blame the engine for the silence.
     const emptyText = readFirstHides
-      ? 'Read first: the candidates appear once you have played your move here.'
+      ? t('candidates.empty.readFirst')
       : drillHidesAnswer
-      ? 'Hidden while the drill is asking about this position.'
+      ? t('candidates.empty.drill')
       : isAnalysisMode
-        ? 'No candidates for this position yet.'
-        : 'Turn on analysis to rank the moves here.';
+        ? t('candidates.empty.none')
+        : t('candidates.empty.off');
     return <div className="px-3 py-2 text-[0.6875rem] ui-text-faint">{emptyText}</div>;
   }
 
@@ -188,15 +199,15 @@ const CandidateMoveListView: React.FC<CandidateMoveListProps> = ({ hoveredKey, o
       <div className="candidate-list-head">
         <span className="cl-rank" aria-hidden="true">#</span>
         <span className="cl-move">
-          <span aria-hidden="true">Move</span>
+          <span aria-hidden="true">{t('candidates.head.move')}</span>
           {isPro && (
             <button
               type="button"
               className={`cl-detail-toggle${showDetail ? ' is-on' : ''}`}
               onClick={() => setDetail((v) => !v)}
               aria-pressed={showDetail}
-              aria-label={showDetail ? 'Hide prior and spread columns' : 'Show prior and spread columns'}
-              title={showDetail ? 'Hide the policy prior and score spread' : 'Show the policy prior and score spread'}
+              aria-label={showDetail ? t('candidates.detail.hideLabel') : t('candidates.detail.showLabel')}
+              title={showDetail ? t('candidates.detail.hideTitle') : t('candidates.detail.showTitle')}
             >
               {showDetail ? '−' : '+'}
             </button>
@@ -204,28 +215,35 @@ const CandidateMoveListView: React.FC<CandidateMoveListProps> = ({ hoveredKey, o
         </span>
         {isPro ? (
           <>
-            {sortButton('win', 'B win', "Black's win rate after this move, whoever is to play")}
-            {sortButton('score', 'Score', 'Score lead for Black after this move')}
-            {sortButton('lost', 'Lost', "Points lost against the position's evaluation")}
-            {sortButton('visits', 'Visits', 'How many times the search read this move')}
-            {showDetail && sortButton('prior', 'Prior', "The policy net's first instinct for this move, before any search")}
-            {showDetail && sortButton('stdev', 'Std', 'Spread of the score estimates behind this move: wider means less settled')}
+            {sortButton('win', t('candidates.col.win'), t('candidates.col.winTitle'))}
+            {sortButton('score', t('candidates.col.score'), t('candidates.col.scoreTitle'))}
+            {sortButton('lost', t('candidates.col.lost'), t('candidates.col.lostTitle'))}
+            {sortButton('visits', t('candidates.col.visits'), t('candidates.col.visitsTitle'))}
+            {showDetail && sortButton('prior', t('candidates.col.prior'), t('candidates.col.priorTitle'))}
+            {showDetail && sortButton('stdev', t('candidates.col.std'), t('candidates.col.stdTitle'))}
           </>
         ) : (
-          <span className="cl-quality" aria-hidden="true">Quality</span>
+          <span className="cl-quality" aria-hidden="true">{t('candidates.head.quality')}</span>
         )}
       </div>
       <ul className="candidate-list-rows">
         {rows.map((move, index) => {
           const key = moveKey(move);
-          const label = formatBoardMoveLabel(move, boardSize);
+          const label = move.x < 0 || move.y < 0 ? t('nav.pass') : formatBoardMoveLabel(move, boardSize);
           const cls = getEvaluationClass(move.pointsLost, evalThresholds, evalColors.length);
           const dot = evalColorToCss(evalColors[cls] ?? evalColors[evalColors.length - 1]!);
           const rank = Number.isFinite(move.order) && move.order >= 0 ? move.order + 1 : index + 1;
           const uncertain = move.order !== 0 && move.visits < lowVisitsThreshold;
           const uncertainNote = uncertain
-            ? ` Read only ${formatCandidateVisits(move.visits)} ${move.visits === 1 ? 'time' : 'times'}, so these numbers are rough.`
-            : '';
+            ? t.plural('candidates.uncertain', move.visits, { visits: formatCandidateVisits(move.visits) })
+            : null;
+          const isPreviewed = hoveredKey === key;
+          const coachText = coachQualityText(qualityLabels[cls] ?? goodLabel, move.pointsLost, t.locale);
+          const figures = {
+            move: label,
+            win: formatCandidateWinRate(move.winRate),
+            score: formatCandidateScore(move.scoreLead),
+          };
           const hasPv = (move.pv?.length ?? 0) > 1;
           const pvId = `${pvListId}-pv-${move.x}-${move.y}`;
           return (
@@ -268,16 +286,29 @@ const CandidateMoveListView: React.FC<CandidateMoveListProps> = ({ hoveredKey, o
                     if (move.x === -1 && move.y === -1) passTurn();
                     else playMove(move.x, move.y);
                   }}
-                  title={
+                  title={t.sentences(
                     isPro
-                      ? `${hoveredKey === key ? 'Play' : 'Preview'} ${label}. ${formatCandidateWinRate(move.winRate)} Black win rate, score ${formatCandidateScore(move.scoreLead)}, ${formatCandidateVisits(move.visits)} visits.${uncertainNote}`
-                      : `${hoveredKey === key ? 'Play' : 'Preview'} ${label}: ${coachQualityText(qualityLabels[cls] ?? 'Good', move.pointsLost)}.${uncertainNote}`
-                  }
-                  aria-label={
+                      ? t(isPreviewed ? 'candidates.row.playPro' : 'candidates.row.previewPro', {
+                          ...figures,
+                          visits: formatCandidateVisits(move.visits),
+                        })
+                      : t(isPreviewed ? 'candidates.row.playCoach' : 'candidates.row.previewCoach', {
+                          move: label,
+                          coach: coachText,
+                        }),
+                    uncertainNote
+                  )}
+                  aria-label={t.sentences(
                     isPro
-                      ? `Candidate ${rank}: ${label}, ${formatCandidateWinRate(move.winRate)} Black win rate, score ${formatCandidateScore(move.scoreLead)}, ${formatCandidatePointsLost(move.pointsLost)} points.${uncertainNote} ${hoveredKey === key ? 'Play it' : 'Show its variation'}.`
-                      : `Candidate ${rank}: ${label}, ${coachQualityText(qualityLabels[cls] ?? 'Good', move.pointsLost)}.${uncertainNote} ${hoveredKey === key ? 'Play it' : 'Show its variation'}.`
-                  }
+                      ? t('candidates.row.ariaPro', {
+                          ...figures,
+                          rank,
+                          lost: formatCandidatePointsLost(move.pointsLost),
+                        })
+                      : t('candidates.row.ariaCoach', { rank, move: label, coach: coachText }),
+                    uncertainNote,
+                    isPreviewed ? t('candidates.row.playIt') : t('candidates.row.showVariation')
+                  )}
                 >
                   <span className="cl-rank">{rank}</span>
                   <span className="cl-move">
@@ -294,7 +325,7 @@ const CandidateMoveListView: React.FC<CandidateMoveListProps> = ({ hoveredKey, o
                       {showDetail && <span className="cl-num ui-text-faint">{formatStdev(move.scoreStdev)}</span>}
                     </>
                   ) : (
-                    <span className="cl-quality">{qualityLabels[cls] ?? 'Good'}</span>
+                    <span className="cl-quality">{qualityLabels[cls] ?? goodLabel}</span>
                   )}
                 </button>
                 {hasPv && (
@@ -303,8 +334,12 @@ const CandidateMoveListView: React.FC<CandidateMoveListProps> = ({ hoveredKey, o
                     className={`cl-pv-toggle${pvOpenKey === key ? ' is-open' : ''}`}
                     aria-expanded={pvOpenKey === key}
                     aria-controls={pvId}
-                    aria-label={pvOpenKey === key ? `Hide the variation after ${label}` : `Show the variation after ${label} as text`}
-                    title={pvOpenKey === key ? 'Hide variation' : 'Show variation as text'}
+                    aria-label={
+                      pvOpenKey === key
+                        ? t('candidates.pv.hideLabel', { move: label })
+                        : t('candidates.pv.showLabel', { move: label })
+                    }
+                    title={pvOpenKey === key ? t('candidates.pv.hideTitle') : t('candidates.pv.showTitle')}
                     onFocus={event => { if (event.currentTarget.matches(':focus-visible')) onHover(move); }}
                     onBlur={clearPreviewOnBlur}
                     onClick={() => setOpenPv(pvOpenKey === key ? null : { nodeId, key })}
@@ -333,14 +368,14 @@ const CandidateMoveListView: React.FC<CandidateMoveListProps> = ({ hoveredKey, o
                           className="cl-pv-action"
                           onClick={() => {
                             void copyTextToClipboard(move.pv!.join(' ')).then((ok) =>
-                              useGameStore.setState({ notification: { message: ok ? 'Variation copied.' : 'Could not copy the variation.', type: ok ? 'success' : 'error' } })
+                              useGameStore.setState({ notification: { message: currentTranslator()(ok ? 'toast.variationCopied' : 'toast.variationCopyFailed'), type: ok ? 'success' : 'error' } })
                             );
                           }}
                         >
-                          Copy
+                          {t('candidates.pv.copy')}
                         </button>
                         <button type="button" className="cl-pv-action" onClick={() => addPvVariation(move.pv ?? [])}>
-                          Keep in tree
+                          {t('candidates.pv.keep')}
                         </button>
                       </span>
                     </>

@@ -108,14 +108,20 @@ const Y_STEP = 18;
 const MARGIN = 12;
 const COLLAPSED_STUB_PAD = 20;
 
+/** How many stones a move-less node adds or clears (AB, AW and AE together). */
+export function moveTreeSetupStoneCount(node: GameNode): number {
+  return (
+    (node.properties?.AB?.length ?? 0) +
+    (node.properties?.AW?.length ?? 0) +
+    (node.properties?.AE?.length ?? 0)
+  );
+}
+
 export function moveTreeNodeLabel(node: GameNode): string {
   const move = node.move;
   if (!node.parent) return 'Root';
   if (!move) {
-    const setupCount =
-      (node.properties?.AB?.length ?? 0) +
-      (node.properties?.AW?.length ?? 0) +
-      (node.properties?.AE?.length ?? 0);
+    const setupCount = moveTreeSetupStoneCount(node);
     return setupCount > 0 ? `Setup ${setupCount}` : 'Node';
   }
   return formatBoardMoveLabel(move, node.gameState.board.length);

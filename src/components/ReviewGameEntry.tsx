@@ -1,6 +1,8 @@
 import React from 'react';
 import { FaChevronDown, FaEyeSlash, FaGraduationCap } from 'react-icons/fa';
 import { shallow } from 'zustand/shallow';
+import { useT } from '../i18n/useT';
+import type { Translator } from '../i18n/translate';
 import { useGameStore } from '../store/gameStore';
 import type { GameReviewPhase } from '../utils/progressiveReview';
 
@@ -33,16 +35,26 @@ export interface ReviewGameEntryViewProps {
   defaultMoreOpen?: boolean;
 }
 
-const READ_FIRST_TITLE = 'Read first: hide the engine’s hints on each position until you have played your own move there';
-
-function primaryLabel(status: ReviewGameEntryStatus, progress: ReviewGameEntryViewProps['progress']): string {
-  if (status === 'active') return 'Continue review';
+function primaryLabel(
+  status: ReviewGameEntryStatus,
+  progress: ReviewGameEntryViewProps['progress'],
+  t: Translator,
+): string {
+  if (status === 'active') return t('reviewEntry.continue');
   if (status === 'analyzing') {
     const total = progress?.total ?? 0;
-    const label = progress?.phase === 'pass' ? 'First pass' : progress?.phase === 'keyMoves' ? 'Key moves' : 'Analyzing';
-    return total > 0 ? `${label}… ${Math.round(((progress?.done ?? 0) / total) * 100)}%` : `${label}…`;
+    const label = t(
+      progress?.phase === 'pass'
+        ? 'reviewEntry.phase.pass'
+        : progress?.phase === 'keyMoves'
+          ? 'reviewEntry.phase.keyMoves'
+          : 'reviewEntry.phase.analyzing',
+    );
+    return total > 0
+      ? t('reviewEntry.progress', { label, percent: Math.round(((progress?.done ?? 0) / total) * 100) })
+      : t('reviewEntry.progressPending', { label });
   }
-  return 'Review game';
+  return t('review.offer.start');
 }
 
 export const ReviewGameEntryView: React.FC<ReviewGameEntryViewProps> = ({
@@ -56,17 +68,19 @@ export const ReviewGameEntryView: React.FC<ReviewGameEntryViewProps> = ({
   more,
   defaultMoreOpen = false,
 }) => {
+  const t = useT();
   const [moreOpen, setMoreOpen] = React.useState(defaultMoreOpen);
   const moreId = React.useId();
   const hintId = React.useId();
   const isDashboard = variant === 'dashboard';
   const hasMore = !!more || status !== 'idle';
-  const primaryTitle =
+  const primaryTitle = t(
     status === 'idle'
-      ? 'Find the key moments of this game, guess the better move at each, and see what each mistake cost'
+      ? 'reviewEntry.title.idle'
       : status === 'analyzing'
-        ? 'The game is being analyzed for the review; show its progress'
-        : 'Go back to the review on the board';
+        ? 'reviewEntry.title.analyzing'
+        : 'reviewEntry.title.active',
+  );
 
   const primaryClass = isDashboard
     ? 'pbtn primary review-entry-primary'
@@ -96,18 +110,18 @@ export const ReviewGameEntryView: React.FC<ReviewGameEntryViewProps> = ({
           data-review-game-primary="true"
         >
           <FaGraduationCap size={isDashboard ? 12 : 14} aria-hidden="true" />
-          <span>{primaryLabel(status, progress)}</span>
+          <span>{primaryLabel(status, progress, t)}</span>
         </button>
         <button
           type="button"
           className={secondaryClass(readFirst)}
           aria-pressed={readFirst}
-          title={READ_FIRST_TITLE}
+          title={t('reviewEntry.readFirstTitle')}
           onClick={onToggleReadFirst}
           data-read-first-toggle="true"
         >
           <FaEyeSlash size={11} aria-hidden="true" />
-          <span>Read first</span>
+          <span>{t('reviewEntry.readFirst')}</span>
         </button>
         {hasMore && (
           <button
@@ -115,11 +129,11 @@ export const ReviewGameEntryView: React.FC<ReviewGameEntryViewProps> = ({
             className={secondaryClass(moreOpen)}
             aria-expanded={moreOpen}
             aria-controls={moreId}
-            title={moreOpen ? 'Hide the other review tools' : 'Fast review, quick graph, report and other review tools'}
+            title={t(moreOpen ? 'reviewEntry.more.hide' : 'reviewEntry.more.show')}
             onClick={() => setMoreOpen((open) => !open)}
             data-review-game-more="true"
           >
-            <span>More</span>
+            <span>{t('reviewEntry.more')}</span>
             <FaChevronDown
               size={9}
               aria-hidden="true"
@@ -130,7 +144,7 @@ export const ReviewGameEntryView: React.FC<ReviewGameEntryViewProps> = ({
       </div>
       {status === 'idle' && !isDashboard && (
         <p id={hintId} className="text-[0.6875rem] leading-snug ui-text-faint">
-          Finds the moments that decided the game and asks what you would have played.
+          {t('reviewEntry.hint')}
         </p>
       )}
       {hasMore && (
@@ -142,7 +156,7 @@ export const ReviewGameEntryView: React.FC<ReviewGameEntryViewProps> = ({
                 className={isDashboard ? 'pbtn danger' : 'panel-action-button danger'}
                 onClick={onEndReview}
               >
-                End review
+                {t('reviewEntry.end')}
               </button>
             </div>
           )}

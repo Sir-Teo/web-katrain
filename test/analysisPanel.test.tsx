@@ -1,8 +1,18 @@
-import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, render } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AnalysisPanel, AnalysisQualityLegend } from '../src/components/AnalysisPanel';
 import { defaultUiState } from '../src/components/layout/types';
+import { useGameStore } from '../src/store/gameStore';
+import { summarizePointsLost } from '../src/utils/analysisSummary';
+import { PHONE, appStylesheet, lengthPx } from './helpers/appStylesheet';
+
+const sheet = await appStylesheet();
+
+afterEach(() => {
+  cleanup();
+});
 
 const noop = () => undefined;
 
@@ -101,7 +111,6 @@ describe('AnalysisPanel', () => {
 
   it('holds the compact overlay controls in fixed columns across phone widths', () => {
     const html = renderToStaticMarkup(<AnalysisPanel {...baseProps} compact />);
-    const css = readFileSync('src/index.css', 'utf8');
 
     // Wrapped by natural width the six controls rearranged with the handset:
     // 3+2 at 390px, 4+1 at 430 — Heatmap and Territory swapping rows between
@@ -111,29 +120,42 @@ describe('AnalysisPanel', () => {
     expect(html).toContain('analysis-overlay-grid-tail');
     expect(html).not.toContain('class="flex flex-wrap items-center gap-1.5" data-analysis-overlay-controls="true"');
 
-    const start = css.indexOf('.analysis-overlay-grid {');
-    expect(start).toBeGreaterThan(-1);
-    const block = css.slice(start, css.indexOf('}', start));
-    expect(block).toContain('grid-template-columns: repeat(3, minmax(0, 1fr));');
+    const { container } = render(<AnalysisPanel {...baseProps} compact />);
+    const grid = container.querySelector('[data-analysis-overlay-controls="true"]')!;
+    for (const width of [320, 360, 390, 430]) {
+      expect(sheet.value(grid, 'display', { ...PHONE, width })).toBe('grid');
+      expect(sheet.value(grid, 'grid-template-columns', { ...PHONE, width })).toBe('repeat(3, minmax(0, 1fr))');
+    }
     // "Top moves" is 105px of content in a 96px cell at 320px wide; the trimmed
     // side padding is what keeps it from being clipped there.
-    expect(css).toMatch(/\.analysis-overlay-grid > \.panel-action-button \{[^}]*padding-inline: 4px;/);
+    const actions = Array.from(grid.querySelectorAll(':scope > .panel-action-button'));
+    expect(actions.length).toBeGreaterThanOrEqual(4);
+    for (const action of actions) {
+      expect(lengthPx(sheet, action, 'padding-left', PHONE)).toBe(4);
+      expect(lengthPx(sheet, action, 'padding-right', PHONE)).toBe(4);
+    }
     // And the pair sharing the sixth cell keeps its 44px targets: the cache
     // button's own padding had squeezed the legend button to 40px wide there.
-    expect(css).toMatch(
-      /\.analysis-overlay-grid-tail > \.panel-icon-button \{[^}]*flex: none;[^}]*padding-inline: 4px;/,
-    );
+    const pair = Array.from(grid.querySelectorAll('.analysis-overlay-grid-tail > *'));
+    expect(pair).toHaveLength(2);
+    for (const button of pair) {
+      expect(sheet.value(button, 'flex', PHONE)).toBe('none');
+      expect(lengthPx(sheet, button, 'padding-left', PHONE)).toBe(4);
+    }
   });
 
   it('leads the played-move detail with the points figure', () => {
-    const source = readFileSync('src/components/AnalysisPanel.tsx', 'utf8');
-
     // The line truncates inside a quarter-width phone column, where
     // "Unranked · Lost 1.5" clipped to "UNRANKED…" and hid the only number
     // the reader came for.
-    expect(source).toContain(
-      '[displayedMoveQuality.valueLabel, displayedMoveQuality.rankLabel]'
-    );
+    useGameStore.getState().resetGame();
+    useGameStore.getState().playMove(3, 3);
+    const { container } = render(<AnalysisPanel {...baseProps} pointsLost={1.5} />);
+    const played = container.querySelector('[data-analysis-played-move="true"]')!;
+    const detail = played.lastElementChild!;
+
+    expect(detail.textContent).toBe(`${summarizePointsLost(1.5).label} · Unranked`);
+    useGameStore.getState().resetGame();
   });
 
   it('uses beginner-friendly heatmap wording in the overlay legend', () => {

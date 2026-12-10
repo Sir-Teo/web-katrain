@@ -48,6 +48,22 @@ uploads them on failure. `VIEWPORT_CPU_THROTTLE=6` slows the renderer.
 Check a gate's exit code, not its output: `npm run verify | tail` reports
 `tail`'s status.
 
+## Writing tests
+
+Test what code does, not how its source reads. A test that greps a file for a
+call breaks when the code is moved and passes when it is wrong.
+
+- **Logic:** import the module and call it.
+- **Components:** start the file with `// @vitest-environment happy-dom` and
+  use `@testing-library/react` (`render`, `fireEvent`, `act`). Mock
+  `useGameStore` with a plain object when a component reads a slice of the
+  store; `test/candidateMoveListClick.test.tsx` is the pattern. Markup alone
+  can come from `renderToStaticMarkup` without a DOM.
+- **Layout, real input and timing:** the browser checks (`scripts/lib/*-check.mjs`).
+
+Reading a source file is right only for a rule about the code itself, such as
+which modules may import which; say so in the test's name.
+
 ## Layout
 
 | Path | Contents |

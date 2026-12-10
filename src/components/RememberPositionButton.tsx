@@ -1,9 +1,7 @@
 import React from 'react';
+import { useT } from '../i18n/useT';
 import { useGameStore } from '../store/gameStore';
 import { Icon } from './dashboard/icons';
-
-export const REMEMBER_POSITION_LABEL = 'Remember this position';
-export const REMEMBER_POSITION_NEEDS_ANALYSIS = 'Analyze this position first to save it for practice';
 
 /**
  * "Remember this position": keeps the position on the board as a practice
@@ -17,9 +15,10 @@ export const REMEMBER_POSITION_NEEDS_ANALYSIS = 'Analyze this position first to 
 const RememberPositionButtonView: React.FC<{ variant: 'dashboard' | 'panel' }> = ({ variant }) => {
   // Node analysis mutates in place, so readiness is read through the store: a
   // flag, which flips once, rather than every analysis update.
+  const t = useT();
   const ready = useGameStore((state) => (state.currentNode.analysis?.moves?.length ?? 0) > 0);
   const rememberPosition = useGameStore((state) => state.rememberPosition);
-  const title = ready ? `${REMEMBER_POSITION_LABEL} — save it to Practice` : REMEMBER_POSITION_NEEDS_ANALYSIS;
+  const title = t(ready ? 'practice.remember.title' : 'practice.remember.needsAnalysis');
 
   return (
     <button
@@ -28,7 +27,9 @@ const RememberPositionButtonView: React.FC<{ variant: 'dashboard' | 'panel' }> =
       onClick={() => rememberPosition()}
       disabled={!ready}
       title={title}
-      aria-label={REMEMBER_POSITION_LABEL}
+      // Named with the tooltip it shows, so a voice command that reads it
+      // out matches; while it is off, the tooltip gives the reason instead.
+      aria-label={ready ? title : t('practice.remember.label')}
       data-remember-position="true"
     >
       <Icon name="bookmark" size={variant === 'dashboard' ? 13 : 12} />

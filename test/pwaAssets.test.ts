@@ -1,10 +1,13 @@
+// @vitest-environment happy-dom
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { cleanup } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BOARD_THEME_OPTIONS, getBoardTheme } from '../src/utils/boardThemes';
 import type { BoardThemeId } from '../src/types';
 import { useGameStore } from '../src/store/gameStore';
+import { findBoardSurface, preloadLayout, renderLayout, settle } from './helpers/renderLayout';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const publicDir = path.join(rootDir, 'public');
@@ -19,6 +22,11 @@ function readPngSize(relativePath: string): { width: number; height: number } {
 
 /** The deployment origin, written in index.html, robots.txt and sitemap.xml. */
 const SITE_URL = 'https://sir-teo.github.io/web-katrain/';
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe('PWA assets', () => {
   it('ships PNG install icons for manifest and iOS home-screen installs', () => {
@@ -235,7 +243,7 @@ describe('PWA assets', () => {
     expect(socialTags.filter((tag) => tag.includes('%BASE_URL%'))).toEqual([]);
   });
 
-  it('precaches the board every visit draws, not the themes most visits never pick', () => {
+  it('precaches the board every visit draws, not the themes most visits never pick', async () => {
     const sw = fs.readFileSync(path.join(publicDir, 'sw.js'), 'utf8');
     const precache = sw.slice(sw.indexOf('const PRECACHE_URLS'), sw.indexOf('];', sw.indexOf('const PRECACHE_URLS')));
 
@@ -271,17 +279,30 @@ describe('PWA assets', () => {
     expect(onlyOtherThemes.length).toBeGreaterThanOrEqual(3);
     for (const asset of onlyOtherThemes) expect(precache).not.toContain(asset);
 
-    // What GoBoard draws under every theme stays precached -- this is the half
-    // of the trade that makes the offline board work at all.
-    const goBoard = fs.readFileSync(path.join(rootDir, 'src/components/GoBoard.tsx'), 'utf8');
-    const alwaysDrawn = [...goBoard.matchAll(/publicUrl\('(katrain\/[\w.-]+)'\)/g)].map((match) => match[1]!);
-    expect(alwaysDrawn.length).toBeGreaterThanOrEqual(3);
-    for (const asset of alwaysDrawn) expect(precache).toContain(asset);
+    // What the board loads on a first visit stays precached -- this is the
+    // half of the trade that makes the offline board work at all. Read off
+    // the images the app actually requests while it puts the board up.
+    const requested: string[] = [];
+    const srcSetter = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')!.set!;
+    vi.spyOn(HTMLImageElement.prototype, 'src', 'set').mockImplementation(function (this: HTMLImageElement, value: string) {
+      requested.push(value);
+      srcSetter.call(this, value);
+    });
+    await preloadLayout();
+    const app = await renderLayout();
+    await findBoardSurface(app.container);
+    await settle();
+    const boardImages = [...new Set(requested.map((url) => /(katrain\/[\w.-]+)$/.exec(url)?.[1]))]
+      .filter((asset): asset is string => asset !== undefined);
+    // The stone and board images of the default theme, and the marks drawn
+    // under every theme (the last-move dot, the stone inner, the top move).
+    expect(boardImages).toEqual(expect.arrayContaining(['katrain/dot.png', 'katrain/inner.png', 'katrain/topmove.png']));
+    for (const asset of boardImages) expect(precache).toContain(asset);
 
     // And the dropped ones stay cache-first, so picking one of those themes
     // once is enough to have it offline afterwards.
     expect(sw).toContain("url.pathname.includes('/katrain/')");
-  });
+  }, 60_000);
 
   it('does not keep starter-template assets', () => {
     expect(fs.existsSync(path.join(publicDir, 'vite.svg'))).toBe(false);

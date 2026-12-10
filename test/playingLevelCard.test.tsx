@@ -1,7 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { PlayingLevelView, type PlayingLevelViewProps } from '../src/components/PlayingLevelCard';
-import { RANK_ESTIMATE_GRID, estimateRank } from '../src/utils/rankEstimate';
+import { loadLocaleCatalog } from '../src/i18n/translate';
+import { useGameStore } from '../src/store/gameStore';
+import type { AppLocaleId } from '../src/types';
+import { RANK_ESTIMATE_GRID, describeRankEstimate, estimateRank } from '../src/utils/rankEstimate';
 
 const noop = () => undefined;
 const curve = (peak: number, moves = 30) => ({
@@ -70,5 +73,44 @@ describe('playing level card', () => {
     const html = render({ state: { kind: 'error', message: 'Could not estimate levels: offline' } });
     expect(html).toContain('role="alert"');
     expect(html).toContain('Try again');
+  });
+});
+
+describe('playing level card in another language', () => {
+  const setStoredLocale = (appLocale: AppLocaleId) =>
+    useGameStore.setState((state) => ({ settings: { ...state.settings, appLocale } }));
+
+  beforeAll(async () => {
+    await Promise.all((['ja', 'ko'] as const).map((locale) => loadLocaleCatalog(locale)));
+  });
+  afterEach(() => setStoredLocale('en'));
+
+  it('explains itself and reads each side in the reader’s language', () => {
+    setStoredLocale('ja');
+    expect(render({})).toContain('レーティングではありません');
+    const html = render({
+      state: { kind: 'done', curves: { black: curve(14), white: curve(14, 5) } },
+      savedIds: new Set(['game:black']),
+    });
+    expect(html).toContain('約5級（11級～2段）の打ち方（30 手から判定）');
+    expect(html).toContain('着手が少なすぎて判定できません');
+    expect(html).toContain('自分の対局として保存済み');
+    expect(html).not.toContain('plays like');
+  });
+
+  it('counts kept games and offers the bot in Korean', () => {
+    setStoredLocale('ko');
+    const estimate = estimateRank(curve(14))!;
+    expect(render({ history: { estimate: null, games: 2 } })).toContain('2판을 저장했지만');
+    const html = render({ history: { estimate, games: 3 } });
+    expect(html).toContain('여기 저장한 내 대국 3판을 합치면 약 5급(11급~2단) 수준입니다.');
+    expect(html).toContain('사람 같은 AI를 이 수준에 맞추기');
+    expect(render({ state: { kind: 'running', done: 12, total: 60 } })).toContain('수 평가 중: 12/60');
+  });
+
+  it('keeps the English reading word for word', () => {
+    const estimate = estimateRank(curve(14))!;
+    expect(describeRankEstimate(estimate)).toBe(describeRankEstimate(estimate, 'en'));
+    expect(describeRankEstimate(estimate, 'ko')).toBe('약 5급(11급~2단)');
   });
 });

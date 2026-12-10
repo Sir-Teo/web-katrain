@@ -1,8 +1,11 @@
 import React from 'react';
 import { FaCalculator, FaChevronDown, FaChevronUp, FaMagic, FaTimes, FaUndo } from 'react-icons/fa';
 import type { ManualScoreEstimate, ManualScorePoints } from '../utils/scoring';
-import { groupTaxPerRegion, isAreaScoring, rulesLabel } from '../utils/goRules';
+import { groupTaxPerRegion, isAreaScoring, rulesOf } from '../utils/goRules';
 import { mediaQueryMatches } from '../utils/mediaQuery';
+import { useT } from '../i18n/useT';
+import { translate, type PlainMessageKey } from '../i18n/translate';
+import type { AppLocaleId } from '../types';
 
 interface ManualScorePanelProps {
   active: boolean;
@@ -43,17 +46,19 @@ type ScoreBreakdownRow = { label: string; cells: [ScoreBreakdownCell, ScoreBreak
 function formatScoreSourceLabel(
   scoreMode: 'manual' | 'estimate',
   estimateSource: 'ownership' | 'playout' | null,
+  locale: AppLocaleId,
 ): string {
-  if (scoreMode === 'manual') return 'Manual';
-  if (estimateSource === 'ownership') return 'Ownership';
-  if (estimateSource === 'playout') return 'Playout';
-  return 'Estimate';
+  if (scoreMode === 'manual') return translate(locale, 'scoring.source.manual');
+  if (estimateSource === 'ownership') return translate(locale, 'scoring.source.ownership');
+  if (estimateSource === 'playout') return translate(locale, 'scoring.source.playout');
+  return translate(locale, 'scoring.source.estimate');
 }
 
-function formatScoreResultDetail(scoreLead: number, blackName: string, whiteName: string): string {
-  if (scoreLead > 0) return `${blackName} by ${formatScoreValue(Math.abs(scoreLead))}`;
-  if (scoreLead < 0) return `${whiteName} by ${formatScoreValue(Math.abs(scoreLead))}`;
-  return 'Even game';
+function formatScoreResultDetail(scoreLead: number, blackName: string, whiteName: string, locale: AppLocaleId): string {
+  const points = formatScoreValue(Math.abs(scoreLead));
+  if (scoreLead > 0) return translate(locale, 'scoring.result.by', { name: blackName, points });
+  if (scoreLead < 0) return translate(locale, 'scoring.result.by', { name: whiteName, points });
+  return translate(locale, 'scoring.result.even');
 }
 
 const ManualScorePanelView: React.FC<ManualScorePanelProps> = ({
@@ -77,6 +82,7 @@ const ManualScorePanelView: React.FC<ManualScorePanelProps> = ({
   onClear,
   onDone,
 }) => {
+  const t = useT();
   const detailsId = React.useId();
   const detailsRef = React.useRef<HTMLDivElement>(null);
   // Docked (dashboard strip) and compact (mobile bottom bar) variants keep the
@@ -85,11 +91,15 @@ const ManualScorePanelView: React.FC<ManualScorePanelProps> = ({
   const [showDetails, setShowDetails] = React.useState(!isCompact && !docked);
   const [isTouchOnly] = React.useState(() => mediaQueryMatches(TOUCH_ONLY_MEDIA));
   const showShortcutLabel = !!shortcutLabel && shortcutLabel !== 'Disabled';
+  const scorePositionLabel = t('scoring.scorePosition');
   const scoreTitle = disabled
-    ? 'Finish editing before scoring.'
+    ? t('scoring.finishEditing')
     : showShortcutLabel
-      ? `Score position (${shortcutLabel})`
-      : 'Score position';
+      ? t('shortcut.title', { label: scorePositionLabel, shortcut: shortcutLabel ?? '' })
+      : scorePositionLabel;
+  const scoreLauncherLabel = showShortcutLabel
+    ? t('shortcut.keyboardLabel', { label: scorePositionLabel, shortcut: shortcutLabel ?? '' })
+    : scorePositionLabel;
 
   React.useEffect(() => {
     if (active) setShowDetails(!isCompact && !docked);
@@ -121,10 +131,10 @@ const ManualScorePanelView: React.FC<ManualScorePanelProps> = ({
           onClick={onToggle}
           disabled={disabled}
           title={scoreTitle}
-          aria-label={showShortcutLabel ? `Score position, keyboard shortcut ${shortcutLabel}` : 'Score position'}
+          aria-label={scoreLauncherLabel}
         >
           <FaCalculator size={13} />
-          <span className="bc-label">Score</span>
+          <span className="bc-label">{t('scoring.score')}</span>
         </button>
       );
     }
@@ -135,10 +145,10 @@ const ManualScorePanelView: React.FC<ManualScorePanelProps> = ({
         onClick={onToggle}
         disabled={disabled}
         title={scoreTitle}
-        aria-label={showShortcutLabel ? `Score position, keyboard shortcut ${shortcutLabel}` : 'Score position'}
+        aria-label={scoreLauncherLabel}
       >
         <FaCalculator size={13} />
-        <span>Score</span>
+        <span>{t('scoring.score')}</span>
         {showShortcutLabel && !isCompact ? <kbd className="manual-score-shortcut">{shortcutLabel}</kbd> : null}
       </button>
     );
@@ -147,56 +157,61 @@ const ManualScorePanelView: React.FC<ManualScorePanelProps> = ({
   const leaderClass = score.scoreLead > 0 ? 'black' : score.scoreLead < 0 ? 'white' : 'jigo';
   const estimateTitle =
     estimateSource === 'ownership'
-      ? 'Estimate dead stones from territory ownership'
+      ? t('scoring.estimate.ownership')
       : estimateSource === 'playout'
-        ? 'Estimate dead stones with local playouts'
-        : 'Run territory analysis or score a position with stones before estimating';
-  const scoreSourceLabel = formatScoreSourceLabel(scoreMode, estimateSource);
-  const markedDeadLabel = `${deadStoneCount} marked dead stone${deadStoneCount === 1 ? '' : 's'}`;
-  const resultDetailLabel = formatScoreResultDetail(score.scoreLead, blackName, whiteName);
+        ? t('scoring.estimate.playout')
+        : t('scoring.estimate.none');
+  const scoreSourceLabel = formatScoreSourceLabel(scoreMode, estimateSource, t.locale);
+  const markedDeadLabel = t.plural('scoring.markedDead', deadStoneCount, { count: deadStoneCount });
+  const resultDetailLabel = formatScoreResultDetail(score.scoreLead, blackName, whiteName, t.locale);
+  // B+ and W+ are SGF notation every locale reads as written; only an even
+  // result is a word.
+  const resultLabel = score.result === 'Jigo' ? t('graph.jigo') : score.result;
+  const blackReader = t('common.black');
+  const whiteReader = t('common.white');
   const areaScoring = isAreaScoring(score.rules);
   // The B/W column heads are aria-hidden one-letter abbreviations, so a screen
   // reader heard "Territory 2 2" with no way to tell whose number was whose.
   // Each cell names its own column instead, and the empty half of a row is a
   // decorative dash rather than a "hyphen" read out as data.
-  const pointsRow = (label: string, key: keyof ManualScorePoints): ScoreBreakdownRow => ({
-    label,
+  const pointsRow = (label: PlainMessageKey, key: keyof ManualScorePoints): ScoreBreakdownRow => ({
+    label: t(label),
     cells: [
-      { value: formatScoreValue(score.points.black[key]), reader: 'Black' },
-      { value: formatScoreValue(score.points.white[key]), reader: 'White' },
+      { value: formatScoreValue(score.points.black[key]), reader: blackReader },
+      { value: formatScoreValue(score.points.white[key]), reader: whiteReader },
     ],
   });
-  const whitePointsRow = (label: string, key: keyof ManualScorePoints): ScoreBreakdownRow => ({
-    label, cells: [null, { value: formatScoreValue(score.points.white[key]), reader: 'White' }],
+  const whitePointsRow = (label: PlainMessageKey, key: keyof ManualScorePoints): ScoreBreakdownRow => ({
+    label: t(label), cells: [null, { value: formatScoreValue(score.points.white[key]), reader: whiteReader }],
   });
   const breakdownRows: ScoreBreakdownRow[] = [
-    pointsRow('Territory', 'territory'),
+    pointsRow('scoring.row.territory', 'territory'),
     ...(areaScoring
-      ? [pointsRow('Living stones', 'livingStones')]
-      : [pointsRow('Prisoners', 'prisoners'), pointsRow('Dead stones', 'deadStones')]),
-    ...(groupTaxPerRegion(score.rules) > 0 ? [pointsRow('Group tax', 'groupTax')] : []),
-    whitePointsRow('Komi', 'komi'),
-    ...(score.points.white.handicapBonus > 0 ? [whitePointsRow('Handicap bonus', 'handicapBonus')] : []),
+      ? [pointsRow('scoring.row.livingStones', 'livingStones')]
+      : [pointsRow('scoring.row.prisoners', 'prisoners'), pointsRow('scoring.row.deadStones', 'deadStones')]),
+    ...(groupTaxPerRegion(score.rules) > 0 ? [pointsRow('scoring.row.groupTax', 'groupTax')] : []),
+    whitePointsRow('scoring.row.komi', 'komi'),
+    ...(score.points.white.handicapBonus > 0 ? [whitePointsRow('scoring.row.handicapBonus', 'handicapBonus')] : []),
     // Neutral points belong to neither player, so the row label already reads
     // correctly on its own ("Neutral 5") and naming a colour here would lie.
-    { label: 'Neutral (not scored)', cells: [{ value: String(score.neutralPoints), muted: true }, null] },
+    { label: t('scoring.row.neutral'), cells: [{ value: String(score.neutralPoints), muted: true }, null] },
   ];
   return (
-    <section className={['manual-score-panel', commandBarOffset ? 'manual-score-offset' : '', docked ? 'manual-score-docked' : '', isCompact && !docked ? 'manual-score-compact' : ''].join(' ')} aria-label="Manual score">
+    <section className={['manual-score-panel', commandBarOffset ? 'manual-score-offset' : '', docked ? 'manual-score-docked' : '', isCompact && !docked ? 'manual-score-compact' : ''].join(' ')} aria-label={t('scoring.panelLabel')}>
       <div className="manual-score-header">
         <div className="manual-score-title">
           <FaCalculator size={13} />
-          <span>Score</span>
+          <span>{t('scoring.score')}</span>
         </div>
-        <span className="manual-score-count" title="Marked dead stones">
-          {deadStoneCount} dead
+        <span className="manual-score-count" title={t('scoring.markedDeadTitle')}>
+          {t('scoring.deadCount', { count: deadStoneCount })}
         </span>
-        <button type="button" className="manual-score-icon" onClick={onDone} title="Done" aria-label="Done scoring">
+        <button type="button" className="manual-score-icon" onClick={onDone} title={t('scoring.done')} aria-label={t('scoring.doneLabel')}>
           <FaTimes size={12} />
         </button>
       </div>
 
-      <div className="manual-score-method" role="group" aria-label="Scoring method">
+      <div className="manual-score-method" role="group" aria-label={t('scoring.method')}>
         <button
           type="button"
           className={scoreMode === 'estimate' ? 'active' : ''}
@@ -207,7 +222,7 @@ const ManualScorePanelView: React.FC<ManualScorePanelProps> = ({
           data-score-estimate-source={estimateSource ?? 'none'}
         >
           <FaMagic size={11} />
-          <span>Estimate</span>
+          <span>{t('scoring.mode.estimate')}</span>
         </button>
         {/* Selected is not the same as unavailable. Disabling this while it was
             the active mode made the chosen half of the pair unfocusable and
@@ -220,31 +235,31 @@ const ManualScorePanelView: React.FC<ManualScorePanelProps> = ({
           aria-pressed={scoreMode === 'manual'}
           onClick={onUseManualScore}
           disabled={!onUseManualScore}
-          title="Use current dead-stone marks as the final manual score"
+          title={t('scoring.mode.finalTitle')}
         >
-          <span>Final</span>
+          <span>{t('scoring.mode.final')}</span>
         </button>
       </div>
 
       <div className={['manual-score-result', leaderClass].join(' ')} role="status" aria-live="polite" aria-atomic="true">
         <span>
           {scoreMode === 'estimate' && <span className="manual-score-estimate-mark">≈</span>}
-          {score.result}
+          {resultLabel}
         </span>
         <small data-manual-score-result-detail="true">{resultDetailLabel}</small>
       </div>
 
-      <div className="manual-score-status" data-manual-score-status="true" aria-label="Scoring status">
-        <div data-manual-score-status-item="mode" title={`Scoring mode: ${scoreSourceLabel}`}>
-          <span>Mode</span>
+      <div className="manual-score-status" data-manual-score-status="true" aria-label={t('scoring.status')}>
+        <div data-manual-score-status-item="mode" title={t('scoring.modeTitle', { mode: scoreSourceLabel })}>
+          <span>{t('scoring.statusMode')}</span>
           <b>{scoreSourceLabel}</b>
         </div>
-        <div data-manual-score-status-item="dead" title="Marked dead stones">
-          <span>Dead</span>
+        <div data-manual-score-status-item="dead" title={t('scoring.markedDeadTitle')}>
+          <span>{t('scoring.statusDead')}</span>
           <b>{deadStoneCount}</b>
         </div>
-        <div data-manual-score-status-item="neutral" title="Neutral points">
-          <span>Neutral</span>
+        <div data-manual-score-status-item="neutral" title={t('scoring.neutralTitle')}>
+          <span>{t('scoring.statusNeutral')}</span>
           <b>{score.neutralPoints}</b>
         </div>
       </div>
@@ -270,17 +285,17 @@ const ManualScorePanelView: React.FC<ManualScorePanelProps> = ({
           aria-expanded={showDetails}
           aria-controls={detailsId}
         >
-          <span>Details</span>
+          <span>{t('scoring.details')}</span>
           {showDetails ? <FaChevronUp size={11} /> : <FaChevronDown size={11} />}
         </button>
         <div id={detailsId} className="manual-score-breakdown" hidden={!showDetails}>
           <p className="manual-score-rules">
-            {rulesLabel(score.rules)} · {areaScoring ? 'Area scoring' : 'Territory scoring'}
+            {t(`rules.label.${rulesOf(score.rules).id}`)} · {areaScoring ? t('scoring.area') : t('scoring.territory')}
           </p>
           <div className="manual-score-breakdown-header" aria-hidden="true">
             <span />
-            <b>B</b>
-            <b>W</b>
+            <b>{t('bottomBar.b')}</b>
+            <b>{t('bottomBar.w')}</b>
           </div>
           {breakdownRows.map((row) => (
             <div key={row.label}>
@@ -310,25 +325,25 @@ const ManualScorePanelView: React.FC<ManualScorePanelProps> = ({
           className={scoreMode === 'estimate' ? 'active' : ''}
         >
           <FaMagic size={12} />
-          <span>Auto</span>
+          <span>{t('scoring.auto')}</span>
         </button>
         <button
           type="button"
           onClick={onClear}
           disabled={deadStoneCount === 0}
-          title={deadStoneCount === 0 ? 'No dead stones to clear' : 'Clear dead stones'}
+          title={deadStoneCount === 0 ? t('scoring.clearNone') : t('scoring.clearTitle')}
         >
           <FaUndo size={12} />
-          <span>Clear</span>
+          <span>{t('scoring.clear')}</span>
         </button>
         <button type="button" className="primary" onClick={onDone}>
           <FaTimes size={12} />
-          <span>Done</span>
+          <span>{t('scoring.done')}</span>
         </button>
       </div>
 
       <div className="manual-score-help" data-manual-score-help="true">
-        {isTouchOnly ? 'Tap' : 'Click'} board stones to toggle dead chains · {markedDeadLabel}
+        {t(isTouchOnly ? 'scoring.help.tap' : 'scoring.help.click', { dead: markedDeadLabel })}
       </div>
     </section>
   );

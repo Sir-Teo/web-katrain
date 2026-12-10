@@ -1,14 +1,44 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
+import { GuessMoveModal } from '../src/components/GuessMoveModal';
 import { ScoreQuizModal } from '../src/components/ScoreQuizModal';
 import { TournamentModal } from '../src/components/TournamentModal';
 import { ProGamesModal } from '../src/components/ProGamesModal';
 import { LessonsModal } from '../src/components/LessonsModal';
 import { StaticBoard } from '../src/components/StaticBoard';
 import { boardFromRows } from '../src/data/lessons';
+import { useGameStore } from '../src/store/gameStore';
+import { parseSgf } from '../src/utils/sgf';
+import { computed, declaredStyle, installAppStylesheets } from './helpers/installedStylesheets';
 
 const noop = () => {};
+
+/** A short phone in portrait: the study dialogs' compact layout. */
+const SHORT_PHONE = { width: 375, height: 667 };
+const DESKTOP = { width: 1280, height: 800 };
+
+let removeSheets: () => void = () => undefined;
+const at = (viewport: { width: number; height: number }) => {
+  removeSheets();
+  removeSheets = installAppStylesheets({ viewport, touch: viewport.width < 1024 });
+};
+const one = (selector: string): HTMLElement => {
+  const found = document.querySelector<HTMLElement>(selector);
+  if (!found) throw new Error(`nothing matches ${selector}`);
+  return found;
+};
+const shown = (selector: string) => computed(one(selector), 'display') !== 'none';
+
+afterEach(() => {
+  cleanup();
+  removeSheets();
+  removeSheets = () => undefined;
+  act(() => useGameStore.getState().resetGame());
+});
+// Back to a desktop window with a mouse.
+afterAll(() => installAppStylesheets()());
 
 describe('study tool components render without crashing', () => {
   it('StaticBoard renders an SVG goban', () => {
@@ -19,57 +49,98 @@ describe('study tool components render without crashing', () => {
 
   it('ScoreQuizModal renders the prompt and board', () => {
     const html = renderToString(<ScoreQuizModal onClose={noop} />);
-    const source = readFileSync('src/components/ScoreQuizModal.tsx', 'utf8');
-    const styles = readFileSync('src/index.css', 'utf8');
 
     expect(html).toContain('Score Estimation Quiz');
     expect(html).toContain('Who is ahead');
     expect(html).toContain('aria-label="Predicted leader"');
-    expect(html).toMatch(/aria-pressed="true"[^>]*>black</);
-    expect(html).toMatch(/aria-pressed="false"[^>]*>white</);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Black</);
+    expect(html).toMatch(/aria-pressed="false"[^>]*>White</);
     expect(html).toContain('This is the starting position.');
     expect(html).toContain('class="min-h-11 w-24');
     expect(html).toContain('<svg');
-    expect(source).toContain('className="score-quiz-instructions"');
-    expect(source).toContain('className="score-quiz-leader-label');
-    expect(source).toContain('className="score-quiz-label-compact"');
-    expect(styles).toMatch(/@media \(max-width: 419px\) and \(orientation: portrait\)[\s\S]*?\.score-quiz-board \{[\s\S]*?max-width: 11rem !important;/);
-    expect(styles).toMatch(/\.score-quiz-footer \{[\s\S]*?flex-wrap: nowrap !important;[\s\S]*?\.score-quiz-label-full \{[\s\S]*?display: none;/);
+  });
+
+  it('ScoreQuizModal compacts itself on a short phone', () => {
+    // A game with moves, so there is a position to read and instructions.
+    act(() => useGameStore.getState().loadGame(parseSgf('(;GM[1]SZ[19];B[pd];W[dp];B[pp];W[dd])')));
+    at(SHORT_PHONE);
+    render(<ScoreQuizModal onClose={noop} />);
+    expect(computed(one('.score-quiz-board'), 'max-width')).toBe('176px');
+    expect(computed(one('.score-quiz-footer'), 'flex-wrap')).toBe('nowrap');
+    // Short labels, and the instructions the heading already gives go.
+    expect(shown('.score-quiz-label-full')).toBe(false);
+    expect(shown('.score-quiz-label-compact')).toBe(true);
+    expect(shown('.score-quiz-instructions')).toBe(false);
+    expect(shown('.score-quiz-leader-label')).toBe(false);
+    cleanup();
+
+    at(DESKTOP);
+    render(<ScoreQuizModal onClose={noop} />);
+    expect(computed(one('.score-quiz-board'), 'max-width')).not.toBe('176px');
+    expect(shown('.score-quiz-label-full')).toBe(true);
+    expect(shown('.score-quiz-label-compact')).toBe(false);
+    expect(shown('.score-quiz-instructions')).toBe(true);
+  });
+
+  it('GuessMoveModal offers somewhere to go when the game has no moves', () => {
+    const onBrowseProGames = vi.fn();
+    const onOpenSgf = vi.fn();
+    render(<GuessMoveModal onClose={noop} onBrowseProGames={onBrowseProGames} onOpenSgf={onOpenSgf} />);
+    expect(screen.getByRole('heading', { name: 'No moves to guess' })).toBeTruthy();
+    act(() => screen.getByRole('button', { name: /Browse pro games/ }).click());
+    expect(onBrowseProGames).toHaveBeenCalledTimes(1);
+    act(() => screen.getByRole('button', { name: /Open SGF/ }).click());
+    expect(onOpenSgf).toHaveBeenCalledTimes(1);
   });
 
   it('keeps compact study inputs and filters touch-sized', () => {
-    const guessMoveSource = readFileSync('src/components/GuessMoveModal.tsx', 'utf8');
-    const hostSource = readFileSync('src/components/layout/DialogHost.tsx', 'utf8');
+    act(() => useGameStore.getState().loadGame(parseSgf('(;GM[1]SZ[19];B[pd];W[dp];B[pp];W[dd])')));
+    at(SHORT_PHONE);
+    render(<GuessMoveModal onClose={noop} onBrowseProGames={noop} onOpenSgf={noop} />);
+    const filters = within(screen.getByRole('group', { name: 'Which moves to guess' })).getAllByRole('button');
+    expect(filters.length).toBeGreaterThan(1);
+    for (const filter of filters) expect(filter.className.split(/\s+/)).toContain('min-h-11');
 
-    expect(guessMoveSource).toContain('className={`min-h-11 px-3 py-1 text-xs font-semibold');
-    expect(guessMoveSource).toContain('No moves to guess');
-    expect(guessMoveSource).toContain('Browse pro games');
-    expect(guessMoveSource).toContain('Open SGF');
-    expect(guessMoveSource).toContain('onClick={onBrowseProGames}');
-    expect(guessMoveSource).toContain('onClick={onOpenSgf}');
-    expect(guessMoveSource).toContain('data-guess-move-phase={phase}');
-    expect(guessMoveSource).toContain('className="guess-move-label-compact"');
-    // Where those two buttons go is checked in dialogHost.test.tsx.
-    expect(hostSource).toContain("openDialog('proGames');");
-    expect(hostSource).toContain('actions.openSgfFile();');
-    const styles = readFileSync('src/index.css', 'utf8');
-    expect(styles).toMatch(/\.guess-move-footer \{[\s\S]*?flex-wrap: nowrap !important;[\s\S]*?data-guess-move-phase='revealed'[\s\S]*?\.guess-move-board \{[\s\S]*?max-width: 11rem !important;/);
+    const body = one('.guess-move-body');
+    expect(body.dataset.guessMovePhase).toBe('guess');
+    expect(computed(one('.guess-move-footer'), 'flex-wrap')).toBe('nowrap');
+    expect(shown('.guess-move-label-full')).toBe(false);
+    expect(shown('.guess-move-label-compact')).toBe(true);
+    expect(computed(one('.guess-move-board'), 'max-width')).not.toBe('176px');
+
+    // Revealed, the board shrinks so the verdict and Next stay on screen.
+    act(() => screen.getByRole('button', { name: 'Show answer' }).click());
+    expect(body.dataset.guessMovePhase).toBe('revealed');
+    expect(computed(one('.guess-move-board'), 'max-width')).toBe('176px');
   });
 
   it('TournamentModal renders the ladder setup', () => {
     const html = renderToString(<TournamentModal onClose={noop} onPlayGame={noop} onPlayGauntletGame={noop} />);
-    const styles = readFileSync('src/index.css', 'utf8');
     expect(html).toContain('Rank ladder');
     expect(html).toContain('Gauntlet');
     expect(html).toContain('Start ladder');
     expect(html).toMatch(/aria-pressed="true"[^>]*>9<!-- -->×/);
-    expect(html).toMatch(/aria-pressed="true"[^>]*>black</);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Black</);
     expect(html).toMatch(/aria-pressed="true" class="min-h-11 rounded-t-lg[^>]*>Rank ladder</);
     expect(html).toContain('class="min-h-11 w-full rounded-lg');
     expect(html).toContain('tournament-board-sizes grid grid-cols-3');
     expect(html).toContain('tournament-color-options grid grid-cols-2');
-    expect(styles).toMatch(/\.tournament-setup \{[\s\S]*grid-template-columns: minmax\(0, 1\.35fr\) minmax\(0, 0\.9fr\) minmax\(0, 1fr\);/);
-    expect(styles).toMatch(/\.tournament-board-sizes button,[\s\S]*\.tournament-color-options button \{[\s\S]*padding-inline: 8px;/);
+  });
+
+  it('TournamentModal lays its setup out in a row on a landscape phone or tablet', () => {
+    at({ width: 800, height: 500 });
+    render(<TournamentModal onClose={noop} onPlayGame={noop} onPlayGauntletGame={noop} />);
+    expect(computed(one('.tournament-setup'), 'grid-template-columns')).toBe('minmax(0, 1.35fr) minmax(0, 0.9fr) minmax(0, 1fr)');
+    // happy-dom does not parse padding-inline, so it is read as declared.
+    for (const selector of ['.tournament-board-sizes button', '.tournament-color-options button']) {
+      expect(declaredStyle(one(selector), 'padding-inline')).toBe('8px');
+    }
+    cleanup();
+
+    at({ width: 390, height: 844 });
+    render(<TournamentModal onClose={noop} onPlayGame={noop} onPlayGauntletGame={noop} />);
+    expect(computed(one('.tournament-setup'), 'grid-template-columns')).toBe('');
+    expect(declaredStyle(one('.tournament-board-sizes button'), 'padding-inline')).toBe('');
   });
 
   it('ProGamesModal parses and lists the bundled pro games', () => {
@@ -94,10 +165,16 @@ describe('study tool components render without crashing', () => {
 
   it('LessonsModal lists the lessons', () => {
     const html = renderToString(<LessonsModal onClose={noop} />);
-    const styles = readFileSync('src/index.css', 'utf8');
 
     expect(html).toContain('Capturing a stone');
     expect(html).toContain('Two eyes mean life');
-    expect(styles).toMatch(/@media \(max-width: 419px\) and \(orientation: portrait\)[\s\S]*?\.lessons-board \{[\s\S]*?max-width: 13rem !important;[\s\S]*?\.lessons-copy \{[\s\S]*?line-height: 1\.25rem !important;/);
+  });
+
+  it('LessonsModal keeps a lesson step on one short phone screen', () => {
+    at(SHORT_PHONE);
+    render(<LessonsModal onClose={noop} />);
+    fireEvent.click(screen.getByText('Capturing a stone'));
+    expect(computed(one('.lessons-board'), 'max-width')).toBe('208px');
+    expect(computed(one('.lessons-copy'), 'line-height')).toBe('20px');
   });
 });

@@ -4,10 +4,10 @@ import { useGameStore } from '../store/gameStore';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
 import { StaticBoard, type StaticBoardMarker } from './StaticBoard';
+import { useT } from '../i18n/useT';
 import {
   buildGuessPositions,
   guessVerdict,
-  playerLabel,
   scoreGuess,
   type GuessOutcome,
   type GuessPlayerFilter,
@@ -24,11 +24,11 @@ const COLUMN_LETTERS = 'ABCDEFGHJKLMNOPQRST';
 const gtpLabel = (x: number, y: number, size: number): string =>
   `${COLUMN_LETTERS[x] ?? '?'}${size - y}`;
 
-const FILTERS: Array<{ id: GuessPlayerFilter; label: string }> = [
-  { id: 'both', label: 'Both' },
-  { id: 'black', label: 'Black' },
-  { id: 'white', label: 'White' },
-];
+const FILTERS = [
+  { id: 'both', label: 'guess.filter.both' },
+  { id: 'black', label: 'common.black' },
+  { id: 'white', label: 'common.white' },
+] as const satisfies ReadonlyArray<{ id: GuessPlayerFilter; label: string }>;
 
 const toneColor = (tone: 'success' | 'warning' | 'danger'): string =>
   tone === 'success'
@@ -39,6 +39,7 @@ const toneColor = (tone: 'success' | 'warning' | 'danger'): string =>
 
 export const GuessMoveModal: React.FC<GuessMoveModalProps> = ({ onClose, onBrowseProGames, onOpenSgf }) => {
   useEscapeToClose(onClose);
+  const t = useT();
   const dialogRef = useInitialDialogFocus<HTMLDivElement>();
 
   const rootNode = useGameStore((s) => s.rootNode);
@@ -124,7 +125,7 @@ export const GuessMoveModal: React.FC<GuessMoveModalProps> = ({ onClose, onBrows
   }
 
   const accuracy = stats.attempts > 0 ? Math.round((stats.correct / stats.attempts) * 100) : 0;
-  const verdict = outcome ? guessVerdict(outcome) : null;
+  const verdict = outcome ? guessVerdict(outcome, t.locale) : null;
 
   return (
     <div
@@ -143,13 +144,13 @@ export const GuessMoveModal: React.FC<GuessMoveModalProps> = ({ onClose, onBrows
       >
         <div className="guess-move-header ui-bar flex items-center justify-between border-b border-[var(--ui-border)] px-4 py-3">
           <h2 id="guess-move-title" className="text-lg font-semibold text-[var(--ui-text)]">
-            Guess the Move
+            {t('guess.title')}
           </h2>
           <button
             type="button"
             onClick={onClose}
             className="ui-control grid place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
-            aria-label="Close guess the move"
+            aria-label={t('guess.close')}
           >
             <FaTimes aria-hidden="true" />
           </button>
@@ -158,9 +159,9 @@ export const GuessMoveModal: React.FC<GuessMoveModalProps> = ({ onClose, onBrows
         {positions.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
             <div className="space-y-1.5">
-              <h3 className="font-semibold text-[var(--ui-text)]">No moves to guess</h3>
+              <h3 className="font-semibold text-[var(--ui-text)]">{t('guess.emptyTitle')}</h3>
               <p className="max-w-sm text-sm text-[var(--ui-text-muted)]">
-                Load a game with moves to practice predicting the next move.
+                {t('guess.emptyBody')}
               </p>
             </div>
             <div className="flex flex-wrap justify-center gap-2">
@@ -169,14 +170,14 @@ export const GuessMoveModal: React.FC<GuessMoveModalProps> = ({ onClose, onBrows
                 onClick={onBrowseProGames}
                 className="min-h-11 rounded-lg border border-[var(--ui-accent)] bg-[var(--ui-accent-soft,var(--ui-surface-2))] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
               >
-                <span className="inline-flex items-center gap-2"><FaBook aria-hidden="true" /> Browse pro games</span>
+                <span className="inline-flex items-center gap-2"><FaBook aria-hidden="true" /> {t('guess.browsePro')}</span>
               </button>
               <button
                 type="button"
                 onClick={onOpenSgf}
                 className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
               >
-                <span className="inline-flex items-center gap-2"><FaFolderOpen aria-hidden="true" /> Open SGF</span>
+                <span className="inline-flex items-center gap-2"><FaFolderOpen aria-hidden="true" /> {t('guess.openSgf')}</span>
               </button>
             </div>
           </div>
@@ -186,10 +187,10 @@ export const GuessMoveModal: React.FC<GuessMoveModalProps> = ({ onClose, onBrows
               <div className="guess-move-toolbar flex flex-wrap items-center justify-between gap-2">
                 <p className="text-sm text-[var(--ui-text-muted)]" data-guess-move-prompt="true">
                   {phase === 'guess' && current
-                    ? `Where does ${playerLabel(current.expected.player)} play at move ${current.moveNumber}?`
-                    : 'Result'}
+                    ? t(current.expected.player === 'black' ? 'guess.promptBlack' : 'guess.promptWhite', { move: current.moveNumber })
+                    : t('guess.result')}
                 </p>
-                <div className="inline-flex overflow-hidden rounded-lg border border-[var(--ui-border)]" role="group" aria-label="Which moves to guess">
+                <div className="inline-flex overflow-hidden rounded-lg border border-[var(--ui-border)]" role="group" aria-label={t('guess.filterLabel')}>
                   {FILTERS.map((f) => (
                     <button
                       key={f.id}
@@ -202,7 +203,7 @@ export const GuessMoveModal: React.FC<GuessMoveModalProps> = ({ onClose, onBrows
                           : 'bg-[var(--ui-surface)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)]'
                       }`}
                     >
-                      {f.label}
+                      {t(f.label)}
                     </button>
                   ))}
                 </div>
@@ -215,7 +216,7 @@ export const GuessMoveModal: React.FC<GuessMoveModalProps> = ({ onClose, onBrows
                     lastMove={current.lastMove}
                     markers={markers}
                     onPointClick={phase === 'guess' ? handleGuess : undefined}
-                    ariaLabel={`Guess move ${current.moveNumber}`}
+                    ariaLabel={t('guess.boardLabel', { move: current.moveNumber })}
                   />
                 )}
               </div>
@@ -227,33 +228,33 @@ export const GuessMoveModal: React.FC<GuessMoveModalProps> = ({ onClose, onBrows
                       {verdict.label}
                     </div>
                   ) : (
-                    <div className="text-base font-semibold text-[var(--ui-text-muted)]">Answer revealed</div>
+                    <div className="text-base font-semibold text-[var(--ui-text-muted)]">{t('guess.revealed')}</div>
                   )}
                   <div className="flex justify-between text-[var(--ui-text)]">
-                    <span>Actual move</span>
+                    <span>{t('guess.actual')}</span>
                     <span className="font-mono font-semibold">
-                      {playerLabel(current.expected.player)} {gtpLabel(current.expected.x, current.expected.y, size)}
+                      {t(current.expected.player === 'black' ? 'common.black' : 'common.white')} {gtpLabel(current.expected.x, current.expected.y, size)}
                     </span>
                   </div>
                   {guess && (
                     <div className="flex justify-between text-[var(--ui-text-muted)]">
-                      <span>Your guess</span>
+                      <span>{t('guess.yours')}</span>
                       <span className="font-mono">{gtpLabel(guess.x, guess.y, size)}</span>
                     </div>
                   )}
                   {outcome && !outcome.correct && (
                     <div className="flex justify-between text-[var(--ui-text-muted)]">
-                      <span>Distance</span>
-                      <span>{outcome.distance} line{outcome.distance === 1 ? '' : 's'}</span>
+                      <span>{t('guess.distance')}</span>
+                      <span>{t.plural('guess.lines', outcome.distance, { count: outcome.distance })}</span>
                     </div>
                   )}
                 </div>
               )}
 
               <div className="flex justify-between text-xs text-[var(--ui-text-muted)]" data-guess-move-stats="true">
-                <span>Position {safeIndex + 1} / {positions.length}</span>
+                <span>{t('guess.position', { index: safeIndex + 1, total: positions.length })}</span>
                 {stats.attempts > 0 && (
-                  <span>Correct: {stats.correct}/{stats.attempts} ({accuracy}%)</span>
+                  <span>{t('guess.correctStats', { correct: stats.correct, attempts: stats.attempts, percent: accuracy })}</span>
                 )}
               </div>
             </div>
@@ -263,13 +264,13 @@ export const GuessMoveModal: React.FC<GuessMoveModalProps> = ({ onClose, onBrows
                 <button
                   type="button"
                   onClick={handleShowAnswer}
-                  aria-label="Show answer"
+                  aria-label={t('guess.showAnswer')}
                   className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
                 >
                   <span className="inline-flex items-center gap-2">
                     <FaEye aria-hidden="true" />
-                    <span className="guess-move-label-full">Show answer</span>
-                    <span className="guess-move-label-compact">Answer</span>
+                    <span className="guess-move-label-full">{t('guess.showAnswer')}</span>
+                    <span className="guess-move-label-compact">{t('guess.answer')}</span>
                   </span>
                 </button>
               ) : null}
@@ -277,13 +278,13 @@ export const GuessMoveModal: React.FC<GuessMoveModalProps> = ({ onClose, onBrows
                 type="button"
                 onClick={handleNext}
                 disabled={isLast}
-                aria-label={isLast ? 'End of game' : 'Next move'}
+                aria-label={isLast ? t('guess.endOfGame') : t('guess.nextMove')}
                 className="min-h-11 rounded-lg border border-[var(--ui-accent)] bg-[var(--ui-accent-soft,var(--ui-surface-2))] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] not-disabled:hover:bg-[var(--ui-surface-2)] disabled:opacity-60"
                 data-guess-move-next="true"
               >
                 <span className="inline-flex items-center gap-2">
-                  <span className="guess-move-label-full">{isLast ? 'End of game' : 'Next move'}</span>
-                  <span className="guess-move-label-compact">{isLast ? 'End' : 'Next'}</span>
+                  <span className="guess-move-label-full">{isLast ? t('guess.endOfGame') : t('guess.nextMove')}</span>
+                  <span className="guess-move-label-compact">{isLast ? t('guess.end') : t('guess.next')}</span>
                   <FaArrowRight aria-hidden="true" />
                 </span>
               </button>

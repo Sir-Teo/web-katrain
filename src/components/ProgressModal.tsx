@@ -10,25 +10,32 @@ import type { ReviewSummary } from '../utils/reviewSummary';
 import { REVIEW_PHASES } from '../utils/reviewSummary';
 import { loadRankHistory } from '../utils/rankHistory';
 import {
-  PHASE_LABELS,
   PROGRESS_MIN_GAMES,
   PROGRESS_RANGES,
   computeProgressStats,
   filterByRange,
   levelHistory,
+  localizeRankLabel,
+  progressPhaseLabel,
+  progressRangeLabel,
   rankAxisLabel,
   type ProgressPerspective,
   type ProgressRange,
   type ProgressStats,
 } from '../utils/progressStats';
 import { BarChart, LineChart } from './ProgressCharts';
+import { useT } from '../i18n/useT';
+import type { Translator } from '../i18n/translate';
 
 const buttonBase = 'min-h-11 rounded-lg border px-4 py-2 text-sm font-semibold text-[var(--ui-text)] desktop-shell:min-h-9';
 const secondaryButton = `${buttonBase} border-[var(--ui-border)] bg-[var(--ui-surface)] hover:bg-[var(--ui-surface-2)]`;
 const selectClass = 'min-h-11 rounded-lg border ui-input px-2 py-1 text-sm text-[var(--ui-text)] desktop-shell:min-h-8';
 
-const percent = (value: number | null): string => (value === null ? 'n/a' : `${value.toFixed(1)}%`);
-const points = (value: number | null): string => (value === null ? 'n/a' : value.toFixed(2));
+/** How the figures print: "71.3%", "0.42", and the locale's "n/a" for none. */
+const figureFormats = (t: Translator) => ({
+  percent: (value: number | null): string => (value === null ? t('progress.notAvailable') : `${value.toFixed(1)}%`),
+  points: (value: number | null): string => (value === null ? t('progress.notAvailable') : value.toFixed(2)),
+});
 
 const StatTile: React.FC<{ label: string; value: string; note?: string }> = ({ label, value, note }) => (
   <div className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2">
@@ -45,6 +52,8 @@ export const ProgressReport: React.FC<{
   perspective: ProgressPerspective;
   onPracticeTag?: (tag: string) => void;
 }> = ({ stats, level, perspective, onPracticeTag }) => {
+  const t = useT();
+  const { percent, points } = figureFormats(t);
   const mistakes = stats.bands.filter((band) => band.band !== 'inaccuracy').reduce((sum, band) => sum + band.per100, 0);
   const levelDomain = useMemo((): [number, number] => {
     if (level.length === 0) return [1, 29];
@@ -54,62 +63,62 @@ export const ProgressReport: React.FC<{
   const levelTicks = useMemo(() => {
     const [lo, hi] = levelDomain;
     const mid = Math.round((lo + hi) / 2);
-    return [...new Set([lo, mid, hi])].map((value) => ({ value, label: rankAxisLabel(value) }));
-  }, [levelDomain]);
+    return [...new Set([lo, mid, hi])].map((value) => ({ value, label: rankAxisLabel(value, t.locale) }));
+  }, [levelDomain, t.locale]);
   const topTag = stats.missedTags[0];
 
   return (
     <div className="space-y-5" data-progress-report="true">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <StatTile label="Games" value={String(stats.games)} note={`${stats.moves} moves`} />
-        <StatTile label="Accuracy" value={percent(stats.accuracy)} />
-        <StatTile label="Points lost per move" value={points(stats.ptLossPerMove)} />
-        <StatTile label="Mistakes per 100 moves" value={mistakes.toFixed(1)} note="Mistakes and blunders" />
+        <StatTile label={t('progress.games')} value={String(stats.games)} note={t('progress.tile.moves', { count: stats.moves })} />
+        <StatTile label={t('progress.accuracy')} value={percent(stats.accuracy)} />
+        <StatTile label={t('progress.lossPerMove')} value={points(stats.ptLossPerMove)} />
+        <StatTile label={t('progress.tile.mistakesPer100')} value={mistakes.toFixed(1)} note={t('progress.tile.mistakesNote')} />
       </div>
       {perspective === 'student' && stats.unknownSide > 0 && (
         <p className="text-xs text-[var(--ui-text-muted)]" role="note">
-          {stats.unknownSide} {stats.unknownSide === 1 ? 'game is' : 'games are'} left out because your side in{' '}
-          {stats.unknownSide === 1 ? 'it' : 'them'} is not known. Mark “This was me” on a game’s Playing level card, sync
-          your OGS games, or count both players.
+          {t.plural('progress.unknownSide', stats.unknownSide, { count: stats.unknownSide })}
         </p>
       )}
 
       <div className="grid gap-5 sm:grid-cols-2">
         <BarChart
-          title="Accuracy by phase"
-          categoryHeader="Phase"
-          valueHeader="Accuracy"
+          title={t('progress.chart.accuracyByPhase')}
+          categoryHeader={t('progress.column.phase')}
+          valueHeader={t('progress.accuracy')}
           max={100}
           data={REVIEW_PHASES.map((phase) => ({
-            label: PHASE_LABELS[phase],
+            label: progressPhaseLabel(phase, t.locale),
             value: stats.phases[phase].accuracy ?? 0,
             display: percent(stats.phases[phase].accuracy),
           }))}
         />
         <BarChart
-          title="Points lost per move by phase"
-          categoryHeader="Phase"
-          valueHeader="Points lost per move"
+          title={t('progress.chart.lossByPhase')}
+          categoryHeader={t('progress.column.phase')}
+          valueHeader={t('progress.lossPerMove')}
           data={REVIEW_PHASES.map((phase) => ({
-            label: PHASE_LABELS[phase],
+            label: progressPhaseLabel(phase, t.locale),
             value: stats.phases[phase].ptLossPerMove ?? 0,
             display: points(stats.phases[phase].ptLossPerMove),
           }))}
         />
         <BarChart
-          title="Errors per 100 moves"
-          categoryHeader="Kind"
-          valueHeader="Per 100 moves"
+          title={t('progress.chart.errors')}
+          categoryHeader={t('progress.column.kind')}
+          valueHeader={t('progress.column.per100')}
           data={stats.bands.map((band) => ({ label: band.label, value: band.per100, display: band.per100.toFixed(1) }))}
         />
         <div>
-          <h3 className="text-sm font-semibold text-[var(--ui-text)]">By color</h3>
+          <h3 className="text-sm font-semibold text-[var(--ui-text)]">{t('progress.byColor')}</h3>
           <table className="mt-1 w-full border-collapse text-left text-xs text-[var(--ui-text)] [font-variant-numeric:tabular-nums]">
             <thead>
               <tr>
-                {['', 'Games', 'Accuracy', 'Lost / move', 'Mistakes / 100'].map((header) => (
-                  <th key={header} scope="col" className="border-b border-[var(--ui-border)] px-2 py-1 font-semibold">{header}</th>
-                ))}
+                {['', t('progress.games'), t('progress.accuracy'), t('progress.byColor.lossPerMove'), t('progress.byColor.mistakesPer100')].map(
+                  (header, index) => (
+                    <th key={index} scope="col" className="border-b border-[var(--ui-border)] px-2 py-1 font-semibold">{header}</th>
+                  ),
+                )}
               </tr>
             </thead>
             <tbody>
@@ -117,11 +126,11 @@ export const ProgressReport: React.FC<{
                 const row = stats.byColor[color];
                 return (
                   <tr key={color}>
-                    <th scope="row" className="border-b border-[var(--ui-border)] px-2 py-1 font-normal">{color === 'black' ? 'Black' : 'White'}</th>
+                    <th scope="row" className="border-b border-[var(--ui-border)] px-2 py-1 font-normal">{t(color === 'black' ? 'common.black' : 'common.white')}</th>
                     <td className="border-b border-[var(--ui-border)] px-2 py-1">{row.games}</td>
                     <td className="border-b border-[var(--ui-border)] px-2 py-1">{percent(row.accuracy)}</td>
                     <td className="border-b border-[var(--ui-border)] px-2 py-1">{points(row.ptLossPerMove)}</td>
-                    <td className="border-b border-[var(--ui-border)] px-2 py-1">{row.moves > 0 ? row.mistakesPer100.toFixed(1) : 'n/a'}</td>
+                    <td className="border-b border-[var(--ui-border)] px-2 py-1">{row.moves > 0 ? row.mistakesPer100.toFixed(1) : t('progress.notAvailable')}</td>
                   </tr>
                 );
               })}
@@ -131,8 +140,8 @@ export const ProgressReport: React.FC<{
       </div>
 
       <LineChart
-        title="Accuracy by game"
-        valueHeader="Accuracy"
+        title={t('progress.chart.accuracyByGame')}
+        valueHeader={t('progress.accuracy')}
         yDomain={[0, 100]}
         yTicks={[{ value: 0, label: '0%' }, { value: 50, label: '50%' }, { value: 100, label: '100%' }]}
         points={stats.perGame
@@ -142,19 +151,22 @@ export const ProgressReport: React.FC<{
 
       {level.length > 0 ? (
         <LineChart
-          title="Playing level"
-          valueHeader="Level"
+          title={t('progress.chart.level')}
+          valueHeader={t('progress.column.level')}
           invert
           yDomain={levelDomain}
           yTicks={levelTicks}
-          points={level.map((point) => ({ at: point.at, value: point.inverseRank, display: `about ${point.rank}`, label: point.label }))}
+          points={level.map((point) => ({
+            at: point.at,
+            value: point.inverseRank,
+            display: t('progress.level.about', { rank: localizeRankLabel(point.rank, t.locale) }),
+            label: point.label,
+          }))}
         />
       ) : (
         <div>
-          <h3 className="text-sm font-semibold text-[var(--ui-text)]">Playing level</h3>
-          <p className="text-xs text-[var(--ui-text-muted)]">
-            Open a reviewed game and choose “This was me” on its Playing level card. Each game you mark adds a reading here.
-          </p>
+          <h3 className="text-sm font-semibold text-[var(--ui-text)]">{t('progress.chart.level')}</h3>
+          <p className="text-xs text-[var(--ui-text-muted)]">{t('progress.level.empty')}</p>
         </div>
       )}
 
@@ -162,21 +174,21 @@ export const ProgressReport: React.FC<{
         {stats.missedTags.length > 0 ? (
           <>
             <BarChart
-              title="Missed positions by topic"
-              categoryHeader="Topic"
-              valueHeader="Positions"
+              title={t('progress.chart.missedTopics')}
+              categoryHeader={t('progress.column.topic')}
+              valueHeader={t('progress.column.positions')}
               data={stats.missedTags.slice(0, 7).map((tag) => ({ label: tag.label, value: tag.count, display: String(tag.count) }))}
             />
             {onPracticeTag && topTag && (
               <button type="button" className={`${secondaryButton} mt-2`} onClick={() => onPracticeTag(topTag.tag)} data-progress-practice="true">
-                Practice {topTag.label.toLowerCase()}
+                {t('progress.practiceTopic', { topic: topTag.label.toLowerCase() })}
               </button>
             )}
           </>
         ) : (
           <>
-            <h3 className="text-sm font-semibold text-[var(--ui-text)]">Missed positions by topic</h3>
-            <p className="text-xs text-[var(--ui-text-muted)]">No missed positions in these games.</p>
+            <h3 className="text-sm font-semibold text-[var(--ui-text)]">{t('progress.chart.missedTopics')}</h3>
+            <p className="text-xs text-[var(--ui-text-muted)]">{t('progress.noMissed')}</p>
           </>
         )}
       </div>
@@ -191,6 +203,7 @@ export const ProgressReport: React.FC<{
  */
 export const ProgressModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   useEscapeToClose(onClose);
+  const t = useT();
   const dialogRef = useInitialDialogFocus<HTMLDivElement>();
   const settings = useGameStore((state) => state.settings);
   const [summaries, setSummaries] = useState<ReviewSummary[] | null>(null);
@@ -216,25 +229,32 @@ export const ProgressModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     perspective ?? (summaries?.some((summary) => summary.studentSide) ? 'student' : 'both');
   const thresholds = getEffectiveEvalThresholds(settings);
   const stats = useMemo(
-    () => (summaries ? computeProgressStats(filterByRange(summaries, range, now), { thresholds, perspective: effectivePerspective }) : null),
-    [summaries, range, now, thresholds, effectivePerspective],
+    () =>
+      summaries
+        ? computeProgressStats(filterByRange(summaries, range, now), {
+            thresholds,
+            perspective: effectivePerspective,
+            locale: t.locale,
+          })
+        : null,
+    [summaries, range, now, thresholds, effectivePerspective, t.locale],
   );
   const level = useMemo(() => levelHistory(loadRankHistory(), range, now), [range, now]);
 
   let body: React.ReactNode;
   if (!summaries || !stats) {
-    body = <p className="p-6 text-center text-sm text-[var(--ui-text-muted)]">Reading your reviewed games…</p>;
+    body = <p className="p-6 text-center text-sm text-[var(--ui-text-muted)]">{t('progress.loading')}</p>;
   } else if (summaries.length < PROGRESS_MIN_GAMES) {
     body = (
       <div className="space-y-3 p-6 text-center" data-progress-empty="true">
-        <h3 className="font-semibold text-[var(--ui-text)]">Review a few games first</h3>
+        <h3 className="font-semibold text-[var(--ui-text)]">{t('progress.empty.title')}</h3>
         <p className="mx-auto max-w-sm text-sm text-[var(--ui-text-muted)]">
-          Progress adds up your reviewed games, and needs at least {PROGRESS_MIN_GAMES}. You have{' '}
-          {summaries.length === 0 ? 'none yet' : summaries.length}. Batch review can review a whole folder of your games
-          in the background.
+          {summaries.length === 0
+            ? t('progress.empty.bodyNone', { min: PROGRESS_MIN_GAMES })
+            : t('progress.empty.body', { min: PROGRESS_MIN_GAMES, count: summaries.length })}
         </p>
         <button type="button" className={secondaryButton} onClick={() => useStudyDialogs.getState().openDialog('batch-review')}>
-          Open Batch review
+          {t('progress.empty.openBatch')}
         </button>
       </div>
     );
@@ -243,25 +263,27 @@ export const ProgressModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
       <div className="space-y-4 p-4">
         <div className="flex flex-wrap items-end gap-3" data-progress-filters="true">
           <label className="text-xs text-[var(--ui-text-muted)]">
-            <span className="block">Games played</span>
+            <span className="block">{t('progress.filter.range')}</span>
             <select className={selectClass} value={range} onChange={(event) => setRange(event.target.value as ProgressRange)}>
-              {PROGRESS_RANGES.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+              {PROGRESS_RANGES.map((option) => (
+                <option key={option.id} value={option.id}>{progressRangeLabel(option.id, t.locale)}</option>
+              ))}
             </select>
           </label>
           <label className="text-xs text-[var(--ui-text-muted)]">
-            <span className="block">Whose moves</span>
+            <span className="block">{t('progress.filter.perspective')}</span>
             <select
               className={selectClass}
               value={effectivePerspective}
               onChange={(event) => setPerspective(event.target.value as ProgressPerspective)}
             >
-              <option value="student">Yours, where known</option>
-              <option value="both">Both players</option>
+              <option value="student">{t('progress.perspective.student')}</option>
+              <option value="both">{t('progress.perspective.both')}</option>
             </select>
           </label>
         </div>
         {stats.games === 0 ? (
-          <p className="text-sm text-[var(--ui-text-muted)]">No reviewed games in this range.</p>
+          <p className="text-sm text-[var(--ui-text-muted)]">{t('progress.noneInRange')}</p>
         ) : (
           <ProgressReport
             stats={stats}
@@ -287,12 +309,12 @@ export const ProgressModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
         onClick={(event) => event.stopPropagation()}
       >
         <div className="ui-bar flex items-center justify-between border-b border-[var(--ui-border)] px-4 py-3">
-          <h2 id="progress-title" className="text-lg font-semibold text-[var(--ui-text)]">Progress</h2>
+          <h2 id="progress-title" className="text-lg font-semibold text-[var(--ui-text)]">{t('progress.title')}</h2>
           <button
             type="button"
             onClick={onClose}
             className="ui-control grid place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
-            aria-label="Close progress"
+            aria-label={t('progress.close')}
           >
             <FaTimes aria-hidden="true" />
           </button>

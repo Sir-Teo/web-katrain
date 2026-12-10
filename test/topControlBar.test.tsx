@@ -1,11 +1,20 @@
+// @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { useState } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { FaTools } from 'react-icons/fa';
+import { LanguageSwitcher } from '../src/components/layout/LanguageSwitcher';
 import { TopControlBar } from '../src/components/layout/TopControlBar';
 import { useGameStore } from '../src/store/gameStore';
 import { BOARD_THEME_OPTIONS } from '../src/utils/boardThemes';
 import { describeInsertProgress } from '../src/utils/insertMode';
-import type { BoardThemeId } from '../src/types';
+import { SWITCHER_LOCALE_OPTIONS } from '../src/utils/locales';
+import type { AnalysisResult, BoardThemeId } from '../src/types';
+import { computed, declaredStyle, installAppStylesheets } from './helpers/installedStylesheets';
+import { createFakeIdb } from './helpers/fakeIndexedDb';
+import { preloadLayout, renderLayout, settle } from './helpers/renderLayout';
 
 const noop = () => undefined;
 const activeTheme: BoardThemeId = 'hikaru';
@@ -64,6 +73,38 @@ const baseProps = {
   onAbout: noop,
 };
 
+type BarProps = Partial<React.ComponentProps<typeof TopControlBar>> & { initiallyOpen?: boolean };
+
+/** The bar with its menu state held the way Layout holds it. */
+function Bar({ initiallyOpen = false, setViewMenuOpen, ...props }: BarProps) {
+  const [open, setOpen] = useState(initiallyOpen);
+  return (
+    <TopControlBar
+      {...baseProps}
+      {...props}
+      viewMenuOpen={open}
+      setViewMenuOpen={(next) => {
+        setViewMenuOpen?.(next);
+        setOpen(next);
+      }}
+    />
+  );
+}
+
+/** Let the bar's setTimeout(0) focus hand-back run. */
+const flushTimers = () => act(async () => {
+  await new Promise((resolve) => setTimeout(resolve, 10));
+});
+
+let removeSheets: () => void = () => undefined;
+afterEach(() => {
+  cleanup();
+  removeSheets();
+  removeSheets = () => undefined;
+});
+// Back to a desktop window with a mouse.
+afterAll(() => installAppStylesheets()());
+
 describe('TopControlBar', () => {
   it('keeps sound and board theme controls reachable in the mobile header', () => {
     const html = renderToStaticMarkup(<TopControlBar {...baseProps} isMobile={true} />);
@@ -95,25 +136,56 @@ describe('TopControlBar', () => {
   });
 
   it('lists all locale choices when the desktop language switcher is open', () => {
-    const source = readFileSync('src/components/layout/LanguageSwitcher.tsx', 'utf8');
+    removeSheets = installAppStylesheets({ viewport: { width: 1280, height: 800 } });
+    const onLocaleChange = vi.fn();
+    render(<LanguageSwitcher appLocale="en" onLocaleChange={onLocaleChange} />);
+    const switcher = document.querySelector('.app-language-switcher')!;
+    // A wide window shows it; narrower ones leave the language to Settings.
+    expect(computed(switcher, 'display')).toBe('block');
 
-    expect(source).toContain('data-language-switcher-menu="true"');
-    expect(source).toContain('data-language-option={locale.value}');
-    expect(source).toContain('role="listbox"');
-    expect(source).toContain('role="option"');
-    expect(source).toContain('onLocaleChange(locale);');
-    expect(source).toContain("aria-label={t('language.select')}");
-    expect(readFileSync('src/index.css', 'utf8')).toContain('.app-language-switcher');
+    act(() => screen.getByRole('button', { name: 'EN, language: English' }).click());
+    const menu = screen.getByRole('listbox', { name: 'Select language' });
+    expect(menu.dataset.languageSwitcherMenu).toBe('true');
+    const options = within(menu).getAllByRole('option');
+    expect(options.map((option) => option.dataset.languageOption)).toEqual(SWITCHER_LOCALE_OPTIONS.map((locale) => locale.value));
+    act(() => options[0]!.click());
+    expect(onLocaleChange).toHaveBeenCalledWith(SWITCHER_LOCALE_OPTIONS[0]!.value);
+    cleanup();
+    removeSheets();
+
+    removeSheets = installAppStylesheets({ viewport: { width: 1100, height: 800 } });
+    render(<LanguageSwitcher appLocale="en" onLocaleChange={onLocaleChange} />);
+    expect(computed(document.querySelector('.app-language-switcher')!, 'display')).toBe('none');
   });
 
-  it('returns focus to the language trigger after keyboard dismissal or selection', () => {
-    const source = readFileSync('src/components/layout/LanguageSwitcher.tsx', 'utf8');
+  it('returns focus to the language trigger after keyboard dismissal or selection', async () => {
+    render(<LanguageSwitcher appLocale="en" onLocaleChange={noop} />);
+    const trigger = screen.getByRole('button', { name: 'EN, language: English' });
 
-    expect(source).toContain('const triggerRef = React.useRef<HTMLButtonElement>(null)');
-    expect(source).toContain('triggerRef.current?.focus({ preventScroll: true })');
-    expect(source).toContain("event.key === 'Escape' && !event.defaultPrevented");
-    expect(source).toContain('closeWithFocus();');
-    expect(source).toContain('ref={triggerRef}');
+    act(() => trigger.click());
+    act(() => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+    });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    await flushTimers();
+    expect(document.activeElement).toBe(trigger);
+
+    act(() => trigger.click());
+    act(() => within(screen.getByRole('listbox')).getAllByRole('option')[0]!.click());
+    expect(screen.queryByRole('listbox')).toBeNull();
+    (document.activeElement as HTMLElement | null)?.blur();
+    await flushTimers();
+    expect(document.activeElement).toBe(trigger);
+
+    // An Escape something else already handled is not this menu's to take.
+    act(() => trigger.click());
+    const claim = (event: KeyboardEvent) => event.preventDefault();
+    document.addEventListener('keydown', claim, true);
+    act(() => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+    });
+    document.removeEventListener('keydown', claim, true);
+    expect(screen.getByRole('listbox')).toBeTruthy();
   });
 
   it('explains that quick new game uses defaults and checks unsaved changes', () => {
@@ -139,11 +211,7 @@ describe('TopControlBar', () => {
   });
 
   it('exposes boolean menu actions as pressed buttons', () => {
-    const source = readFileSync('src/components/layout/TopControlBar.tsx', 'utf8');
     const html = renderToStaticMarkup(<TopControlBar {...baseProps} viewMenuOpen={true} isMobile={false} />);
-    // Asserted on the rendered markup rather than on `aria-pressed={expr}` in
-    // the source: the rows share one component now, so the source carries the
-    // attribute once and a missing toggle would not show up there at all.
     const buttons = html.split('<button').slice(1).map((chunk) => `<button${chunk.split('</button>')[0]}`);
     const toggleLabels = [
       'Fullscreen',
@@ -171,20 +239,27 @@ describe('TopControlBar', () => {
     }
     // The state is a mark, not a word, so it must be there to be read at all.
     expect(buttons.filter((markup) => markup.includes('view-toggle-mark'))).toHaveLength(toggleLabels.length);
-    // One occurrence each, in the tools sheet. These used to appear twice
-    // because the analysis popover repeated them, and that popover could never
-    // render: it was guarded by !isMobile inside a mobile-only component.
-    // Two now: the tools sheet's Cont. analysis entry, and the top bar's Analyze
-    // toggle, which previously conveyed its state only as an accent colour.
-    expect(source.match(/aria-pressed=\{isAnalysisMode\}/g) ?? []).toHaveLength(2);
-    expect(source.match(/aria-pressed=\{isInsertMode\}/g) ?? []).toHaveLength(1);
-    expect(source.match(/aria-pressed=\{isTeachMode\}/g) ?? []).toHaveLength(1);
+
+    // The tools sheet's mode entries, and the top bar's Analyze toggle, which
+    // otherwise conveys its state only as an accent colour. Each appears once.
+    const pressed = (on: boolean) => {
+      render(<Bar isMobile initiallyOpen isAnalysisMode={on} isInsertMode={on} isTeachMode={on} />);
+      const sheet = screen.getByRole('dialog', { name: 'Tools' });
+      const states = {
+        analyze: screen.getAllByRole('button', { name: /Analyze$/ }).map((button) => button.getAttribute('aria-pressed')),
+        continuous: within(sheet).getAllByRole('button', { name: /^Cont\. analysis/ }).map((button) => button.getAttribute('aria-pressed')),
+        insert: within(sheet).getAllByRole('button', { name: /^Insert mode/ }).map((button) => button.getAttribute('aria-pressed')),
+        teach: within(sheet).getAllByRole('button', { name: /^Teach mode/ }).map((button) => button.getAttribute('aria-pressed')),
+      };
+      cleanup();
+      return states;
+    };
+    expect(pressed(true)).toEqual({ analyze: ['true'], continuous: ['true'], insert: ['true'], teach: ['true'] });
+    expect(pressed(false)).toEqual({ analyze: ['false'], continuous: ['false'], insert: ['false'], teach: ['false'] });
   });
 
   it('exposes mobile tools as a modal dialog owned by the tools button', () => {
     const html = renderToStaticMarkup(<TopControlBar {...baseProps} viewMenuOpen={true} isMobile={true} />);
-    const source = readFileSync('src/components/layout/TopControlBar.tsx', 'utf8');
-    const css = readFileSync('src/index.css', 'utf8');
 
     expect(html).toContain('data-mobile-tools-dialog="true"');
     expect(html).toContain('data-mobile-tools-focus-origin="keyboard"');
@@ -201,63 +276,188 @@ describe('TopControlBar', () => {
     expect(html).toMatch(/<div[^>]*data-mobile-tools-backdrop="true"/);
     expect(html).not.toMatch(/<button[^>]*data-mobile-tools-backdrop="true"/);
     expect(html).toMatch(/class="[^"]*sticky top-0 z-10[^"]*" data-mobile-tools-header="true"/);
-    expect(source).toContain('const mobileToolsPanelRef = React.useRef<HTMLDivElement>(null)');
-    expect(source).toContain('<FaTools size={16} aria-hidden="true" />');
-    expect(source).not.toContain('FaEllipsisV');
-    expect(source).toContain("if (event.key !== 'Tab' || event.defaultPrevented || !isMobile || !viewMenuOpen) return");
-    expect(source).toContain("document.addEventListener('keydown', handleKeyDown, true)");
-    expect(source).toContain("updateMobileToolsInputMode(event.detail === 0 ? 'keyboard' : 'pointer')");
-    expect(source).toContain("onPointerDown={() => updateMobileToolsInputMode('pointer')}");
-    expect(source).toContain("mobileToolsInputMode === 'pointer' ? 'mobile-tools-pointer-focus' : ''");
-    expect(source).toContain("suppressFocusTooltip={mobileToolsInputMode === 'pointer'}");
-    expect(source).toContain("closeViewMenuWithFocus(true, 'keyboard')");
-    expect(source.match(/closeViewMenuWithFocus\(true, mobileToolsInputModeRef\.current\)/g) ?? []).toHaveLength(2);
-    // Every tools entry dismisses the sheet after acting, except the two that
-    // open a modal over it. Deriving the count from the buttons keeps this
-    // guarding that invariant instead of needing a bump whenever one is added.
-    const toolsGridButtons = (source.match(/mobileToolsGridBtn\}/g) ?? []).length;
-    const modalOpeners = 2; // Re-analyze, Game report
-    expect(source.match(/closeMobileToolsAfterAction\(\)/g) ?? []).toHaveLength(
-      toolsGridButtons - modalOpeners
-    );
-    expect(source).toContain("onScanBoard(); closeViewMenu();");
-    expect(source).toContain("setIsGameAnalysisOpen(true); closeViewMenu();");
-    expect(source).toContain("setIsGameReportOpen(true); closeViewMenu();");
-    expect(css).toMatch(/\.mobile-tools-pointer-focus:focus-visible\s*\{[^}]*outline: none;/);
-    expect(css).toContain("[data-mobile-tools-panel='true'] select");
-    expect(css).toContain('min-height: 44px !important');
+    // A tools icon, not a vertical ellipsis.
+    const toolsIcon = renderToStaticMarkup(<FaTools size={16} aria-hidden="true" />);
+    expect(html).toContain(toolsIcon);
+  });
+
+  it('keeps keyboard focus inside the mobile Tools dialog and hands it back on close', async () => {
+    render(<Bar isMobile />);
+    const tools = screen.getByRole('button', { name: 'Tools' });
+    // A keyboard press reports no clicks.
+    act(() => {
+      fireEvent.click(tools, { detail: 0 });
+    });
+    const panel = document.querySelector<HTMLElement>('[data-mobile-tools-panel="true"]')!;
+    expect(document.querySelector('[data-mobile-tools-dialog="true"]')!.getAttribute('data-mobile-tools-focus-origin')).toBe('keyboard');
+    const focusable = [...panel.querySelectorAll<HTMLElement>('button:not([disabled]),select:not([disabled]),input:not([disabled])')];
+    const first = focusable[0]!;
+    const last = focusable.at(-1)!;
+
+    // Tab off the end wraps to the start, and Shift+Tab off the start to the end.
+    last.focus();
+    act(() => {
+      fireEvent.keyDown(last, { key: 'Tab' });
+    });
+    expect(document.activeElement).toBe(first);
+    act(() => {
+      fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+    });
+    expect(document.activeElement).toBe(last);
+
+    // Escape closes it and returns focus to the button that opened it.
+    act(() => {
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    });
+    expect(screen.queryByRole('dialog', { name: 'Tools' })).toBeNull();
+    await flushTimers();
+    expect(document.activeElement).toBe(tools);
+  });
+
+  it('drops the focus ring and tooltip a tap would leave on the Tools button', () => {
+    // With a mouse, so the coarse-pointer rule that hides every tooltip stays out of it.
+    removeSheets = installAppStylesheets({ viewport: { width: 390, height: 844 } });
+    render(<Bar isMobile />);
+    const tools = screen.getByRole('button', { name: 'Tools' });
+    act(() => {
+      fireEvent.pointerDown(tools);
+      fireEvent.click(tools, { detail: 1 });
+    });
+    const dialog = screen.getByRole('dialog', { name: 'Tools' });
+    expect(dialog.getAttribute('data-mobile-tools-focus-origin')).toBe('pointer');
+    for (const button of [tools, within(dialog).getByRole('button', { name: 'Close tools' })]) {
+      expect(button.classList.contains('mobile-tools-pointer-focus')).toBe(true);
+      expect(declaredStyle(button, 'outline', ':focus-visible')).toBe('none');
+    }
+    // Focus a tap left behind does not raise the button's tooltip.
+    act(() => tools.focus());
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    // Selects in the sheet are as tall as its buttons.
+    for (const select of dialog.querySelectorAll('select')) expect(computed(select, 'min-height')).toBe('44px');
+    act(() => within(dialog).getByRole('button', { name: 'Close tools' }).click());
+    cleanup();
+
+    // From a keyboard, the ring stays and the tooltip shows.
+    render(<Bar isMobile />);
+    const keyboardTools = screen.getByRole('button', { name: 'Tools' });
+    expect(keyboardTools.classList.contains('mobile-tools-pointer-focus')).toBe(false);
+    act(() => keyboardTools.focus());
+    expect(screen.getByRole('tooltip').textContent).toContain('Tools');
+  });
+
+  it('closes the Tools dialog after each action, handing focus back unless a dialog takes it', async () => {
+    const openSheet = () => {
+      const tools = screen.getByRole('button', { name: 'Tools' });
+      act(() => {
+        fireEvent.click(tools, { detail: 0 });
+      });
+      return { tools, sheet: screen.getByRole('dialog', { name: 'Tools' }) };
+    };
+    const order: string[] = [];
+    const handlers = {
+      setIsGameAnalysisOpen: vi.fn(() => order.push('re-analyze')),
+      setIsGameReportOpen: vi.fn(() => order.push('report')),
+      onScanBoard: vi.fn(() => order.push('scan')),
+    };
+    render(<Bar isMobile canStopAnalysis canResetAnalysis canClearAnalysisCache {...handlers} setViewMenuOpen={(open) => order.push(open ? 'open' : 'close')} />);
+
+    const labels = (() => {
+      const { sheet } = openSheet();
+      const names = [...sheet.querySelectorAll<HTMLButtonElement>('[data-mobile-tools-action-grid="true"] > button')]
+        .map((button) => button.querySelector('.text-sm')!.textContent!);
+      act(() => within(sheet).getByRole('button', { name: 'Close tools' }).click());
+      return names;
+    })();
+    expect(labels.length).toBeGreaterThan(10);
+    const modalOpeners = ['Re-analyze', 'Game report'];
+    for (const label of labels) {
+      await flushTimers();
+      const { tools, sheet } = openSheet();
+      const button = [...sheet.querySelectorAll<HTMLButtonElement>('[data-mobile-tools-action-grid="true"] > button')]
+        .find((candidate) => candidate.querySelector('.text-sm')!.textContent === label)!;
+      button.focus();
+      act(() => button.click());
+      expect(screen.queryByRole('dialog', { name: 'Tools' }), label).toBeNull();
+      await flushTimers();
+      if (modalOpeners.includes(label)) expect(document.activeElement, label).not.toBe(tools);
+      else expect(document.activeElement, label).toBe(tools);
+    }
+    expect(handlers.setIsGameAnalysisOpen).toHaveBeenCalledWith(true);
+    expect(handlers.setIsGameReportOpen).toHaveBeenCalledWith(true);
+
+    // Board from photo asks for the photo first, then closes the sheet.
+    order.length = 0;
+    const { sheet } = openSheet();
+    act(() => within(sheet).getByRole('button', { name: /Board from photo/ }).click());
+    expect(order).toEqual(['open', 'scan', 'close']);
   });
 
   it('uses compact responsive grids inside the mobile Tools dialog', () => {
     const html = renderToStaticMarkup(<TopControlBar {...baseProps} viewMenuOpen={true} isMobile={true} />);
-    const source = readFileSync('src/components/layout/TopControlBar.tsx', 'utf8');
-    const css = readFileSync('src/index.css', 'utf8');
 
     expect(html.match(/data-mobile-tools-action-grid="true"/g) ?? []).toHaveLength(3);
     expect(html).toContain('data-mobile-tools-section="ai"');
     expect(html).toContain('data-mobile-tools-section="game"');
     expect(html).toContain('data-mobile-tools-section="reports"');
     expect(html).toContain('data-mobile-tools-view-grid="true"');
-    expect(source).toContain('const mobileToolsActionGrid = "grid grid-cols-2"');
-    expect(source).toContain('const mobileToolsSectionLabel = "px-4 py-2');
-    expect(source).toContain('className="grid grid-cols-2" data-mobile-tools-view-grid="true"');
-    expect(css).toMatch(/\[data-mobile-tools-action-grid='true'\] > button \{[^}]*border-bottom: 1px solid var\(--ui-border\);/);
-    expect(css).toMatch(/@media \(min-width: 600px\) and \(max-width: 1023px\)[\s\S]*\[data-mobile-tools-action-grid='true'\][\s\S]*repeat\(3, minmax\(0, 1fr\)\)/);
-    expect(css).toMatch(/@media \(max-height: 520px\) and \(orientation: landscape\)[\s\S]*\[data-mobile-tools-action-grid='true'\][\s\S]*repeat\(4, minmax\(0, 1fr\)\)/);
-    expect(css).toMatch(/@media \(min-width: 600px\) and \(max-width: 1023px\)[\s\S]*\[data-mobile-tools-section='game'\] \{[^}]*repeat\(3, minmax\(0, 1fr\)\)/);
-    expect(css).toMatch(/@media \(min-width: 760px\)[\s\S]*\[data-mobile-tools-section='ai'\]:not\(:has\(> button:nth-child\(6\)\)\)[^}]*repeat\(5, minmax\(0, 1fr\)\)/);
-    expect(css).toMatch(/@media \(min-width: 760px\)[\s\S]*\[data-mobile-tools-section='game'\] \{[^}]*repeat\(6, minmax\(0, 1fr\)\)/);
 
-    // The view menu's two columns are sized for a 512px popover, and the sheet
-    // hides eight of the left column's rows as redundant — six rows beside
-    // thirteen, with a hairline down the ragged gap. It stacks in the sheet.
-    // Both properties come from Tailwind utilities, which outrank this layer.
-    expect(css).toMatch(
-      /\[data-mobile-tools-dialog='true'\] \[data-mobile-tools-view-grid='true'\] \{\s*grid-template-columns: minmax\(0, 1fr\) !important;/,
-    );
-    expect(css).toMatch(
-      /\[data-mobile-tools-view-grid='true'\]\s*> :first-child \{\s*border-right-width: 0 !important;/,
-    );
+    const columns = (viewport: { width: number; height: number }, props: BarProps = {}) => {
+      removeSheets = installAppStylesheets({ viewport, touch: true });
+      render(<Bar isMobile initiallyOpen {...props} />);
+      const section = (name: string) => document.querySelector<HTMLElement>(`[data-mobile-tools-section="${name}"]`)!;
+      const result = {
+        ai: computed(section('ai'), 'grid-template-columns'),
+        game: computed(section('game'), 'grid-template-columns'),
+        reports: computed(section('reports'), 'grid-template-columns'),
+      };
+      return { result, section };
+    };
+    const done = () => {
+      cleanup();
+      removeSheets();
+    };
+
+    // A phone: two columns from the markup, with rules between the cells.
+    {
+      const { section } = columns({ width: 390, height: 844 });
+      for (const name of ['ai', 'game', 'reports']) {
+        expect(section(name).className.split(/\s+/)).toEqual(expect.arrayContaining(['grid', 'grid-cols-2']));
+        expect(section(name).previousElementSibling!.className).toMatch(/^px-4 py-2 /);
+      }
+      expect(computed(section('game').querySelector('button')!, 'border-bottom')).toMatch(/^1px solid/);
+      // The fifth AI action finishes its row instead of leaving a hole.
+      const aiButtons = section('ai').querySelectorAll('button');
+      expect(aiButtons).toHaveLength(5);
+      expect(computed(aiButtons[4]!, 'grid-column')).toBe('1 / -1');
+      // The view menu's two columns stack in the sheet.
+      const viewGrid = document.querySelector<HTMLElement>('[data-mobile-tools-view-grid="true"]')!;
+      expect(viewGrid.className.split(/\s+/)).toEqual(expect.arrayContaining(['grid', 'grid-cols-2']));
+      expect(computed(viewGrid, 'grid-template-columns')).toBe('minmax(0, 1fr)');
+      expect(computed(viewGrid.firstElementChild!, 'border-right-width')).toMatch(/^0(px)?$/);
+      done();
+    }
+    // A portrait tablet: each group balanced around its own count.
+    expect(columns({ width: 800, height: 1100 }).result).toEqual({
+      ai: 'repeat(6, minmax(0, 1fr))',
+      game: 'repeat(3, minmax(0, 1fr))',
+      reports: 'repeat(4, minmax(0, 1fr))',
+    });
+    done();
+    // A short landscape phone: four across.
+    expect(columns({ width: 568, height: 320 }).result).toEqual({
+      ai: 'repeat(4, minmax(0, 1fr))',
+      game: 'repeat(4, minmax(0, 1fr))',
+      reports: 'repeat(4, minmax(0, 1fr))',
+    });
+    done();
+    // A wide, short landscape screen: one row per group.
+    expect(columns({ width: 900, height: 480 }).result).toMatchObject({
+      ai: 'repeat(5, minmax(0, 1fr))',
+      game: 'repeat(6, minmax(0, 1fr))',
+    });
+    done();
+    expect(columns({ width: 900, height: 480 }, { regionOfInterest: { xMin: 0, xMax: 3, yMin: 0, yMax: 3 } }).result.ai).toBe('repeat(6, minmax(0, 1fr))');
+    done();
   });
 
   it('disables unavailable analysis actions in the mobile Tools dialog', () => {
@@ -292,36 +492,80 @@ describe('TopControlBar', () => {
   });
 
   it('has one toolbar menu, so there is nothing to keep it exclusive with', () => {
-    const source = readFileSync('src/components/layout/TopControlBar.tsx', 'utf8');
-
     // This used to assert the view menu closed the analysis popover. That
     // popover was guarded by !isMobile inside a mobile-only component and never
     // rendered, so the coordination it needed was imaginary. What remains is
     // that the view trigger toggles its own menu and nothing else.
-    expect(source).toContain('setViewMenuOpen(!viewMenuOpen);');
-    expect(source).toContain('title="View options"');
-    expect(source).not.toContain('setAnalysisMenuOpen');
+    const setViewMenuOpen = vi.fn();
+    render(<Bar isMobile={false} setViewMenuOpen={setViewMenuOpen} />);
+    const view = screen.getByTitle('View options');
+    expect(document.querySelectorAll('[aria-haspopup]')).toHaveLength(1);
+    act(() => view.click());
+    expect(setViewMenuOpen).toHaveBeenLastCalledWith(true);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    act(() => view.click());
+    expect(setViewMenuOpen).toHaveBeenLastCalledWith(false);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('uses explicit button types in toolbar popovers and menus', () => {
+  it('code rule: every <button> in TopControlBar names its type', () => {
+    // Read as source on purpose: the rule is about the markup as written,
+    // including buttons a render in one state would not reach.
     const source = readFileSync('src/components/layout/TopControlBar.tsx', 'utf8');
 
     expect(source.match(/<button\b(?![^>]*\btype=)[^>]*>/gs) ?? []).toEqual([]);
   });
 
   it('leaves the engine reading to the command bar when that bar is up', () => {
-    const source = readFileSync('src/components/layout/TopControlBar.tsx', 'utf8');
-    const layout = readFileSync('src/components/Layout.tsx', 'utf8');
-
     // `xl:` is a width, and this bar's shell is chosen by width *and* height.
     // At 1280x460 the badge appeared beside the analysis command bar's own
-    // status, which docks in that layout's right margin — the same
-    // "Loading · WebGPU" twice, 980px apart. Measured there: the badge is gone
-    // in analyze mode, kept in play mode, and back as soon as an edit tool
-    // hides the command bar, which is the one case where it is the only
-    // reading on screen.
-    expect(source).toContain('analysisCommandBarVisible?: boolean;');
-    expect(source).toContain('{!analysisCommandBarVisible && (');
-    expect(layout).toContain('analysisCommandBarVisible={showBoardAnalysisCommandBar}');
+    // status — the same "Loading · WebGPU" twice, 980px apart.
+    const badge = () => document.querySelector('[data-engine-status-badge="true"]');
+    render(<TopControlBar {...baseProps} isMobile engineMeta="Loading · WebGPU" analysisCommandBarVisible={false} />);
+    expect(badge()?.textContent).toContain('Loading · WebGPU');
+    cleanup();
+    render(<TopControlBar {...baseProps} isMobile engineMeta="Loading · WebGPU" analysisCommandBarVisible />);
+    expect(badge()).toBeNull();
   });
+});
+
+describe('the engine badge in the app', () => {
+  beforeAll(preloadLayout, 60_000);
+  beforeEach(() => {
+    vi.stubGlobal('indexedDB', createFakeIdb().factory);
+    localStorage.clear();
+    (window as unknown as { happyDOM: { setViewport: (size: { width: number; height: number }) => void } }).happyDOM.setViewport({ width: 1280, height: 460 });
+    act(() => useGameStore.getState().updateSettings({ soundEnabled: false }));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    act(() => {
+      useGameStore.getState().resetGame();
+      for (let i = 0; i < 10 && useGameStore.getState().notification; i += 1) useGameStore.getState().clearNotification();
+    });
+  });
+
+  it('is kept while the command bar is down and gone once it is up', async () => {
+    const app = await renderLayout();
+    await settle(5);
+    const topBar = () => screen.getByRole('button', { name: 'Tools' }).closest('.ui-bar')!;
+    const badge = () => topBar().querySelector('[data-engine-status-badge="true"]');
+    // Nothing to read yet: the command bar is down, the badge is the reading.
+    await waitFor(() => expect(badge()).not.toBeNull());
+
+    // An evaluation on the board brings the command bar up.
+    act(() => {
+      const node = useGameStore.getState().currentNode;
+      node.analysis = {
+        rootWinRate: 0.5,
+        rootScoreLead: 0.5,
+        rootVisits: 100,
+        territory: Array.from({ length: 19 }, () => Array<number>(19).fill(0)),
+        moves: [],
+      } satisfies AnalysisResult;
+      useGameStore.setState((state) => ({ treeVersion: state.treeVersion + 1 }));
+    });
+    await waitFor(() => expect(badge()).toBeNull());
+    expect(app.container.textContent).toBeTruthy();
+  }, 30_000);
 });

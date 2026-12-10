@@ -1,6 +1,7 @@
-import type { AnalysisResult, CandidateMove, GameNode } from '../types';
+import type { AnalysisResult, AppLocaleId, CandidateMove, GameNode } from '../types';
+import { translate } from '../i18n/translate';
 import { formatAnalysisScoreLead, formatAnalysisWinRate } from './analysisSummary';
-import { formatBoardMoveLabel } from '../lib/gtp';
+import { formatLocalizedMoveLabel } from './localizedMoveLabel';
 import { formatVisitCount } from './visitPresets';
 
 interface BestMoveSummary {
@@ -39,24 +40,30 @@ export function formatPolicyPrior(prior: number | null | undefined): string | nu
   return `${pct.toFixed(places)}%`;
 }
 
-export function getBestMoveSummary(analysis: AnalysisResult | null | undefined, boardSize: number): BestMoveSummary | null {
+export function getBestMoveSummary(
+  analysis: AnalysisResult | null | undefined,
+  boardSize: number,
+  locale: AppLocaleId = 'en'
+): BestMoveSummary | null {
   const best = bestCandidate(analysis?.moves ?? []);
   if (!best) return null;
 
   const move = best.candidate;
-  const moveLabel = formatBoardMoveLabel(move, boardSize);
+  const moveLabel = formatLocalizedMoveLabel(move, boardSize, locale);
   const policyPrior = formatPolicyPrior(move.prior);
-  const visitsLabel = `${formatVisitCount(move.visits)} visits`;
+  const visitsLabel = translate(locale, 'analysisBar.visits', { count: formatVisitCount(move.visits) });
   const rankLabel = best.rank === 1 ? null : `#${best.rank}`;
-  const detailLabel = [rankLabel, policyPrior ? `${policyPrior} policy` : visitsLabel].filter(Boolean).join(' · ');
+  const detailLabel = [rankLabel, policyPrior ? translate(locale, 'bestMove.policy', { prior: policyPrior }) : visitsLabel]
+    .filter(Boolean)
+    .join(' · ');
 
   const titleParts = [
-    `Best move ${moveLabel}`,
-    rankLabel ? `candidate ${rankLabel}` : null,
+    translate(locale, 'bestMove.title.move', { move: moveLabel }),
+    rankLabel ? translate(locale, 'bestMove.title.candidate', { rank: rankLabel }) : null,
     visitsLabel,
-    policyPrior ? `${policyPrior} policy prior` : null,
-    `score ${formatAnalysisScoreLead(move.scoreLead)}`,
-    `black win ${formatAnalysisWinRate(move.winRate)}`,
+    policyPrior ? translate(locale, 'bestMove.title.prior', { prior: policyPrior }) : null,
+    translate(locale, 'bestMove.title.score', { score: formatAnalysisScoreLead(move.scoreLead, locale) }),
+    translate(locale, 'bestMove.title.blackWin', { winRate: formatAnalysisWinRate(move.winRate) }),
   ].filter(Boolean);
 
   return {
@@ -67,7 +74,8 @@ export function getBestMoveSummary(analysis: AnalysisResult | null | undefined, 
 }
 
 export function getCurrentNodeBestMoveSummary(
-  node: Pick<GameNode, 'analysis' | 'gameState'>
+  node: Pick<GameNode, 'analysis' | 'gameState'>,
+  locale: AppLocaleId = 'en'
 ): BestMoveSummary | null {
-  return getBestMoveSummary(node.analysis, node.gameState.board.length);
+  return getBestMoveSummary(node.analysis, node.gameState.board.length, locale);
 }

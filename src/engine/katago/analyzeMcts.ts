@@ -47,7 +47,7 @@ import {
 import type { RecentMove } from './featuresV7Fast';
 import { groupTaxPerRegion, isAreaScoring, isSuicideLegal, rulesOf } from '../../utils/goRules';
 import { POLICY_OPTIMISM, ROOT_POLICY_OPTIMISM } from './searchParams';
-import { activatedOwnership, clampRootSymmetrySamples, evaluateBatch, evaluateRootEval } from './evaluator';
+import { activatedOwnership, clampRootSymmetrySamples, evaluateBatch, evaluateRootEval, type EvaluateBatchFn } from './evaluator';
 import type { NnCache } from './nnCache';
 import { NUM_SYMMETRIES, getSymPosMap } from './symmetry';
 
@@ -779,6 +779,8 @@ async function buildRootEval(args: {
   rootPolicyTemperature: number;
   node?: Node;
   preserveExistingChildren?: boolean;
+  /** Where the root's views go (evaluateRootEval). */
+  evaluate?: EvaluateBatchFn;
 }): Promise<{
   rootSymmetries: number[];
   roiMask: Uint8Array | null;
@@ -814,6 +816,7 @@ async function buildRootEval(args: {
     rootEvalBudgetMs: args.rootEvalBudgetMs,
     latencyTracker: args.rootEvalBudgetMs === undefined ? null : batchLatencyTrackerFor(args.model, BOARD_AREA),
     cache: args.nnCache,
+    evaluate: args.evaluate,
     policyOptimism: ROOT_POLICY_OPTIMISM,
     komi: args.komi,
     playoutDoublingAdvantage: args.playoutDoublingAdvantage,
@@ -3458,6 +3461,11 @@ export class MctsSearch {
      */
     avoidMoveUntilBlack?: Int32Array | null;
     avoidMoveUntilWhite?: Int32Array | null;
+    /**
+     * Where the root evaluation goes: evaluateBatch, or a search group's joint
+     * batch (searchGroup.ts). Only this call uses it; `run` takes its own.
+     */
+    evaluate?: EvaluateBatchFn;
   }): Promise<MctsSearch> {
     const outputScaleMultiplier = args.model.postProcessParams?.outputScaleMultiplier ?? 1.0;
     const rootSymmetrySamples = clampRootSymmetrySamples(args.rootSymmetrySamples);
@@ -3560,6 +3568,7 @@ export class MctsSearch {
       rootPolicyTemperature: effectiveRootPolicyTemperature,
       rootSymmetry: args.rootSymmetry,
       node: rootNode,
+      evaluate: args.evaluate,
     });
     rootNode.ownership = rootOwnership;
     rootNode.visits = 1;
@@ -3661,6 +3670,10 @@ export class MctsSearch {
      * to the old root.
      */
     humanPolicy?: ArrayLike<number> | null;
+    /** Where the new root's evaluation goes, as for `create`. */
+    evaluate?: EvaluateBatchFn;
+    /** Views of the new root to average; by default as many as the search was created with. */
+    rootSymmetrySamples?: number;
   }): Promise<boolean> {
     if (args.rules !== this.rules || args.komi !== this.komi) return false;
     const rootMovesList = this.rootNode.moves;
@@ -3719,7 +3732,7 @@ export class MctsSearch {
       ownershipMode: this.ownershipMode,
       rules: args.rules,
       rootSymmetryPruning: this.rootSymmetryPruning,
-      rootSymmetrySamples: this.rootSymmetrySamples,
+      rootSymmetrySamples: args.rootSymmetrySamples ?? this.rootSymmetrySamples,
       rootEvalBudgetMs: this.rootEvalBudgetMs,
       nnCache: this.nnCache,
       komi: args.komi,
@@ -3744,6 +3757,7 @@ export class MctsSearch {
       rootPolicyTemperature: this.effectiveRootPolicyTemperature(rootMoves.length),
       node: child,
       preserveExistingChildren: !shouldExpandRoot,
+      evaluate: args.evaluate,
     });
 
     const rootPrevLibertyMap =
@@ -3819,6 +3833,12 @@ export class MctsSearch {
      */
     adaptiveBatch?: boolean;
     shouldAbort?: () => boolean;
+    /**
+     * Where the leaves go: evaluateBatch, or a search group's joint batch
+     * (searchGroup.ts), which then also keeps the latency record, since only
+     * it knows what went to the network together.
+     */
+    evaluate?: EvaluateBatchFn;
   }): Promise<boolean> {
     const maxVisits = Math.max(1, Math.min(args.visits, ENGINE_MAX_VISITS));
     const maxTimeMs = Math.max(25, Math.min(args.maxTimeMs, ENGINE_MAX_TIME_MS));
@@ -3828,6 +3848,8 @@ export class MctsSearch {
     // guard below ends the search with no result at all.
     const batchSize = Number.isFinite(args.batchSize) ? Math.max(1, Math.min(args.batchSize, 64)) : 1;
     const latencyTracker = args.adaptiveBatch === true ? batchLatencyTrackerFor(this.model, BOARD_AREA) : null;
+    const evaluate = args.evaluate ?? evaluateBatch;
+    const recordLatency = latencyTracker !== null && args.evaluate === undefined;
     const shouldAbort = args.shouldAbort;
     const multiStoneSuicideLegal = isSuicideLegal(this.rules);
     // Territory scoring still needs dead-stone agreement or an encore; retain
@@ -4325,9 +4347,9 @@ export class MctsSearch {
       }
 
       const includeOwnership = this.ownershipMode === 'tree';
-      const batchStartedAt = latencyTracker ? getAnimationNow() : 0;
+      const batchStartedAt = recordLatency ? getAnimationNow() : 0;
       const hitsBefore = this.nnCache ? this.nnCache.stats().hits : 0;
-      const evals = await evaluateBatch({
+      const evals = await evaluate({
         model: this.model,
         includeOwnership,
         rules: this.rules,
@@ -4341,7 +4363,7 @@ export class MctsSearch {
       });
       // Only what went to the network says how fast the network is.
       const networkJobs = jobs.length - (this.nnCache ? this.nnCache.stats().hits - hitsBefore : 0);
-      if (networkJobs > 0) latencyTracker?.record(networkJobs, getAnimationNow() - batchStartedAt);
+      if (recordLatency && networkJobs > 0) latencyTracker.record(networkJobs, getAnimationNow() - batchStartedAt);
       timeCheckCounter = 0;
 
       for (let i = 0; i < jobs.length; i++) {

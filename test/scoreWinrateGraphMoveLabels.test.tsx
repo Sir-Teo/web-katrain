@@ -8,7 +8,10 @@ import type { AnalysisResult, GameNode } from '../src/types';
 const storeState: Record<string, unknown> = {};
 
 vi.mock('../src/store/gameStore', () => ({
-  useGameStore: (selector: (state: Record<string, unknown>) => unknown) => selector(storeState),
+  useGameStore: Object.assign(
+    (selector: (state: Record<string, unknown>) => unknown) => selector(storeState),
+    { getState: () => storeState },
+  ),
 }));
 
 const { ScoreWinrateGraph } = await import('../src/components/ScoreWinrateGraph');

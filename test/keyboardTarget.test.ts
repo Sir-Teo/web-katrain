@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { createElement } from 'react';
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { MobileHome } from '../src/components/MobileHome';
 import {
   DIALOG_TARGET_SELECTOR,
   isDialogTarget,
@@ -199,13 +203,76 @@ describe('isInsideOtherDialog', () => {
 });
 
 describe('the mobile home Tab keeper stands down for dialogs above it', () => {
-  it('asks isInsideOtherDialog before wrapping focus', async () => {
-    const { readFileSync } = await import('node:fs');
-    const source = readFileSync('src/components/MobileHome.tsx', 'utf8');
+  const noop = () => undefined;
+  const homeProps = {
+    open: true,
+    blackName: 'Black',
+    whiteName: 'White',
+    boardSize: 19,
+    moveCount: 0,
+    totalMoveCount: 0,
+    engineMeta: 'Ready',
+    recentItems: [],
+    onClose: noop,
+    onQuickNewGame: noop,
+    onNewGame: noop,
+    onLessons: noop,
+    onOpenSgf: noop,
+    onScanBoard: noop,
+    onSaveToLibrary: noop,
+    onCopySgf: noop,
+    onPasteSgf: noop,
+    onOpenLibrary: noop,
+    onOpenReport: noop,
+    onOpenSettings: noop,
+    onOpenRecent: noop,
+  };
 
-    expect(source).toContain("import { isInsideOtherDialog } from '../utils/keyboardTarget';");
-    expect(source).toContain(
-      'if (isInsideOtherDialog(event.target, home) || isInsideOtherDialog(document.activeElement, home)) return;'
+  /** The home, and a dialog opened on top of it (the auto-save restore prompt's shape). */
+  const renderHomeUnderDialog = () => {
+    const view = render(
+      createElement(
+        'div',
+        null,
+        createElement(MobileHome, homeProps),
+        createElement(
+          'div',
+          { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Restore unsaved game' },
+          createElement('button', { type: 'button' }, 'Restore'),
+          createElement('button', { type: 'button' }, 'Discard'),
+        ),
+      ),
     );
+    return { ...view, restore: screen.getByRole('button', { name: 'Restore' }) };
+  };
+
+  const tab = (target: Element) => {
+    const event = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    target.dispatchEvent(event);
+    return event;
+  };
+
+  afterEach(cleanup);
+
+  it('lets Tab move between the buttons of a dialog above the home', () => {
+    // The listener runs in the capture phase on the document, so it saw Tab
+    // before the dialog's own trap, read focus as "outside the home", and
+    // hauled it back: the restore prompt's two buttons could not be tabbed
+    // between on any phone.
+    const { restore } = renderHomeUnderDialog();
+    restore.focus();
+    const event = tab(restore);
+    expect(event.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(restore);
+  });
+
+  it('still keeps Tab inside the home when nothing is above it', () => {
+    const { container } = render(createElement(MobileHome, homeProps));
+    const buttons = [...container.querySelectorAll<HTMLButtonElement>('button:not([disabled])')];
+    const last = buttons[buttons.length - 1]!;
+    last.focus();
+    // Off the end of the home, Tab wraps to its first control.
+    expect(tab(last).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(buttons[0]);
   });
 });

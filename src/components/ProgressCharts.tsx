@@ -1,4 +1,6 @@
 import React, { useId } from 'react';
+import { useT } from '../i18n/useT';
+import type { TranslatedLocaleId } from '../i18n/translate';
 
 /**
  * The Progress view's two chart forms, in plain SVG themed by the app's CSS
@@ -40,28 +42,31 @@ export const ChartTable: React.FC<{
   caption: string;
   headers: readonly string[];
   rows: ReadonlyArray<ReadonlyArray<string>>;
-}> = ({ caption, headers, rows }) => (
-  <details className="mt-1 text-xs text-[var(--ui-text-muted)]">
-    <summary className="inline-flex min-h-6 cursor-pointer items-center">Show as table</summary>
-    <table className={tableClass}>
-      <caption className="sr-only">{caption}</caption>
-      <thead>
-        <tr>
-          {headers.map((header) => <th key={header} scope="col" className={`${cellClass} font-semibold`}>{header}</th>)}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row, index) => (
-          <tr key={index}>
-            {row.map((cell, cellIndex) => cellIndex === 0
-              ? <th key={cellIndex} scope="row" className={`${cellClass} font-normal`}>{cell}</th>
-              : <td key={cellIndex} className={cellClass}>{cell}</td>)}
+}> = ({ caption, headers, rows }) => {
+  const t = useT();
+  return (
+    <details className="mt-1 text-xs text-[var(--ui-text-muted)]">
+      <summary className="inline-flex min-h-6 cursor-pointer items-center">{t('progress.chart.showTable')}</summary>
+      <table className={tableClass}>
+        <caption className="sr-only">{caption}</caption>
+        <thead>
+          <tr>
+            {headers.map((header) => <th key={header} scope="col" className={`${cellClass} font-semibold`}>{header}</th>)}
           </tr>
-        ))}
-      </tbody>
-    </table>
-  </details>
-);
+        </thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr key={index}>
+              {row.map((cell, cellIndex) => cellIndex === 0
+                ? <th key={cellIndex} scope="row" className={`${cellClass} font-normal`}>{cell}</th>
+                : <td key={cellIndex} className={cellClass}>{cell}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
+  );
+};
 
 export interface BarDatum {
   label: string;
@@ -79,6 +84,7 @@ export const BarChart: React.FC<{
   valueHeader: string;
   categoryHeader: string;
 }> = ({ title, data, max, valueHeader, categoryHeader }) => {
+  const t = useT();
   const titleId = useId();
   const labelWidth = 120;
   const valueRoom = 44;
@@ -97,14 +103,16 @@ export const BarChart: React.FC<{
         aria-labelledby={titleId}
         aria-describedby={`${titleId}-desc`}
       >
-        <desc id={`${titleId}-desc`}>{data.map((datum) => `${datum.label}: ${datum.display}`).join('; ')}</desc>
+        <desc id={`${titleId}-desc`}>
+          {data.map((datum) => t('progress.chart.barItem', { label: datum.label, value: datum.display })).join('; ')}
+        </desc>
         <line x1={labelWidth} x2={labelWidth} y1={0} y2={height - 2} stroke={AXIS} strokeWidth={1} />
         {data.map((datum, index) => {
           const y = index * row + (row - thickness) / 2;
           const width = top > 0 ? Math.max(0, (datum.value / top) * plotWidth) : 0;
           return (
             <g key={datum.label}>
-              <title>{`${datum.label}: ${datum.display}`}</title>
+              <title>{t('progress.chart.barItem', { label: datum.label, value: datum.display })}</title>
               <text x={labelWidth - 8} y={y + thickness / 2} textAnchor="end" dominantBaseline="central" fontSize={11} fill={TEXT}>
                 {datum.label}
               </text>
@@ -130,8 +138,9 @@ export interface LinePoint {
   label: string;
 }
 
-const formatDay = (at: number): string =>
-  new Date(at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+/** A day in the browser's own form in English, as it has always been; in the reader's language otherwise. */
+const formatDay = (at: number, locale: TranslatedLocaleId): string =>
+  new Date(at).toLocaleDateString(locale === 'en' ? undefined : locale, { year: 'numeric', month: 'short', day: 'numeric' });
 
 /** One series over time. `invert` puts low values at the top (a rank where lower is stronger). */
 export const LineChart: React.FC<{
@@ -143,6 +152,8 @@ export const LineChart: React.FC<{
   invert?: boolean;
   valueHeader: string;
 }> = ({ title, points, yDomain, yTicks, invert = false, valueHeader }) => {
+  const t = useT();
+  const day = (at: number) => formatDay(at, t.locale);
   const titleId = useId();
   const height = 170;
   const left = 40;
@@ -174,8 +185,13 @@ export const LineChart: React.FC<{
       >
         <desc id={`${titleId}-desc`}>
           {points.length > 0 && last
-            ? `${points.length} point${points.length === 1 ? '' : 's'} from ${formatDay(minAt)} to ${formatDay(maxAt)}; latest ${last.display}.`
-            : 'No points.'}
+            ? t.plural('progress.chart.lineSummary', points.length, {
+                count: points.length,
+                from: day(minAt),
+                to: day(maxAt),
+                latest: last.display,
+              })
+            : t('progress.chart.noPoints')}
         </desc>
         {yTicks.map((tick) => (
           <g key={tick.value}>
@@ -187,16 +203,16 @@ export const LineChart: React.FC<{
         ))}
         {points.length > 0 && (
           <>
-            <text x={left} y={height - 6} fontSize={10} fill={TEXT}>{formatDay(minAt)}</text>
+            <text x={left} y={height - 6} fontSize={10} fill={TEXT}>{day(minAt)}</text>
             {maxAt > minAt && (
-              <text x={WIDTH - right} y={height - 6} textAnchor="end" fontSize={10} fill={TEXT}>{formatDay(maxAt)}</text>
+              <text x={WIDTH - right} y={height - 6} textAnchor="end" fontSize={10} fill={TEXT}>{day(maxAt)}</text>
             )}
           </>
         )}
         {points.length > 1 && <path d={path} fill="none" stroke={MARK} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />}
         {points.map((point, index) => (
           <g key={`${point.at}-${index}`}>
-            <title>{`${point.label}, ${formatDay(point.at)}: ${point.display}`}</title>
+            <title>{t('progress.chart.pointTitle', { label: point.label, date: day(point.at), value: point.display })}</title>
             {/* The hit area is bigger than the mark. */}
             <circle cx={x(point.at)} cy={y(point.value)} r={12} fill="transparent" />
             <circle cx={x(point.at)} cy={y(point.value)} r={4} fill={MARK} stroke={SURFACE} strokeWidth={2} />
@@ -205,8 +221,8 @@ export const LineChart: React.FC<{
       </svg>
       <ChartTable
         caption={title}
-        headers={['Date', 'Game', valueHeader]}
-        rows={points.map((point) => [formatDay(point.at), point.label, point.display])}
+        headers={[t('progress.column.date'), t('progress.column.game'), valueHeader]}
+        rows={points.map((point) => [day(point.at), point.label, point.display])}
       />
     </figure>
   );

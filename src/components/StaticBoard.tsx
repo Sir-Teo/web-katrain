@@ -7,6 +7,7 @@ import {
   moveBoardKeyboardCursor,
   type BoardKeyboardPoint,
 } from '../utils/boardKeyboardNavigation';
+import { useT } from '../i18n/useT';
 
 export type StaticBoardMarker = {
   x: number;
@@ -56,6 +57,7 @@ export const StaticBoard: React.FC<StaticBoardProps> = ({
   ariaLabel = 'Go board position',
   onPointClick,
 }) => {
+  const t = useT();
   const size = normalizeBoardSize(board.length, 19);
   const hoshi = useMemo(() => getHoshiPoints(size), [size]);
 
@@ -123,9 +125,10 @@ export const StaticBoard: React.FC<StaticBoardProps> = ({
       tabIndex={interactive ? 0 : undefined}
       aria-label={
         interactive
-          ? `${ariaLabel}. Arrow keys move the cursor, Enter plays it.${
-              cursor ? ` Cursor at ${pointName(cursor.x, cursor.y)}.` : ''
-            }`
+          ? t.sentences(
+              t('practice.studyBoard.keys', { label: ariaLabel }),
+              cursor && t('practice.studyBoard.cursor', { point: pointName(cursor.x, cursor.y) }),
+            )
           : ariaLabel
       }
       data-static-board-interactive={interactive ? 'true' : undefined}

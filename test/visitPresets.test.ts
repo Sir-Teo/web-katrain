@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ENGINE_MAX_VISITS } from '../src/engine/katago/limits';
-import { describe, expect, it } from 'vitest';
+import { useGameStore } from '../src/store/gameStore';
 import { loadLocaleCatalog } from '../src/i18n/translate';
 import {
   ANALYSIS_VISIT_PRESETS,
@@ -16,6 +16,29 @@ import {
   visitPresetLabel,
   visitSliderFillPercent,
 } from '../src/utils/visitPresets';
+
+// An engine that searches exactly what it is asked for, at once, and records
+// the visit count of every request.
+const engine = vi.hoisted(() => ({ requests: [] as number[] }));
+vi.mock('../src/engine/katago/client', () => ({
+  getKataGoEngineClient: () => ({
+    analyze: async (request: { visits: number }) => {
+      engine.requests.push(request.visits);
+      return {
+        rootWinRate: 0.5,
+        rootScoreLead: 0,
+        rootVisits: request.visits,
+        moves: [
+          { x: 15, y: 15, winRate: 0.5, scoreLead: 0, visits: request.visits, pointsLost: 0, order: 0, prior: 0.5, pv: [] },
+          { x: 3, y: 15, winRate: 0.5, scoreLead: 0, visits: request.visits, pointsLost: 0, order: 1, prior: 0.3, pv: [] },
+        ],
+        ownership: new Array(361).fill(0),
+      };
+    },
+    getEngineInfo: () => ({ backend: 'wasm', modelName: 'm', backendNote: null }),
+  }),
+  isKataGoCanceledError: () => false,
+}));
 
 describe('visit preset utilities', () => {
   it('clamps analysis visits to the browser engine range', () => {
@@ -70,9 +93,7 @@ describe('visit preset utilities', () => {
   });
 });
 
-describe('the store clamps visits in one place', () => {
-  const store = readFileSync('src/store/gameStore.ts', 'utf8');
-
+describe('the store keeps every visit count it asks for in range', () => {
   /**
    * `Math.max(16, Math.min(x, ENGINE_MAX_VISITS))` was written out by hand
    * fourteen times in the store, and the copy driving live analysis had lost
@@ -85,32 +106,54 @@ describe('the store clamps visits in one place', () => {
    * target` stayed true forever, the "settled" branch was unreachable, and the
    * loop re-ran a full search every 50ms for as long as the tab stayed open.
    */
-  it('escalates live analysis toward a bounded target', () => {
-    const target = /const target = ([^;]+);/.exec(
-      store.slice(store.indexOf('const token = ++continuousToken;'))
-    )?.[1];
-    expect(target, 'the live-analysis target moved').toBeDefined();
-    expect(target).toContain('clampAnalysisVisits');
+  const s = () => useGameStore.getState();
+  const tooMany = { katagoVisits: 999_999, katagoFastVisits: 999_999 };
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  beforeEach(() => {
+    engine.requests = [];
+    s().resetGame();
+    s().updateSettings(tooMany);
+    s().playMove(3, 3);
   });
 
-  it('leaves no hand-rolled copy of the clamp to drift again', () => {
-    expect(store).not.toMatch(/Math\.max\(16, Math\.min\([^;]*ENGINE_MAX_VISITS\)\)/);
-    // Any remaining lower bound must be against an already-bounded value, not
-    // against a raw setting.
-    expect(store).not.toMatch(/Math\.max\(16, [^)]*settings\.katago\w*Visits\)/);
+  afterEach(() => {
+    if (s().isContinuousAnalysis) s().toggleContinuousAnalysis(true);
+    s().stopAnalysis();
+    s().resetGame();
   });
 
-  it('is reachable: the settled branch needs target <= what runAnalysis grants', () => {
-    // The two halves of the invariant, asserted against the real helper rather
-    // than against the spelling of either site.
-    expect(clampAnalysisVisits(999_999)).toBe(ENGINE_MAX_VISITS);
-    expect(clampAnalysisVisits(ENGINE_MAX_VISITS + 1)).toBeLessThanOrEqual(ENGINE_MAX_VISITS);
-    // And the other half: what runAnalysis actually grants is bounded too, so
-    // the achieved count can reach the target. Asserted by what the line does,
-    // not how it is spelled -- pinning the old `Math.min(...)` text broke the
-    // moment the clamp was consolidated.
-    const desired = /const desiredVisits = ([^;]+);/.exec(store)?.[1];
-    expect(desired, 'runAnalysis no longer computes desiredVisits').toBeDefined();
-    expect(desired).toContain('clampAnalysisVisits');
+  it('asks the engine for no more than it will search', async () => {
+    useGameStore.setState({ isAnalysisMode: true });
+    await s().runAnalysis({ force: true });
+    expect(engine.requests).toEqual([ENGINE_MAX_VISITS]);
   });
+
+  it('escalates live analysis toward a bounded target, and then settles', async () => {
+    s().toggleContinuousAnalysis(true);
+    // Doubling from the fast count reaches the engine's maximum in about a
+    // dozen searches, 50ms apart.
+    for (let i = 0; i < 60 && engine.requests.at(-1) !== ENGINE_MAX_VISITS; i += 1) await wait(50);
+    expect(engine.requests.at(-1)).toBe(ENGINE_MAX_VISITS);
+    expect(Math.max(...engine.requests)).toBe(ENGINE_MAX_VISITS);
+
+    // Reached: nothing more to ask for.
+    const settled = engine.requests.length;
+    await wait(600);
+    expect(engine.requests).toHaveLength(settled);
+  });
+
+  it.each(['extra', 'equalize', 'sweep', 'without-top', 'alternative'] as const)(
+    'bounds what "%s" analysis asks for and says',
+    async (mode) => {
+      useGameStore.setState({ isAnalysisMode: true });
+      await s().runAnalysis({ force: true });
+      engine.requests = [];
+      s().analyzeExtra(mode);
+      await vi.waitFor(() => expect(engine.requests).toHaveLength(1));
+      expect(engine.requests[0]).toBeLessThanOrEqual(ENGINE_MAX_VISITS);
+      const said = Number(/(\d+) visits/.exec(s().notification?.message ?? '')?.[1]);
+      expect(said).toBe(engine.requests[0]);
+    }
+  );
 });

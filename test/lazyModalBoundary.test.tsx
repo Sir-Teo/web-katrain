@@ -1,7 +1,36 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it, vi } from 'vitest';
+// @vitest-environment happy-dom
+import { lazy } from 'react';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { LazyModalBoundary, LazyModalFallback } from '../src/components/LazyModalBoundary';
+
+/*
+ * Two of the lazy dialogs, held loading until a test says how their chunk
+ * fails; the rest load as they do in the app.
+ */
+const { rejectLessons, rejectGuessMove, pending } = vi.hoisted(() => {
+  const pending = (): { promise: Promise<never>; reject: (error: Error) => void } => {
+    let reject: (error: Error) => void = () => undefined;
+    const promise = new Promise<never>((_, fail) => {
+      reject = fail;
+    });
+    return { promise, reject };
+  };
+  const lessons = pending();
+  const guessMove = pending();
+  return { rejectLessons: lessons.reject, rejectGuessMove: guessMove.reject, pending: { lessons, guessMove } };
+});
+
+vi.mock('../src/components/layout/dialogChunks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/components/layout/dialogChunks')>()),
+  LessonsModal: lazy(() => pending.lessons.promise),
+  GuessMoveModal: lazy(() => pending.guessMove.promise),
+}));
+
+const { DialogHost } = await import('../src/components/layout/DialogHost');
+type DialogHostActions = import('../src/components/layout/DialogHost').DialogHostActions;
+const { openDialog, useDialogStore } = await import('../src/store/dialogStore');
 
 describe('LazyModalBoundary', () => {
   it('goes quiet on failure instead of rethrowing to the app', () => {
@@ -26,24 +55,50 @@ describe('LazyModalBoundary', () => {
     expect(onError).toHaveBeenCalledWith(error);
   });
 
-  it('wraps every lazily loaded dialog, and names the cause it can recognise', () => {
-    const host = readFileSync('src/components/layout/DialogHost.tsx', 'utf8');
+  describe('around the dialogs on the stack', () => {
+    afterEach(() => {
+      cleanup();
+      act(() => useDialogStore.setState({ stack: [] }));
+    });
 
-    // Each dialog on the stack gets a Suspense of its own, and Suspense does
-    // not catch errors, so the boundary has to sit outside it.
-    const open = host.indexOf('<LazyModalBoundary');
-    const suspense = host.indexOf('<Suspense fallback={<LazyModalFallback />}>');
-    const close = host.indexOf('</LazyModalBoundary>');
-    expect(open).toBeGreaterThan(-1);
-    expect(open).toBeLessThan(suspense);
-    expect(host.indexOf('</Suspense>', suspense)).toBeLessThan(close);
-    // A dialog that could not load comes off the stack, rather than staying
-    // open and invisible.
-    expect(host.slice(open, suspense)).toContain('closeDialog(entry.id);');
+    const renderHost = () => {
+      const toast = vi.fn();
+      const actions = { toast } as unknown as DialogHostActions;
+      const view = render(<DialogHost actions={actions} />);
+      return { ...view, toast };
+    };
+    const ids = () => useDialogStore.getState().stack.map((entry) => entry.id);
 
-    // A deploy is news, not a fault.
-    expect(host).toContain("'Web KaTrain has been updated. Reload to open this.'");
-    expect(host).toContain("stale ? 'info' : 'error'");
+    it('shows the loading scrim, then takes a dialog whose chunk is gone off the stack', async () => {
+      // A deploy is news, not a fault.
+      act(() => openDialog('lessons'));
+      const { container, toast } = renderHost();
+      expect(container.querySelector('[data-lazy-modal-loading="true"]')).not.toBe(null);
+
+      await act(async () => {
+        rejectLessons(new Error('Failed to fetch dynamically imported module: /assets/LessonsModal-x.js'));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      // Off the stack, rather than staying open and invisible.
+      expect(ids()).toEqual([]);
+      expect(toast).toHaveBeenCalledWith('Web KaTrain has been updated. Reload to open this.', 'info');
+      expect(container.querySelector('[data-lazy-modal-loading="true"]')).toBe(null);
+    });
+
+    it('calls any other load failure an error, and leaves the other dialogs open', async () => {
+      act(() => {
+        openDialog('about');
+        openDialog('guessMove');
+      });
+      const { toast } = renderHost();
+      await act(async () => {
+        rejectGuessMove(new Error('NetworkError: the server went away'));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      expect(ids()).toEqual(['about']);
+      expect(toast).toHaveBeenCalledWith('That panel could not be opened. Reload to try again.', 'error');
+      expect(screen.getByRole('dialog')).toBeTruthy();
+    });
   });
 
   it('marks the click while the chunk is still coming', () => {

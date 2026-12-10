@@ -49,6 +49,7 @@ import { getNextMoveQuality, getPlayedMoveQuality } from '../utils/playedMoveQua
 import { copyTextToClipboard } from '../utils/clipboard';
 import { formatEngineErrorReport } from '../utils/engineDiagnostics';
 import { setTimedNotification } from '../utils/timedNotification';
+import { currentTranslator, useT } from '../i18n/useT';
 import { getCurrentLineNodes } from '../utils/branchNavigation';
 import { isReportReadyAnalysis, summarizeAnalysisCoverage } from '../utils/analysisCoverage';
 import { getFastReviewButtonState } from '../utils/fastReviewButtonState';
@@ -177,6 +178,7 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
   compactSlot = null,
   onToggleCompact,
 }) => {
+  const t = useT();
   const topMoveMetric = useGameStore((state) => state.settings.trainerTopMovesShow);
   const policyHeatmapMetric = useGameStore((state) => state.settings.analysisPolicyMetric);
   const katagoVisits = useGameStore((state) => state.settings.katagoVisits);
@@ -219,13 +221,14 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
   const { scrollRef: metricsRef, scrollEdges: metricScrollEdges } = useHorizontalScrollEdges(shouldShow);
   const { scrollRef: actionsRef, scrollEdges: actionScrollEdges } = useHorizontalScrollEdges(shouldShow);
 
-  const pointsSummary = summarizePointsLost(pointsLost);
+  const pointsSummary = summarizePointsLost(pointsLost, t.locale);
   const gameProgress = isGameAnalysisRunning && gameAnalysisTotal > 0
     ? summarizeGameAnalysisProgress({
         done: gameAnalysisDone,
         total: gameAnalysisTotal,
         startedAtMs: reviewStartedAt,
         nowMs: reviewNow,
+        locale: t.locale,
       })
     : null;
   // Counted the way the panel's button counts it: a Quick graph leaves an
@@ -238,8 +241,9 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
     isGameAnalysisRunning,
     gameProgress,
     analysisCoverage,
+    locale: t.locale,
   });
-  const liveButtonLabel = isAnalysisMode ? 'Live on' : 'Analyze';
+  const liveButtonLabel = isAnalysisMode ? t('analysisBar.liveOn') : t('dashboard.analyze');
   const engineSummary = React.useMemo(() => getEngineStatusSummary({
     status: engineStatus,
     error: engineError,
@@ -247,9 +251,10 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
     activeBackend: engineBackend,
     modelLabel: engineModelLabel,
     modelUrl,
-  }), [engineBackend, engineError, engineModelLabel, engineStatus, modelUrl, requestedBackend]);
+    locale: t.locale,
+  }), [engineBackend, engineError, engineModelLabel, engineStatus, modelUrl, requestedBackend, t.locale]);
   const engineStatusTitle = [statusText, engineSummary.title].filter(Boolean).join('\n\n');
-  const phoneHeaderAlreadyShowsEngineState = engineSummary.stateLabel === 'Ready'
+  const phoneHeaderAlreadyShowsEngineState = engineSummary.state === 'ready'
     && !engineError
     && !engineSummary.isFallback;
   const engineStatusClass = [
@@ -272,7 +277,7 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
       error: engineError,
     }));
     setEngineErrorCopied(ok);
-    setTimedNotification(ok ? 'Copied engine error details.' : 'Could not copy engine error details.', ok ? 'success' : 'error');
+    setTimedNotification(currentTranslator()(ok ? 'toast.engineErrorCopied' : 'toast.engineErrorCopyFailed'), ok ? 'success' : 'error');
   }, [engineBackend, engineError, engineModelLabel, engineStatus, modelUrl, requestedBackend]);
 
   const toggleOverlay = (key: keyof AnalysisControlsState) => {
@@ -291,33 +296,37 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
       updateControls({ analysisShowPolicy: true });
     }
   };
-  const topMoveMetricLabel = getTopMoveMetricLabel(topMoveMetric, 'short');
-  const policyHeatmapMetricLabel = getPolicyHeatmapMetricLabel(policyHeatmapMetric, 'short');
+  const topMoveMetricLabel = getTopMoveMetricLabel(topMoveMetric, 'short', t.locale);
+  const policyHeatmapMetricLabel = getPolicyHeatmapMetricLabel(policyHeatmapMetric, 'short', t.locale);
   const topMovesHiddenByPolicy = analysisControls.analysisShowPolicy;
-  const liveAnalysisLabel = isAnalysisMode ? 'Turn live analysis off' : 'Start live analysis';
-  const topMovesToggleTitle = topMovesHiddenByPolicy ? 'Move heatmap is showing; top move hints are hidden' : 'Show or hide top move hints';
+  const liveAnalysisLabel = isAnalysisMode ? t('analysisBar.liveStop') : t('analysisBar.liveStart');
+  const topMovesToggleTitle = topMovesHiddenByPolicy ? t('overlay.hintsHidden') : t('analysisBar.topMovesTitle');
   // The chips that cycle a value have no ARIA state to lean on the way a
   // toggle has aria-pressed, so their accessible name keeps the action — but it
   // opens with the text printed on the chip, which is what a voice-control user
   // reads out and what the old "Cycle …" names left out entirely.
-  const topMoveMetricAriaLabel = `Hint: ${topMoveMetricLabel} — cycle top move hint label`;
-  const heatmapToggleLabel = analysisControls.analysisShowPolicy ? 'Hide move heatmap' : 'Show move heatmap';
-  const policyHeatmapMetricAriaLabel = `Map: ${policyHeatmapMetricLabel} — cycle move heatmap metric`;
-  const territoryToggleLabel = analysisControls.analysisShowOwnership ? 'Hide territory ownership' : 'Show territory ownership';
+  const topMoveMetricAriaLabel = t('analysisBar.hintLabel', { label: topMoveMetricLabel });
+  const heatmapToggleLabel = t(analysisControls.analysisShowPolicy ? 'overlay.hide' : 'overlay.show', {
+    name: t('overlay.name.policy'),
+  });
+  const policyHeatmapMetricAriaLabel = t('analysisBar.mapLabel', { label: policyHeatmapMetricLabel });
+  const territoryToggleLabel = t(analysisControls.analysisShowOwnership ? 'overlay.hide' : 'overlay.show', {
+    name: t('overlay.name.ownership'),
+  });
   // The swing shares the territory wash, so its label has to say what it
   // replaces -- a user who turns it on and sees a different map otherwise
   // reads the ownership overlay as broken.
   const swingToggleLabel = analysisControls.analysisShowSwing
-    ? 'Hide what this move changed'
-    : 'Show what this move changed, in place of the territory wash';
-  const gameReportLabel = 'Open the full game report';
+    ? t('overlay.hide', { name: t('overlay.name.swing') })
+    : t('analysisBar.swingShow');
+  const gameReportLabel = t('analysisBar.reportTitle');
   const playedMoveQuality = React.useMemo(
-    () => getPlayedMoveQuality(currentNode, pointsLost),
-    [currentNode, pointsLost]
+    () => getPlayedMoveQuality(currentNode, pointsLost, t.locale),
+    [currentNode, pointsLost, t.locale]
   );
   const nextMoveQuality = React.useMemo(
-    () => getNextMoveQuality(currentNode, activeBranchChildIds),
-    [activeBranchChildIds, currentNode]
+    () => getNextMoveQuality(currentNode, activeBranchChildIds, t.locale),
+    [activeBranchChildIds, currentNode, t.locale]
   );
   const bestMoveSummary = React.useMemo(() => {
     // Node analysis mutates in place: treeVersion bumps when a search settles,
@@ -326,27 +335,39 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
     void liveAnalysis;
     // A drill asking about this position is asking for this exact move.
     if (drillHidesAnswer) return null;
-    return getCurrentNodeBestMoveSummary(currentNode);
-  }, [currentNode, drillHidesAnswer, liveAnalysis, treeVersion]);
+    return getCurrentNodeBestMoveSummary(currentNode, t.locale);
+  }, [currentNode, drillHidesAnswer, liveAnalysis, t.locale, treeVersion]);
   const displayedMoveQuality = playedMoveQuality ?? nextMoveQuality;
   const moveQualityKind = playedMoveQuality ? 'played' : nextMoveQuality ? 'next' : 'quality';
   const moveQualityTone = displayedMoveQuality?.tone ?? pointsSummary.tone;
   const moveQualityValue = displayedMoveQuality?.valueLabel ?? pointsSummary.label;
   const moveQualityLabel = displayedMoveQuality
-    ? `${moveQualityKind === 'next' ? 'Next ' : ''}${displayedMoveQuality.detailLabel}`
-    : 'Move quality';
+    ? moveQualityKind === 'next'
+      ? t('analysisBar.nextQuality', { detail: displayedMoveQuality.detailLabel })
+      : displayedMoveQuality.detailLabel
+    : t('review.table.moveQuality');
   const fastReviewCompactLabel = fastReviewButton.state === 'ready'
-    ? 'Review'
+    ? t('analysisBar.reviewShort')
     : fastReviewButton.label;
   const moveQualityTitle = displayedMoveQuality
-    ? `${moveQualityKind === 'next' ? 'Next move: ' : ''}${displayedMoveQuality.title}`
-    : 'Move quality';
+    ? moveQualityKind === 'next'
+      ? t('analysisBar.nextMoveTitle', { title: displayedMoveQuality.title })
+      : displayedMoveQuality.title
+    : t('review.table.moveQuality');
   const liveVisits = clampAnalysisVisits(katagoVisits);
-  const liveVisitLabel = visitPresetLabel(liveVisits);
+  const liveVisitLabel = visitPresetLabel(liveVisits, undefined, t.locale);
   const liveVisitCountLabel = formatVisitCount(liveVisits);
+  // Worded here, before the memos below take liveVisits as a dependency: the
+  // React compiler cannot tell that the translator leaves what it is handed
+  // alone, and would give up on those memos.
+  const liveVisitsText = t('analysisBar.visits', { count: liveVisits });
+  const depthSubtitle = t('analysisBar.depth.subtitle', { count: liveVisits, label: liveVisitLabel });
+  const depthTitle = t('analysisBar.depth.title', { count: liveVisits, label: liveVisitLabel });
+  const depthLabel = t('analysisBar.depth.label', { short: liveVisitCountLabel, count: liveVisits });
+  const depthChip = t('analysisBar.depth.chip', { value: isPro ? liveVisitCountLabel : liveVisitLabel });
   const depthHintValue = depthHintVisits ?? liveVisits;
-  const depthHintLabel = visitPresetLabel(depthHintValue);
-  const depthHintDescription = visitPresetDescription(depthHintValue);
+  const depthHintLabel = visitPresetLabel(depthHintValue, undefined, t.locale);
+  const depthHintDescription = visitPresetDescription(depthHintValue, t.locale);
   const liveVisitPresets = React.useMemo(
     () => mergeVisitPresets(ANALYSIS_VISIT_PRESETS, liveVisits),
     [liveVisits]
@@ -476,21 +497,23 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
     >
       <div className="analysis-command-bar__depth-header">
         <div>
-          <div id={depthPopoverTitleId} className="analysis-command-bar__depth-title">Live analysis depth</div>
-          <div className="analysis-command-bar__depth-subtitle">{liveVisits} visits - {liveVisitLabel}</div>
+          <div id={depthPopoverTitleId} className="analysis-command-bar__depth-title">{t('analysisBar.depth.heading')}</div>
+          <div className="analysis-command-bar__depth-subtitle">
+            {depthSubtitle}
+          </div>
         </div>
         <button
           ref={depthCloseButtonRef}
           type="button"
           className="analysis-command-bar__depth-close"
           onClick={() => closeDepthPopover(true)}
-          aria-label="Close live depth selector"
-          title="Close live depth selector"
+          aria-label={t('analysisBar.depth.close')}
+          title={t('analysisBar.depth.close')}
         >
           <FaTimes size={12} aria-hidden="true" />
         </button>
       </div>
-      <div className="analysis-command-bar__depth-options" role="radiogroup" aria-label="Depth presets">
+      <div className="analysis-command-bar__depth-options" role="radiogroup" aria-label={t('analysisBar.depth.presets')}>
         {liveVisitPresets.map((preset) => {
           const active = preset === liveVisits;
           return (
@@ -500,15 +523,21 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
               role="radio"
               aria-checked={active}
               className={['analysis-command-bar__depth-option', active ? 'active' : ''].join(' ')}
-              aria-label={`${formatVisitCount(preset)} visits, ${visitPresetLabel(preset)}. ${visitPresetDescription(preset)}`}
-              title={visitPresetDescription(preset)}
+              aria-label={t.sentences(
+                t('analysisBar.depth.preset', {
+                  count: formatVisitCount(preset),
+                  label: visitPresetLabel(preset, undefined, t.locale),
+                }),
+                visitPresetDescription(preset, t.locale)
+              )}
+              title={visitPresetDescription(preset, t.locale)}
               onMouseEnter={() => setDepthHintVisits(preset)}
               onFocus={() => setDepthHintVisits(preset)}
               onClick={() => applyLiveVisits(preset)}
               data-analysis-live-depth-option={preset}
             >
               <span className="analysis-command-bar__depth-option-value">{formatVisitCount(preset)}</span>
-              <span className="analysis-command-bar__depth-option-label">{visitPresetLabel(preset)}</span>
+              <span className="analysis-command-bar__depth-option-label">{visitPresetLabel(preset, undefined, t.locale)}</span>
             </button>
           );
         })}
@@ -525,8 +554,8 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
           step={0.01}
           value={visitCountToSliderValue(liveVisits)}
           className="analysis-command-bar__depth-slider"
-          aria-label="Live analysis depth slider"
-          aria-valuetext={`${liveVisits} visits`}
+          aria-label={t('analysisBar.depth.slider')}
+          aria-valuetext={liveVisitsText}
           style={{ '--analysis-depth-fill': `${visitSliderFillPercent(liveVisits)}%` } as React.CSSProperties}
           onChange={(event) => applyLiveVisits(sliderValueToVisitCount(Number.parseFloat(event.currentTarget.value)))}
         />
@@ -538,7 +567,7 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
           step={1}
           value={depthDraft}
           className="analysis-command-bar__depth-input"
-          aria-label="Exact live analysis visits"
+          aria-label={t('analysisBar.depth.exact')}
           onChange={(event) => setDepthDraft(event.currentTarget.value)}
           onBlur={(event) => commitDepthDraft(event.currentTarget.value)}
           onKeyDown={(event) => {
@@ -568,8 +597,11 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
   if (compact && !engineError) {
     const hasReadout = typeof winRate === 'number' || typeof scoreLead === 'number';
     const summaryLabel = hasReadout
-      ? `Black win ${formatAnalysisWinRate(winRate)}, score ${formatAnalysisScoreLead(scoreLead)}`
-      : `Engine ${engineSummary.compactLabel}`;
+      ? t('analysisBar.compact.summary', {
+          winRate: formatAnalysisWinRate(winRate),
+          score: formatAnalysisScoreLead(scoreLead, t.locale),
+        })
+      : t('analysisBar.compact.engine', { state: engineSummary.compactLabel });
     return (
       <div
         className="analysis-command-bar analysis-command-bar--compact"
@@ -582,8 +614,8 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
           onClick={onToggleCompact}
           disabled={!onToggleCompact}
           aria-expanded={false}
-          aria-label={`${summaryLabel}. Show analysis details`}
-          title={[engineStatusTitle, 'Show analysis details'].filter(Boolean).join('\n\n')}
+          aria-label={t('analysisBar.compact.expand', { summary: summaryLabel })}
+          title={[engineStatusTitle, t('analysisBar.showDetails')].filter(Boolean).join('\n\n')}
           data-analysis-expand="true"
           data-analysis-engine-status={engineStatus}
         >
@@ -592,10 +624,10 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
             {hasReadout ? (
               <>
                 <span className="analysis-command-bar__summary-win">{formatAnalysisWinRate(winRate)}</span>
-                <span className="analysis-command-bar__summary-score">{formatAnalysisScoreLead(scoreLead)}</span>
+                <span className="analysis-command-bar__summary-score">{formatAnalysisScoreLead(scoreLead, t.locale)}</span>
               </>
             ) : (
-              <span className="analysis-command-bar__summary-state">{engineSummary.stateLabel}</span>
+              <span className="analysis-command-bar__summary-state">{engineSummary.stateText}</span>
             )}
           </span>
           <FaChevronDown size={10} aria-hidden="true" />
@@ -611,7 +643,7 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
         )}
         {gameAnalysisType === 'fast' && (
           <div className="analysis-command-bar__sr" aria-live="polite">
-            Fast review in progress {gameProgress?.captionLabel}
+            {t('analysisBar.fastReviewProgress', { progress: gameProgress?.captionLabel ?? '' })}
           </div>
         )}
       </div>
@@ -624,15 +656,17 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
         className={engineStatusClass}
         title={engineStatusTitle}
         role="status"
-        aria-label={`Engine status: ${engineSummary.compactLabel}`}
+        aria-label={t('analysisBar.engineStatus', { label: engineSummary.compactLabel })}
         data-analysis-engine-status={engineStatus}
       >
         <span className={['analysis-command-bar__dot', engineDot].join(' ')} aria-hidden="true" />
         <span className="analysis-command-bar__status-text">
-          <span className="analysis-command-bar__status-state">{engineSummary.stateLabel}</span>
+          <span className="analysis-command-bar__status-state">{engineSummary.stateText}</span>
           {engineSummary.backendKnown && (
             <span className="analysis-command-bar__status-detail" aria-hidden="true">
-              {engineSummary.isFallback ? ' fallback' : ''}{' · '}{engineSummary.activeBackendLabel}
+              {engineSummary.isFallback
+                ? ` ${t('analysisBar.engineFallback', { backend: engineSummary.activeBackendLabel })}`
+                : ` · ${engineSummary.activeBackendLabel}`}
             </span>
           )}
         </span>
@@ -644,8 +678,8 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
               engineErrorCopied ? 'copied' : '',
             ].join(' ')}
             onClick={() => void copyEngineError()}
-            title={engineErrorCopied ? 'Copied engine error details' : 'Copy engine error details'}
-            aria-label={engineErrorCopied ? 'Engine error details copied' : 'Copy engine error details'}
+            title={engineErrorCopied ? t('analysisBar.copiedErrorTitle') : t('analysisBar.copyError')}
+            aria-label={engineErrorCopied ? t('analysisBar.copiedErrorLabel') : t('analysisBar.copyError')}
           >
             <FaCopy aria-hidden="true" />
           </button>
@@ -660,7 +694,7 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
           metricScrollEdges.overflow && !metricScrollEdges.atStart ? 'has-overflow-left' : '',
           metricScrollEdges.overflow && !metricScrollEdges.atEnd ? 'has-overflow-right' : '',
         ].join(' ')}
-        aria-label="Analysis summary"
+        aria-label={t('analysisBar.summaryRegion')}
         data-analysis-metrics-overflow={horizontalOverflowLabel(metricScrollEdges)}
       >
         <div className="analysis-command-bar__metric">
@@ -668,17 +702,17 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
             {formatAnalysisWinRate(winRate)}
           </span>
           <span className="analysis-command-bar__label">
-            <span className="analysis-command-bar__label-full">Black win</span>
-            <span className="analysis-command-bar__label-compact">B win</span>
+            <span className="analysis-command-bar__label-full">{t('metrics.blackWin')}</span>
+            <span className="analysis-command-bar__label-compact">{t('candidates.col.win')}</span>
           </span>
         </div>
         <div className="analysis-command-bar__metric">
           <span className="analysis-command-bar__value analysis-command-bar__value--score">
-            {formatAnalysisScoreLead(scoreLead)}
+            {formatAnalysisScoreLead(scoreLead, t.locale)}
           </span>
           <span className="analysis-command-bar__label">
-            <span className="analysis-command-bar__label-full">Score lead</span>
-            <span className="analysis-command-bar__label-compact">Score</span>
+            <span className="analysis-command-bar__label-full">{t('analysisBar.scoreLead')}</span>
+            <span className="analysis-command-bar__label-compact">{t('metrics.score')}</span>
           </span>
         </div>
         <div
@@ -691,7 +725,7 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
           </span>
           <span className="analysis-command-bar__label">
             <span className="analysis-command-bar__label-full">{moveQualityLabel}</span>
-            <span className="analysis-command-bar__label-compact">Quality</span>
+            <span className="analysis-command-bar__label-compact">{t('candidates.head.quality')}</span>
           </span>
         </div>
         {bestMoveSummary && (
@@ -699,7 +733,7 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
             <span className="analysis-command-bar__value analysis-command-bar__value--best">
               {bestMoveSummary.moveLabel}
             </span>
-            <span className="analysis-command-bar__label">{isPro ? bestMoveSummary.detailLabel || 'Best move' : 'Best move'}</span>
+            <span className="analysis-command-bar__label">{isPro ? bestMoveSummary.detailLabel || t('metrics.bestMove') : t('metrics.bestMove')}</span>
           </div>
         )}
       </div>
@@ -712,7 +746,7 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
           actionScrollEdges.overflow && !actionScrollEdges.atStart ? 'has-overflow-left' : '',
           actionScrollEdges.overflow && !actionScrollEdges.atEnd ? 'has-overflow-right' : '',
         ].join(' ')}
-        aria-label="Analysis controls"
+        aria-label={t('analysisBar.controlsRegion')}
         data-analysis-actions-overflow={horizontalOverflowLabel(actionScrollEdges)}
       >
         {onToggleCompact && (
@@ -721,8 +755,8 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
             className="analysis-command-bar__button analysis-command-bar__button--collapse"
             onClick={onToggleCompact}
             aria-expanded={true}
-            aria-label="Hide analysis details"
-            title="Hide analysis details"
+            aria-label={t('analysisBar.hideDetails')}
+            title={t('analysisBar.hideDetails')}
             data-analysis-expand="true"
           >
             <FaChevronUp size={12} aria-hidden="true" />
@@ -773,13 +807,13 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
           aria-controls={depthPopoverOpen && !isGameAnalysisRunning ? depthPopoverId : undefined}
           title={
             isGameAnalysisRunning
-              ? 'Stop game analysis before changing live depth'
-              : `Live analysis depth: ${liveVisits} visits (${liveVisitLabel}).`
+              ? t('analysisBar.depth.locked')
+              : depthTitle
           }
-          aria-label={`Depth: ${liveVisitCountLabel} — ${liveVisits} visits`}
+          aria-label={depthLabel}
         >
           <FaSearch size={12} aria-hidden="true" />
-          <span>Depth: {isPro ? liveVisitCountLabel : liveVisitLabel}</span>
+          <span>{depthChip}</span>
           {isPro && (
           <span
             className="analysis-command-bar__depth-meter"
@@ -808,7 +842,7 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
           title={topMovesToggleTitle}
         >
           <FaLayerGroup size={12} aria-hidden="true" />
-          <span>Top moves</span>
+          <span>{t('overlay.topMoves')}</span>
         </button>
         {isPro && (
         <button
@@ -816,11 +850,11 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
           className={['analysis-command-bar__button', analysisControls.analysisShowHints && !topMovesHiddenByPolicy ? 'active' : ''].join(' ')}
           onClick={cycleTopMoveMetric}
           data-analysis-hint-metric="true"
-          title="Cycle the primary top move hint label"
+          title={t('analysisBar.hintTitle')}
           aria-label={topMoveMetricAriaLabel}
         >
           <FaChartBar size={12} aria-hidden="true" />
-          <span>Hint: {topMoveMetricLabel}</span>
+          <span>{t('analysisBar.hintChip', { label: topMoveMetricLabel })}</span>
         </button>
         )}
         <button
@@ -831,7 +865,7 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
           title={heatmapToggleLabel}
         >
           <FaThLarge size={12} aria-hidden="true" />
-          <span>Heatmap</span>
+          <span>{t('overlay.heatmap')}</span>
         </button>
         {isPro && (
         <button
@@ -842,11 +876,11 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
           ].join(' ')}
           onClick={cyclePolicyHeatmapMetric}
           data-analysis-policy-metric="true"
-          title="Cycle the move heatmap metric"
+          title={t('analysisBar.mapTitle')}
           aria-label={policyHeatmapMetricAriaLabel}
         >
           <FaChartBar size={12} aria-hidden="true" />
-          <span>Map: {policyHeatmapMetricLabel}</span>
+          <span>{t('analysisBar.mapChip', { label: policyHeatmapMetricLabel })}</span>
         </button>
         )}
         <button
@@ -857,7 +891,7 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
           title={territoryToggleLabel}
         >
           <FaMap size={12} aria-hidden="true" />
-          <span>Territory</span>
+          <span>{t('overlay.territory')}</span>
         </button>
         <button
           type="button"
@@ -868,7 +902,7 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
           data-analysis-swing-toggle="true"
         >
           <FaExchangeAlt size={12} aria-hidden="true" />
-          <span>Swing</span>
+          <span>{t('overlay.swing')}</span>
         </button>
         <button
           type="button"
@@ -878,14 +912,16 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
           aria-label={gameReportLabel}
         >
           <FaFileAlt size={12} aria-hidden="true" />
-          <span>Report</span>
+          <span>{t('home.action.report.short')}</span>
         </button>
         <button
           type="button"
           className="analysis-command-bar__button analysis-command-bar__button--dismiss"
           onClick={() => updateSettings({ showAnalysisBar: false })}
-          title="Hide the analysis bar (re-enable it from the View menu)"
-          aria-label="Hide the analysis bar"
+          // Named by its whole tooltip: a voice-control user says the words
+          // they read on it, and the old shorter name left half of them out.
+          title={t('analysisBar.dismiss')}
+          aria-label={t('analysisBar.dismiss')}
         >
           <FaTimes size={12} aria-hidden="true" />
         </button>
@@ -910,7 +946,7 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
 
       {gameAnalysisType === 'fast' && (
         <div className="analysis-command-bar__sr" aria-live="polite">
-          Fast review in progress {gameProgress?.captionLabel}
+          {t('analysisBar.fastReviewProgress', { progress: gameProgress?.captionLabel ?? '' })}
         </div>
       )}
     </div>

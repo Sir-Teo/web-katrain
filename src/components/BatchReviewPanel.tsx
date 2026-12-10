@@ -12,6 +12,7 @@ import {
   type BatchReviewJob,
 } from '../utils/batchReviewQueue';
 import { GAME_RECORD_ACCEPT, readGameRecordFile } from '../utils/gameRecordImport';
+import { useT } from '../i18n/useT';
 
 const buttonBase = 'min-h-11 rounded-lg border px-3 py-2 text-sm font-semibold text-[var(--ui-text)] disabled:opacity-60 desktop-shell:min-h-9';
 const secondaryButton = `${buttonBase} border-[var(--ui-border)] bg-[var(--ui-surface)] not-disabled:hover:bg-[var(--ui-surface-2)]`;
@@ -24,8 +25,9 @@ const JobRow: React.FC<{
   onOpen: () => void;
   onDrill: () => void;
 }> = ({ job, onCancel, onRetry, onOpen, onDrill }) => {
+  const t = useT();
   const fraction = batchJobFraction(job);
-  const status = describeBatchJob(job);
+  const status = describeBatchJob(job, t.locale);
   const active = job.status === 'queued' || job.status === 'running';
   return (
     <li className="space-y-1 border-b border-[var(--ui-border)] px-4 py-2" data-batch-job={job.status}>
@@ -37,19 +39,19 @@ const JobRow: React.FC<{
         <div className="flex flex-wrap gap-1">
           {job.status === 'done' && (
             <>
-              <button type="button" className={rowButton} onClick={onOpen} aria-label={`Open ${job.title}`}>Open</button>
+              <button type="button" className={rowButton} onClick={onOpen} aria-label={t('batch.openLabel', { title: job.title })}>{t('batch.open')}</button>
               {job.puzzles > 0 && (
-                <button type="button" className={rowButton} onClick={onDrill} aria-label={`Drill this game: ${job.title}`} data-batch-drill="true">
-                  Drill this game
+                <button type="button" className={rowButton} onClick={onDrill} aria-label={t('batch.drillLabel', { title: job.title })} data-batch-drill="true">
+                  {t('batch.drill')}
                 </button>
               )}
             </>
           )}
           {(job.status === 'failed' || job.status === 'canceled') && (
-            <button type="button" className={rowButton} onClick={onRetry} aria-label={`Review ${job.title} again`}>Retry</button>
+            <button type="button" className={rowButton} onClick={onRetry} aria-label={t('batch.retryLabel', { title: job.title })}>{t('batch.retry')}</button>
           )}
           {active && (
-            <button type="button" className={rowButton} onClick={onCancel} aria-label={`Cancel ${job.title}`}>Cancel</button>
+            <button type="button" className={rowButton} onClick={onCancel} aria-label={t('batch.cancelLabel', { title: job.title })}>{t('batch.cancel')}</button>
           )}
         </div>
       </div>
@@ -77,6 +79,7 @@ const JobRow: React.FC<{
  */
 export const BatchReviewPanel: React.FC<{ onClose: () => void; onOpenGame: (sgf: string) => void }> = ({ onClose, onOpenGame }) => {
   useEscapeToClose(onClose);
+  const t = useT();
   const dialogRef = useInitialDialogFocus<HTMLDivElement>();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -96,7 +99,7 @@ export const BatchReviewPanel: React.FC<{ onClose: () => void; onOpenGame: (sgf:
     installBatchReview();
   }, []);
 
-  const summary = describeBatchQueue({ jobs, paused, hold, waitingForEngine, otherTab, error, rates });
+  const summary = describeBatchQueue({ jobs, paused, hold, waitingForEngine, otherTab, error, rates }, t.locale);
   const active = useMemo(() => jobs.filter((job) => job.status === 'queued' || job.status === 'running'), [jobs]);
   const finished = jobs.length - active.length;
   const store = useBatchReviewStore.getState;
@@ -115,7 +118,7 @@ export const BatchReviewPanel: React.FC<{ onClose: () => void; onOpenGame: (sgf:
       }
     }
     const result = await store().addSgfs(items);
-    setMessage(describeBatchQueued({ ...result, invalid: result.invalid + unreadable }).message);
+    setMessage(describeBatchQueued({ ...result, invalid: result.invalid + unreadable }, t.locale).message);
   };
 
   return (
@@ -131,35 +134,32 @@ export const BatchReviewPanel: React.FC<{ onClose: () => void; onOpenGame: (sgf:
         onClick={(event) => event.stopPropagation()}
       >
         <div className="ui-bar flex items-center justify-between border-b border-[var(--ui-border)] px-4 py-3">
-          <h2 id="batch-review-title" className="text-lg font-semibold text-[var(--ui-text)]">Batch review</h2>
+          <h2 id="batch-review-title" className="text-lg font-semibold text-[var(--ui-text)]">{t('study.batchReview')}</h2>
           <button
             type="button"
             onClick={onClose}
             className="ui-control grid place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
-            aria-label="Close batch review"
+            aria-label={t('batch.close')}
           >
             <FaTimes aria-hidden="true" />
           </button>
         </div>
         <div className="flex-1 overflow-y-auto">
           <p className="border-b border-[var(--ui-border)] px-4 py-2 text-sm text-[var(--ui-text)]" role="status" aria-live="polite" data-batch-status="true">
-            {loaded ? summary : 'Reading the queue…'}
+            {loaded ? summary : t('batch.reading')}
           </p>
           {!persistent && (
             <p className="border-b border-[var(--ui-border)] px-4 py-2 text-xs text-[var(--ui-warning,#d69e2e)]" role="note">
-              This browser is not letting the app store the queue, so it will be gone after a reload.
+              {t('batch.noStorage')}
             </p>
           )}
           {loaded && jobs.length === 0 ? (
             <div className="space-y-2 p-6 text-center text-sm text-[var(--ui-text-muted)]" data-batch-empty="true">
-              <p>
-                Review several games while you do something else. Each one gets the same review as “Review game”, and
-                its puzzles join Practice.
-              </p>
-              <p>In the Library, select games and choose Review, or open a folder’s menu and choose Review folder.</p>
+              <p>{t('batch.intro')}</p>
+              <p>{t('batch.howTo')}</p>
             </div>
           ) : (
-            <ul className="m-0 list-none p-0" aria-label="Games in the queue">
+            <ul className="m-0 list-none p-0" aria-label={t('batch.queueLabel')}>
               {jobs.map((job) => (
                 <JobRow
                   key={job.id}
@@ -177,27 +177,27 @@ export const BatchReviewPanel: React.FC<{ onClose: () => void; onOpenGame: (sgf:
         <div className="ui-bar flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ui-border)] px-4 py-3">
           <div className="flex flex-wrap gap-2">
             <button type="button" className={secondaryButton} onClick={() => fileInputRef.current?.click()}>
-              Add SGF files
+              {t('batch.addFiles')}
             </button>
             {finished > 0 && (
               <button type="button" className={secondaryButton} onClick={() => void store().clearFinished()}>
-                Clear finished
+                {t('batch.clearFinished')}
               </button>
             )}
           </div>
           <div className="flex flex-wrap gap-2">
             {active.length > 0 && (
               <button type="button" className={secondaryButton} onClick={() => void store().cancelAll()}>
-                Cancel all
+                {t('batch.cancelAll')}
               </button>
             )}
             {paused || error ? (
               <button type="button" className={secondaryButton} onClick={() => store().resume()} data-batch-resume="true">
-                <span className="inline-flex items-center gap-2"><FaPlay aria-hidden="true" /> Resume</span>
+                <span className="inline-flex items-center gap-2"><FaPlay aria-hidden="true" /> {t('batch.resume')}</span>
               </button>
             ) : (
               <button type="button" className={secondaryButton} onClick={() => store().pause()} disabled={active.length === 0} data-batch-pause="true">
-                <span className="inline-flex items-center gap-2"><FaPause aria-hidden="true" /> Pause</span>
+                <span className="inline-flex items-center gap-2"><FaPause aria-hidden="true" /> {t('batch.pause')}</span>
               </button>
             )}
           </div>

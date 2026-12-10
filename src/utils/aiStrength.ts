@@ -1,5 +1,29 @@
-import type { GameSettings } from '../types';
+import type { AppLocaleId, GameSettings } from '../types';
+import { resolveRenderedLocale, translate } from '../i18n/translate';
 import { describeHumanProfile } from './humanProfileLabel';
+
+/**
+ * Every AI strategy, in the order the pickers in New game and Settings list
+ * them; each is named by `ai.strategy.<id>`.
+ */
+export const AI_STRATEGY_IDS = [
+  'default',
+  'human',
+  'handicap',
+  'antimirror',
+  'rank',
+  'simple',
+  'settle',
+  'scoreloss',
+  'policy',
+  'weighted',
+  'jigo',
+  'pick',
+  'local',
+  'tenuki',
+  'territory',
+  'influence',
+] as const satisfies ReadonlyArray<GameSettings['aiStrategy']>;
 
 /**
  * Estimated playing strength of an AI configuration.
@@ -180,14 +204,27 @@ export const estimateAiRank = (
   }
 };
 
+/**
+ * The estimate's rank as the UI writes it: "4k" / "1d" in English, and the
+ * locale's own 4级 / 1段 / 4급 elsewhere; the imitated profile for the human
+ * network.
+ */
+export const formatAiStrengthLabel = (estimate: AiStrengthEstimate, locale: AppLocaleId = 'en'): string | null => {
+  if (estimate.imitates) return describeHumanProfile(estimate.imitates, locale);
+  const rank = estimate.rank;
+  if (rank === null || !Number.isFinite(rank) || resolveRenderedLocale(locale) === 'en') return estimate.label;
+  return rank >= 0.5
+    ? translate(locale, 'level.dan', { count: Math.round(rank) })
+    : translate(locale, 'level.kyu', { count: Math.round(1 - rank) });
+};
+
 /** One line for the settings panel. */
-export const describeAiStrength = (estimate: AiStrengthEstimate): string => {
-  if (estimate.imitates && estimate.label) return `Plays like a ${estimate.label} player, from KataGo's human network.`;
-  if (!estimate.label) return 'No calibrated strength for this style.';
+export const describeAiStrength = (estimate: AiStrengthEstimate, locale: AppLocaleId = 'en'): string => {
+  const label = formatAiStrengthLabel(estimate, locale);
+  if (estimate.imitates && label) return translate(locale, 'ai.strength.imitates', { label });
+  if (!label) return translate(locale, 'ai.strength.none');
   // The fixed figures are KaTrain's for a full search with a strong network.
   // The think time and the network here decide how much of that a move gets,
   // and the bundled test network on a short think time is far weaker.
-  return estimate.calibrated
-    ? `Estimated strength: about ${estimate.label}.`
-    : `Estimated strength: ${estimate.label} at full strength, with a strong network and a long think time; weaker with less.`;
+  return translate(locale, estimate.calibrated ? 'ai.strength.calibrated' : 'ai.strength.fixed', { label });
 };
