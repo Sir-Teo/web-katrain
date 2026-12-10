@@ -1,10 +1,9 @@
 # Translations
 
-A small message layer in `src/i18n/` with partial Simplified Chinese,
-Traditional Chinese, Japanese and Korean, covering the path a newcomer walks
-first (choosing a level, starting a game, and reviewing it), the board screen
-around it on phone and desktop, Settings, and since then most dialogs, the
-Library and the toasts. Coverage below says what is still English.
+A small message layer in `src/i18n/` with Simplified Chinese, Traditional
+Chinese, Japanese and Korean covering the whole app: the board screen on
+phone, tablet and desktop, Settings, the dialogs, the Library, the study tools
+and the notifications. Coverage below says what stays English, and why.
 
 ## Status
 
@@ -46,6 +45,10 @@ translated (`language.coverage`) and that they are drafts.
 | Phone and tablet top bar, menu and tabs | `TopControlBar` and its Tools sheet, `MenuDrawer`, `MobileTabBar` | Translated |
 | Phone and tablet bottom bar | `BottomControlBar` and its More Controls sheet, the save state (`utils/saveStatusDisplay.ts`), the phone's match strip (`MobileMatchStrip`) | Translated |
 | Analysis sidebar panels, both shells | game info (`GameInfoPanel`, `utils/gameInfoDisplay.ts`), move tree (`MoveTree`, `utils/moveTreeNodeMarkers.ts`), graph (`ScoreWinrateGraph`, `utils/moveTimes.ts`, `utils/analysisSummary.ts`), candidate list (`CandidateMoveList`), notes (`NotesPanel`, `utils/gameInfoText.ts`), clock (`Timer`, `utils/katrainTimer.ts`) and the scoring panel (`ManualScorePanel`) | Translated; B+ and W+ results stay as SGF notation, a game's own metadata and `RU` ruleset are shown as written, and the shape coach's wording, which comes from the shape library, stays English and is marked `lang="en"` |
+| Analysis bar above the board | `AnalysisCommandBar`, its depth popover, readouts and engine status; `utils/fastReviewButtonState.ts`, `utils/gameAnalysisProgress.ts`, `utils/playedMoveQuality.ts`, `utils/bestMoveSummary.ts`, `utils/topMoveMetric.ts`, `utils/visitPresets.ts`, `utils/engineStatusSummary.ts` | Translated; backend and model names stay as reported |
+| Phone and tablet analysis panel | `layout/RightPanel`, `AnalysisPanel`, `layout/ui.tsx`, `utils/analysisCoverage.ts` | Translated; the shape coach's teaching text stays English and is marked `lang="en"` |
+| The board and its tools | `GoBoard` (its name, cursor, readouts and the punish quiz), `EditToolbar`, `CandidateMoveTooltip`, `CandidatePvTiles`, the focus bar and the startup messages in `Layout`, `layout/ui-utils.ts`, `utils/localizedMoveLabel.ts`, the desktop's "to move" pill | Translated; SGF markers (TR, SQ, CR, MA) and labels stay as written |
+| Install, update and crash screens | `PwaInstallBanner`, `AppErrorBoundary` | Translated; the crash screen falls back to English if translating itself fails, and the error it shows stays as thrown |
 | Command palette | `CommandPaletteModal`, `layout/commandPaletteCommands.ts` | Translated; each command's English name stays a search keyword, so English searches still find it |
 | Library | `LibraryPanel`, `RecentGamesSection`, `SaveToLibraryDialog`, `OgsSyncModal`, `utils/libraryPrompts.ts`, `utils/libraryImportSummary.ts`, `utils/narrativeTags.ts` | Translated; the OGS sync folder name ("OGS - username") and the reasons OGS, the browser or the parser give for a failure stay as reported |
 | Board from photo | `PhotoBoardModal`, `CameraCaptureModal`, `utils/photoBoard.ts` | Translated; the recognizer's own errors and the SGF it writes (`GN`, `C`) stay English |
@@ -54,18 +57,16 @@ translated (`language.coverage`) and that they are drafts.
 | Practice, rank ladder and Progress | `PracticeModal` and the study board's key hint (`StaticBoard`), `utils/practiceScheduler.ts`, `utils/practiceCards.ts`, `utils/practiceDailySet.ts`, `utils/puzzleTags.ts`; `TournamentModal`, `utils/tournament.ts`, `utils/gauntlet.ts`; `ProgressModal`, `ProgressCharts`, `utils/progressStats.ts` | Translated, with the charts' titles, axes, tooltips, tables and screen-reader summaries; a card's game title and date are content, and a failed import's reason from the parser or the browser follows in English |
 | Toasts | `Layout`, `hooks/useKeyboardShortcuts.ts`, `NotificationToast`, the board and analysis panels, `store/batchReviewStore.ts`, and the game store's own messages (`store/slices`: edit, insert, branch, variation, pin, analysis, game review, self-play, drill, guess and practice-card messages, the SGF load warning and the rank ladder's note after a result) | Translated; a failure's reason from the engine, the parser or the browser follows in English, as do rule set names and a pinned line's stored name ("Move 12 B Q16") |
 
-Still English, each a follow-up:
+English on purpose, in every language: names (the app, KataGo, the backends,
+the models, OGS), SGF notation and results (`B+R`, `W+3.5`), key names, the
+shape coach's teaching text, diagnostics copied for a bug report, and a reason
+for a failure given by the engine, the parser or the browser. The lessons' own
+text (`data/lessons`) is content and is still English; translating it is the
+one follow-up.
 
-- the analysis bar above the board (`AnalysisCommandBar`), with its depth
-  popover and summary;
-- the phone and tablet panel around the sidebar panels (`layout/RightPanel`,
-  `AnalysisPanel`): its tree and list switch, branch controls, move list,
-  quick graph and shape coach toggles;
-- the board's edit toolbar (`EditToolbar`), the continuation tiles
-  (`CandidatePvTiles`), the candidate tooltip on the board
-  (`CandidateMoveTooltip`), the focus mode bar, the install and update banner
-  (`PwaInstallBanner`) and the crash screen (`AppErrorBoundary`);
-- the lessons' text (`data/lessons`).
+`test/i18nNoEnglishOnScreen.test.tsx` renders the board screen in Japanese and
+Korean on desktop, tablet and phone, with a position analyzed, and fails on any
+English word outside those names.
 
 Toasts raised outside a render (a store, a module-level guard) read the
 locale when they are raised, through `currentTranslator()` in `i18n/useT.ts`.

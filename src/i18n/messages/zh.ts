@@ -218,7 +218,7 @@ const zh: Catalog = {
   'language.name.ja': '日语',
   'language.name.ko': '韩语',
   'language.coverage':
-    '已翻译：手机和桌面版的棋盘界面、新对局对话框、设置、棋谱库、对局复盘、对局报告、学习工具、练习与进度、各类对话框和通知。棋盘上方的分析栏、手机和平板的分析面板以及棋盘编辑工具栏暂时仍为英文。',
+    '整个应用均已翻译，只有课程正文暂时仍为英文。',
   'language.draftNote': '这些翻译是草稿，尚未经过母语者审校。',
   'language.draftShort': '翻译草稿',
 

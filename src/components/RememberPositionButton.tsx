@@ -3,10 +3,6 @@ import { useT } from '../i18n/useT';
 import { useGameStore } from '../store/gameStore';
 import { Icon } from './dashboard/icons';
 
-/** English, for the command palette; the button itself shows `practice.remember.*`. */
-export const REMEMBER_POSITION_LABEL = 'Remember this position';
-export const REMEMBER_POSITION_NEEDS_ANALYSIS = 'Analyze this position first to save it for practice';
-
 /**
  * "Remember this position": keeps the position on the board as a practice
  * card, graded against its analysis, so it comes back on a schedule.
