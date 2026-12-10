@@ -1,4 +1,5 @@
-import type { GameNode } from '../types';
+import { translate, type PlainMessageKey } from '../i18n/translate';
+import type { AppLocaleId, GameNode } from '../types';
 
 type AnalysisCoverageTone = 'empty' | 'partial' | 'complete';
 
@@ -19,18 +20,26 @@ export function isReportReadyAnalysis(analysis: GameNode['analysis']): boolean {
   return typeof analysis.rootVisits === 'number' && Number.isFinite(analysis.rootVisits) && analysis.rootVisits > 1;
 }
 
+const COVERAGE_STATE_KEYS = {
+  noLine: 'phonePanel.coverage.noLine',
+  empty: 'phonePanel.coverage.none',
+  complete: 'phonePanel.coverage.complete',
+  partial: 'phonePanel.coverage.partial',
+} as const satisfies Record<string, PlainMessageKey>;
+
+/** How much of a line is analyzed, worded in `options.locale` (English by default). */
 export function summarizeAnalysisCoverage(
   nodes: readonly Pick<GameNode, 'analysis'>[],
-  options: { isAnalyzed?: (node: Pick<GameNode, 'analysis'>) => boolean } = {}
+  options: { isAnalyzed?: (node: Pick<GameNode, 'analysis'>) => boolean; locale?: AppLocaleId } = {}
 ): AnalysisCoverageSummary {
+  const locale = options.locale ?? 'en';
   const total = nodes.length;
   const isAnalyzed = options.isAnalyzed ?? ((node: Pick<GameNode, 'analysis'>) => !!node.analysis);
   const analyzed = nodes.reduce((count, node) => count + (isAnalyzed(node) ? 1 : 0), 0);
   const percent = total > 0 ? analyzed / total : 0;
   const tone: AnalysisCoverageTone =
     total === 0 || analyzed === 0 ? 'empty' : analyzed === total ? 'complete' : 'partial';
-  const stateLabel =
-    total === 0 ? 'No line' : analyzed === 0 ? 'No analysis' : analyzed === total ? 'Complete' : 'Partial';
+  const stateLabel = translate(locale, COVERAGE_STATE_KEYS[total === 0 ? 'noLine' : tone]);
 
   return {
     analyzed,
@@ -40,8 +49,8 @@ export function summarizeAnalysisCoverage(
     stateLabel,
     title:
       total > 0
-        ? `Analysis coverage for the current line: ${analyzed}/${total} positions.`
-        : 'Analysis coverage is unavailable until a line is loaded.',
+        ? translate(locale, 'phonePanel.coverage.title', { analyzed, total })
+        : translate(locale, 'phonePanel.coverage.unavailable'),
     tone,
   };
 }
