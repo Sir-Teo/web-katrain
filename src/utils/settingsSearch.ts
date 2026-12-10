@@ -177,6 +177,9 @@ const STRATEGY_SPECIFIC_SETTING_GROUPS: ReadonlyArray<readonly [string, readonly
   ['settings-ai-local-', ['local']],
   ['settings-ai-tenuki-', ['tenuki']],
   ['settings-ai-edge-', ['influence', 'territory']],
+  ['settings-ai-handicap-', ['handicap']],
+  ['settings-human-sl-bot-style', ['human']],
+  ['settings-human-sl-adaptive', ['human']],
 ];
 
 /** Keep search results actionable without silently changing the selected AI strategy. */
