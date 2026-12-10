@@ -21,10 +21,12 @@ export function formatWinRateFavorLabel(winRate: number | null | undefined, loca
   return translate(locale, winRate > 0.5 ? 'analysis.favored.black' : 'analysis.favored.white');
 }
 
-export function formatAnalysisScoreLead(scoreLead: number | null | undefined): string {
-  return typeof scoreLead === 'number' && Number.isFinite(scoreLead)
-    ? formatResultScoreLead(scoreLead)
-    : NO_VALUE;
+export function formatAnalysisScoreLead(scoreLead: number | null | undefined, locale: AppLocaleId = 'en'): string {
+  if (typeof scoreLead !== 'number' || !Number.isFinite(scoreLead)) return NO_VALUE;
+  const result = formatResultScoreLead(scoreLead);
+  // B+ and W+ are SGF notation every locale reads as written; only the even
+  // result is a word.
+  return result === 'Jigo' ? translate(locale, 'graph.jigo') : result;
 }
 
 export function formatReadableScoreLead(scoreLead: number | null | undefined, locale: AppLocaleId = 'en'): string {

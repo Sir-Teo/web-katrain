@@ -2,11 +2,12 @@ import React, { useState } from 'react';
 import { FaChevronRight } from 'react-icons/fa';
 import { mediaQueryMatches } from '../../utils/mediaQuery';
 
-// Parse title like "Back (←)" into { label: "Back", shortcut: "←" }
+// Parse title like "Back (←)" into { label: "Back", shortcut: "←" }. Chinese
+// and Japanese titles put the shortcut in full-width parentheses: "后退（←）".
 function parseTitle(title: string): { label: string; shortcut?: string } {
-  const match = title.match(/^(.+?)\s*\(([^)]+)\)$/);
+  const match = title.match(/^(.+?)\s*(?:\(([^)]+)\)|（([^）]+)）)$/);
   if (match) {
-    return { label: match[1]!.trim(), shortcut: match[2]!.trim() };
+    return { label: match[1]!.trim(), shortcut: (match[2] ?? match[3])!.trim() };
   }
   return { label: title };
 }

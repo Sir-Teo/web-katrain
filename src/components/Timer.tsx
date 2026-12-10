@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { FaPause, FaPlay } from 'react-icons/fa';
 import { shallow } from 'zustand/shallow';
 import { useGameStore } from '../store/gameStore';
+import { useT } from '../i18n/useT';
 import {
   acquireSharedClockCursor,
   describeKaTrainClock,
@@ -17,6 +18,7 @@ const isClockStopped = (s: ReturnType<typeof useGameStore.getState>): boolean =>
   isGameClockStopped(s.currentNode, s.rootNode);
 
 const TimerView: React.FC<{ variant?: 'default' | 'status' }> = ({ variant = 'default' }) => {
+  const t = useT();
   const timerPaused = useGameStore((s) => s.timerPaused);
   const toggleTimerPaused = useGameStore((s) => s.toggleTimerPaused);
   const timerSettings = useGameStore(
@@ -137,10 +139,11 @@ const TimerView: React.FC<{ variant?: 'default' | 'status' }> = ({ variant = 'de
     ? { timeSeconds: 0, periodsRemaining: null, timeout: false, isAiTurn: false }
     : display;
   const timeText = useMemo(
-    () => (isTimerDisabled ? 'Off' : formatKaTrainClockSeconds(effectiveDisplay.timeSeconds)),
-    [effectiveDisplay.timeSeconds, isTimerDisabled]
+    () => (isTimerDisabled ? t('timer.offShort') : formatKaTrainClockSeconds(effectiveDisplay.timeSeconds)),
+    [effectiveDisplay.timeSeconds, isTimerDisabled, t]
   );
-  const timeLabel = describeKaTrainClock(effectiveDisplay, isTimerDisabled);
+  const timeLabel = describeKaTrainClock(effectiveDisplay, isTimerDisabled, t.locale);
+  const pauseLabel = timerPaused ? t('timer.resume') : t('timer.pause');
 
   const timeoutClass = isTimerDisabled
     ? 'text-[var(--ui-text-muted)]'
@@ -161,7 +164,7 @@ const TimerView: React.FC<{ variant?: 'default' | 'status' }> = ({ variant = 'de
       <div className="status-bar-timer">
         <div
           className={['status-bar-item font-mono', compactTimeoutClass].join(' ')}
-          title={effectiveDisplay.isAiTurn ? 'AI to play' : timeLabel}
+          title={effectiveDisplay.isAiTurn ? t('timer.aiToPlay') : timeLabel}
           aria-label={timeLabel}
           data-timer-timeout={effectiveDisplay.timeout ? 'true' : undefined}
         >
@@ -172,8 +175,8 @@ const TimerView: React.FC<{ variant?: 'default' | 'status' }> = ({ variant = 'de
           type="button"
           className="status-bar-button"
           onClick={() => toggleTimerPaused()}
-          title={timerPaused ? 'Resume timer' : 'Pause timer'}
-          aria-label={timerPaused ? 'Resume timer' : 'Pause timer'}
+          title={pauseLabel}
+          aria-label={pauseLabel}
         >
           {timerPaused ? <FaPlay size={10} /> : <FaPause size={10} />}
         </button>
@@ -186,7 +189,7 @@ const TimerView: React.FC<{ variant?: 'default' | 'status' }> = ({ variant = 'de
       <div className="flex items-baseline gap-2 font-mono">
         <div
           className={['text-2xl leading-none', timeoutClass].join(' ')}
-          title={effectiveDisplay.isAiTurn ? 'AI to play' : timeLabel}
+          title={effectiveDisplay.isAiTurn ? t('timer.aiToPlay') : timeLabel}
           aria-label={timeLabel}
           data-timer-timeout={effectiveDisplay.timeout ? 'true' : undefined}
         >
@@ -208,8 +211,8 @@ const TimerView: React.FC<{ variant?: 'default' | 'status' }> = ({ variant = 'de
               'bg-[var(--ui-surface-2)] border-[var(--ui-border)] text-[var(--ui-text)] hover:bg-[var(--ui-surface)]',
             ].join(' ')}
             onClick={() => toggleTimerPaused()}
-            title={timerPaused ? 'Resume timer' : 'Pause timer'}
-            aria-label={timerPaused ? 'Resume timer' : 'Pause timer'}
+            title={pauseLabel}
+            aria-label={pauseLabel}
           >
             {timerPaused ? <FaPlay /> : <FaPause />}
           </button>

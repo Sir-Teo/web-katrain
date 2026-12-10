@@ -32,6 +32,7 @@ import type { BranchInfo } from '../../utils/branchNavigation';
 import { getSaveStatusDisplay, type AutoSaveStatus } from '../../utils/saveStatusDisplay';
 import { useBackGestureToClose } from '../../hooks/useEscapeToClose';
 import { useDocumentFlag } from '../../hooks/useDocumentFlag';
+import { useT } from '../../i18n/useT';
 
 const BOTTOM_CONTROL_SHORTCUT_IDS = [
   'pass',
@@ -129,8 +130,8 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
   totalMovesInCurrentLine,
   boardSize,
   handicap,
-  blackName = 'Black',
-  whiteName = 'White',
+  blackName = '',
+  whiteName = '',
   blackRank = '',
   whiteRank = '',
   capturedBlack = 0,
@@ -179,27 +180,37 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
   // focus fell to <body> and the next Tab started from the top of the page.
   const moveNumberButtonRef = useRef<HTMLButtonElement>(null);
   const branchIndexButtonRef = useRef<HTMLButtonElement>(null);
+  const t = useT();
   const shortcutLabels = useShortcutLabels(BOTTOM_CONTROL_SHORTCUT_IDS);
-  const withShortcut = (label: string, id: BottomControlShortcutId) => `${label} (${shortcutLabels[id]})`;
+  const withShortcut = (label: string, id: BottomControlShortcutId) =>
+    t('shortcut.title', { label, shortcut: shortcutLabels[id] });
   const showBranchControl = !!branchInfo?.hasBranches && !!switchBranch && !!switchToBranchIndex;
   const branchDepthLabel = showBranchControl && branchInfo && !branchInfo.isAtFork ? `+${branchInfo.depthFromBranchRoot}` : null;
   const branchTitle = showBranchControl && branchInfo
     ? branchInfo.isAtFork
-      ? `Branch ${branchInfo.currentIndex} of ${branchInfo.totalBranches}`
-      : `Branch ${branchInfo.currentIndex} of ${branchInfo.totalBranches}, ${branchInfo.depthFromBranchRoot} move${branchInfo.depthFromBranchRoot === 1 ? '' : 's'} into variation`
+      ? t('bottomBar.branchOf', { index: branchInfo.currentIndex, total: branchInfo.totalBranches })
+      : t.plural('bottomBar.branchDepth', branchInfo.depthFromBranchRoot, {
+          index: branchInfo.currentIndex,
+          total: branchInfo.totalBranches,
+          count: branchInfo.depthFromBranchRoot,
+        })
     : '';
-  const blackPlayerLabel = formatGameInfoPlayer(blackName, blackRank, 'Black');
-  const whitePlayerLabel = formatGameInfoPlayer(whiteName, whiteRank, 'White');
+  const blackPlayerLabel = formatGameInfoPlayer(blackName, blackRank, t('common.black'));
+  const whitePlayerLabel = formatGameInfoPlayer(whiteName, whiteRank, t('common.white'));
   const blackCaptures = capturedWhite;
   const whiteCaptures = capturedBlack;
   const currentPlayerLabel = currentPlayer === 'black' ? blackPlayerLabel : whitePlayerLabel;
   const currentCaptureCount = currentPlayer === 'black' ? blackCaptures : whiteCaptures;
-  const currentPlayerName = currentPlayer === 'black' ? 'Black' : 'White';
-  const matchupSummary = `Black: ${blackPlayerLabel}, ${blackCaptures} captured. White: ${whitePlayerLabel}, ${whiteCaptures} captured. ${currentPlayerName} to play.`;
+  const matchupSummary = t(currentPlayer === 'black' ? 'bottomBar.matchup.blackToPlay' : 'bottomBar.matchup.whiteToPlay', {
+    black: blackPlayerLabel,
+    blackCaptures,
+    white: whitePlayerLabel,
+    whiteCaptures,
+  });
   const metaDividerClass = 'mobile-bottom-meta-divider text-[var(--ui-text-faint)]';
   const activePlayerClass = 'text-[var(--ui-accent)] font-semibold';
   const inactivePlayerClass = 'text-[var(--ui-text-faint)]';
-  const mobileSaveStatus = getSaveStatusDisplay(unsavedChanges, autoSaveStatus);
+  const mobileSaveStatus = getSaveStatusDisplay(unsavedChanges, autoSaveStatus, t.locale);
   const mobileSaveStatusClass = mobileSaveStatus
     ? mobileSaveStatus.tone === 'danger'
       ? 'border-[var(--ui-danger)] bg-[var(--ui-danger-soft)] text-[var(--ui-danger)]'
@@ -216,6 +227,12 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
         ? <FaSyncAlt size={9} aria-hidden="true" className="animate-spin" />
         : <FaExclamationTriangle size={9} aria-hidden="true" />
     : null;
+  const editPositionTitle = editShortcut
+    ? t('shortcut.title', { label: t('bottomBar.editPosition'), shortcut: editShortcut })
+    : t('bottomBar.editPosition');
+  const scorePositionTitle = scoreShortcut
+    ? t('shortcut.title', { label: t('bottomBar.scorePosition'), shortcut: scoreShortcut })
+    : t('bottomBar.scorePosition');
   const mobileMoreActionClass = 'w-full min-h-12 px-2.5 py-2 text-left hover:bg-[var(--ui-surface-2)] active:bg-[var(--ui-surface-2)] rounded-lg flex items-center gap-2 transition-colors';
 
   useEffect(() => {
@@ -411,7 +428,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
     if (isBranchIndexEditing && !compact) {
       return (
         <span className={compact ? 'inline-flex items-center gap-0.5' : 'inline-flex items-center gap-1'}>
-          <span className="ui-text-faint">{compact ? 'Br' : 'Branch'}</span>
+          <span className="ui-text-faint">{compact ? t('bottomBar.branchShort') : t('tree.branch')}</span>
           <input
             type="number"
             value={branchIndexDraft}
@@ -419,7 +436,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
             onKeyDown={handleBranchIndexKeyDown}
             onBlur={handleBranchIndexBlur}
             onFocus={(event) => event.currentTarget.select()}
-            aria-label="Branch number"
+            aria-label={t('bottomBar.branchNumber')}
             inputMode="numeric"
             min={1}
             max={branchInfo.totalBranches}
@@ -447,7 +464,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
         disabled={isInsertMode}
         data-bottom-branch-chip={compact ? 'true' : undefined}
       >
-        <span className="ui-text-faint">{compact ? 'Br' : 'Branch'}</span>
+        <span className="ui-text-faint">{compact ? t('bottomBar.branchShort') : t('tree.branch')}</span>
         <span className="font-mono text-[var(--ui-text)]">{branchInfo.currentIndex}/{branchInfo.totalBranches}</span>
         {branchDepthLabel && <span className="font-mono text-[var(--ui-accent)]">{branchDepthLabel}</span>}
       </button>
@@ -462,7 +479,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
       // matches the "Board controls" toggle that shows and hides it.
       <div
         role="region"
-        aria-label="Board controls"
+        aria-label={t('topBar.boardControls')}
         className="mobile-bottom-controls ui-bar ui-bar-height ui-bar-pad border-t flex items-center gap-1.5 sm:gap-2 select-none"
       >
         <div className="relative">
@@ -476,10 +493,10 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
             ref={passBtnRef}
             className="relative min-h-11 min-w-11 px-2.5 py-1.5 sm:px-3 sm:py-2 bg-transparent hover:bg-[var(--ui-surface-2)] rounded-md text-[0.6875rem] sm:text-xs font-medium text-[var(--ui-text)] transition-colors"
             onClick={passTurn}
-            aria-label="Pass turn"
-            title={withShortcut('Pass', 'pass')}
+            aria-label={t('bottomBar.passTurn')}
+            title={withShortcut(t('nav.pass'), 'pass')}
           >
-            Pass
+            {t('nav.pass')}
           </button>
           {passPv && (
             <div
@@ -517,7 +534,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
         </div>
 
         <div className="mobile-bottom-navigation flex-1 min-w-0 flex items-center justify-center gap-1">
-          <IconButton title={withShortcut('Back', 'nav-back')} onClick={navigateBack} disabled={isInsertMode || !canNavigateBack}>
+          <IconButton title={withShortcut(t('nav.back'), 'nav-back')} onClick={navigateBack} disabled={isInsertMode || !canNavigateBack}>
             <FaChevronLeft />
           </IconButton>
           <div
@@ -534,7 +551,9 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                 {currentPlayerLabel}
               </span>
               {currentCaptureCount > 0 ? (
-                <span className="mobile-bottom-current-captures text-[var(--ui-text-faint)]">{currentCaptureCount} captured</span>
+                <span className="mobile-bottom-current-captures text-[var(--ui-text-faint)]">
+                  {t('gamestrip.captured', { count: currentCaptureCount })}
+                </span>
               ) : null}
             </span>
             <span className={`${metaDividerClass} mx-1`}>|</span>
@@ -542,7 +561,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
             {handicap > 0 && (
               <>
                 <span className={metaDividerClass}>·</span>
-                <span className="mobile-bottom-handicap ui-text-faint">H{handicap}</span>
+                <span className="mobile-bottom-handicap ui-text-faint">{t('gamestrip.handicap', { count: handicap })}</span>
               </>
             )}
             <span className={`${metaDividerClass} mx-1`}>|</span>
@@ -556,7 +575,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                   onKeyDown={handleMoveNumberKeyDown}
                   onBlur={handleMoveNumberBlur}
                   onFocus={(event) => event.currentTarget.select()}
-                  aria-label="Move number"
+                  aria-label={t('nav.moveNumber')}
                   inputMode="numeric"
                   min={0}
                   max={totalMovesInCurrentLine}
@@ -572,8 +591,8 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                 type="button"
                 className="mobile-bottom-move-button inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 font-mono text-[var(--ui-text-muted)] not-disabled:hover:bg-[var(--ui-surface-2)] not-disabled:hover:text-[var(--ui-text)] disabled:opacity-50"
                 ref={moveNumberButtonRef}
-                title="Set move number"
-                aria-label={`Move ${currentMoveNumber} of ${totalMovesInCurrentLine}. Tap to jump to a move.`}
+                title={t('bottomBar.setMoveNumber')}
+                aria-label={t('bottomBar.moveOfTap', { move: currentMoveNumber, total: totalMovesInCurrentLine })}
                 onClick={openMoveNumberEditor}
                 disabled={isInsertMode}
               >
@@ -608,7 +627,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
               </>
             )}
           </div>
-          <IconButton title={withShortcut('Forward', 'nav-forward')} onClick={navigateForward} disabled={isInsertMode || !canNavigateForward}>
+          <IconButton title={withShortcut(t('nav.forward'), 'nav-forward')} onClick={navigateForward} disabled={isInsertMode || !canNavigateForward}>
             <FaChevronRight />
           </IconButton>
         </div>
@@ -623,8 +642,8 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                 onClick={onToggleEdit}
                 disabled={editDisabled}
                 aria-pressed={isEditMode}
-                aria-label={editShortcut ? `Edit position (${editShortcut})` : 'Edit position'}
-                title={editShortcut ? `Edit position (${editShortcut})` : 'Edit position'}
+                aria-label={editPositionTitle}
+                title={editPositionTitle}
                 data-bottom-edit-toggle="true"
                 className={[
                   'min-h-11 min-w-11 flex items-center justify-center rounded-md border-b-2 transition-colors touch-manipulation',
@@ -643,8 +662,8 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                 onClick={onToggleScore}
                 disabled={scoreDisabled}
                 aria-pressed={scoringMode}
-                aria-label={scoreShortcut ? `Score position (${scoreShortcut})` : 'Score position'}
-                title={scoreShortcut ? `Score position (${scoreShortcut})` : 'Score position'}
+                aria-label={scorePositionTitle}
+                title={scorePositionTitle}
                 data-bottom-score-toggle="true"
                 className={[
                   'min-h-11 min-w-11 flex items-center justify-center rounded-md border-b-2 transition-colors touch-manipulation',
@@ -666,7 +685,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
           data-bottom-more-focus-origin={suppressMoreTriggerFocusRing ? 'pointer' : 'keyboard'}
         >
           <IconButton
-            title="More controls"
+            title={t('bottomBar.more')}
             onClick={() => {
               setSuppressMoreTriggerFocusRing(false);
               setMoreOpen((prev) => !prev);
@@ -699,12 +718,12 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                 className="fixed bottom-[var(--mobile-tabbar-height,60px)] left-0 right-0 max-h-[70dvh] ui-panel border-t rounded-t-2xl shadow-[0_-10px_40px_rgba(0,0,0,0.3)] overflow-y-auto z-50 overscroll-contain pb-safe animate-slide-up select-none touch-manipulation"
               >
                 <div className="sticky top-0 bg-[var(--ui-surface)]/95 backdrop-blur-md border-b border-[var(--ui-border)] px-4 py-2 flex items-center justify-between z-10">
-                  <h2 id={moreSheetTitleId} className="m-0 text-sm font-semibold">More Controls</h2>
+                  <h2 id={moreSheetTitleId} className="m-0 text-sm font-semibold">{t('bottomBar.moreTitle')}</h2>
                   <button type="button"
                     ref={moreCloseRef}
                     onClick={(event) => closeMoreControls(event.detail === 0 ? 'keyboard' : 'pointer')}
-                    aria-label="Close more controls"
-                    title="Close more controls"
+                    aria-label={t('bottomBar.closeMore')}
+                    title={t('bottomBar.closeMore')}
                     data-bottom-more-close="true"
                     className="-mr-2 inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)] touch-manipulation"
                   >
@@ -726,7 +745,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                     <div className="w-8 h-8 rounded-full bg-[var(--ui-surface-2)] flex items-center justify-center text-[var(--ui-text)]">
                       <FaStepBackward size={14} />
                     </div>
-                    <div className="flex-1 font-medium">Start of game</div>
+                    <div className="flex-1 font-medium">{t('bottomBar.startOfGame')}</div>
                   </button>
 
                   <button type="button"
@@ -740,7 +759,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                     <div className="w-8 h-8 rounded-full bg-[var(--ui-surface-2)] flex items-center justify-center text-[var(--ui-text)]">
                       <FaFastBackward size={14} />
                     </div>
-                    <div className="flex-1 font-medium">Back 10 moves</div>
+                    <div className="flex-1 font-medium">{t('bottomBar.back10Moves')}</div>
                   </button>
 
                   <button type="button"
@@ -754,7 +773,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                     <div className="w-8 h-8 rounded-full bg-[var(--ui-surface-2)] flex items-center justify-center text-[var(--ui-text)]">
                       <FaFastForward size={14} />
                     </div>
-                    <div className="flex-1 font-medium">Forward 10 moves</div>
+                    <div className="flex-1 font-medium">{t('bottomBar.forward10Moves')}</div>
                   </button>
 
                   <button type="button"
@@ -768,7 +787,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                     <div className="w-8 h-8 rounded-full bg-[var(--ui-surface-2)] flex items-center justify-center text-[var(--ui-text)]">
                       <FaStepForward size={14} />
                     </div>
-                    <div className="flex-1 font-medium">End of game</div>
+                    <div className="flex-1 font-medium">{t('bottomBar.endOfGame')}</div>
                   </button>
 
                   <div className="col-span-2 h-px bg-[var(--ui-border)] mx-2 my-1" />
@@ -776,7 +795,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                   {showBranchControl && branchInfo && switchBranch && (
                     <>
                       <div className="col-span-2 px-3 pt-1 pb-0.5 text-[0.6875rem] font-semibold uppercase tracking-wide ui-text-faint">
-                        Variation
+                        {t('bottomBar.variation')}
                       </div>
                       <button type="button"
                         className={mobileMoreActionClass}
@@ -789,7 +808,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                         <div className="w-8 h-8 rounded-full bg-[var(--ui-surface-2)] flex items-center justify-center text-[var(--ui-text)]">
                           <FaChevronUp size={14} />
                         </div>
-                        <div className="flex-1 font-medium">Previous branch</div>
+                        <div className="flex-1 font-medium">{t('tree.previousBranch')}</div>
                         <div className="text-xs ui-text-faint">{shortcutLabels['branch-prev']}</div>
                       </button>
 
@@ -804,7 +823,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                         <div className="w-8 h-8 rounded-full bg-[var(--ui-surface-2)] flex items-center justify-center text-[var(--ui-text)]">
                           <FaChevronDown size={14} />
                         </div>
-                        <div className="flex-1 font-medium">Next branch</div>
+                        <div className="flex-1 font-medium">{t('tree.nextBranch')}</div>
                         <div className="text-xs ui-text-faint">{shortcutLabels['branch-next']}</div>
                       </button>
 
@@ -813,7 +832,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                         data-bottom-branch-control="true"
                       >
                         <div className="min-w-0">
-                          <div className="text-xs font-semibold ui-text-faint uppercase tracking-wide">Current branch</div>
+                          <div className="text-xs font-semibold ui-text-faint uppercase tracking-wide">{t('bottomBar.currentBranch')}</div>
                           <div className="text-sm text-[var(--ui-text)]">{branchTitle}</div>
                         </div>
                         <div className="shrink-0 text-sm">{renderBranchIndexButton(false)}</div>
@@ -831,12 +850,12 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                         closeMoreControlsFromAction(event);
                       }}
                       disabled={!canNavigateBack}
-                      title={canNavigateBack ? 'Undo last move' : 'No move to undo'}
+                      title={canNavigateBack ? t('bottomBar.undoLastMove') : t('play.noUndo')}
                     >
                       <div className="w-8 h-8 rounded-full bg-[var(--ui-surface-2)] flex items-center justify-center text-[var(--ui-text)]">
                         <FaUndo size={14} />
                       </div>
-                      <div className="flex-1 font-medium">Undo last move</div>
+                      <div className="flex-1 font-medium">{t('bottomBar.undoLastMove')}</div>
                     </button>
                   )}
 
@@ -851,7 +870,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                       <div className="w-8 h-8 rounded-full bg-[var(--ui-surface-2)] flex items-center justify-center text-[var(--ui-accent)]">
                         <FaRobot size={14} />
                       </div>
-                      <div className="flex-1 font-medium text-[var(--ui-accent)]">Request AI move</div>
+                      <div className="flex-1 font-medium text-[var(--ui-accent)]">{t('bottomBar.requestAiMove')}</div>
                     </button>
                   )}
 
@@ -866,8 +885,8 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                          a second line, growing its row -- and its row partner --
                          from 48px to 60px. The sentence lives here instead. */
                       title={engineOpponent
-                        ? `Stop the engine playing ${engineOpponent === 'black' ? 'Black' : 'White'}`
-                        : 'Play on from here against the engine'}
+                        ? t(engineOpponent === 'black' ? 'play.stopEngineBlack' : 'play.stopEngineWhite')
+                        : t('bottomBar.playOnTitle')}
                       onClick={(event) => {
                         onPlayFromHere();
                         closeMoreControlsFromAction(event);
@@ -877,7 +896,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                         <FaLevelUpAlt size={14} />
                       </div>
                       <div className="flex-1 font-medium text-[var(--ui-accent)]">
-                        {engineOpponent ? 'Stop the engine' : 'Play from here'}
+                        {engineOpponent ? t('bottomBar.stopEngine') : t('bottomBar.playFromHere')}
                       </div>
                     </button>
                   )}
@@ -893,7 +912,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                       <div className="w-8 h-8 rounded-full bg-[var(--ui-danger-soft)] flex items-center justify-center text-[var(--ui-danger)]">
                         <FaFlag size={14} />
                       </div>
-                      <div className="flex-1 font-medium">Resign</div>
+                      <div className="flex-1 font-medium">{t('play.resign')}</div>
                     </button>
                   )}
 
@@ -907,7 +926,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                     <div className="w-8 h-8 rounded-full bg-[var(--ui-surface-2)] flex items-center justify-center text-[var(--ui-text)]">
                       <FaSyncAlt size={14} />
                     </div>
-                    <div className="flex-1 font-medium">Rotate board</div>
+                    <div className="flex-1 font-medium">{t('tools.rotateBoard')}</div>
                   </button>
 
                   {(onToggleEdit || onToggleScore) && (
@@ -930,7 +949,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                           <div className="w-8 h-8 rounded-full bg-[var(--ui-surface-2)] flex items-center justify-center text-[var(--ui-text)]">
                             <FaEdit size={14} />
                           </div>
-                          <div className="flex-1 font-medium">Edit position</div>
+                          <div className="flex-1 font-medium">{t('bottomBar.editPosition')}</div>
                         </button>
                       )}
 
@@ -947,7 +966,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                           <div className="w-8 h-8 rounded-full bg-[var(--ui-surface-2)] flex items-center justify-center text-[var(--ui-text)]">
                             <FaCalculator size={14} />
                           </div>
-                          <div className="flex-1 font-medium">Score position</div>
+                          <div className="flex-1 font-medium">{t('bottomBar.scorePosition')}</div>
                         </button>
                       )}
                     </div>
@@ -962,7 +981,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                       closeMoreControlsFromAction(event);
                     }}
                     disabled={isInsertMode || !canFindPreviousMistake}
-                    title={canFindPreviousMistake ? 'Previous mistake' : 'No previous analyzed mistake'}
+                    title={canFindPreviousMistake ? t('nav.previousMistake') : t('nav.noPreviousMistake')}
                   >
                     <div className="w-8 h-8 rounded-full bg-[var(--ui-surface)] flex items-center justify-center">
                       <span className="inline-flex items-center gap-1" aria-hidden="true">
@@ -970,7 +989,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                         <span className="h-2 w-2 rounded-full bg-[var(--eval-mistake)]" />
                       </span>
                     </div>
-                    <div className="flex-1 font-medium">Previous mistake</div>
+                    <div className="flex-1 font-medium">{t('nav.previousMistake')}</div>
                   </button>
 
                   <button type="button"
@@ -980,7 +999,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                       closeMoreControlsFromAction(event);
                     }}
                     disabled={isInsertMode || !canFindNextMistake}
-                    title={canFindNextMistake ? 'Next mistake' : 'No next analyzed mistake'}
+                    title={canFindNextMistake ? t('nav.nextMistake') : t('nav.noNextMistake')}
                   >
                     <div className="w-8 h-8 rounded-full bg-[var(--ui-surface)] flex items-center justify-center">
                       <span className="inline-flex items-center gap-1" aria-hidden="true">
@@ -988,7 +1007,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                         <FaChevronRight size={9} />
                       </span>
                     </div>
-                    <div className="flex-1 font-medium">Next mistake</div>
+                    <div className="flex-1 font-medium">{t('nav.nextMistake')}</div>
                   </button>
 
                   {/* Bottom padding for safe area */}
@@ -1015,10 +1034,10 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
           ref={passBtnRef}
           className="relative px-4 py-2 bg-[var(--ui-surface-2)] hover:brightness-110 rounded-lg text-sm font-medium text-[var(--ui-text)] transition-colors"
           onClick={passTurn}
-          aria-label="Pass turn"
-          title={withShortcut('Pass', 'pass')}
+          aria-label={t('bottomBar.passTurn')}
+          title={withShortcut(t('nav.pass'), 'pass')}
         >
-          Pass
+          {t('nav.pass')}
         </button>
         {passPv && (
           <div
@@ -1058,7 +1077,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
       {/* Navigation controls */}
       <div className="flex-1 flex items-center justify-center gap-1">
         <IconButton
-          title={canFindPreviousMistake ? withShortcut('Previous mistake', 'prev-mistake') : 'No previous analyzed mistake'}
+          title={canFindPreviousMistake ? withShortcut(t('nav.previousMistake'), 'prev-mistake') : t('nav.noPreviousMistake')}
           onClick={() => findMistake('undo')}
           disabled={isInsertMode || !canFindPreviousMistake}
         >
@@ -1070,13 +1089,13 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
 
         <div className="h-6 w-px bg-[var(--ui-border)] mx-0.5" />
 
-        <IconButton title={withShortcut('Start', 'nav-start')} onClick={navigateStart} disabled={isInsertMode || !canNavigateBack}>
+        <IconButton title={withShortcut(t('bottomBar.start'), 'nav-start')} onClick={navigateStart} disabled={isInsertMode || !canNavigateBack}>
           <FaStepBackward />
         </IconButton>
-        <IconButton title={withShortcut('Back 10', 'nav-back-10')} onClick={() => jumpBack(10)} disabled={isInsertMode || !canNavigateBack}>
+        <IconButton title={withShortcut(t('nav.back10'), 'nav-back-10')} onClick={() => jumpBack(10)} disabled={isInsertMode || !canNavigateBack}>
           <FaFastBackward />
         </IconButton>
-        <IconButton title={withShortcut('Back', 'nav-back')} onClick={navigateBack} disabled={!canNavigateBack}>
+        <IconButton title={withShortcut(t('nav.back'), 'nav-back')} onClick={navigateBack} disabled={!canNavigateBack}>
           <FaChevronLeft />
         </IconButton>
 
@@ -1086,13 +1105,13 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
           title={matchupSummary}
           aria-label={matchupSummary}
         >
-          <span className={currentPlayer === 'black' ? activePlayerClass : inactivePlayerClass} title={`Black: ${blackPlayerLabel}, ${blackCaptures} captured`}>B</span>
+          <span className={currentPlayer === 'black' ? activePlayerClass : inactivePlayerClass} title={t('bottomBar.side.black', { name: blackPlayerLabel, count: blackCaptures })}>{t('bottomBar.b')}</span>
           <span className="text-[var(--ui-text-faint)]">·</span>
-          <span className={currentPlayer === 'white' ? activePlayerClass : inactivePlayerClass} title={`White: ${whitePlayerLabel}, ${whiteCaptures} captured`}>W</span>
+          <span className={currentPlayer === 'white' ? activePlayerClass : inactivePlayerClass} title={t('bottomBar.side.white', { name: whitePlayerLabel, count: whiteCaptures })}>{t('bottomBar.w')}</span>
           <span className="text-[var(--ui-text-faint)] mx-1">|</span>
           {isMoveNumberEditing ? (
             <span className="inline-flex items-center gap-1">
-              <span className="ui-text-faint">Move</span>
+              <span className="ui-text-faint">{t('nav.move')}</span>
               <input
                 type="number"
                 value={moveNumberDraft}
@@ -1100,7 +1119,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                 onKeyDown={handleMoveNumberKeyDown}
                 onBlur={handleMoveNumberBlur}
                 onFocus={(event) => event.currentTarget.select()}
-                aria-label="Move number"
+                aria-label={t('nav.moveNumber')}
                 inputMode="numeric"
                 min={0}
                 max={totalMovesInCurrentLine}
@@ -1114,11 +1133,11 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
               type="button"
               ref={moveNumberButtonRef}
               className="inline-flex min-h-11 items-center gap-1 rounded px-2 text-left not-disabled:hover:bg-[var(--ui-surface-2)] disabled:cursor-not-allowed disabled:opacity-50"
-              title="Set move number"
+              title={t('bottomBar.setMoveNumber')}
               onClick={openMoveNumberEditor}
               disabled={isInsertMode}
             >
-              <span className="ui-text-faint">Move</span>
+              <span className="ui-text-faint">{t('nav.move')}</span>
               <span className="text-[var(--ui-text)] font-semibold">{currentMoveNumber}</span>
               <span className="ui-text-faint">/{totalMovesInCurrentLine}</span>
             </button>
@@ -1133,8 +1152,8 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
             <button
               type="button"
               className="ui-control flex items-center justify-center rounded not-disabled:hover:bg-[var(--ui-surface-2)] disabled:cursor-not-allowed disabled:opacity-40"
-              title={withShortcut('Previous branch', 'branch-prev')}
-              aria-label={withShortcut('Previous branch', 'branch-prev')}
+              title={withShortcut(t('tree.previousBranch'), 'branch-prev')}
+              aria-label={withShortcut(t('tree.previousBranch'), 'branch-prev')}
               onClick={() => switchBranch(-1)}
               disabled={isInsertMode}
             >
@@ -1144,8 +1163,8 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
             <button
               type="button"
               className="ui-control flex items-center justify-center rounded not-disabled:hover:bg-[var(--ui-surface-2)] disabled:cursor-not-allowed disabled:opacity-40"
-              title={withShortcut('Next branch', 'branch-next')}
-              aria-label={withShortcut('Next branch', 'branch-next')}
+              title={withShortcut(t('tree.nextBranch'), 'branch-next')}
+              aria-label={withShortcut(t('tree.nextBranch'), 'branch-next')}
               onClick={() => switchBranch(1)}
               disabled={isInsertMode}
             >
@@ -1154,20 +1173,20 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
           </div>
         )}
 
-        <IconButton title={withShortcut('Forward', 'nav-forward')} onClick={navigateForward} disabled={isInsertMode || !canNavigateForward}>
+        <IconButton title={withShortcut(t('nav.forward'), 'nav-forward')} onClick={navigateForward} disabled={isInsertMode || !canNavigateForward}>
           <FaChevronRight />
         </IconButton>
-        <IconButton title={withShortcut('Forward 10', 'nav-forward-10')} onClick={() => jumpForward(10)} disabled={isInsertMode || !canNavigateForward}>
+        <IconButton title={withShortcut(t('nav.forward10'), 'nav-forward-10')} onClick={() => jumpForward(10)} disabled={isInsertMode || !canNavigateForward}>
           <FaFastForward />
         </IconButton>
-        <IconButton title={withShortcut('End', 'nav-end')} onClick={navigateEnd} disabled={isInsertMode || !canNavigateForward}>
+        <IconButton title={withShortcut(t('bottomBar.end'), 'nav-end')} onClick={navigateEnd} disabled={isInsertMode || !canNavigateForward}>
           <FaStepForward />
         </IconButton>
 
         <div className="h-6 w-px bg-[var(--ui-border)] mx-0.5" />
 
         <IconButton
-          title={canFindNextMistake ? withShortcut('Next mistake', 'next-mistake') : 'No next analyzed mistake'}
+          title={canFindNextMistake ? withShortcut(t('nav.nextMistake'), 'next-mistake') : t('nav.noNextMistake')}
           onClick={() => findMistake('redo')}
           disabled={isInsertMode || !canFindNextMistake}
         >
@@ -1176,7 +1195,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
             <FaChevronRight size={9} />
           </span>
         </IconButton>
-        <IconButton title={withShortcut('Rotate', 'rotate-board')} onClick={rotateBoard}>
+        <IconButton title={withShortcut(t('bottomBar.rotate'), 'rotate-board')} onClick={rotateBoard}>
           <FaSyncAlt />
         </IconButton>
       </div>

@@ -41,9 +41,11 @@ translated (`language.coverage`) and that they are drafts.
 | Mistake drill | the chip and board marks in `GoBoard`, `utils/mistakeDrill.ts` | Translated |
 | Engine status | the pill, the state · backend chip and its tooltip (`utils/engineStatusSummary.ts`), the status text in `Layout` | Translated; backend and model names and the worker's own fallback note stay as reported |
 | Settings | `SettingsModal` and the panels it renders (`LocalEngineSettings`, `ModelTierPicker`, `AnalysisModelNotice`, `ShortcutSettingsPanel`); theme names; `utils/settingsSearch.ts`; command names and categories in `utils/shortcuts.ts` | Translated; search matches the English labels as well as the shown language. Model, backend and file names, and the model upload, download and bridge errors from `utils/`, stay English |
-| Desktop board column | `DesktopDashboard` below the header: game strip, navigation bar, analysis sidebar, start strip; the swing summary (`utils/territorySwing.ts`) | Translated; the sidebar's game info, move tree, graph, candidate list, notes and timer panels are English |
+| Desktop board column | `DesktopDashboard` below the header: game strip, navigation bar, analysis sidebar, start strip; the swing summary (`utils/territorySwing.ts`) | Translated |
 | Analysis sidebar controls, both shells | `AnalysisExperienceToggle`, `ReviewGameEntry`, `TenukiRow` (`utils/tenukiValue.ts`), `RememberPositionButton` | Translated; an engine error in the play-elsewhere row is shown as reported |
 | Phone and tablet top bar, menu and tabs | `TopControlBar` and its Tools sheet, `MenuDrawer`, `MobileTabBar` | Translated |
+| Phone and tablet bottom bar | `BottomControlBar` and its More Controls sheet, the save state (`utils/saveStatusDisplay.ts`), the phone's match strip (`MobileMatchStrip`) | Translated |
+| Analysis sidebar panels, both shells | game info (`GameInfoPanel`, `utils/gameInfoDisplay.ts`), move tree (`MoveTree`, `utils/moveTreeNodeMarkers.ts`), graph (`ScoreWinrateGraph`, `utils/moveTimes.ts`, `utils/analysisSummary.ts`), candidate list (`CandidateMoveList`), notes (`NotesPanel`, `utils/gameInfoText.ts`), clock (`Timer`, `utils/katrainTimer.ts`) and the scoring panel (`ManualScorePanel`) | Translated; B+ and W+ results stay as SGF notation, a game's own metadata and `RU` ruleset are shown as written, and the shape coach's wording, which comes from the shape library, stays English and is marked `lang="en"` |
 | Command palette | `CommandPaletteModal`, `layout/commandPaletteCommands.ts` | Translated; each command's English name stays a search keyword, so English searches still find it |
 | Library | `LibraryPanel`, `RecentGamesSection`, `SaveToLibraryDialog`, `OgsSyncModal`, `utils/libraryPrompts.ts`, `utils/libraryImportSummary.ts`, `utils/narrativeTags.ts` | Translated; the OGS sync folder name ("OGS - username") and the reasons OGS, the browser or the parser give for a failure stay as reported |
 | Board from photo | `PhotoBoardModal`, `CameraCaptureModal`, `utils/photoBoard.ts` | Translated; the recognizer's own errors and the SGF it writes (`GN`, `C`) stay English |
@@ -54,12 +56,15 @@ translated (`language.coverage`) and that they are drafts.
 
 Still English, each a follow-up:
 
-- the phone and tablet bottom control bar (`BottomControlBar`): pass,
-  navigation, branch and mistake buttons and its More menu;
-- the analysis sidebar's panels: game info (`GameInfoPanel`), move tree
-  (`MoveTree`), graph (`ScoreWinrateGraph`), candidate list
-  (`CandidateMoveList`), notes (`NotesPanel`) and timer (`Timer`), which both
-  shells share, and the scoring panel (`ManualScorePanel`);
+- the analysis bar above the board (`AnalysisCommandBar`), with its depth
+  popover and summary;
+- the phone and tablet panel around the sidebar panels (`layout/RightPanel`,
+  `AnalysisPanel`): its tree and list switch, branch controls, move list,
+  quick graph and shape coach toggles;
+- the board's edit toolbar (`EditToolbar`), the continuation tiles
+  (`CandidatePvTiles`), the candidate tooltip on the board
+  (`CandidateMoveTooltip`), the focus mode bar, the install and update banner
+  (`PwaInstallBanner`) and the crash screen (`AppErrorBoundary`);
 - the lessons' text (`data/lessons`).
 
 Toasts raised outside a render (a store, a module-level guard) read the

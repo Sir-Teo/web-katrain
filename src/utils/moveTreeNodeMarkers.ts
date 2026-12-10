@@ -1,4 +1,5 @@
-import type { GameNode } from '../types';
+import { translate, type PlainMessageKey } from '../i18n/translate';
+import type { AppLocaleId, GameNode } from '../types';
 import { computeNodePointsLost } from './nodeAnalysis';
 
 type MoveTreeNodeMarker = 'blunder' | 'mistake' | 'setup' | 'best' | 'note' | 'analysis';
@@ -11,6 +12,20 @@ export const MOVE_TREE_NODE_MARKER_LABELS: Record<MoveTreeNodeMarker, string> = 
   note: 'Comment',
   analysis: 'Analysis',
 };
+
+const MOVE_TREE_NODE_MARKER_KEYS: Record<MoveTreeNodeMarker, PlainMessageKey> = {
+  blunder: 'moveQuality.label.blunder',
+  mistake: 'moveQuality.label.mistake',
+  setup: 'moveTree.mark.setup',
+  best: 'moveTree.mark.best',
+  note: 'moveTree.mark.note',
+  analysis: 'moveTree.mark.analysis',
+};
+
+/** A marker's name in the reader's language; English reads as the labels above. */
+export function moveTreeNodeMarkerLabel(marker: MoveTreeNodeMarker, locale: AppLocaleId = 'en'): string {
+  return translate(locale, MOVE_TREE_NODE_MARKER_KEYS[marker]);
+}
 
 // A follow-up losing this many points marks the prior move as a "set-up" (the
 // opponent blundered right after — a trap that paid off).

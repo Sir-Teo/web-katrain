@@ -14,6 +14,9 @@ import { useResolvedUiTheme } from '../hooks/useResolvedUiTheme';
 import { formatAnalysisScoreLead } from '../utils/analysisSummary';
 import { getEffectiveEvalThresholds } from '../utils/studentLevel';
 import { getLayoutSurfaces } from '../utils/layoutPreset';
+import { useT } from '../i18n/useT';
+import { translate } from '../i18n/translate';
+import type { AppLocaleId } from '../types';
 
 const SCORE_GRANULARITY = 5;
 const WINRATE_GRANULARITY = 10;
@@ -68,8 +71,10 @@ function rgba(color: readonly [number, number, number, number], alphaOverride?: 
   return `rgba(${Math.round(color[0] * 255)}, ${Math.round(color[1] * 255)}, ${Math.round(color[2] * 255)}, ${a})`;
 }
 
-function formatPointLoss(pointsLost: number): string {
-  return pointsLost < 0 ? `Gain ${Math.abs(pointsLost).toFixed(1)}` : `Loss ${pointsLost.toFixed(1)}`;
+function formatPointLoss(pointsLost: number, locale: AppLocaleId): string {
+  return pointsLost < 0
+    ? translate(locale, 'graph.panel.gain', { points: Math.abs(pointsLost).toFixed(1) })
+    : translate(locale, 'graph.panel.loss', { points: pointsLost.toFixed(1) });
 }
 
 const ScoreWinrateGraphView: React.FC<{
@@ -117,6 +122,7 @@ const ScoreWinrateGraphView: React.FC<{
     }),
     shallow
   );
+  const t = useT();
   const svgRef = useRef<SVGSVGElement>(null);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
 
@@ -338,7 +344,7 @@ const ScoreWinrateGraphView: React.FC<{
   const nodeMoveNumber = (node?: (typeof displayNodes)[number]): number =>
     node ? node.gameState.moveHistory.length : 0;
   const activeSliderValue = activeGraphIndex + rangeOffset;
-  const activeMoveLabel = `Move ${nodeMoveNumber(displayNodes[activeGraphIndex])}`;
+  const activeMoveLabel = t('graph.panel.move', { move: nodeMoveNumber(displayNodes[activeGraphIndex]) });
 
   const handleFocus = () => {
     if (hasGraphData && count > 0) setHoverIndex((index) => index ?? clampedHighlighted);
@@ -399,7 +405,7 @@ const ScoreWinrateGraphView: React.FC<{
   const hoverPointsLost = hoverNode ? computeNodePointsLost(hoverNode) : null;
   const hoverLossText =
     typeof hoverPointsLost === 'number' && Number.isFinite(hoverPointsLost) && Math.abs(hoverPointsLost) > 0.05
-      ? formatPointLoss(hoverPointsLost)
+      ? formatPointLoss(hoverPointsLost, t.locale)
       : '';
   // Only this move's own readings: carrying the last analysed move's values
   // forward put them under a later move's number.
@@ -412,16 +418,16 @@ const ScoreWinrateGraphView: React.FC<{
   const hoverHasWin = typeof rawHoverWin === 'number' && Number.isFinite(rawHoverWin);
   const hoverMetricsText = [
     showWinrate && hoverHasWin ? `${(50 + rawHoverWin).toFixed(1)}%` : '',
-    showScore && hoverHasScore ? formatAnalysisScoreLead(rawHoverScore) : '',
+    showScore && hoverHasScore ? formatAnalysisScoreLead(rawHoverScore, t.locale) : '',
   ].filter(Boolean).join(' - ');
   const hoverSeconds = hoverIndex !== null ? timeValues[hoverIndex] : undefined;
   const hoverTimeText =
     showTime && typeof hoverSeconds === 'number' && Number.isFinite(hoverSeconds)
-      ? formatMoveTime(hoverSeconds)
+      ? formatMoveTime(hoverSeconds, t.locale)
       : '';
   const hoverTooltip =
     hoverIndex !== null
-      ? [`Move ${nodeMoveNumber(hoverNode)}`, hoverMetricsText, hoverTimeText, hoverLossText]
+      ? [t('graph.panel.move', { move: nodeMoveNumber(hoverNode) }), hoverMetricsText, hoverTimeText, hoverLossText]
           .filter(Boolean)
           .join(' · ')
       : '';
@@ -436,8 +442,8 @@ const ScoreWinrateGraphView: React.FC<{
       tabIndex={hasGraphData ? 0 : -1}
       aria-label={
         hasGraphData
-          ? 'Analysis graph move preview. Use arrow keys to preview moves, Enter to jump to the selected move.'
-          : 'Analysis graph. No analyzed moves yet.'
+          ? t('graph.panel.sliderLabel')
+          : t('graph.panel.emptyLabel')
       }
       aria-valuemin={hasGraphData ? rangeOffset : undefined}
       aria-valuemax={hasGraphData ? rangeOffset + Math.max(0, count - 1) : undefined}
@@ -502,7 +508,7 @@ const ScoreWinrateGraphView: React.FC<{
 
         {/* Move quality markers */}
         {qualityMarkers.length > 0 && (
-          <g aria-label="Move quality markers">
+          <g aria-label={t('graph.panel.qualityMarkers')}>
             {qualityMarkers.map((marker) => (
               <circle
                 key={`quality-${marker.index}`}
@@ -515,7 +521,12 @@ const ScoreWinrateGraphView: React.FC<{
                 vectorEffect="non-scaling-stroke"
                 data-move-quality="true"
               >
-                <title>{`Move ${marker.moveNumber}: ${formatPointLoss(marker.pointsLost)}`}</title>
+                <title>
+                  {t('graph.panel.markerTitle', {
+                    move: marker.moveNumber,
+                    loss: formatPointLoss(marker.pointsLost, t.locale),
+                  })}
+                </title>
               </circle>
             ))}
           </g>
@@ -551,14 +562,12 @@ const ScoreWinrateGraphView: React.FC<{
         >
           <div className={graphTheme.emptyBadgeClass}>
             {count <= 1 ? (
-              <span>Play a move or open an SGF to chart win rate and score</span>
+              <span>{t('graph.panel.emptyNoMoves')}</span>
             ) : isGameAnalysisRunning ? (
-              <span>
-                Analyzing game… {gameAnalysisDone}/{gameAnalysisTotal}
-              </span>
+              <span>{t('graph.panel.analyzing', { done: gameAnalysisDone, total: gameAnalysisTotal })}</span>
             ) : (
               <>
-                <span>No analyzed moves yet</span>
+                <span>{t('graph.panel.noAnalysis')}</span>
                 <button
                   type="button"
                   className={graphTheme.emptyActionClass}
@@ -576,7 +585,7 @@ const ScoreWinrateGraphView: React.FC<{
                     else if (store.guidedReview.phase !== 'analyzing') store.resumeGuidedReview();
                   }}
                 >
-                  {analysisShortcuts ? 'Analyze game' : 'Review game'}
+                  {analysisShortcuts ? t('graph.panel.analyzeGame') : t('graph.panel.reviewGame')}
                 </button>
               </>
             )}
@@ -595,7 +604,7 @@ const ScoreWinrateGraphView: React.FC<{
             className="absolute top-1/2 right-1 -translate-y-1/2 text-[0.5625rem] pointer-events-none"
             style={{ color: graphTheme.scoreMarkerColor }}
           >
-            Jigo
+            {t('graph.jigo')}
           </div>
           <div
             className="absolute bottom-1 right-1 text-[0.5625rem] pointer-events-none"
