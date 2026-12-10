@@ -1,12 +1,16 @@
-import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { createElement } from 'react';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { TsumegoFrameModal } from '../src/components/TsumegoFrameModal';
+import { useGameStore } from '../src/store/gameStore';
+import { parseSgf } from '../src/utils/sgf';
 import {
   TSUMEGO_FRAME_DEFAULT_MARGIN,
   TSUMEGO_FRAME_MAX_MARGIN,
   TSUMEGO_FRAME_MIN_MARGIN,
   clampTsumegoFrameMargin,
 } from '../src/utils/tsumegoFrameOptions';
-import { storeSource } from './helpers/sourceFiles';
 
 describe('clampTsumegoFrameMargin', () => {
   it('keeps a margin the frame can use', () => {
@@ -34,12 +38,48 @@ describe('clampTsumegoFrameMargin', () => {
 });
 
 describe('the bounds are held where the module says they are', () => {
-  it('is applied by the store as well as the dialog', () => {
+  // A black group in the top-left corner, walled by white: a problem to frame.
+  const problem = '(;GM[1]FF[4]SZ[19]AB[aa][ba][ca][cb][bc]AW[da][db][dc][cc][cd][bd][ad])';
+
+  const frameWith = (margin: number) => {
+    act(() => {
+      useGameStore.getState().resetGame();
+      useGameStore.getState().loadGame(parseSgf(problem));
+      useGameStore.getState().frameAsTsumego({ margin, koAllowed: false });
+    });
+    const { currentNode, regionOfInterest } = useGameStore.getState();
+    return { setup: currentNode.properties, region: regionOfInterest };
+  };
+
+  afterAll(() => {
+    act(() => {
+      useGameStore.getState().resetGame();
+    });
+  });
+
+  it('is applied by the store', () => {
     // The module's own comment calls itself shared by UI and store. It was not:
     // the dialog clamped and the store took whatever it was handed.
-    expect(readFileSync('src/components/TsumegoFrameModal.tsx', 'utf8'))
-      .toContain('clampTsumegoFrameMargin');
-    expect(storeSource())
-      .toContain('margin: clampTsumegoFrameMargin(margin),');
+    const widest = frameWith(TSUMEGO_FRAME_MAX_MARGIN);
+    expect(widest.setup?.AB?.length).toBeGreaterThan(0);
+    expect(frameWith(99)).toEqual(widest);
+    expect(frameWith(-5)).toEqual(frameWith(TSUMEGO_FRAME_MIN_MARGIN));
+    expect(frameWith(Number.NaN)).toEqual(frameWith(TSUMEGO_FRAME_DEFAULT_MARGIN));
+  });
+
+  it('is applied by the dialog, when the field is left and when it applies', () => {
+    const onApply = vi.fn();
+    render(createElement(TsumegoFrameModal, { defaultMargin: 99, defaultKoAllowed: false, onClose: () => undefined, onApply }));
+    const field = screen.getByLabelText<HTMLInputElement>('Distance of wall');
+    expect(field.value).toBe(String(TSUMEGO_FRAME_MAX_MARGIN));
+
+    fireEvent.change(field, { target: { value: '-3' } });
+    fireEvent.blur(field);
+    expect(field.value).toBe(String(TSUMEGO_FRAME_MIN_MARGIN));
+
+    fireEvent.change(field, { target: { value: '42' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Frame position' }));
+    expect(onApply).toHaveBeenCalledWith({ margin: TSUMEGO_FRAME_MAX_MARGIN, koAllowed: false });
+    cleanup();
   });
 });

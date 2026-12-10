@@ -1,7 +1,12 @@
+// @vitest-environment happy-dom
 import React, { Suspense } from 'react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import * as dialogChunks from '../src/components/layout/dialogChunks';
 import { createWarmableLazy } from '../src/utils/warmableLazy';
+
+afterEach(cleanup);
 
 const Dialog: React.FC<{ title: string }> = ({ title }) => <div data-real="true">{title}</div>;
 
@@ -50,46 +55,59 @@ describe('createWarmableLazy', () => {
     // opened before warming resolved would change element type mid-life, and
     // React unmounts and remounts on a changed type -- throwing away whatever
     // someone had typed into it.
+    let mounts = 0;
+    const Form: React.FC<{ title: string }> = ({ title }) => {
+      React.useEffect(() => {
+        mounts += 1;
+      }, []);
+      return <input aria-label={title} defaultValue="" />;
+    };
     const chunk = createWarmableLazy(
-      () => Promise.resolve({ Dialog }),
-      (module) => module.Dialog,
+      () => Promise.resolve({ Form }),
+      (module) => module.Form,
+    );
+    const view = (title: string) => (
+      <Suspense fallback={<div>Opening…</div>}>
+        <chunk.Component title={title} />
+      </Suspense>
     );
 
-    const source = (await import('node:fs')).readFileSync('src/utils/warmableLazy.ts', 'utf8');
-    expect(source).toContain('React.useState');
-    expect(source).not.toMatch(/return React\.createElement\(resolved \?\? Lazy/);
+    const { findByLabelText, getByLabelText, rerender } = render(view('Name'));
+    fireEvent.change(await findByLabelText('Name'), { target: { value: 'half-typed' } });
+    await act(async () => {
+      await chunk.warm();
+    });
+    rerender(view('Name'));
 
-    await chunk.warm();
     expect(chunk.isWarm()).toBe(true);
+    expect((getByLabelText('Name') as HTMLInputElement).value).toBe('half-typed');
+    expect(mounts).toBe(1);
   });
 });
 
 describe('the warm list of dialog chunks', () => {
+  const warmedNames = () => dialogChunks.WARMED_DIALOG_CHUNKS.map((entry) => entry.name);
+
   it('covers every dialog that was made warmable', async () => {
     // A dialog wired through createWarmableLazy but left out of the list is
     // the worst of both: it still carries the wrapper, and it still opens in
     // ~300ms because nothing ever warms it. Nothing else would notice.
-    const layout = (await import('node:fs')).readFileSync('src/components/layout/dialogChunks.ts', 'utf8');
+    const dialogs = Object.keys(dialogChunks).filter((name) => name !== 'WARMED_DIALOG_CHUNKS');
+    expect(dialogs.length).toBeGreaterThan(10);
+    expect([...warmedNames()].sort()).toEqual([...dialogs].sort());
 
-    const declared = [...layout.matchAll(/const (\w+Chunk) = createWarmableLazy\(/g)].map((m) => m[1]!);
-    expect(declared.length).toBeGreaterThan(10);
+    // And each warmer loads the dialog it is named for.
+    for (const entry of dialogChunks.WARMED_DIALOG_CHUNKS) {
+      const module = (await entry.load()) as Record<string, unknown>;
+      expect(module[entry.name], entry.name).toBeTypeOf('function');
+    }
+    // Loading every dialog transforms most of the app the first time.
+  }, 60_000);
 
-    const listStart = layout.indexOf('const WARMED_DIALOG_CHUNKS');
-    const listEnd = layout.indexOf('];', listStart);
-    expect(listStart).toBeGreaterThan(-1);
-    const list = layout.slice(listStart, listEnd);
-
-    const missing = declared.filter((name) => !list.includes(`${name}.warm`));
-    expect(missing, `not warmed: ${missing.join(', ')}`).toEqual([]);
-  });
-
-  it('warms the cheapest chunks first', async () => {
+  it('warms the cheapest chunks first', () => {
     // Idle time is not guaranteed to last. Stopping partway should leave the
     // most dialogs ready, not the most bytes fetched.
-    const layout = (await import('node:fs')).readFileSync('src/components/layout/dialogChunks.ts', 'utf8');
-    const listStart = layout.indexOf('const WARMED_DIALOG_CHUNKS');
-    const list = layout.slice(listStart, layout.indexOf('];', listStart));
-    const order = [...list.matchAll(/name: '(\w+)'/g)].map((m) => m[1]!);
+    const order = warmedNames();
 
     // The two ends of the range are what matter; the middle is judgement.
     expect(order[0]).toBe('TsumegoFrameModal');

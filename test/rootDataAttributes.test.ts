@@ -46,7 +46,7 @@ const selectors = [
     ).values(),
 ];
 
-describe('root data attributes the stylesheet reads', () => {
+describe('code rule: every root data attribute the stylesheet reads is set somewhere in src', () => {
     it('finds some to check', () => {
         expect(selectors.length).toBeGreaterThan(0);
     });

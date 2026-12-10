@@ -3250,6 +3250,187 @@ export const en = {
   'notes.panel.emptyTitle': 'Add a note',
   'notes.panel.emptySelect': 'Select this area to start writing',
   'notes.panel.emptySelectOrPress': 'Select this area or press {shortcut}',
+
+  // Store notifications: what the game store says when it acts (store/slices,
+  // utils/guessPosition, utils/sgf), worded in the language chosen when the
+  // message is raised. {move} and {point} are board points or move labels,
+  // {label} a pinned line's stored name, {rules} and {allowed} rule set names,
+  // which stay English, and {reason} an engine's or a parser's own message.
+  // Insert and edit mode, setup stones and markup (slices/editSlice).
+  'store.insert.noContinuation': 'Insert mode: no continuation to insert into.',
+  // {count} is the inserted moves. The Single pair is for a continuation of
+  // one move, so English can say "1 of 1 continuation move".
+  'store.insert.endedParity.one':
+    'Insert mode ended: {count} inserted move puts the rest of the game on the other color, so {missing} of {total} continuation moves could not follow. Insert in pairs to carry the continuation with you.',
+  'store.insert.endedParity.other':
+    'Insert mode ended: {count} inserted moves put the rest of the game on the other color, so {missing} of {total} continuation moves could not follow. Insert in pairs to carry the continuation with you.',
+  'store.insert.endedParitySingle.one':
+    'Insert mode ended: {count} inserted move puts the rest of the game on the other color, so {missing} of {total} continuation move could not follow. Insert in pairs to carry the continuation with you.',
+  'store.insert.endedParitySingle.other':
+    'Insert mode ended: {count} inserted moves put the rest of the game on the other color, so {missing} of {total} continuation move could not follow. Insert in pairs to carry the continuation with you.',
+  'store.insert.endedMissing.one': 'Insert mode ended: {missing} of {count} continuation move could not be replayed after the insert.',
+  'store.insert.endedMissing.other': 'Insert mode ended: {missing} of {count} continuation moves could not be replayed after the insert.',
+  'store.insert.endedCopied.one': 'Insert mode ended: copied {count} move.',
+  'store.insert.endedCopied.other': 'Insert mode ended: copied {count} moves.',
+  'store.edit.on': 'Edit mode: setup stones, labels, and markers are active.',
+  'store.edit.clearedMarkup': 'Cleared markers, labels, arrows and lines on this node.',
+  'store.edit.clearedDrawings': 'Cleared drawings on this node.',
+  // {marker} is the marker's SGF code, as the edit toolbar shows it: TR, SQ, CR or MA.
+  'store.edit.markerRemoved': 'Removed {marker} marker.',
+  'store.edit.markerAdded': 'Added {marker} marker.',
+  'store.edit.labelAdded': 'Added label {label}.',
+  'store.edit.markupRemoved': 'Removed marker or label.',
+  'store.edit.setupBlack': 'Edited black setup stone.',
+  'store.edit.setupWhite': 'Edited white setup stone.',
+  'store.edit.setupEmpty': 'Edited setup stone.',
+  'store.edit.setupRemoved': 'Removed setup stone.',
+  'store.edit.setupCleared.one': 'Cleared {count} setup stone.',
+  'store.edit.setupCleared.other': 'Cleared {count} setup stones.',
+  // Follows a setup edit that changed the stones under later moves.
+  'store.edit.pruned.one': '{count} descendant node was pruned.',
+  'store.edit.pruned.other': '{count} descendant nodes were pruned.',
+  'store.edit.crossRemoved': 'Removed cross marker.',
+  'store.edit.crossAdded': 'Added cross marker.',
+  'store.edit.undid': 'Undid edit.',
+  'store.edit.redid': 'Redid edit.',
+  'store.tsumego.noProblem': 'Place a life-and-death problem on the board first.',
+  'store.tsumego.noRoom': 'This position leaves no room for a frame.',
+  'store.tsumego.framed.one':
+    'Framed as a tsumego with {count} stone. The rest of the board is settled, so only this problem decides the game.',
+  'store.tsumego.framed.other':
+    'Framed as a tsumego with {count} stones. The rest of the board is settled, so only this problem decides the game.',
+  // Branches, variations and pins (slices/editSlice, slices/playSlice).
+  'store.branch.noOthers': 'No other branches on the current line.',
+  'store.branch.pruned.one': 'Kept current line and deleted {count} other branch node.',
+  'store.branch.pruned.other': 'Kept current line and deleted {count} other branch nodes.',
+  'store.branch.selectToCopy': 'Select a move branch to copy.',
+  'store.branch.copied.one': 'Copied branch ({count} node).',
+  'store.branch.copied.other': 'Copied branch ({count} nodes).',
+  'store.branch.nothingToPaste': 'No copied branch to paste.',
+  'store.branch.cannotPaste': 'Cannot paste branch at this position.',
+  'store.branch.pasted.one': 'Pasted branch ({count} node).',
+  'store.branch.pasted.other': 'Pasted branch ({count} nodes).',
+  // {count} is how many of the copied moves are not legal where they were pasted.
+  'store.branch.pastedPart.one': 'Pasted {nodes} of {copied} nodes — {count} move is not legal here.',
+  'store.branch.pastedPart.other': 'Pasted {nodes} of {copied} nodes — {count} moves are not legal here.',
+  'store.branch.numberUnavailable': 'Branch number unavailable.',
+  'store.branch.alreadyMain': 'Current line is already the main branch.',
+  'store.branch.nothingToCollapse': 'No branch to collapse here.',
+  'store.branch.collapsed.one': 'Collapsed {count} move into one branch.',
+  'store.branch.collapsed.other': 'Collapsed {count} moves into one branch.',
+  'store.branch.expanded.one': 'Expanded {count} move.',
+  'store.branch.expanded.other': 'Expanded {count} moves.',
+  'store.branch.noneCollapsed': 'No collapsed branches.',
+  'store.branch.expandedAll': 'Expanded all branches.',
+  'store.variation.nothingToAdd': 'Nothing to add from this variation.',
+  'store.variation.notPlayable': 'That variation is not playable from here.',
+  'store.variation.inTree.one': 'That variation is already in the tree ({count} move).',
+  'store.variation.inTree.other': 'That variation is already in the tree ({count} moves).',
+  'store.variation.added.one': 'Added {count} move from this variation to the tree.',
+  'store.variation.added.other': 'Added {count} moves from this variation to the tree.',
+  'store.variation.selectToReorder': 'Select a variation to reorder.',
+  'store.variation.atEdge': 'Variation is already at that edge.',
+  'store.variation.movedEarlier': 'Moved variation earlier.',
+  'store.variation.movedLater': 'Moved variation later.',
+  'store.pin.needsMove': 'Play or navigate to a move before pinning a line.',
+  'store.pin.already': 'This line is already pinned.',
+  // {label} is the pin's stored name, such as "Move 12 B Q16".
+  'store.pin.pinned': 'Pinned {label}.',
+  'store.pin.missing': 'That pinned line no longer exists in this game.',
+  // Playing (slices/playSlice, slices/shared/aiMoveWork). "Score"
+  // is the button that counts the position (palette.cmd.scorePosition).
+  'store.play.gameOver': 'Both players passed, so the game is over. Choose Score to count the territory.',
+  'store.play.superkoSituational':
+    'Situational superko: that move repeats an earlier position with the same player to move.',
+  'store.play.superkoPositional': 'Positional superko: that move repeats an earlier position.',
+  'store.play.aiToMove': 'The AI is to move. Wait for its reply, or turn the AI opponent off.',
+  // Analysis (slices/analysisSlice). The extra analysis modes are KaTrain's;
+  // {count} is visits, and maxChildren is the engine setting's own name.
+  'store.analysis.continuousOn': 'Continuous analysis on',
+  'store.analysis.continuousOff': 'Continuous analysis off',
+  'store.analysis.tenukiNeedsAnalysis': 'Analyze the position first, then ask what playing elsewhere costs.',
+  'store.analysis.cacheCleared.one': 'Cleared {count} cached analysis.',
+  'store.analysis.cacheCleared.other': 'Cleared {count} cached analyses.',
+  'store.analysis.cacheEmpty': 'No cached analysis to clear.',
+  'store.extra.deeper.one': 'Extra analysis: {count} visit.',
+  'store.extra.deeper.other': 'Extra analysis: {count} visits.',
+  'store.extra.equalizeWait': 'Equalize: wait for analysis first.',
+  'store.extra.equalize.one': 'Equalize: {count} visit.',
+  'store.extra.equalize.other': 'Equalize: {count} visits.',
+  'store.extra.sweep.one': 'Sweep: {count} visit, maxChildren {maxChildren}.',
+  'store.extra.sweep.other': 'Sweep: {count} visits, maxChildren {maxChildren}.',
+  'store.extra.withoutTopNeedsAnalysis': 'Analyze the position first, then ask what else there is.',
+  'store.extra.withoutTop.one': 'Analyzing without {move}: {count} visit.',
+  'store.extra.withoutTop.other': 'Analyzing without {move}: {count} visits.',
+  'store.extra.alternative.one': 'Alternative: {count} visit, noise {noise}.',
+  'store.extra.alternative.other': 'Alternative: {count} visits, noise {noise}.',
+  // Teach mode took a move back; {points} has one decimal.
+  'store.analysis.teachUndo': 'Teaching undo: {move} ({points} points lost).',
+  'store.analysis.error': 'Analysis error: {reason}',
+  // Reviewing a whole game (slices/gameAnalysisSlice). {label} is one of the
+  // kinds below, {count} the positions searched and {reason} the last failure.
+  'store.gameAnalysis.kind.quick': 'Quick game analysis',
+  'store.gameAnalysis.kind.fast': 'Fast game review',
+  'store.gameAnalysis.kind.review': 'Game review',
+  'store.gameAnalysis.kind.full': 'Full game analysis',
+  'store.gameAnalysis.failedAll.one': '{label} failed for all {count} position: {reason}',
+  'store.gameAnalysis.failedAll.other': '{label} failed for all {count} positions: {reason}',
+  'store.gameAnalysis.skipped.one': '{label} skipped {failed} of {count} position: {reason}',
+  'store.gameAnalysis.skipped.other': '{label} skipped {failed} of {count} positions: {reason}',
+  'store.gameAnalysis.positionChanged': 'The position kept changing during analysis.',
+  'store.gameAnalysis.interrupted': 'Interrupted repeatedly by other analysis.',
+  'store.gameAnalysis.unknownError': 'Unknown analysis error',
+  // Self-play to the end and Set up position (slices/aiSlice). {lead} is a
+  // score such as B+3.5, or store.setupPosition.even.
+  'store.selfplay.folded.one': 'Played out {count} move and folded it into a collapsed branch.',
+  'store.selfplay.folded.other': 'Played out {count} moves and folded them into a collapsed branch.',
+  'store.selfplay.moveLimit': 'Selfplay stopped (move limit).',
+  'store.setupPosition.done': 'Set up a position at move {move} ({lead}).',
+  'store.setupPosition.doneAbout': 'Set up a position at move {move} (about {lead}).',
+  'store.setupPosition.even': 'even',
+  'store.setupPosition.donePass': 'Set up a position at move {move} (the engine wanted to pass).',
+  'store.setupPosition.stuck': 'Could not continue generating this position.',
+  'store.setupPosition.engineStopped': 'The engine stopped while generating the position.',
+  'store.setupPosition.stopped': 'Stopped generating at move {move}.',
+  // The rank ladder's note after a result, shown as toast.resultWithNote's
+  // {note}. {rank} is a rank such as 5 kyu, from level.kyu or level.dan.
+  'store.ladder.up': 'The human-style bot moves up to {rank} for your next game.',
+  'store.ladder.down': 'The human-style bot moves down to {rank} for your next game.',
+  // Study: the mistake drill, guess checks, practice cards and the guided review
+  // (slices/studySlice, utils/guessPosition). {points} has at most one decimal.
+  'store.drill.needsReview':
+    'Run a fast or full review first — a drill grades answers against the engine’s candidate moves, which the quick pass does not compute.',
+  'store.drill.noMistakes': 'No move on this line gave up {points} points or more.',
+  'store.drill.offLine': 'That position is on a different branch. Switch back to the reviewed line to continue the drill.',
+  'store.review.offLine': 'That position is on a different branch. Switch back to the reviewed line to continue the review.',
+  'store.guess.suicide': 'That move would capture your own stones — pick a legal move.',
+  'store.guess.ko': 'That retakes the ko immediately — pick a legal move.',
+  'store.guess.superko': 'That repeats an earlier position — pick a legal move.',
+  'store.guess.occupied': 'Pick an empty point.',
+  'store.guess.noScore': 'The engine returned no score for that move.',
+  'store.guess.failed': 'Could not evaluate that move: {reason}',
+  'store.practice.needsAnalysis':
+    'Analyze this position first — a practice card is graded against the engine’s candidate moves.',
+  'store.practice.exists': 'This position is already in your practice cards.',
+  'store.practice.saved': 'Position saved to Practice.',
+  // Changing the handicap (slices/librarySlice). {stones} is the handicap.
+  'store.handicap.set': 'Handicap set to {stones}.',
+  'store.handicap.removed': 'Handicap removed.',
+  'store.handicap.pruned.one': '{count} node no longer fit the stones and was removed.',
+  'store.handicap.pruned.other': '{count} nodes no longer fit the stones and were removed.',
+  // Opening an SGF that is cut off or holds an illegal move (slices/librarySlice):
+  // the cause, then what was not loaded. {move} is store.sgf.move.black or .white.
+  'store.sgf.truncated': 'This file is cut off before the end of the game. The part that could be read was opened.',
+  'store.sgf.move.black': 'Move {number} (Black {point})',
+  'store.sgf.move.white': 'Move {number} (White {point})',
+  'store.sgf.occupied': '{move} plays on a point that already holds a stone.',
+  'store.sgf.ko': '{move} repeats the position before it, which the ko rule forbids.',
+  'store.sgf.suicideSingle': '{move} is a single-stone suicide, which no ruleset allows.',
+  'store.sgf.suicideMulti': '{move} is a multi-stone suicide, which {rules} rules forbid. {allowed} rules allow it.',
+  'store.sgf.notLoaded': 'It was not loaded.',
+  'store.sgf.notLoadedAfter.one': 'It and the move after it were not loaded.',
+  'store.sgf.notLoadedAfter.other': 'It and the {count} moves after it were not loaded.',
+  'store.sgf.notLoadedLines': '{moves} moves across {lines} lines were not loaded.',
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -27,7 +27,7 @@ const searchInputs = (): { path: string; tag: string }[] =>
       .map((tag) => ({ path, tag }));
   });
 
-describe('search field typing behaviour', () => {
+describe('code rule: every search input in src/components turns off phone autocorrection', () => {
   it('finds the app\'s search inputs', () => {
     // A guard on the guard: if the tag shape drifts and the match set empties,
     // every assertion below would pass by matching nothing.

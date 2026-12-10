@@ -22,7 +22,7 @@ for (const file of sourceFiles('src')) {
 }
 
 describe('ui theme tokens', () => {
-  it('never names a token the themes do not define', () => {
+  it('code rule: no file in src names a --ui- token the themes do not define', () => {
     // `var(--typo, #fallback)` is valid CSS: the fallback renders and nothing
     // reports a problem, so the colour silently stops following the theme.
     // That is how two dialogs kept a fixed amber through all four themes, at
@@ -35,7 +35,7 @@ describe('ui theme tokens', () => {
     expect(undefinedTokens).toEqual([]);
   });
 
-  it('checks something — both sides of the comparison are populated', () => {
+  it('code rule: checks something — both sides are populated, and every theme carries the palette', () => {
     expect(defined.size).toBeGreaterThan(20);
     expect(referenced.size).toBeGreaterThan(20);
     // Every theme has to carry the whole palette, or switching theme leaves

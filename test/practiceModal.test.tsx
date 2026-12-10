@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs';
+// @vitest-environment happy-dom
+import { act, cleanup } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PracticeSessionView, type PracticeSessionViewProps } from '../src/components/PracticeModal';
 import { replayPracticePosition } from '../src/utils/practiceCards';
 import { addLocalDays } from '../src/utils/practiceScheduler';
@@ -11,6 +12,17 @@ import {
 } from '../src/utils/practiceSession';
 import { practiceCard, PRACTICE_NOW } from './helpers/practiceCardFixture';
 import { openDialog, selectAnyDialogOpen, useDialogStore } from '../src/store/dialogStore';
+import { PracticeModal, WARMED_DIALOG_CHUNKS } from '../src/components/layout/dialogChunks';
+import { createFakeIdb } from './helpers/fakeIndexedDb';
+import { preloadLayout, renderLayout } from './helpers/renderLayout';
+
+beforeAll(preloadLayout, 60_000);
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  useDialogStore.setState({ stack: [] });
+});
 
 const card = practiceCard('a');
 const other = practiceCard('b', { positionKey: 'key-b' });
@@ -127,17 +139,20 @@ describe('the practice dialog', () => {
     expect(render({ confirmingDelete: true })).toContain('aria-label="Confirm: delete this card"');
   });
 
-  it('is lazy-loaded and warmed like the other dialogs, and blocks the gamepad', () => {
-    const chunks = readFileSync('src/components/layout/dialogChunks.ts', 'utf8');
-    const host = readFileSync('src/components/layout/DialogHost.tsx', 'utf8');
+  it('is warmed with the other dialogs, so it opens without suspending', async () => {
+    const warmer = WARMED_DIALOG_CHUNKS.find((entry) => entry.name === 'PracticeModal');
+    expect(warmer).toBeDefined();
+    await warmer!.load();
+    // No Suspense boundary: a dialog that still had to load would throw here.
+    expect(renderToStaticMarkup(<PracticeModal onClose={noop} />)).toContain('data-practice-modal="true"');
+  });
 
-    expect(chunks).toContain("createWarmableLazy(() => import('../PracticeModal'), (module) => module.PracticeModal)");
-    expect(chunks).toContain("{ name: 'PracticeModal', load: practiceModalChunk.warm }");
-    // Drawn from the dialog stack, which the gamepad guard reads as a whole.
-    expect(host).toContain("case 'practice':");
-    useDialogStore.setState({ stack: [] });
-    openDialog('practice');
+  it('opens from the dialog stack, which the gamepad guard reads as a whole', async () => {
+    vi.stubGlobal('indexedDB', createFakeIdb().factory);
+    const app = await renderLayout();
+    act(() => openDialog('practice'));
     expect(selectAnyDialogOpen(useDialogStore.getState())).toBe(true);
-    useDialogStore.setState({ stack: [] });
+    const dialog = await app.findByRole('dialog', { name: 'Practice' });
+    expect(dialog.dataset.practiceModal).toBe('true');
   });
 });

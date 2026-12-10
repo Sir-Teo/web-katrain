@@ -1,21 +1,43 @@
-import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PasteSgfModal } from '../src/components/PasteSgfModal';
+import { openDialog } from '../src/store/dialogStore';
 import { getDirectGameImportText, getPasteSgfInputInfo } from '../src/utils/pasteSgfInput';
+import { computed, installAppStylesheets } from './helpers/installedStylesheets';
+import { pasteText, preloadLayout, renderLayout, settle } from './helpers/renderLayout';
+
+beforeAll(preloadLayout, 60_000);
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+/** Not SGF and not a link: the loader throws "missing node sequence". */
+const BROKEN_SGF = '(abc)';
 
 describe('PasteSgfModal', () => {
-  it('keeps modal-owned failures local instead of announcing a duplicate toast', () => {
-    const layoutSource = readFileSync('src/components/Layout.tsx', 'utf8');
+  it('keeps a failed load from the dialog to its own status, with no toast on top', async () => {
+    const app = await renderLayout();
+    act(() => openDialog('pasteSgf'));
+    const dialog = await app.findByRole('dialog', { name: 'Paste SGF / OGS' });
+    fireEvent.change(within(dialog).getByLabelText('SGF text or OGS game URL'), { target: { value: BROKEN_SGF } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Open pasted SGF or OGS URL' }));
 
-    // DialogHost passes this loader to the dialog as is (dialogHost.test.tsx).
-    expect(layoutSource).toContain('submitPastedSgf: (text) => handleOpenSgfFromText(text, { notifyFailure: false }),');
-    // The guard is what matters, not the line it is written on: the dialog
-    // shows its own status inline, so a toast on top of it says the same thing
-    // twice. Anchored on the guard and the call it wraps.
-    const guard = layoutSource.indexOf('if (options.notifyFailure !== false)');
-    expect(guard, 'the notifyFailure guard is gone').toBeGreaterThan(-1);
-    expect(layoutSource.slice(guard, guard + 220)).toMatch(/toast(Open)?\(/);
+    const status = await within(dialog).findByRole('alert');
+    expect(status.textContent).toBe(getPasteSgfInputInfo(BROKEN_SGF).errorStatus);
+    await settle();
+    expect(app.toasts()).toEqual([]);
+  });
+
+  it('still reports the same failure with a toast when the text is pasted onto the page', async () => {
+    const app = await renderLayout();
+    act(() => pasteText(BROKEN_SGF));
+    await waitFor(() => expect(app.toasts()).toHaveLength(1));
+    expect(app.toasts()[0]).toMatchObject({ type: 'error' });
+    expect(app.toasts()[0]!.message).toContain('Could not load that SGF or OGS link.');
   });
 
   it('explains supported SGF and OGS inputs in the empty state', () => {
@@ -37,29 +59,49 @@ describe('PasteSgfModal', () => {
     expect(html).toContain('Use a board screenshot or camera photo');
   });
 
-  it('keeps format guidance visible beside the editor in short landscape', () => {
-    const html = renderToStaticMarkup(
-      <PasteSgfModal
-        onClose={() => undefined}
-        onSubmit={async () => 'loaded'}
-        onOpenPhotoBoard={() => undefined}
-      />,
-    );
-    const css = readFileSync('src/index.css', 'utf8');
-
-    expect(html).toContain('paste-sgf-modal-header');
-    expect(html).toContain('paste-sgf-modal-body');
-    expect(html).toContain('paste-sgf-modal-textarea');
-    expect(html).toContain('paste-sgf-modal-footer');
-    expect(css).toMatch(/@media \(max-height: 520px\) and \(orientation: landscape\)[\s\S]*\.paste-sgf-modal-body \{[^}]*gap: 8px;[^}]*padding: 12px !important;/);
-    expect(css).toMatch(/\.paste-sgf-modal-textarea \{[^}]*min-height: 112px !important;/);
+  it('tightens the dialog in short landscape so the format guidance stays beside the editor', () => {
+    const removeStyles = installAppStylesheets({ viewport: { width: 568, height: 320 } });
+    try {
+      const { baseElement } = render(
+        <PasteSgfModal onClose={() => undefined} onSubmit={async () => 'loaded'} onOpenPhotoBoard={() => undefined} />,
+      );
+      const body = baseElement.querySelector('.paste-sgf-modal-body')!;
+      const textarea = baseElement.querySelector('.paste-sgf-modal-textarea')!;
+      expect(body.contains(baseElement.querySelector('#paste-sgf-helper'))).toBe(true);
+      expect(computed(body, 'gap')).toBe('8px');
+      expect(computed(body, 'padding-top')).toBe('12px');
+      expect(computed(textarea, 'min-height')).toBe('112px');
+    } finally {
+      removeStyles();
+    }
   });
 
-  it('scrolls validation feedback into view in compact dialogs', () => {
-    const source = readFileSync('src/components/PasteSgfModal.tsx', 'utf8');
+  it('leaves the dialog at its normal spacing on a tall screen', () => {
+    const removeStyles = installAppStylesheets({ viewport: { width: 1280, height: 800 } });
+    try {
+      const { baseElement } = render(
+        <PasteSgfModal onClose={() => undefined} onSubmit={async () => 'loaded'} />,
+      );
+      expect(computed(baseElement.querySelector('.paste-sgf-modal-textarea')!, 'min-height')).not.toBe('112px');
+    } finally {
+      removeStyles();
+    }
+  });
 
-    expect(source).toContain('ref={statusRef}');
-    expect(source).toContain("statusRef.current?.scrollIntoView({ block: 'nearest' })");
+  it('scrolls validation feedback into view in compact dialogs', async () => {
+    const scrolled: { element: Element; options: unknown }[] = [];
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element, options?: unknown) {
+      scrolled.push({ element: this, options });
+    });
+    const { getByLabelText, getByRole, findByRole } = render(
+      <PasteSgfModal onClose={() => undefined} onSubmit={async () => 'failed'} />,
+    );
+    fireEvent.change(getByLabelText('SGF text or OGS game URL'), { target: { value: BROKEN_SGF } });
+    fireEvent.click(getByRole('button', { name: 'Open pasted SGF or OGS URL' }));
+
+    const status = await findByRole('alert');
+    await waitFor(() => expect(scrolled.some((call) => call.element === status)).toBe(true));
+    expect(scrolled.find((call) => call.element === status)!.options).toEqual({ block: 'nearest' });
   });
 
   it('detects OGS game links and shows the exact game being downloaded', () => {

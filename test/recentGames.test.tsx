@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+// @vitest-environment happy-dom
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeIdb, mapStorage } from './helpers/fakeIndexedDb';
 
@@ -161,11 +162,69 @@ describe('the game put back at launch', () => {
     expect(await (await openTab(session)).pickRecentGameToRestore()).toBeNull();
   });
 
-  it('is not tried while a recovery copy is being offered, or after something else opened', () => {
-    const layout = readFileSync('src/components/Layout.tsx', 'utf8');
-    const effect = layout.slice(layout.indexOf('const recentRestoreCheckedRef'), layout.indexOf('const discardAutoSaveRecovery'));
-    expect(effect).toContain('if (autoSaveRecoveryOpen) return;');
-    expect(effect).toContain('currentRoot !== startRoot || currentRoot.children.length > 0');
-    expect(effect).toContain('markCurrentGameCleanAndClearAutoSave();');
+  // The app at launch, on the real storages of a fresh page; the Library and
+  // Recent live in the fake IndexedDB.
+  const launchApp = async (beforeLaunch: (modules: { recent: Tab; autoSave: typeof import('../src/utils/autoSave') }) => Promise<unknown> | void, afterRender?: (store: typeof import('../src/store/gameStore')['useGameStore']) => void) => {
+    vi.unstubAllGlobals();
+    vi.stubGlobal('indexedDB', idb.factory);
+    localStorage.clear();
+    sessionStorage.clear();
+    vi.resetModules();
+    const recent = await import('../src/utils/recentGames');
+    const autoSave = await import('../src/utils/autoSave');
+    await beforeLaunch({ recent, autoSave });
+    const { Layout } = await import('../src/components/Layout');
+    const { useGameStore } = await import('../src/store/gameStore');
+    act(() => {
+      render(<Layout />);
+      afterRender?.(useGameStore);
+    });
+    for (let i = 0; i < 10; i += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    }
+    return useGameStore;
+  };
+  const movesOnBoard = (store: Awaited<ReturnType<typeof launchApp>>) => {
+    const moves: string[] = [];
+    for (let node = store.getState().rootNode.children[0]; node; node = node.children[0]) {
+      moves.push(`${node.move!.player}:${node.move!.x},${node.move!.y}`);
+    }
+    return moves;
+  };
+
+  describe('in the app', () => {
+    afterEach(cleanup);
+
+    it('is put on the board, clean, when nothing else is there', async () => {
+      const store = await launchApp(({ recent }) => record(recent, 'mine', game(';B[pd]'), 100));
+      await waitFor(() => expect(movesOnBoard(store)).toEqual(['black:15,3']));
+      // Put back as it was recorded, so there is nothing unsaved in it.
+      await waitFor(() => expect(document.title).toMatch(/^Black vs White/));
+    }, 30_000);
+
+    it('is not tried while a recovery copy is being offered', async () => {
+      const store = await launchApp(async ({ recent, autoSave }) => {
+        await record(recent, 'mine', game(';B[pd]'), 100);
+        autoSave.writeAutoSavedGame(game(';B[dd];W[pp]'));
+      });
+      await screen.findByRole('dialog', { name: 'Restore Auto-Saved Game' });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(movesOnBoard(store)).toEqual([]);
+    }, 30_000);
+
+    it('is not tried after something else was played meanwhile', async () => {
+      const store = await launchApp(
+        ({ recent }) => record(recent, 'mine', game(';B[pd]'), 100),
+        (useGameStore) => useGameStore.getState().playMove(3, 3),
+      );
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(movesOnBoard(store)).toEqual(['black:3,3']);
+    }, 30_000);
   });
 });
