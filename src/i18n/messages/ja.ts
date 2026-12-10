@@ -2599,7 +2599,7 @@ const ja: Catalog = {
   'bottomBar.variation': '変化',
   'bottomBar.currentBranch': '現在の分岐',
   'bottomBar.undoLastMove': '一手戻す',
-  'bottomBar.requestAiMove': 'AI に打たせる',
+  'bottomBar.requestAiMove': 'AI が打つ',
   'bottomBar.playOnTitle': 'ここからエンジンと打ち継ぐ',
   'bottomBar.stopEngine': 'エンジンを止める',
   'bottomBar.playFromHere': 'ここから打つ',
