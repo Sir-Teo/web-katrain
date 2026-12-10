@@ -1853,8 +1853,8 @@ export const en = {
   'toast.noRedo': 'No edit to redo.',
   'toast.noUndo': 'No edit to undo.',
   'toast.finishInsertingBeforeCollapse': 'Finish inserting before collapsing branches.',
-  'toast.liveDepth.one': 'Live analysis depth: {count} visit',
-  'toast.liveDepth.other': 'Live analysis depth: {count} visits',
+  'toast.liveDepth.one': 'Live analysis depth: {count} visit.',
+  'toast.liveDepth.other': 'Live analysis depth: {count} visits.',
   // Board from photo.
   'toast.photoOpened': 'Opened photo board from image.',
   'toast.photoOpenedShared': 'Opened photo board from shared image.',
@@ -3256,8 +3256,8 @@ export const en = {
   'store.play.aiToMove': 'The AI is to move. Wait for its reply, or turn the AI opponent off.',
   // Analysis (slices/analysisSlice). The extra analysis modes are KaTrain's;
   // {count} is visits, and maxChildren is the engine setting's own name.
-  'store.analysis.continuousOn': 'Continuous analysis on',
-  'store.analysis.continuousOff': 'Continuous analysis off',
+  'store.analysis.continuousOn': 'Continuous analysis on.',
+  'store.analysis.continuousOff': 'Continuous analysis off.',
   'store.analysis.tenukiNeedsAnalysis': 'Analyze the position first, then ask what playing elsewhere costs.',
   'store.analysis.cacheCleared.one': 'Cleared {count} cached analysis.',
   'store.analysis.cacheCleared.other': 'Cleared {count} cached analyses.',

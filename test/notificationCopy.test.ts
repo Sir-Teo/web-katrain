@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { en } from '../src/i18n/messages/en';
 
 const collectSourceFiles = (dir: string): string[] => {
   const files: string[] = [];
@@ -50,7 +51,24 @@ const MESSAGE_OPENERS = [/toast(?:Open)?\(\s*(['`])/g, /message:\s*(['`])/g];
 
 type Message = { where: string; text: string };
 
-const messages = (): Message[] =>
+/**
+ * The notifications that moved into the English catalog: the toasts
+ * (`toast.*`, `<surface>.toast.*`) and the store's messages (`store.*`).
+ * A `{value}` slot is read as the `${value}` it replaced, so the rules below
+ * see the same message either way.
+ */
+const NOTIFICATION_KEY = /^(?:toast|store)\.|\.toast\./;
+// Not messages but the words that go into one or around it: a toast's kind,
+// its buttons, the names and labels a message quotes, and a reason it carries.
+const FRAGMENT_KEY =
+  /\.(?:kind|name|collection|dropOverlay|move)\.|^toast\.(?:copy|copied|copyFailedLabel|copiedShort|copyFailedShort|dismiss|undo)$|^store\.(?:gameAnalysis\.unknownError|setupPosition\.even)$/;
+
+const catalogMessages = (): Message[] =>
+  Object.entries(en)
+    .filter(([key]) => NOTIFICATION_KEY.test(key) && !FRAGMENT_KEY.test(key))
+    .map(([key, text]) => ({ where: `src/i18n/messages/en.ts ${key}`, text: text.replace(/\{(\w+)\}/g, '${$1}') }));
+
+const inlineMessages = (): Message[] =>
   collectSourceFiles('src').flatMap((path) => {
     const source = readFileSync(path, 'utf8');
     return MESSAGE_OPENERS.flatMap((pattern) =>
@@ -66,6 +84,8 @@ const messages = (): Message[] =>
     );
   });
 
+const messages = (): Message[] => [...inlineMessages(), ...catalogMessages()];
+
 /**
  * A message ending in an interpolation carries whatever punctuation the value
  * brings -- "Analysis error: ${msg}" would read "...timed out.." if this file
@@ -76,9 +96,10 @@ const endsInValue = (text: string): boolean => /\$\{[^{}]*\}$/.test(text.trim())
 
 describe('notification copy', () => {
   it('finds the messages it is checking', () => {
-    // Most of the rest are catalog keys now (src/i18n/messages/en.ts), the
-    // store's among them (store.*).
-    expect(messages().length).toBeGreaterThanOrEqual(5);
+    // Most are catalog keys now (src/i18n/messages/en.ts), the store's among
+    // them (store.*); a few are still written where they are raised.
+    expect(inlineMessages().length).toBeGreaterThanOrEqual(1);
+    expect(catalogMessages().length).toBeGreaterThanOrEqual(150);
   });
 
   it('ends every message it can see the end of', () => {
@@ -90,7 +111,7 @@ describe('notification copy', () => {
     const offenders = messages()
       .filter(({ text }) => text.trim())
       .filter(({ text }) => !endsInValue(text))
-      .filter(({ text }) => !/[.!?]$/.test(text.trim()))
+      .filter(({ text }) => !/[.!?…]$/.test(text.trim()))
       .map(({ where, text }) => `${where} "${text.slice(0, 60)}"`);
 
     expect(offenders).toEqual([]);
