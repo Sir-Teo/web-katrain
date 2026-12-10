@@ -1,8 +1,16 @@
+// @vitest-environment happy-dom
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { cleanup } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { useGameStore } from '../src/store/gameStore';
 import { BOARD_THEME_OPTIONS, getBoardTheme, resolveBoardThemeAsset, type ThemeStoneConfig } from '../src/utils/boardThemes';
+import { appStylesheet, DESKTOP } from './helpers/appStylesheet';
+import { recordCanvas, renderBoard, stubLayout } from './helpers/renderBoard';
+
+// Built once, outside any test's time limit: it runs Tailwind over src/.
+const sheet = await appStylesheet();
 
 const publicDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
@@ -80,11 +88,36 @@ describe('board coordinate legibility', () => {
     }
   });
 
-  it('does not dim the coordinate colour a second time in the board markup', () => {
-    const source = fs.readFileSync(
-      path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'components', 'GoBoard.tsx'),
-      'utf8'
-    );
-    expect(source).not.toContain('font-bold tracking-tight opacity-80');
+  it('draws the coordinates in the theme colour, not dimmed a second time', () => {
+    const settingsBefore = { ...useGameStore.getState().settings };
+    stubLayout();
+    recordCanvas();
+    try {
+      useGameStore.getState().startNewGame({ komi: 6.5, rules: 'japanese', boardSize: 9, handicap: 0 });
+      for (const option of BOARD_THEME_OPTIONS) {
+        const theme = getBoardTheme(option.value);
+        useGameStore.getState().updateSettings({ boardTheme: option.value, showCoordinates: true });
+        const board = renderBoard();
+        // A..J without I along the bottom, 1..9 up the side.
+        const labels = [...board.surface.querySelectorAll<HTMLElement>('div')].filter((element) =>
+          element.children.length === 0 && /^(?:[A-HJ]|[1-9])$/.test(element.textContent ?? ''));
+        expect(labels, option.value).toHaveLength(18);
+        for (const label of labels) {
+          const where = `${option.value} ${label.textContent}`;
+          expect(label.style.color, where).toBe(theme.coordColor ?? '#404040');
+          // Nothing between the label and the board fades it: no opacity
+          // from the stylesheet or the element's own style.
+          for (let element: HTMLElement | null = label; element && element !== board.surface.parentElement; element = element.parentElement) {
+            expect(element.style.opacity || '1', where).toBe('1');
+            expect(sheet.value(element, 'opacity', DESKTOP) ?? '1', where).toMatch(/^(1|100%)$/);
+          }
+        }
+        cleanup();
+      }
+    } finally {
+      cleanup();
+      vi.restoreAllMocks();
+      useGameStore.getState().updateSettings(settingsBefore);
+    }
   });
 });
