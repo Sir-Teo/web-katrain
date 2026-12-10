@@ -3379,6 +3379,20 @@ const zh: Catalog = {
   'punish.best': '完全正确 — {best} 是引擎认为最好的惩罚。',
   'punish.close': '{guess} 也可以（比最佳 −{lost}）。引擎的选择：{best}。',
   'punish.miss': '差一点 — 引擎会用 {best} 惩罚。',
+  'focusBar.label': '专注模式控制',
+  'focusBar.first': '第一手',
+  'focusBar.last': '最后一手',
+  'focusBar.exit': '退出',
+  'focusBar.exitFocus': '退出专注',
+  'announce.move': '第 {number} 手，共 {total} 手，{player} {move}',
+  'announce.start': '对局开始，共 {count} 手',
+  'announce.empty': '空棋盘',
+  'announce.evaluation': '{position}。黑胜率 {winRate}',
+  'announce.evaluationScore': '{position}。黑胜率 {winRate}，{score}',
+  'position.played': '{player}下在 {point}',
+  'position.toPlayRoot': '开局，轮到{player}',
+  'position.toPlayAt': '{point}，轮到{player}',
+  'position.root': '开局',
 };
 
 export default zh;

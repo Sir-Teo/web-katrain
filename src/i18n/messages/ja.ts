@@ -3389,6 +3389,20 @@ const ja: Catalog = {
   'punish.best': 'お見事 — {best} がエンジンの考える最善のとがめです。',
   'punish.close': '{guess} も成立します（最善と比べて −{lost}）。エンジンの手：{best}。',
   'punish.miss': '惜しい — エンジンなら {best} でとがめます。',
+  'focusBar.label': '集中モードの操作',
+  'focusBar.first': '最初の手',
+  'focusBar.last': '最後の手',
+  'focusBar.exit': '終了',
+  'focusBar.exitFocus': '集中モード終了',
+  'announce.move': '{number} 手目（全 {total} 手）、{player} {move}',
+  'announce.start': '対局の開始、全 {count} 手',
+  'announce.empty': '空の盤',
+  'announce.evaluation': '{position}。黒勝率 {winRate}',
+  'announce.evaluationScore': '{position}。黒勝率 {winRate}、{score}',
+  'position.played': '{player}が {point} に打った',
+  'position.toPlayRoot': '開始局面で{player}の手番',
+  'position.toPlayAt': '{point} で{player}の手番',
+  'position.root': '開始局面',
 };
 
 export default ja;

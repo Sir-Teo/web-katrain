@@ -753,7 +753,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           </button>
         </div>
         <div className="iconcluster" id="wk-util-actions">
-          {surfaces.headerPowerTools && <button type="button" className="iconbtn" title={t('dashboard.commandPalette')} aria-label={t('dashboard.commandPalette')} onClick={onCommandPalette}><Icon name="search" /></button>}
+          {surfaces.headerPowerTools && <button type="button" className="iconbtn" title={t('dashboard.commandPalette')} aria-label={t('dashboard.commandPalette')} data-command-palette-trigger="true" onClick={onCommandPalette}><Icon name="search" /></button>}
           {/* Always here, unlike the start surface's button: this is where a
               player who has dismissed "Get started" sees cards fall due. */}
           {onPractice && (

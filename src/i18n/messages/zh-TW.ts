@@ -3379,6 +3379,20 @@ const zhTW: Catalog = {
   'punish.best': '完全正確 — {best} 是引擎認為最好的懲罰。',
   'punish.close': '{guess} 也可以（比最佳 −{lost}）。引擎的選擇：{best}。',
   'punish.miss': '差一點 — 引擎會用 {best} 懲罰。',
+  'focusBar.label': '專注模式控制',
+  'focusBar.first': '第一手',
+  'focusBar.last': '最後一手',
+  'focusBar.exit': '退出',
+  'focusBar.exitFocus': '退出專注',
+  'announce.move': '第 {number} 手，共 {total} 手，{player} {move}',
+  'announce.start': '對局開始，共 {count} 手',
+  'announce.empty': '空棋盤',
+  'announce.evaluation': '{position}。黑勝率 {winRate}',
+  'announce.evaluationScore': '{position}。黑勝率 {winRate}，{score}',
+  'position.played': '{player}下在 {point}',
+  'position.toPlayRoot': '開局，輪到{player}',
+  'position.toPlayAt': '{point}，輪到{player}',
+  'position.root': '開局',
 };
 
 export default zhTW;

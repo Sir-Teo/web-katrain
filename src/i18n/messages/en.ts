@@ -3927,6 +3927,22 @@ export const en = {
   'punish.best': "Spot on — {best} is the engine's top punish.",
   'punish.close': "{guess} works (−{lost} vs best). Engine's pick: {best}.",
   'punish.miss': 'Not quite — the engine punishes with {best}.',
+  // The bar shown in focus mode (components/Layout), and what a screen reader
+  // hears when the position changes (layout/ui-utils formatBoardAnnouncement).
+  'focusBar.label': 'Focus mode controls',
+  'focusBar.first': 'First move',
+  'focusBar.last': 'Last move',
+  'focusBar.exit': 'Exit',
+  'focusBar.exitFocus': 'Exit focus',
+  'announce.move': 'Move {number} of {total}, {player} {move}',
+  'announce.start': 'Start of game, {count} moves',
+  'announce.empty': 'Empty board',
+  'announce.evaluation': '{position}. Black win {winRate}',
+  'announce.evaluationScore': '{position}. Black win {winRate}, {score}',
+  'position.played': '{player} played {point}',
+  'position.toPlayRoot': '{player} to play at root',
+  'position.toPlayAt': '{player} to play at {point}',
+  'position.root': 'Root',
 } as const;
 
 export type MessageKey = keyof typeof en;

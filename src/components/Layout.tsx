@@ -76,8 +76,8 @@ import {
 } from '../utils/modelUpload';
 import { cancelAnimationFrameSafe, createFrameThrottle, getAnimationNow, requestAnimationFrameSafe, type AnimationFrameHandle } from '../utils/animationFrame';
 import { getAppLocaleHtmlLang } from '../utils/locales';
-import { useT } from '../i18n/useT';
-import type { Translator } from '../i18n/translate';
+import { currentTranslator, useT } from '../i18n/useT';
+import { loadLocaleCatalog, type Translator } from '../i18n/translate';
 import {
   FIRST_GAME_SETUP,
   describeFirstRunSettings,
@@ -243,7 +243,16 @@ const BoardAnnouncer = React.memo(function BoardAnnouncer({ boardSize }: { board
   const move = useGameStore((state) => state.currentNode.move);
   const { moveNumber, totalMoves } = useLinePosition();
   const { winRate, scoreLead } = useLiveEvaluation();
-  const announcement = formatBoardAnnouncement({ move, moveNumber, totalMoves, boardSize, winRate, scoreLead });
+  const t = useT();
+  const announcement = formatBoardAnnouncement({
+    move,
+    moveNumber,
+    totalMoves,
+    boardSize,
+    winRate,
+    scoreLead,
+    locale: t.locale,
+  });
   return (
     <div className="sr-only" aria-live="polite" aria-atomic="true" data-board-announcer="true">
       {announcement}
@@ -637,7 +646,7 @@ export const Layout: React.FC = () => {
     openDialog('gameNotesSearch', {
       returnFocus: returnFocus ?? (isMobile
         ? document.getElementById(mobileTabId(mobileTab))
-        : document.querySelector<HTMLElement>('[aria-label="Command palette"]')),
+        : document.querySelector<HTMLElement>('[data-command-palette-trigger]')),
     });
   }, [isMobile, mobileTab]);
   const [leftPanelWidth, setLeftPanelWidth] = useState(() => {
@@ -934,11 +943,16 @@ export const Layout: React.FC = () => {
         `Platform: ${error.platform}`,
       ].join('\n');
 
-      toast(t('toast.soundDisabled'), 'error', soundDetails);
+      // The audio is warmed up at startup, often before the reader's catalog
+      // has arrived: say it once that is in. The details stay English, for a
+      // bug report.
+      void loadLocaleCatalog(useGameStore.getState().settings.appLocale).then(() =>
+        toast(currentTranslator()('toast.soundDisabled'), 'error', soundDetails)
+      );
     });
 
     return () => setSoundInitErrorHandler(null);
-  }, [t, toast, updateSettings]);
+  }, [toast, updateSettings]);
 
   useEffect(() => {
     if (settings.soundEnabled) resetSoundFailureReport();
@@ -1260,6 +1274,13 @@ export const Layout: React.FC = () => {
     sharedLinkCheckedRef.current = true;
     if (typeof window === 'undefined') return;
 
+    // This runs once, on the first render, before the reader's catalog has
+    // usually arrived, so the `t` of that render is English. Say each message
+    // once the catalog is in, in the language the reader chose.
+    const whenTranslated = (say: (tr: Translator) => void) => {
+      void loadLocaleCatalog(useGameStore.getState().settings.appLocale).then(() => say(currentTranslator()));
+    };
+
     // The shared/opened content is the intended state, so skip the recovery
     // prompt (auto-save itself stays active for subsequent edits). Skipping the
     // question must not drop the answer, though: the snapshot is the only copy
@@ -1272,15 +1293,15 @@ export const Layout: React.FC = () => {
       const snapshot = readAutoSavedGame();
       if (!snapshot) return;
       void updateStoredLibrary((items) => {
-        const name = getUniqueLibraryItemName(t('toast.name.recovered'), items, null);
+        const name = getUniqueLibraryItemName(currentTranslator()('toast.name.recovered'), items, null);
         const item = createLibraryItem(name, snapshot.sgf, null);
         return { items: [item, ...items], result: item };
       }).then((item) => {
         setExternalLibraryItemCreate({ item, updatedAt: item.updatedAt });
         setLibraryVersion((prev) => prev + 1);
-        toast(t('toast.recoveredInLibrary', { name: item.name }), 'info');
+        whenTranslated((tr) => toast(tr('toast.recoveredInLibrary', { name: item.name }), 'info'));
       }).catch((error) => {
-        toast(withFailureReason(t('toast.recoverFailed'), error), 'error');
+        whenTranslated((tr) => toast(withFailureReason(tr('toast.recoverFailed'), error), 'error'));
       });
     };
 
@@ -1295,9 +1316,9 @@ export const Layout: React.FC = () => {
         navigateEnd();
         // Opened, not edited: clean, as a shared text or launched file is.
         markCurrentGameCleanAndClearAutoSave();
-        toast(t('toast.sharedLoaded'), 'success');
+        whenTranslated((tr) => toast(tr('toast.sharedLoaded'), 'success'));
       } catch (error) {
-        toast(withFailureReason(t('toast.sharedFailed'), error), 'error');
+        whenTranslated((tr) => toast(withFailureReason(tr('toast.sharedFailed'), error), 'error'));
       } finally {
         try {
           window.history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -1309,7 +1330,7 @@ export const Layout: React.FC = () => {
       if (hasSgfFragment(window.location.hash)) {
         // A link that is cut short, damaged or too large used to do nothing
         // and leave itself in the address bar.
-        toast(t('toast.shareLinkUnreadable'), 'error');
+        whenTranslated((tr) => toast(tr('toast.shareLinkUnreadable'), 'error'));
         try {
           window.history.replaceState(null, '', window.location.pathname + window.location.search);
         } catch {
@@ -1345,13 +1366,13 @@ export const Layout: React.FC = () => {
               const file = await handle.getFile();
               await pwaOpenHandlersRef.current?.openFile(file);
             } catch (error) {
-              toastOpen(withFailureReason(t('toast.openFileFailed'), error), 'error');
+              whenTranslated((tr) => toastOpen(withFailureReason(tr('toast.openFileFailed'), error), 'error'));
             }
           }
         })();
       });
     }
-  }, [loadGame, markCurrentGameCleanAndClearAutoSave, navigateEnd, setLoadedLibraryFile, t, toast, toastOpen]);
+  }, [loadGame, markCurrentGameCleanAndClearAutoSave, navigateEnd, setLoadedLibraryFile, toast, toastOpen]);
 
   useEffect(() => {
     if (autoSaveRecoveryCheckedRef.current) return;
@@ -4147,24 +4168,24 @@ export const Layout: React.FC = () => {
         <div
           className="fixed bottom-4 left-1/2 z-[60] flex max-w-[calc(100vw-1rem)] -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--ui-border)] bg-[var(--ui-bar)]/95 px-2 py-1 text-xs text-[var(--ui-text)] shadow-[0_8px_30px_rgba(0,0,0,0.35)] backdrop-blur-md mobile-safe-area-bottom"
           role="toolbar"
-          aria-label="Focus mode controls"
+          aria-label={t('focusBar.label')}
         >
-          <button type="button" onClick={navigateStart} disabled={!historyNavigation.back} className="grid h-11 w-11 shrink-0 place-items-center rounded-full not-disabled:hover:bg-[var(--ui-surface-2)] disabled:cursor-not-allowed disabled:opacity-40 desktop-shell:h-8 desktop-shell:w-8" title="First move" aria-label="First move">⏮</button>
-          <button type="button" onClick={navigateBack} disabled={!historyNavigation.back} className="grid h-11 w-11 shrink-0 place-items-center rounded-full not-disabled:hover:bg-[var(--ui-surface-2)] disabled:cursor-not-allowed disabled:opacity-40 desktop-shell:h-8 desktop-shell:w-8" title="Previous move" aria-label="Previous move">◀</button>
+          <button type="button" onClick={navigateStart} disabled={!historyNavigation.back} className="grid h-11 w-11 shrink-0 place-items-center rounded-full not-disabled:hover:bg-[var(--ui-surface-2)] disabled:cursor-not-allowed disabled:opacity-40 desktop-shell:h-8 desktop-shell:w-8" title={t('focusBar.first')} aria-label={t('focusBar.first')}>⏮</button>
+          <button type="button" onClick={navigateBack} disabled={!historyNavigation.back} className="grid h-11 w-11 shrink-0 place-items-center rounded-full not-disabled:hover:bg-[var(--ui-surface-2)] disabled:cursor-not-allowed disabled:opacity-40 desktop-shell:h-8 desktop-shell:w-8" title={t('palette.cmd.navBack')} aria-label={t('palette.cmd.navBack')}>◀</button>
           <span className="min-w-12 px-1 text-center font-mono tabular-nums lg:min-w-[4.5rem]">
             {currentMoveNumber}/{totalMovesInCurrentLine}
           </span>
-          <button type="button" onClick={navigateForward} disabled={!historyNavigation.forward} className="grid h-11 w-11 shrink-0 place-items-center rounded-full not-disabled:hover:bg-[var(--ui-surface-2)] disabled:cursor-not-allowed disabled:opacity-40 desktop-shell:h-8 desktop-shell:w-8" title="Next move" aria-label="Next move">▶</button>
-          <button type="button" onClick={navigateEnd} disabled={!historyNavigation.forward} className="grid h-11 w-11 shrink-0 place-items-center rounded-full not-disabled:hover:bg-[var(--ui-surface-2)] disabled:cursor-not-allowed disabled:opacity-40 desktop-shell:h-8 desktop-shell:w-8" title="Last move" aria-label="Last move">⏭</button>
+          <button type="button" onClick={navigateForward} disabled={!historyNavigation.forward} className="grid h-11 w-11 shrink-0 place-items-center rounded-full not-disabled:hover:bg-[var(--ui-surface-2)] disabled:cursor-not-allowed disabled:opacity-40 desktop-shell:h-8 desktop-shell:w-8" title={t('palette.cmd.navForward')} aria-label={t('palette.cmd.navForward')}>▶</button>
+          <button type="button" onClick={navigateEnd} disabled={!historyNavigation.forward} className="grid h-11 w-11 shrink-0 place-items-center rounded-full not-disabled:hover:bg-[var(--ui-surface-2)] disabled:cursor-not-allowed disabled:opacity-40 desktop-shell:h-8 desktop-shell:w-8" title={t('focusBar.last')} aria-label={t('focusBar.last')}>⏭</button>
           <button
             type="button"
             onClick={() => setFocusMode(false)}
             className="ml-1 min-h-11 min-w-11 shrink-0 rounded-full border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 py-1.5 text-[0.6875rem] font-semibold hover:bg-[var(--ui-surface-2)] desktop-shell:min-h-0 desktop-shell:min-w-0 lg:px-3"
-            title="Exit focus mode (Esc)"
-            aria-label="Exit focus mode"
+            title={t('shortcut.title', { label: t('palette.cmd.exitFocus'), shortcut: 'Esc' })}
+            aria-label={t('palette.cmd.exitFocus')}
           >
-            <span className="lg:hidden">Exit</span>
-            <span className="hidden lg:inline">Exit focus</span>
+            <span className="lg:hidden">{t('focusBar.exit')}</span>
+            <span className="hidden lg:inline">{t('focusBar.exitFocus')}</span>
           </button>
         </div>
       )}

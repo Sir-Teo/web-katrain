@@ -3394,6 +3394,20 @@ const ko: Catalog = {
   'punish.best': '정확합니다 — {best}이(가) 엔진의 최고 응징수입니다.',
   'punish.close': '{guess}도 됩니다 (최선 대비 −{lost}). 엔진의 선택: {best}.',
   'punish.miss': '아쉽습니다 — 엔진은 {best}(으)로 응징합니다.',
+  'focusBar.label': '집중 모드 조작',
+  'focusBar.first': '첫 수',
+  'focusBar.last': '마지막 수',
+  'focusBar.exit': '종료',
+  'focusBar.exitFocus': '집중 모드 끄기',
+  'announce.move': '{total}수 중 {number}수, {player} {move}',
+  'announce.start': '대국 시작, 모두 {count}수',
+  'announce.empty': '빈 바둑판',
+  'announce.evaluation': '{position}. 흑 승률 {winRate}',
+  'announce.evaluationScore': '{position}. 흑 승률 {winRate}, {score}',
+  'position.played': '{player}이(가) {point}에 둠',
+  'position.toPlayRoot': '시작 국면, {player} 차례',
+  'position.toPlayAt': '{point}, {player} 차례',
+  'position.root': '시작',
 };
 
 export default ko;
