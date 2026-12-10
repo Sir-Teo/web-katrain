@@ -79,6 +79,14 @@ function getNoMoveNodeLabel(node: GameNode, t: Translator): string {
   return t('moveTree.node');
 }
 
+/** A node as the move and note lists write it: its point, a pass in the shown language, or what it holds. */
+function getNodeLabel(node: GameNode, t: Translator): string {
+  const move = node.move;
+  if (!move) return getNoMoveNodeLabel(node, t);
+  if (move.x < 0 || move.y < 0) return t('nav.pass');
+  return formatMoveLabel(move.x, move.y, node.gameState.board.length);
+}
+
 function getNodeMoveNumberLabel(node: GameNode, t: Translator): string {
   if (!node.parent) return t('moveTree.root');
   if (isGameNodeStep(node)) return String(getCurrentLineMoveNumber(node));
@@ -339,8 +347,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
     while (stack.length > 0) {
       const node = stack.pop()!;
       if (node.note && node.note.trim()) {
-        const move = node.move;
-        const label = move ? formatMoveLabel(move.x, move.y, node.gameState.board.length) : getNoMoveNodeLabel(node, t);
+        const label = getNodeLabel(node, t);
         const snippet = node.note.trim().split('\n')[0]!.slice(0, 60);
         out.push({ node, label, snippet });
       }
@@ -826,7 +833,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                         {treeListNodes.map((node) => {
                           const move = node.move;
                           const isCurrent = node.id === currentNode.id;
-                          const label = move ? formatMoveLabel(move.x, move.y, node.gameState.board.length) : getNoMoveNodeLabel(node, t);
+                          const label = getNodeLabel(node, t);
                           const player = move ? t(move.player === 'black' ? 'bottomBar.b' : 'bottomBar.w') : '—';
                           const moveNumberLabel = getNodeMoveNumberLabel(node, t);
                           const hasNote = !!node.note?.trim();

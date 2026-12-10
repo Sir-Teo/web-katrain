@@ -333,6 +333,19 @@ describe('the phone Tree tab in Korean', () => {
     expect(PANEL_ENGLISH.filter((text) => shown.some((value) => value.includes(text)))).toEqual([]);
   });
 
+  it('writes a pass in the move list in Korean, and as before in English', () => {
+    const passRow = () => document.querySelectorAll<HTMLButtonElement>('.move-tree-list-split > button')[2]!.textContent;
+    act(() => s().loadGame(parseSgf('(;GM[1]FF[4]SZ[9];B[ee];W[])')));
+    setStoredLocale('ko');
+    render(<Panel isMobile tab="tree" />);
+    expect(passRow()).toBe('2백패스');
+    cleanup();
+
+    setStoredLocale('en');
+    render(<Panel isMobile tab="tree" />);
+    expect(passRow()).toBe('2WPass');
+  });
+
   it('asks to finish inserting, and shows the empty tree, in Korean', () => {
     setStoredLocale('ko');
     render(<Panel isMobile tab="tree" />);
