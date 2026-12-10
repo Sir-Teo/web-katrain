@@ -31,7 +31,9 @@ const RememberPositionButtonView: React.FC<{ variant: 'dashboard' | 'panel' }> =
       onClick={() => rememberPosition()}
       disabled={!ready}
       title={title}
-      aria-label={t('practice.remember.label')}
+      // Named with the tooltip it shows, so a voice command that reads it
+      // out matches; while it is off, the tooltip gives the reason instead.
+      aria-label={ready ? title : t('practice.remember.label')}
       data-remember-position="true"
     >
       <Icon name="bookmark" size={variant === 'dashboard' ? 13 : 12} />
