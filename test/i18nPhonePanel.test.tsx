@@ -130,19 +130,8 @@ const openReviewedGame = (): GameNode => {
   return line[7]!;
 };
 
-/**
- * What the panel shows that is worded elsewhere: the fast review button, the
- * played and best move readouts and the position summary take their words
- * from shared utils (fastReviewButtonState, playedMoveQuality,
- * bestMoveSummary, layout/ui-utils) that the command bar's translation
- * words; the shape coach's teaching text is English on purpose.
- */
+/** What the panel shows in English on purpose: the shape coach's teaching text. */
 const WORDED_ELSEWHERE = [
-  '[data-analysis-panel-fast-review-state]',
-  '[data-review-more-actions] > div > button:first-child',
-  '[data-analysis-move-quality]',
-  '[data-analysis-panel-best-move]',
-  '[data-panel-position-summary]',
   '[lang="en"]',
 ].join(', ');
 

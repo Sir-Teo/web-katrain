@@ -930,7 +930,9 @@ function buildCommands(ctx: CommandPaletteContext, t: Translator): CommandPalett
           'live analysis',
           `${visits}`,
           formatVisitCount(visits),
+          // Found by its English name as well as the one shown.
           visitPresetDescription(visits),
+          visitPresetDescription(visits, t.locale),
         ],
       };
     }),

@@ -363,6 +363,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
     boardSize: currentNode.gameState.board.length,
     // The root is left to the summary's own word for it, which its title reads.
     positionLabel: currentNode.parent ? getNoMoveNodeLabel(currentNode, t) : undefined,
+    locale: t.locale,
   });
 
   const renderSection = (args: {
@@ -540,6 +541,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
     gameAnalysisDone,
     gameAnalysisTotal,
     analysisCoverage: summarizeAnalysisCoverage(treeListNodes, { isAnalyzed: (node) => isReportReadyAnalysis(node.analysis) }),
+    locale: t.locale,
   });
   const quickGraphRunning = isGameAnalysisRunning && gameAnalysisType === 'quick';
   // Simple keeps the drill and leaves Review game the one way into analysis.

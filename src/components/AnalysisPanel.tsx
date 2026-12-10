@@ -346,6 +346,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     gameAnalysisDone,
     gameAnalysisTotal,
     analysisCoverage: reportReadyCoverage,
+    locale: t.locale,
   });
   React.useEffect(() => {
     setEngineErrorCopied(false);
@@ -358,15 +359,15 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     void liveAnalysis;
     // A drill asking about this position is asking for this exact move.
     if (drillHidesAnswer) return null;
-    return getCurrentNodeBestMoveSummary(currentNode);
-  }, [currentNode, drillHidesAnswer, liveAnalysis, treeVersion]);
+    return getCurrentNodeBestMoveSummary(currentNode, t.locale);
+  }, [currentNode, drillHidesAnswer, liveAnalysis, t.locale, treeVersion]);
   const playedMoveQuality = React.useMemo(
-    () => getPlayedMoveQuality(currentNode, pointsLost),
-    [currentNode, pointsLost]
+    () => getPlayedMoveQuality(currentNode, pointsLost, t.locale),
+    [currentNode, pointsLost, t.locale]
   );
   const nextMoveQuality = React.useMemo(
-    () => getNextMoveQuality(currentNode, activeBranchChildIds),
-    [activeBranchChildIds, currentNode]
+    () => getNextMoveQuality(currentNode, activeBranchChildIds, t.locale),
+    [activeBranchChildIds, currentNode, t.locale]
   );
   const applyLiveVisits = React.useCallback((visits: number) => {
     const nextVisits = clampAnalysisVisits(visits);
