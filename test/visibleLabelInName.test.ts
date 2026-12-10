@@ -1,7 +1,14 @@
+// @vitest-environment happy-dom
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, screen } from '@testing-library/react';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { en } from '../src/i18n/messages/en';
+import { useGameStore } from '../src/store/gameStore';
+import { DESKTOP_VIEWPORT, freshTab, PHONE_VIEWPORT, renderApp } from './helpers/renderApp';
+
+vi.mock('../src/engine/katago/client', async (importOriginal) =>
+  (await import('./helpers/idleEngine')).withIdleEngine(await importOriginal<object>()));
 
 const collectTsxFiles = (dir: string): string[] => {
   const files: string[] = [];
@@ -123,12 +130,107 @@ const buttonsWithVisibleText = (): Finding[] =>
     return findings;
   });
 
+/** Is the node hidden from a sighted user and a screen reader alike? */
+const hiddenFromView = (node: Node, root: Element): boolean => {
+  for (let element = node.parentElement; element && element !== root.parentElement; element = element.parentElement) {
+    if (element.getAttribute('aria-hidden') === 'true' || element.classList.contains('sr-only') || element.tagName === 'svg') {
+      return true;
+    }
+  }
+  return false;
+};
+
+/**
+ * The runs of text printed on an element, one per text node, as the source
+ * check splits them: a responsive button prints a full and a compact label
+ * and the stylesheet shows one, which happy-dom cannot tell apart.
+ */
+const printedSegments = (element: Element): string[] => {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  const segments: string[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (hiddenFromView(node, element)) continue;
+    const text = (node.textContent ?? '').split(/\s+/).filter(Boolean).join(' ');
+    if (text.length >= 3) segments.push(text);
+  }
+  return segments;
+};
+
+/**
+ * Known on screen, and left for the branch translating the Notes panel: the
+ * empty-note placeholder (a div with role="button") prints "Add a note" and
+ * is named "Add note (C)". The source sweep below reads <button> elements
+ * only, so it never saw this one.
+ */
+const KNOWN_ON_SCREEN = ['shows=["Add a note","Select this area or press C"] named="Add note (C)"'];
+
+/** Labelled controls on screen whose name leaves out the words printed on them. */
+const mislabelledOnScreen = () => {
+  const controls = [...document.querySelectorAll<HTMLElement>(
+    'button[aria-label], [role="button"][aria-label], [role^="menuitem"][aria-label], [role="tab"][aria-label]',
+  )]
+    .map((control) => ({ shows: printedSegments(control), named: control.getAttribute('aria-label')! }))
+    .filter(({ shows }) => shows.length > 0);
+  const offenders = controls
+    // As in the source check: any one segment carrying the name is enough.
+    .filter(({ shows, named }) => !shows.some((segment) => carriesLabel(words(named), words(segment))))
+    .map(({ shows, named }) => `shows=${JSON.stringify(shows)} named="${named}"`)
+    .filter((finding) => !KNOWN_ON_SCREEN.includes(finding));
+  return { checked: controls.length, offenders };
+};
+
+describe('labelled controls on screen', () => {
+  afterEach(() => {
+    cleanup();
+  });
+  afterAll(async () => {
+    useGameStore.getState().resetGame();
+    await freshTab();
+  });
+
+  const open = async (viewport: typeof DESKTOP_VIEWPORT) => {
+    await freshTab();
+    useGameStore.getState().resetGame();
+    await renderApp(viewport);
+  };
+
+  // aria-label replaces a control's text outright, so a name that says
+  // something else leaves the words on screen matching nothing: a voice
+  // command reading them finds no control, and a screen reader announces
+  // a different label from the one in view.
+  it.each([
+    ['desktop', DESKTOP_VIEWPORT],
+    ['phone', PHONE_VIEWPORT],
+  ] as const)('are named with the text printed on them, in the %s shell', async (_, viewport) => {
+    await open(viewport);
+    const { checked, offenders } = mislabelledOnScreen();
+    expect(checked).toBeGreaterThanOrEqual(4);
+    expect(offenders).toEqual([]);
+  }, 30_000);
+
+  it('are named with the text printed on them, in the phone menu', async () => {
+    await open(PHONE_VIEWPORT);
+    const before = mislabelledOnScreen().checked;
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    });
+    const { checked, offenders } = mislabelledOnScreen();
+    // "Open home" and "Open about dialog" are among them.
+    expect(checked).toBeGreaterThan(before);
+    expect(offenders).toEqual([]);
+  }, 30_000);
+});
+
+/*
+ * The rendered checks above see the controls three screens show. Of the 30-odd
+ * buttons that print their own label, most live in dialogs (photo board, game
+ * report, score quiz) and states (a running analysis, an open note editor) no
+ * test here opens; only the code reaches all of them.
+ */
 describe('buttons that show their own label', () => {
-  it('names each button with the text printed on it', () => {
-    // aria-label replaces the button's text outright, so a name that says
-    // something else leaves the on-screen words matching nothing -- a menu item
-    // reading "Board from photo" answered to "Photo Board", and one reading
-    // "Analyze" answered to "Open analysis options".
+  it('code rule: every button that prints its label is named with it', () => {
+    // A menu item reading "Board from photo" answered to "Photo Board", and
+    // one reading "Analyze" answered to "Open analysis options".
     const offenders = buttonsWithVisibleText()
       // A responsive button prints a full and a compact label and shows one of
       // them, so any single segment carrying the name is enough.
@@ -138,7 +240,7 @@ describe('buttons that show their own label', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('finds the buttons it is meant to be checking', () => {
+  it('code rule: the sweep finds the buttons it is meant to be checking', () => {
     // The scanner above is the part most likely to break silently; without
     // this, a regression in it reads as a clean run.
     // (29 since the drawer's photo item dropped an aria-label that only
