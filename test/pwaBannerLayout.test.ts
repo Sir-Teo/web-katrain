@@ -345,8 +345,16 @@ describe('the card sits inside the board stage on the desktop dashboard', () => 
     expect(app.container.querySelector('.wk-dashboard .board-stage')).not.toBeNull();
     expect(root.style.getPropertyValue('--dashboard-stage-bottom-inset')).toBe(`${DESKTOP_VIEWPORT.height - 740}px`);
 
-    // The card clears that inset by its usual 12px margin.
+    // A free header slot keeps offline status above both the board and
+    // the start actions. An update needs its full card and must still
+    // clear the measured stage inset by its 12px margin.
     const card = bringUp('offline-ready');
+    const slot = app.container.querySelector('.wk-dashboard .header-spacer')!;
+    expect(sheet.value(slot, 'anchor-name', DESKTOP)).toBe('--dashboard-status');
+    expect(sheet.value(card, 'position-anchor', DESKTOP)).toBe('--dashboard-status');
+    expect(sheet.value(card, 'bottom', DESKTOP)).toBe('auto');
+    act(() => window.dispatchEvent(new Event(PWA_UPDATE_READY_EVENT)));
+    expect(root.dataset.pwaBanner).toBe('update-ready');
     expect(bottomPx(card, DESKTOP)).toBe(160 + 12);
 
     // And with no dashboard to measure, it falls back to the bars it knows of.
