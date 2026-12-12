@@ -20,6 +20,7 @@ vi.mock('../src/engine/katago/client', () => ({
 beforeAll(() => {
   vi.stubGlobal('indexedDB', createFakeIdb().factory);
   vi.stubGlobal('localStorage', mapStorage());
+  localStorage.setItem('web-katrain:ogs_sync_username:v1', 'Student');
 });
 afterAll(() => vi.unstubAllGlobals());
 

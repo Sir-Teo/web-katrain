@@ -64,12 +64,18 @@ describe('a practice session', () => {
     expect(practiceSessionReducer(pending, { type: 'evaluated', card: B, token: 4, evaluation: { ...UNLISTED, pointsLost: 0 } })).toBe(pending);
   });
 
-  it('grades what is known when the search fails, and hands the guess back when it is canceled', () => {
+  it('advances without counting an assisted lesson as an independent solve or miss', () => {
+    const state = run(start, { type: 'lesson', id: A.id, outcome: 'again', solved: null });
+    expect(state.results).toEqual([]);
+    expect(state.index).toBe(1);
+  });
+
+  it('leaves failed or canceled guesses ungraded', () => {
     const pending = run(start, { type: 'guess', card: A, point: UNLISTED, token: 2 });
 
     const failed = practiceSessionReducer(pending, { type: 'evaluation-failed', card: A, token: 2, message: 'Could not evaluate that move: no model' });
-    expect(failed).toMatchObject({ phase: 'answered', notice: 'Could not evaluate that move: no model' });
-    expect(failed.verdict).toMatchObject({ kind: 'miss', guessPointsLost: null });
+    expect(failed).toMatchObject({ phase: 'asking', notice: 'Could not evaluate that move: no model' });
+    expect(failed.verdict).toBeNull();
 
     const canceled = practiceSessionReducer(pending, { type: 'evaluation-canceled', token: 2 });
     expect(canceled).toMatchObject({ phase: 'asking', pending: null, guess: null });

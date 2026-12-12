@@ -4,6 +4,7 @@
  * read-first, the punish quiz, and the offer to review a game just loaded.
  */
 import type { StateCreator, StoreApi } from 'zustand';
+import { reviewRole } from '../../utils/reviewRole';
 import type { GameNode } from '../../types';
 import { getKataGoEngineClient } from '../../engine/katago/client';
 import type { KataGoAnalysisPayload } from '../../engine/katago/types';
@@ -77,7 +78,7 @@ const GUESS_CHECK_MAX_TIME_MS = 6000;
  * A position that already has a card counts the miss against it. True when a
  * card was made; the store persists it without holding the drill up.
  */
-const saveDrillMistakeForPractice = (get: GameStoreGet, parent: GameNode, mistake: DrillMistake): boolean => {
+const saveDrillMistakeForPractice = (get: GameStoreGet, parent: GameNode, mistake: DrillMistake, revealed = false): boolean => {
   const state = get();
   const card = buildPracticeCard({
     node: parent,
@@ -88,12 +89,12 @@ const saveDrillMistakeForPractice = (get: GameStoreGet, parent: GameNode, mistak
     now: Date.now(),
   });
   if (!card) return false;
-  void usePracticeStore.getState().addCard(card, { onExisting: 'lapse' });
+  void usePracticeStore.getState().addCard(card, { onExisting: revealed ? 'keep' : 'lapse' });
   return true;
 };
 
 /** Who asked for a guess to be searched; each can cancel only its own. */
-export type GuessEvaluationOwner = 'drill' | 'practice';
+export type GuessEvaluationOwner = 'drill' | 'practice' | 'guided';
 
 export type GuessEvaluationRequest = {
   owner: GuessEvaluationOwner;
@@ -269,7 +270,7 @@ export const createStudySlice: StateCreator<GameStore, [], [], StudySlice> = (se
           }),
       })
       .then((payload) => {
-        if (!Number.isFinite(payload.rootScoreLead)) throw new Error(currentTranslator()('store.guess.noScore'));
+        if (!(payload.rootVisits > 0) || !Number.isFinite(payload.rootScoreLead)) throw new Error(currentTranslator()('store.guess.noScore'));
         return {
           x,
           y,
@@ -283,6 +284,10 @@ export const createStudySlice: StateCreator<GameStore, [], [], StudySlice> = (se
   },
 
   cancelGuessEvaluation: (owner: GuessEvaluationOwner) => {
+    if (owner === 'guided') {
+      const active = get().guidedReview;
+      if (active?.pendingGuess) set({ guidedReview: { ...active, pendingGuess: null } });
+    }
     if (owner === 'drill') {
       drillGuessToken++;
       // Settled here rather than by the rejection, which arrives a tick later:
@@ -381,16 +386,17 @@ export const createStudySlice: StateCreator<GameStore, [], [], StudySlice> = (se
 
     const analysis = parent.analysis;
     const referenceScoreLead = analysis ? drillReferenceScoreLead(analysis) : null;
-    if (!analysis || referenceScoreLead === null || !drillGuessNeedsEvaluation(analysis.moves, guess, mistake.played)) {
-      finish(null);
-      return;
-    }
+    if (!analysis || referenceScoreLead === null) return;
     const position = enginePositionForNode(parent, state.rootNode.gameState.board, state.settings.gameRules);
     const legal = playGuess(position, guess);
     if (!legal.ok) {
       // Not graded and not counted: an illegal point is a slip of the finger,
       // and the position is still being asked.
       set({ notification: { message: illegalGuessText(legal.reason, currentTranslator().locale), type: 'info' } });
+      return;
+    }
+    if (!drillGuessNeedsEvaluation(analysis.moves, guess, mistake.played)) {
+      finish(null);
       return;
     }
     set({ mistakeDrill: { ...drill, pendingGuess: guess } });
@@ -406,12 +412,9 @@ export const createStudySlice: StateCreator<GameStore, [], [], StudySlice> = (se
           if (current?.pendingGuess) set({ mistakeDrill: { ...current, pendingGuess: null } });
           return;
         }
-        // The engine could not be asked. Grade what is known -- "the engine did
-        // not consider" it, which is true -- rather than leave the drill
-        // waiting on a search that will never come.
         const message = err instanceof Error ? err.message : String(err);
         set({ notification: { message: currentTranslator()('store.guess.failed', { reason: message }), type: 'error' } });
-        finish(null);
+        get().cancelGuessEvaluation('drill');
       });
   },
 
@@ -419,12 +422,11 @@ export const createStudySlice: StateCreator<GameStore, [], [], StudySlice> = (se
     const drill = get().mistakeDrill;
     if (!drill || drill.phase !== 'asking') return;
     get().cancelGuessEvaluation('drill');
-    // Asking to be shown is not finding it, so the position goes to practice
-    // just as a wrong answer would.
+    // A reveal saves the position without recording a lapse on an existing card.
     const state = get();
     const mistake = drill.mistakes[drill.index];
     const parent = mistake ? findNodeOnLine(state.rootNode, state.activeBranchChildIds, mistake.parentNodeId) : null;
-    const savedForPractice = !!(mistake && parent && saveDrillMistakeForPractice(get, parent, mistake));
+    const savedForPractice = !!(mistake && parent && saveDrillMistakeForPractice(get, parent, mistake, true));
     set((latest) => (latest.mistakeDrill
       ? { mistakeDrill: { ...latest.mistakeDrill, phase: 'answered', verdict: null, revealed: true, pendingGuess: null, savedForPractice } }
       : {}));
@@ -536,7 +538,8 @@ export const createStudySlice: StateCreator<GameStore, [], [], StudySlice> = (se
     if (state.mistakeDrill) set({ mistakeDrill: null });
     const previous = state.guidedReview;
     const readFirstBefore = previous ? previous.readFirstBefore : !!state.readFirst;
-    const player = opts?.player ?? previous?.player ?? 'all';
+    const role = reviewRole(state.rootNode);
+    const player = opts?.player ?? previous?.player ?? (role === 'study' ? 'all' : role);
     const count = opts?.count ?? previous?.count ?? DEFAULT_KEY_MOMENT_COUNT;
     if (gameReviewHasWork(state)) {
       // A review needs every move graded and its key moves searched deeper:
@@ -591,6 +594,7 @@ export const createStudySlice: StateCreator<GameStore, [], [], StudySlice> = (se
   },
 
   goToGuidedReviewMoment: (index: number) => {
+    if (get().guidedReview?.pendingGuess) get().cancelGuessEvaluation('guided');
     const state = get();
     const session = state.guidedReview;
     if (!session || session.phase === 'analyzing') return;
@@ -612,16 +616,45 @@ export const createStudySlice: StateCreator<GameStore, [], [], StudySlice> = (se
     const moment = currentGuidedReviewMoment(session);
     if (!session || !moment || isGuidedReviewAnswered(session, moment)) return;
     if (state.currentNode.id !== moment.parentNodeId) return;
-    // The drill's grader, so a review and a drill can never grade the same
-    // answer differently.
-    const verdict = gradeDrillGuess(state.currentNode, { x, y }, moment.pointsLost, moment.played);
-    set({
-      guidedReview: recordGuidedReviewAnswer(session, { verdict, guess: { x, y } }),
-      readFirst: revealReadFirstNode(state.readFirst, moment.parentNodeId),
-    });
+    if (session.pendingGuess) return;
+    const guess = { x, y };
+    const position = enginePositionForNode(state.currentNode, state.rootNode.gameState.board, state.settings.gameRules);
+    const legal = playGuess(position, guess);
+    if (!legal.ok) {
+      set({ notification: { message: illegalGuessText(legal.reason, currentTranslator().locale), type: 'info' } });
+      return;
+    }
+    const finish = (evaluation?: DrillGuessEvaluation) => {
+      const current = get();
+      const active = current.guidedReview;
+      if (!active || (active !== session && active.pendingGuess !== guess)) return;
+      if (current.currentNode !== state.currentNode) {
+        if (active.pendingGuess === guess) set({ guidedReview: { ...active, pendingGuess: null } });
+        return;
+      }
+      const verdict = gradeDrillGuess(state.currentNode, guess, moment.pointsLost, moment.played, evaluation);
+      set({
+        guidedReview: recordGuidedReviewAnswer({ ...active, pendingGuess: null }, { verdict, guess }),
+        readFirst: revealReadFirstNode(current.readFirst, moment.parentNodeId),
+      });
+    };
+    const analysis = state.currentNode.analysis;
+    if (!analysis) return;
+    if (!drillGuessNeedsEvaluation(analysis.moves, guess, moment.played)) return finish();
+    const referenceScoreLead = drillReferenceScoreLead(analysis);
+    if (referenceScoreLead === null) return;
+    set({ guidedReview: { ...session, pendingGuess: guess } });
+    void get().evaluateGuess({ owner: 'guided', positionId: state.currentNode.id, position, guess, referenceScoreLead })
+      .then(finish).catch((error: unknown) => {
+        const active = get().guidedReview;
+        if (active?.pendingGuess !== guess) return;
+        set({ guidedReview: { ...active, pendingGuess: null } });
+        if (!isAnalysisCanceled(error)) set({ notification: { message: currentTranslator()('playOut.uncertain'), type: 'info' } });
+      });
   },
 
   revealGuidedReview: () => {
+    if (get().guidedReview?.pendingGuess) get().cancelGuessEvaluation('guided');
     const state = get();
     const session = state.guidedReview;
     const moment = currentGuidedReviewMoment(session);
@@ -671,7 +704,10 @@ export const createStudySlice: StateCreator<GameStore, [], [], StudySlice> = (se
     return next === session ? {} : { guidedReview: next };
   }),
 
-  stopGuidedReview: () => set((state) => (state.guidedReview ? guidedReviewTeardown(state) : {})),
+  stopGuidedReview: () => {
+    if (get().guidedReview?.pendingGuess) get().cancelGuessEvaluation('guided');
+    set((state) => (state.guidedReview ? guidedReviewTeardown(state) : {}));
+  },
 });
 
 /**

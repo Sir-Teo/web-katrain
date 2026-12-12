@@ -364,7 +364,7 @@ function blockedReason(): string | null {
 
 let current: { jobId: string; stop: (reason: BatchStopReason) => void } | null = null;
 
-type JobControl = { stopped: BatchStopReason | null };
+type JobControl = { stopped: BatchStopReason | null; controller: AbortController };
 
 const throwIfStopped = (control: JobControl): void => {
   if (control.stopped) throw new BatchStop(control.stopped);
@@ -587,7 +587,9 @@ async function reviewJob(job: BatchReviewJob, control: JobControl): Promise<numb
     libraryItemId: job.libraryItemId,
     source: 'batch',
     key: job.gameKey,
+    signal: control.controller.signal,
   });
+  throwIfStopped(control);
   return cardsAdded;
 }
 
@@ -624,12 +626,13 @@ async function finishJob(job: BatchReviewJob, patch: Partial<BatchReviewJob>): P
 }
 
 async function runOneJob(job: BatchReviewJob): Promise<void> {
-  const control: JobControl = { stopped: null };
+  const control: JobControl = { stopped: null, controller: new AbortController() };
   current = {
     jobId: job.id,
     stop: (reason) => {
       if (control.stopped) return;
       control.stopped = reason;
+      control.controller.abort();
       analysisQueue.cancelGroup(BATCH_REVIEW_GROUP, 'Batch review stopped');
     },
   };

@@ -24,6 +24,9 @@ analysis server. It installs as an offline PWA.
   here" branches the game against the engine.
 - Drill your mistakes, and keep missed positions as spaced-repetition practice
   cards.
+- [Play it out](docs/play-it-out.md) lets you choose your side, try a move from
+  a reviewed game, answer a realistic reply and compare the lines. Save the
+  position for tomorrow or follow your progress in Practice.
 - A playing-level estimate from KataGo's human network, stated with its
   measured accuracy.
 

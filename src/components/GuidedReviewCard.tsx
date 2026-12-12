@@ -1,3 +1,10 @@
+import { reviewGameKey } from '../utils/reviewGameTree';
+import { reviewRole } from '../utils/reviewRole';
+import { lessonModel } from '../utils/playOut';
+import { buildPracticeCard } from '../utils/practiceCards';
+import { useStudyDialogs } from '../store/studyDialogsStore';
+import { usePracticeStore } from '../store/practiceStore';
+import { ReviewRolePicker } from './ReviewRolePicker';
 import React from 'react';
 import { FaTimes } from 'react-icons/fa';
 import { shallow } from 'zustand/shallow';
@@ -47,6 +54,7 @@ import { formatGameInfoPlayer, readRootInfoValue } from '../utils/gameInfoDispla
  */
 
 export interface GuidedReviewCardActions {
+  playOut?: (index?: number) => void;
   begin: () => void;
   goTo: (index: number) => void;
   reveal: () => void;
@@ -124,9 +132,10 @@ const CloseButton: React.FC<{ onClick: () => void }> = ({ onClick }) => {
   );
 };
 
-const Header: React.FC<{ title: string; onClose: () => void }> = ({ title, onClose }) => (
+const Header: React.FC<React.PropsWithChildren<{ title: string; onClose: () => void }>> = ({ title, onClose, children }) => (
   <div className="flex items-center gap-2">
     <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--ui-text)]" id="guided-review-title">{title}</h2>
+    {children}
     <CloseButton onClick={onClose} />
   </div>
 );
@@ -145,7 +154,13 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
   const partial = summary && summary.totalMoves > 0 && summary.analyzedMoves < summary.totalMoves;
   return (
     <>
-      <Header title={t('review.title')} onClose={actions.stop} />
+      <Header title={t('review.title')} onClose={actions.stop}>
+        {!!session.moments.length && actions.playOut && (
+          <button type="button" className={PRIMARY_CLASS} onClick={() => actions.playOut?.()} data-play-out-start="true">
+            {t('playOut.title')}
+          </button>
+        )}
+      </Header>
       {summary && summary.analyzedMoves === 0 ? (
         <p className="text-xs text-[var(--ui-text-muted)]" role="status">
           {t('review.nothingAnalyzed')}
@@ -266,6 +281,7 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
         </label>
       </div>
 
+      <ReviewRolePicker />
       {session.moments.length > 0 ? (
         <>
           <div className="text-xs font-semibold text-[var(--ui-text)]">
@@ -330,6 +346,8 @@ const MomentView: React.FC<Omit<GuidedReviewCardProps, 'summary' | 'playerNames'
   let status: React.ReactNode;
   if (!onPosition) {
     status = t('review.paused', { index: session.index + 1, total });
+  } else if (session.pendingGuess) {
+    status = t('drill.evaluating');
   } else if (!answered) {
     status = (
       <>
@@ -424,6 +442,9 @@ const MomentView: React.FC<Omit<GuidedReviewCardProps, 'summary' | 'playerNames'
         </div>
       )}
       <div className="flex flex-wrap items-center justify-end gap-1.5">
+        {onPosition && !session.pendingGuess && actions.playOut && (
+          <button type="button" className={ACTION_CLASS} onClick={() => actions.playOut?.(session.index)}>{t('playOut.title')}</button>
+        )}
         {answered && onPosition && lineLength > 0 && (
           <button type="button" className={`${ACTION_CLASS} mr-auto`} onClick={() => actions.stepLine(1)} aria-label={t('review.line.showLabel')}>
             {t('review.line.show')}
@@ -565,6 +586,7 @@ export const GameReviewOffer: React.FC<{ onReview: () => void; onDismiss: () => 
         </button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        <div className="w-full"><ReviewRolePicker /></div>
         <button type="button" className={PRIMARY_CLASS} onClick={onReview} data-review-offer-start="true">
           {t('review.offer.start')}
         </button>
@@ -658,6 +680,33 @@ export const GuidedReviewOverlay: React.FC<{
   const actions = React.useMemo<GuidedReviewCardActions>(() => {
     const store = useGameStore.getState;
     return {
+      playOut: (index) => {
+        const game = store();
+        const review = game.guidedReview;
+        if (!review) return;
+        const cards = usePracticeStore.getState().cards;
+        const key = reviewGameKey(game.rootNode);
+        const role = reviewRole(game.rootNode);
+        const model = lessonModel(game.settings);
+        const supported = new Set(cards.filter(c => c.source.gameId === key && !c.suspended &&
+          c.evidence?.model === model).map(c => c.source.moveNumber));
+        const priority = (m: typeof review.moments[number]) =>
+          (m.player === role ? 2 : 0) + Number(supported.has(m.moveNumber));
+        const moment = index === undefined
+          ? [...review.moments].sort((a, b) => priority(b) - priority(a) || a.rank - b.rank)[0]
+          : review.moments[index];
+        if (!moment) return;
+        const node = findNodeOnLine(game.rootNode, game.activeBranchChildIds, moment.parentNodeId);
+        if (!node) return;
+        const card = buildPracticeCard({
+          node, rootNode: game.rootNode, rules: game.settings.gameRules, origin: 'remembered',
+          played: { ...moment.played, pointsLost: moment.pointsLost }, now: Date.now(),
+        });
+        if (!card) return;
+        const previous = cards.find(c => c.positionKey === card.positionKey && !c.suspended);
+        useStudyDialogs.getState().playOut({ ...card, history: previous?.history },
+          review.attemptedNodeIds.includes(moment.nodeId));
+      },
       begin: () => store().goToGuidedReviewMoment(0),
       goTo: (index) => store().goToGuidedReviewMoment(index),
       reveal: () => store().revealGuidedReview(),

@@ -92,7 +92,7 @@ export interface DrillGuessEvaluation {
 }
 
 /** The subset of a candidate the grader reads; practice cards store only this. */
-export type DrillGradeCandidate = Pick<CandidateMove, 'x' | 'y' | 'pointsLost' | 'order'>;
+export type DrillGradeCandidate = Pick<CandidateMove, 'x' | 'y' | 'pointsLost' | 'relativePointsLost' | 'order'>;
 
 function bestCandidate<T extends Pick<CandidateMove, 'order'>>(moves: readonly T[]): T | null {
   return moves.find((move) => move.order === 0) ?? moves[0] ?? null;
@@ -132,7 +132,8 @@ export function classifyDrillGuess(args: {
   }
   if (samePoint(best, guess)) return { kind: 'best', guessPointsLost: 0, source: 'analysis' };
 
-  const listed = finiteOrNull(moves.find((move) => samePoint(move, guess))?.pointsLost);
+  const candidate = moves.find((move) => samePoint(move, guess));
+  const listed = finiteOrNull(candidate?.relativePointsLost) ?? finiteOrNull(candidate?.pointsLost);
   // An evaluation only stands in for the candidate list, never over it: the
   // list is the deeper search, and it is what the rest of the app shows.
   const searched = listed === null && evaluation && samePoint(evaluation, guess)
@@ -175,7 +176,8 @@ export function drillGuessNeedsEvaluation(
   if (!best) return false;
   if (played && samePoint(played, guess)) return false;
   if (samePoint(best, guess)) return false;
-  return finiteOrNull(moves.find((move) => samePoint(move, guess))?.pointsLost) === null;
+  const candidate = moves.find(move => samePoint(move, guess));
+  return finiteOrNull(candidate?.relativePointsLost) === null && finiteOrNull(candidate?.pointsLost) === null;
 }
 
 /**

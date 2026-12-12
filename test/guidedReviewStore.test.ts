@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGameStore } from '../src/store/gameStore';
 import { currentGuidedReviewMoment } from '../src/utils/guidedReview';
 import { isReadFirstHiding } from '../src/utils/readFirst';
@@ -66,6 +66,28 @@ describe('the guided review in the store', () => {
     expect(s().currentNode.id).toBe(line[7]!.id);
     expect(isReadFirstHiding(s().readFirst, line[7]!.id)).toBe(true);
     expect(s().guidedReview!.lineStep).toBeNull();
+  });
+
+  it('checks unlisted moves and discards late evaluations after switching moments', async () => {
+    const line = loadReviewedGame();
+    s().startGuidedReview();
+    s().goToGuidedReviewMoment(0);
+    const result = { x: 1, y: 1, pointsLost: 0.3 };
+    const evaluate = vi.spyOn(s(), 'evaluateGuess').mockResolvedValue(result);
+    try {
+      s().answerGuidedReview(1, 1);
+      expect(s().guidedReview?.pendingGuess).toEqual({ x: 1, y: 1 });
+      s().goToGuidedReviewMoment(1);
+      await Promise.resolve();
+      expect(s().guidedReview?.answers).toEqual({});
+      expect(s().guidedReview?.pendingGuess).toBeNull();
+      s().goToGuidedReviewMoment(0);
+      s().answerGuidedReview(1, 1);
+      await Promise.resolve();
+      expect(s().guidedReview?.answers[line[5]!.id]?.verdict?.kind).toBe('good');
+    } finally {
+      evaluate.mockRestore();
+    }
   });
 
   it('ignores a board click away from the moment it is asking about', () => {

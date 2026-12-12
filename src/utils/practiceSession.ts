@@ -51,6 +51,7 @@ export type PracticeSessionAction =
   | { type: 'evaluation-canceled'; token: number }
   | { type: 'reveal' }
   | { type: 'rated'; id: string; outcome: PracticeOutcome }
+  | { type: 'lesson'; id: string; outcome: PracticeOutcome; solved: boolean | null }
   | { type: 'removed'; id: string };
 
 export const initialPracticeSession: PracticeSessionState = {
@@ -116,7 +117,7 @@ export function practiceSessionReducer(state: PracticeSessionState, action: Prac
       if (currentPracticeCardId(state) !== action.card.id) return state;
       return action.type === 'evaluated'
         ? answered(state, action.card, state.pending.point, action.evaluation)
-        : answered(state, action.card, state.pending.point, null, action.message);
+        : { ...state, pending: null, guess: null, notice: action.message };
     }
     case 'evaluation-canceled':
       if (!state.pending || state.pending.token !== action.token) return state;
@@ -128,6 +129,11 @@ export function practiceSessionReducer(state: PracticeSessionState, action: Prac
       if (state.phase !== 'answered' || currentPracticeCardId(state) !== action.id) return state;
       const solved = !state.revealed && !!state.verdict && isPracticeSolved(state.verdict.kind);
       return advance({ ...state, results: [...state.results, { id: action.id, outcome: action.outcome, solved }] });
+    }
+    case 'lesson': {
+      if (currentPracticeCardId(state) !== action.id || state.phase !== 'asking') return state;
+      if (action.solved === null) return advance(state);
+      return advance({ ...state, results: [...state.results, { id: action.id, solved: action.solved, outcome: action.outcome }] });
     }
     case 'removed': {
       const at = state.queue.indexOf(action.id);

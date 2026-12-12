@@ -1,3 +1,4 @@
+import type { PracticeCard } from '../utils/practiceCards';
 import { create } from 'zustand';
 import type { PracticeSetFilter } from '../utils/practiceDailySet';
 
@@ -12,10 +13,12 @@ import type { PracticeSetFilter } from '../utils/practiceDailySet';
  * `practiceRequest`; the host asks Layout to open Practice, and Practice takes
  * the set when it starts.
  */
-export type StudyDialog = 'batch-review' | 'progress';
+export type StudyDialog = 'batch-review' | 'progress' | 'play-out';
 
 interface StudyDialogsState {
   open: StudyDialog | null;
+  lesson: { card: PracticeCard; assisted: boolean } | null;
+  playOut: (card: PracticeCard, assisted: boolean) => void;
   /** A set Practice should start with, until it takes it. */
   practiceSet: Partial<PracticeSetFilter> | null;
   /** Bumped for every request to open Practice. */
@@ -30,10 +33,12 @@ interface StudyDialogsState {
 
 export const useStudyDialogs = create<StudyDialogsState>((set, get) => ({
   open: null,
+  lesson: null,
+  playOut: (card, assisted) => set({ open: 'play-out', lesson: { card, assisted } }),
   practiceSet: null,
   practiceRequest: 0,
   openDialog: (dialog) => set({ open: dialog }),
-  close: () => set({ open: null }),
+  close: () => set({ open: null, lesson: null }),
   requestPractice: (practiceSet) =>
     set((state) => ({ open: null, practiceSet: practiceSet ?? null, practiceRequest: state.practiceRequest + 1 })),
   takePracticeSet: () => {

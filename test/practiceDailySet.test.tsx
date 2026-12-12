@@ -127,9 +127,13 @@ describe('own-game cards in the practice dialog', () => {
   it('says a card came from your game', () => {
     const asking = practiceSessionReducer(initialPracticeSession, { type: 'start', queue: ['g1-ko-due'] });
     const missed = cards[1]!;
-    const html = view({ session: asking, card: missed, position: replayPracticePosition(missed.position) });
+    expect(text(view({ session: asking, card: missed, position: replayPracticePosition(missed.position) })))
+      .toContain('From a reviewed game · Ann vs Bob · move 80');
+    const checked = { ...missed, evidence: { version: 1 as const, requested: 100, model: 'net', before: 100,
+      after: 100, checkedAt: PRACTICE_NOW, replyLine: [] } };
+    const html = view({ session: asking, card: checked, position: replayPracticePosition(missed.position) });
     expect(text(html)).toContain('Missed in your game · Ann vs Bob · move 80');
-    const only = { ...missed, id: 'only', played: null };
+    const only = { ...checked, id: 'only', played: null };
     const onlyHtml = view({
       session: practiceSessionReducer(initialPracticeSession, { type: 'start', queue: ['only'] }),
       cards: [only],

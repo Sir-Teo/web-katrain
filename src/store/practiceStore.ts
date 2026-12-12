@@ -1,7 +1,9 @@
 import { createWithEqualityFn as create } from 'zustand/traditional';
 import { mergePracticeCards, type PracticeCard } from '../utils/practiceCards';
 import { loadPracticeCards, persistPracticeCards, type PracticeStorageLocation } from '../utils/practiceCardStorage';
-import { countDuePractice, lapsePracticeSchedule, schedulePracticeOutcome, type PracticeOutcome } from '../utils/practiceScheduler';
+import { addLocalDays, countDuePractice, lapsePracticeSchedule, schedulePracticeOutcome, type PracticeOutcome } from '../utils/practiceScheduler';
+import type { Player } from '../types';
+import { recordLesson, type LessonAttempt } from '../utils/lessonRecord';
 import { createSerialTaskQueue } from '../utils/serialTaskQueue';
 
 /**
@@ -37,11 +39,13 @@ interface PracticeStore {
    */
   addCard: (card: PracticeCard, options?: { onExisting?: 'keep' | 'lapse' }) => Promise<AddPracticeCardResult>;
   /**
-   * Add several cards in one write, leaving any position that already has a
-   * card as it is (puzzles from a reviewed game: a position drilled before
-   * keeps its schedule). Resolves to how many were new.
+   * Refresh checked automatic cards while preserving schedules, attempts and
+   * manual cards. Resolves to the number of newly added positions.
    */
   addCards: (cards: readonly PracticeCard[]) => Promise<number>;
+  setGameSide: (key: string, side: Player | null) => Promise<void>;
+  saveLesson: (card: PracticeCard, attempt: LessonAttempt | null, tomorrow: boolean, outcome?: PracticeOutcome) => Promise<void>;
+  suspend: (card: PracticeCard) => Promise<void>;
   recordOutcome: (id: string, outcome: PracticeOutcome, now?: number) => Promise<PracticeCard | null>;
   removeCard: (id: string) => Promise<void>;
   importCards: (cards: readonly PracticeCard[]) => Promise<{ added: number; updated: number; unchanged: number }>;
@@ -66,7 +70,7 @@ export const usePracticeStore = create<PracticeStore>((set, get) => {
     dueCount: 0,
 
     refreshDue: (now = Date.now()) => {
-      const dueCount = countDuePractice(get().cards, now);
+      const dueCount = countDuePractice(get().cards.filter(c => !c.suspended), now);
       if (dueCount !== get().dueCount) set({ dueCount });
     },
 
@@ -100,19 +104,72 @@ export const usePracticeStore = create<PracticeStore>((set, get) => {
       return 'lapsed';
     },
 
+    setGameSide: async (key, side) => {
+      await get().load();
+      const put: PracticeCard[] = [];
+      const cards = get().cards.map(card => {
+        if (card.origin !== 'own-game' || card.source.gameId !== key || card.suspended === 'disputed') return card;
+        const suspended = card.position.toPlay === side ? undefined : 'side';
+        if (card.suspended === suspended) return card;
+        const next: PracticeCard = { ...card, updatedAt: Date.now(), suspended };
+        put.push(next);
+        return next;
+      });
+      if (put.length) {
+        set({ cards });
+        await persist({ put });
+      }
+    },
+
+    suspend: async (card) => {
+      await get().load();
+      const held = get().cards.find(c => c.positionKey === card.positionKey && c.origin === 'own-game'
+        && c.source.gameId === card.source.gameId);
+      if (!held) return;
+      const next: PracticeCard = { ...held, suspended: 'disputed', updatedAt: Date.now() };
+      set({ cards: get().cards.map(c => c === held ? next : c) });
+      await persist({ put: [next] });
+    },
+
+    saveLesson: async (card, attempt, tomorrow, outcome) => {
+      await get().load();
+      const held = get().cards.find(c => c.positionKey === card.positionKey);
+      const now = Date.now();
+      const schedule = held?.schedule ?? card.schedule;
+      const keepSource = held && !held.suspended;
+      const next: PracticeCard = {
+        ...card, id: held?.id ?? card.id, createdAt: held?.createdAt ?? card.createdAt,
+        origin: keepSource ? held.origin : card.origin, source: keepSource ? held.source : card.source,
+        tags: keepSource ? held.tags : card.tags, updatedAt: now,
+        schedule: tomorrow ? { ...schedule, dueAt: addLocalDays(now, 1) }
+          : outcome ? schedulePracticeOutcome(schedule, outcome, now) : schedule,
+        history: attempt ? recordLesson(held?.history, attempt, now) : held?.history,
+      };
+      set({ cards: held ? get().cards.map(c => c === held ? next : c) : [...get().cards, next] });
+      await persist({ put: [next] });
+    },
+
     addCards: async (incoming) => {
       await get().load();
-      const known = new Set(get().cards.map((card) => card.positionKey));
-      const added: PracticeCard[] = [];
+      const known = new Map(get().cards.map(c => [c.positionKey, c]));
+      const put: PracticeCard[] = [];
+      let added = 0;
       for (const card of incoming) {
-        if (known.has(card.positionKey)) continue;
-        known.add(card.positionKey);
-        added.push(card);
+        const held = known.get(card.positionKey);
+        if (held && (held.origin !== 'own-game' || !card.evidence ||
+          (held.evidence && !held.suspended && (held.evidence.checkedAt >= card.evidence.checkedAt ||
+            held.evidence.model === card.evidence.model && held.evidence.before > card.evidence.before)))) continue;
+        const next = held ? { ...card, id: held.id, createdAt: held.createdAt,
+          history: held.history, schedule: held.schedule, updatedAt: Date.now() } : card;
+        if (!held) added++;
+        known.set(card.positionKey, next);
+        put.push(next);
       }
-      if (added.length === 0) return 0;
-      set((state) => ({ cards: [...state.cards, ...added] }));
-      await persist({ put: added });
-      return added.length;
+      if (put.length) {
+        set({ cards: [...known.values()] });
+        await persist({ put });
+      }
+      return added;
     },
 
     recordOutcome: async (id, outcome, now = Date.now()) => {

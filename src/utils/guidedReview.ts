@@ -36,6 +36,7 @@ interface GuidedReviewAnswer {
 
 export interface GuidedReviewSession {
   phase: GuidedReviewPhase;
+  pendingGuess?: { x: number; y: number } | null;
   player: KeyMomentPlayerFilter;
   count: number;
   moments: KeyMoment[];

@@ -1,44 +1,49 @@
 import type { GameNode, GameRules, GameSettings } from '../types';
 import { computeGameReport } from '../utils/gameReport';
 import { getEffectiveEvalThresholds } from '../utils/studentLevel';
-import { REVIEW_KEY_SATISFIED_VISITS, reviewKeyMoveBudget } from '../utils/progressiveReview';
+import type { ReviewEngineContext } from '../utils/progressiveReview';
 import { buildOwnGamePuzzleCards, findOwnGamePuzzles, type OwnGamePuzzle } from '../utils/ownGamePuzzles';
 import { computeReviewSummary, type ReviewSummary } from '../utils/reviewSummary';
-import { saveReviewSummary } from '../utils/reviewSummaryStorage';
-import { mainLineNodes, reviewGameKey } from '../utils/reviewGameTree';
-import { decideStudentSide } from '../utils/studentSide';
-import { loadRankHistory } from '../utils/rankHistory';
-import { OGS_SYNC_USERNAME_STORAGE_KEY } from '../utils/ogsSync';
-import { readLocalStorage } from '../utils/storage';
+import { loadReviewSummary, saveReviewSummary } from '../utils/reviewSummaryStorage';
+import { reviewGameKey } from '../utils/reviewGameTree';
+import { reviewRole, saveReviewRole, savedReviewRole, type ReviewRole } from '../utils/reviewRole';
+import { replayPracticePosition, type PracticeCard } from '../utils/practiceCards';
+import { checkLesson, lessonSearch } from '../utils/playOut';
+import { moveLabelGap } from '../utils/moveLabels';
+import type { GameStore } from './slices/types';
 import { usePracticeStore } from './practiceStore';
-
-/**
- * What a finished review leaves behind, whether it ran on the open board
- * ("Review game") or in the background (Batch review): the game's summary for
- * the Progress view, and its puzzles as practice cards.
- */
-
-/** The depth a position must have been searched to for its puzzle to count: the key-move search's. */
-export function puzzleMinVisits(settings: Pick<GameSettings, 'katagoVisits'>, engine: Parameters<typeof reviewKeyMoveBudget>[1]): number {
-  return Math.min(reviewKeyMoveBudget(settings, engine).visits, REVIEW_KEY_SATISFIED_VISITS);
-}
 
 /** Whose moves the puzzles and figures are about. */
 export function studentSidesFor(root: GameNode) {
-  const decided = decideStudentSide({
-    root,
-    line: mainLineNodes(root),
-    rankHistory: loadRankHistory(),
-    ogsUsername: readLocalStorage(OGS_SYNC_USERNAME_STORAGE_KEY),
-  });
-  return { side: decided.side, sides: decided.side ? [decided.side] : (['black', 'white'] as const) };
+  const role = reviewRole(root);
+  const side = role === 'study' ? null : role;
+  return { side, sides: side ? [side] : [] };
+}
+
+/** Correcting a game never changes a manually saved card or another game's statistics. */
+export async function changeReviewRole(key: string, role: ReviewRole, state: GameStore | null) {
+  saveReviewRole(key, role);
+  const side = role === 'study' ? null : role;
+  await usePracticeStore.getState().setGameSide(key, side);
+  const previous = await loadReviewSummary(key);
+  if (!previous || savedReviewRole(key) !== role) return;
+  if (state && reviewGameKey(state.rootNode) === key && !state.isGameAnalysisRunning && state.rootNode.children[0]?.analysis) {
+    await keepReviewResults({
+      root: state.rootNode, settings: state.settings, rules: state.settings.gameRules,
+      engine: { engineSource: state.settings.engineSource, backend: state.engineBackend },
+      libraryItemId: previous.libraryItemId, source: previous.source, now: previous.reviewedAt, key,
+    });
+    return;
+  }
+  // Both sides' move stats are retained. Old aggregate puzzle tags cannot be
+  // attributed to a different player without reopening the source game.
+  await saveReviewSummary({ ...previous, studentSide: side, puzzles: { missed: 0, onlyMove: 0, missedTags: {} } });
 }
 
 /** The puzzles on the reviewed main line under `root`. */
-export function findReviewPuzzles(args: {
+function candidatePuzzles(args: {
   root: GameNode;
   settings: GameSettings;
-  engine: Parameters<typeof reviewKeyMoveBudget>[1];
   sides: readonly ('black' | 'white')[];
 }): OwnGamePuzzle[] {
   const thresholds = getEffectiveEvalThresholds(args.settings);
@@ -47,7 +52,8 @@ export function findReviewPuzzles(args: {
     entries: report.moveEntries,
     thresholds,
     sides: args.sides,
-    minVisits: puzzleMinVisits(args.settings, args.engine),
+    minVisits: 0,
+    forVerification: true,
   });
 }
 
@@ -59,17 +65,47 @@ export async function keepReviewResults(args: {
   root: GameNode;
   rules: GameRules;
   settings: GameSettings;
-  engine: Parameters<typeof reviewKeyMoveBudget>[1];
+  engine: ReviewEngineContext;
   libraryItemId: string | null;
   source: ReviewSummary['source'];
   now?: number;
   key?: string;
+  signal?: AbortSignal;
 }): Promise<{ summary: ReviewSummary; cardsAdded: number }> {
   const now = args.now ?? Date.now();
   const key = args.key ?? reviewGameKey(args.root);
   const { side, sides } = studentSidesFor(args.root);
-  const puzzles = findReviewPuzzles({ root: args.root, settings: args.settings, engine: args.engine, sides });
-  const cards = buildOwnGamePuzzleCards({ puzzles, root: args.root, rules: args.rules, gameId: key, now });
+  const thresholds = getEffectiveEvalThresholds(args.settings);
+  const proposed = side ? candidatePuzzles({ ...args, sides })
+    .sort((a, b) => b.pointsLost - a.pointsLost || b.gap - a.gap).slice(0, 2) : [];
+  const puzzles: OwnGamePuzzle[] = [];
+  const cards: PracticeCard[] = [];
+  const engine = lessonSearch(args.settings, true, args.engine.backend);
+  args.signal?.throwIfAborted();
+  args.signal?.addEventListener('abort', engine.cancel, { once: true });
+  try {
+    for (const puzzle of proposed) {
+      const [candidate] = buildOwnGamePuzzleCards({ puzzles: [puzzle], root: args.root, rules: args.rules, gameId: key, now });
+      if (!candidate) continue;
+      const position = replayPracticePosition(candidate.position);
+      if (!position) continue;
+      const verified = await checkLesson(candidate, position, engine, moveLabelGap(thresholds));
+      if (verified) {
+        cards.push(verified);
+        puzzles.push(puzzle);
+      } else {
+        await usePracticeStore.getState().suspend(candidate);
+      }
+    }
+  } catch {
+    // Interactive work, timeouts or offline models can interrupt verification.
+    // Keep completed checks and the game report, never guess an answer key.
+  } finally {
+    args.signal?.removeEventListener('abort', engine.cancel);
+    engine.cancel();
+  }
+  args.signal?.throwIfAborted();
+  if (reviewRole(args.root) !== (side ?? 'study')) return keepReviewResults(args);
   const cardsAdded = cards.length > 0 ? await usePracticeStore.getState().addCards(cards) : 0;
   const summary = computeReviewSummary({
     root: args.root,

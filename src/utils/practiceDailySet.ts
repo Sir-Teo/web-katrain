@@ -66,9 +66,10 @@ export function resolvePracticeSet(requested: Partial<PracticeSetFilter> | null,
   };
 }
 
-type SetCard = Pick<PracticeCard, 'id' | 'tags' | 'origin' | 'source' | 'schedule' | 'createdAt'>;
+type SetCard = Pick<PracticeCard, 'history' | 'suspended' | 'id' | 'tags' | 'origin' | 'source' | 'schedule' | 'createdAt'>;
 
 export function matchesPracticeSet(card: SetCard, filter: Pick<PracticeSetFilter, 'tag' | 'gameId'>): boolean {
+  if (card.suspended) return false;
   if (filter.gameId && card.source.gameId !== filter.gameId) return false;
   if (filter.tag && !card.tags.includes(filter.tag) && card.origin !== filter.tag) return false;
   return true;
@@ -91,6 +92,14 @@ export function selectPracticeSet<T extends SetCard>(
       .slice(0, size);
   }
   const due = selectPracticeSession(matching, now, size, exclude);
+  // Reserve one place in a full daily set for a recent checked mistake,
+  // while still asking the most overdue reviews first.
+  if (!filter.tag && size > 1 && due.length === size && due.every(c => c.schedule.reviews > 0)) {
+    const newest = matching.filter(c => (c.history || c.origin === 'own-game' && c.tags.includes('missed'))
+      && !c.schedule.reviews && isPracticeDue(c.schedule, now) && !exclude?.has(c.id))
+      .sort((a, b) => (b.history?.lastAt ?? b.createdAt) - (a.history?.lastAt ?? a.createdAt))[0];
+    if (newest) due[size - 1] = newest;
+  }
   if (!filter.tag || due.length >= size) return due;
   const taken = new Set(due.map((card) => card.id));
   const ahead = matching
@@ -109,6 +118,7 @@ export function practiceSetOptions(cards: readonly SetCard[], locale: AppLocaleI
   const counts = new Map<string, number>();
   const games = new Map<string, { title: string; count: number; latest: number }>();
   for (const card of cards) {
+    if (card.suspended) continue;
     const tags = new Set([card.origin, ...card.tags]);
     for (const tag of tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
     const gameId = card.source.gameId;

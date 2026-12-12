@@ -1,3 +1,5 @@
+import { persistedEvaluationKey } from './analysisPersistence';
+import { lessonFields, type LessonEvidence, type LessonHistory } from './lessonRecord';
 import type { AppLocaleId, BoardState, GameNode, GameRules, Move, Player } from '../types';
 import { translate } from '../i18n/translate';
 import { formatBoardMoveLabel } from '../lib/gtp';
@@ -51,7 +53,7 @@ export type PracticeCardOrigin = 'drill' | 'remembered' | 'own-game';
 interface PracticeCardCandidate {
   x: number;
   y: number;
-  /** Relative to the position's root evaluation, as the candidate list reports it. */
+  /** Relative to the best move, or the root evaluation for older cards. */
   pointsLost: number;
 }
 
@@ -75,8 +77,11 @@ interface PracticeCardPosition {
 }
 
 export interface PracticeCard {
+  evidence?: LessonEvidence;
+  history?: LessonHistory;
+  suspended?: 'side' | 'disputed';
   id: string;
-  /** Size, side to move, rules, komi and stones: one card per position, however it was reached. */
+  /** Includes setup and move history so identical stones with different ko rights stay separate. */
   positionKey: string;
   position: PracticeCardPosition;
   /** Moves that solve it: the engine's own first, then any candidate within the close-enough margin. */
@@ -139,8 +144,13 @@ function makePracticePositionKey(args: {
   toPlay: Player;
   rules: GameRules;
   komi: number;
+  position: PracticeCardPosition;
 }): string {
-  return `${args.board.length}|${args.toPlay}|${args.rules}|${args.komi}|${positionalKey(args.board)}`;
+  const { setup, moves, engineKomi } = args.position;
+  const history = persistedEvaluationKey('practice-history', JSON.stringify([
+    [...setup.black].sort(), [...setup.white].sort(), engineKomi, moves,
+  ]));
+  return `${args.board.length}|${args.toPlay}|${args.rules}|${args.komi}|${positionalKey(args.board)}|${history}`;
 }
 
 export interface ReplayedPracticePosition extends EnginePosition {
@@ -267,9 +277,9 @@ export function buildPracticeCard(args: {
   if (bestScoreLead === null) return null;
 
   const candidates: PracticeCardCandidate[] = sorted
-    .filter((move) => move.x >= 0 && move.y >= 0 && finite(move.pointsLost))
+    .filter((move) => move.x >= 0 && move.y >= 0 && finite(move.relativePointsLost ?? move.pointsLost))
     .slice(0, MAX_CARD_CANDIDATES)
-    .map((move) => ({ x: move.x, y: move.y, pointsLost: move.pointsLost }));
+    .map((move) => ({ x: move.x, y: move.y, pointsLost: move.relativePointsLost ?? move.pointsLost }));
   if (candidates[0]?.x !== best.x || candidates[0]?.y !== best.y) {
     candidates.unshift({ x: best.x, y: best.y, pointsLost: finite(best.pointsLost) ? best.pointsLost : 0 });
   }
@@ -289,7 +299,7 @@ export function buildPracticeCard(args: {
   const size = position.boardSize;
   return {
     id: args.id ?? createCardId(),
-    positionKey: makePracticePositionKey({ board: node.gameState.board, toPlay: position.toPlay, rules, komi: position.komi }),
+    positionKey: makePracticePositionKey({ position, board: node.gameState.board, toPlay: position.toPlay, rules, komi: position.komi }),
     position,
     answers,
     candidates,
@@ -503,7 +513,8 @@ export function normalizePracticeCard(raw: unknown, now: number = Date.now()): P
 
   return {
     id,
-    positionKey: makePracticePositionKey({ board: replayed.board, toPlay, rules, komi: position.komi }),
+    ...lessonFields(raw),
+    positionKey: makePracticePositionKey({ position, board: replayed.board, toPlay, rules, komi: position.komi }),
     position,
     answers,
     candidates,

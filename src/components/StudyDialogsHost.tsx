@@ -2,6 +2,7 @@ import React, { lazy, useEffect, useRef } from 'react';
 import { useStudyDialogs } from '../store/studyDialogsStore';
 
 const BatchReviewPanel = lazy(() => import('./BatchReviewPanel').then((module) => ({ default: module.BatchReviewPanel })));
+const PlayOutDialog = lazy(() => import('./PlayOutPanel').then(module => ({ default: module.PlayOutDialog })));
 const ProgressModal = lazy(() => import('./ProgressModal').then((module) => ({ default: module.ProgressModal })));
 
 /**
@@ -14,6 +15,7 @@ export const StudyDialogsHost: React.FC<{
   /** Opens a game on the board, as a game not linked to any library item. */
   onOpenGame: (sgf: string) => void;
 }> = ({ onOpenPractice, onOpenGame }) => {
+  const lesson = useStudyDialogs(state => state.lesson);
   const open = useStudyDialogs((state) => state.open);
   const practiceRequest = useStudyDialogs((state) => state.practiceRequest);
   const seenRequest = useRef(practiceRequest);
@@ -25,6 +27,7 @@ export const StudyDialogsHost: React.FC<{
     onOpenPractice();
   }, [practiceRequest, onOpenPractice]);
 
+  if (open === 'play-out' && lesson) return <PlayOutDialog {...lesson} onClose={close} />;
   if (open === 'batch-review') {
     return (
       <BatchReviewPanel

@@ -172,14 +172,14 @@ describe('grading a guess the review never searched', () => {
     expect(store.getState().mistakeDrill).toMatchObject({ phase: 'asking', pendingGuess: null, verdict: null });
   });
 
-  it('grades what is known when the engine fails, rather than waiting forever', async () => {
+  it('leaves the guess ungraded when the engine fails', async () => {
     analyzeMock.mockImplementation(async () => { throw new Error('model failed to load'); });
     const store = await startDrill();
 
     store.getState().answerMistakeDrill(UNLISTED.x, UNLISTED.y);
     await flush();
 
-    expect(store.getState().mistakeDrill!.verdict).toMatchObject({ kind: 'miss', guessPointsLost: null });
+    expect(store.getState().mistakeDrill).toMatchObject({ phase: 'asking', pendingGuess: null, verdict: null });
     expect(store.getState().notification?.message).toContain('model failed to load');
   });
 

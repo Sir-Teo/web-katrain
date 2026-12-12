@@ -10,7 +10,7 @@ import { rankHistoryId, type RankHistoryEntry } from './rankHistory';
  * 3. **A name kept before**: one side's player is someone the person marked
  *    "This was me" in another game.
  *
- * Otherwise nobody knows, and callers count both sides.
+ * Otherwise the game defaults to study only.
  */
 export type StudentSideReason = 'this-was-me' | 'ogs' | 'name';
 

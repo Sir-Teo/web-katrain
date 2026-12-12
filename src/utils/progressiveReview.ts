@@ -27,7 +27,7 @@ export type GameReviewPhase = 'pass' | 'keyMoves';
 /** How many of the pass's costliest moves the second phase searches again. */
 export const REVIEW_KEY_MOVE_COUNT = 12;
 
-interface ReviewEngineContext {
+export interface ReviewEngineContext {
   engineSource: GameSettings['engineSource'];
   /** The browser backend the engine reported, or null before it started. */
   backend: string | null | undefined;

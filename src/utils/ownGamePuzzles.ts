@@ -54,7 +54,7 @@ interface PuzzleEntry {
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
-/** Visits a position's stored analysis stands for: what was searched, or what was asked for. */
+/** For queue completion only. Time-limited jobs must not loop forever. */
 export function searchedVisits(node: GameNode): number {
   const visits = node.analysis?.rootVisits;
   return Math.max(finite(visits) ? Math.floor(visits) : 0, Math.floor(node.analysisVisitsRequested ?? 0) || 0);
@@ -94,6 +94,8 @@ export function findOwnGamePuzzles(args: {
   sides: readonly Player[];
   /** Positions searched with fewer visits are skipped. */
   minVisits: number;
+  /** Wider shortlist when a second search will check the loss and all solutions. */
+  forVerification?: boolean;
 }): OwnGamePuzzle[] {
   const gap = moveLabelGap(args.thresholds);
   const clear = moveQualityBandFloor('inaccuracy', args.thresholds) ?? gap / 2;
@@ -104,14 +106,15 @@ export function findOwnGamePuzzles(args: {
     const move = entry.node.move;
     const position = entry.node.parent;
     if (!move || move.x < 0 || move.y < 0 || !position?.analysis?.moves?.length) continue;
-    if (searchedVisits(position) < args.minVisits) continue;
+    const actual = position.analysis.rootVisits;
+    if (args.minVisits > 0 && (!finite(actual) || actual < args.minVisits)) continue;
     const margin = bestMoveMargin(position.analysis.moves);
     if (!margin || margin.gap === null) continue;
     const { top } = margin;
     if (top.x < 0 || top.y < 0) continue;
     const playedTop = top.x === move.x && top.y === move.y;
     let kind: OwnGamePuzzleKind | null = null;
-    if (!playedTop && entry.pointsLost >= gap && margin.gap >= clear) kind = 'missed';
+    if (!playedTop && entry.pointsLost >= gap && (args.forVerification || margin.gap >= clear)) kind = 'missed';
     else if (playedTop && margin.alternatives >= 2 && margin.gap >= gap) kind = 'only-move';
     if (!kind) continue;
     const ownership = (node: GameNode) =>

@@ -25,7 +25,12 @@ const restore = async (blob: Blob) => {
 describe('practice cards in a library backup', () => {
   it('ride along in a whole-library ZIP and come back out of it', async () => {
     // As the store holds them: normalised, with the key computed from the position.
-    const cards = [practiceCard('a'), practiceCard('b', { line: ['E5'] })].map((card) => normalizePracticeCard(card)!);
+    const cards = [practiceCard('a', {
+      suspended: 'side',
+      evidence: { version: 1, before: 100, after: 102, checkedAt: 1, requested: 100, model: 'net', replyLine: ['E5'],
+        settings: { backend: 'wasm', batchSize: 8, maxTimeMs: 2000 } },
+      history: { first: 1, firstSolved: 0, follow: 1, followSolved: 1, changed: 0, changedSolved: 0, lastAt: 1, lastReply: 'C4' },
+    }), practiceCard('b', { line: ['E5'] })].map((card) => normalizePracticeCard(card)!);
     const items: LibraryItem[] = [createLibraryItem('Game', sgf, null)];
 
     const { blob, fileCount, practiceCardCount } = await createLibraryZipBlob(items, undefined, { practiceCards: cards });

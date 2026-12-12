@@ -23,6 +23,7 @@ beforeAll(() => {
   idb = createFakeIdb();
   vi.stubGlobal('indexedDB', idb.factory);
   vi.stubGlobal('localStorage', mapStorage());
+  localStorage.setItem('web-katrain:ogs_sync_username:v1', 'Student');
 });
 afterAll(() => vi.unstubAllGlobals());
 

@@ -1,3 +1,5 @@
+import { LessonProgress } from './LessonProgress';
+import { ReviewRolePicker } from './ReviewRolePicker';
 import React, { useEffect, useMemo, useState } from 'react';
 import { FaTimes } from 'react-icons/fa';
 import { useGameStore } from '../store/gameStore';
@@ -319,7 +321,18 @@ export const ProgressModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             <FaTimes aria-hidden="true" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto">{body}</div>
+        <div className="flex-1 overflow-y-auto">
+          <LessonProgress />
+          {!!summaries?.length && (
+            <details className="mx-4 mt-3 text-sm text-[var(--ui-text)]">
+              <summary className="cursor-pointer py-2 font-semibold">{t('playOut.history')}</summary>
+              <div className="max-h-60 space-y-1 overflow-auto">
+                {summaries.slice().reverse().map(item => <ReviewRolePicker key={item.key} summary={item} />)}
+              </div>
+            </details>
+          )}
+          {body}
+        </div>
       </div>
     </div>
   );

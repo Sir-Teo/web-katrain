@@ -107,7 +107,7 @@ export function toPersistedEvaluation(args: {
   return {
     key: args.key,
     savedAt: args.savedAt ?? Date.now(),
-    visits: Math.max(0, Math.floor(analysis.rootVisits ?? args.visitsRequested)),
+    visits: Math.max(0, Math.floor(analysis.rootVisits ?? 0)),
     visitsRequested: Math.max(0, Math.floor(args.visitsRequested)),
     rootWinRate: analysis.rootWinRate,
     rootScoreLead: analysis.rootScoreLead,

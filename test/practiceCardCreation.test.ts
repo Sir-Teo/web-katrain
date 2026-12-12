@@ -100,6 +100,20 @@ describe('a drill position the player did not find', () => {
     expect(useGameStore.getState().mistakeDrill).toMatchObject({ phase: 'done', savedForPractice: false });
   });
 
+  it('does not count a reveal against the current schedule', async () => {
+    const { useGameStore, usePracticeStore } = await setUpMistake();
+    useGameStore.getState().startMistakeDrill('both');
+    useGameStore.getState().revealMistakeDrill();
+    await flush();
+    const id = usePracticeStore.getState().cards[0]!.id;
+    await usePracticeStore.getState().recordOutcome(id, 'good');
+    const before = usePracticeStore.getState().cards[0]!.schedule;
+    useGameStore.getState().startMistakeDrill('both');
+    useGameStore.getState().revealMistakeDrill();
+    await flush();
+    expect(usePracticeStore.getState().cards[0]!.schedule).toEqual(before);
+  });
+
   it('counts a second failure against the card it already has', async () => {
     const { useGameStore, usePracticeStore } = await setUpMistake();
     useGameStore.getState().startMistakeDrill('both');

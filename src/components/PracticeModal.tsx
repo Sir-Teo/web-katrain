@@ -1,3 +1,5 @@
+import { lessonModel } from '../utils/playOut';
+import { PlayOutPanel } from './PlayOutPanel';
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { FaDownload, FaEye, FaTimes, FaTrash, FaUpload } from 'react-icons/fa';
 import { isAnalysisCanceled, useGameStore } from '../store/gameStore';
@@ -68,6 +70,7 @@ const exportFilename = (now: number): string => {
 /** Where a card came from, ahead of its game and move. */
 const describeOrigin = (t: Translator, card: PracticeCard): string => {
   if (card.origin === 'drill') return t('practice.origin.drill');
+  if (card.origin === 'own-game' && !card.evidence) return t('playOut.source');
   if (card.origin === 'own-game') return t(card.played ? 'practice.origin.ownGameMissed' : 'practice.origin.ownGameOnly');
   return t('practice.origin.remembered');
 };
@@ -130,6 +133,7 @@ export interface PracticeSessionViewProps {
   location: PracticeStorageLocation | null;
   message: string | null;
   confirmingDelete: boolean;
+  onPlayOut?: () => void;
   onGuess: (x: number, y: number) => void;
   onReveal: () => void;
   onRate: (outcome: PracticeOutcome) => void;
@@ -227,6 +231,7 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
   location,
   message,
   confirmingDelete,
+  onPlayOut,
   onGuess,
   onReveal,
   onRate,
@@ -250,7 +255,7 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
     [cards, now, session.phase, session.asked, setFilter],
   );
   const nextDue = useMemo(() => {
-    const upcoming = cards.filter((item) => !isPracticeDue(item.schedule, now)).map((item) => item.schedule.dueAt);
+    const upcoming = cards.filter((item) => !item.suspended && !isPracticeDue(item.schedule, now)).map((item) => item.schedule.dueAt);
     return upcoming.length ? describePracticeDue(Math.min(...upcoming), now, t.locale) : null;
   }, [cards, now, t.locale]);
   const solvedCount = session.results.filter((result) => result.solved).length;
@@ -282,7 +287,7 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
   let body: React.ReactNode;
   if (status !== 'ready' || !started) {
     body = <p className="p-6 text-center text-sm text-[var(--ui-text-muted)]">{t('practice.dialog.loading')}</p>;
-  } else if (cards.length === 0) {
+  } else if (!cards.some(item => !item.suspended)) {
     body = (
       <div className="space-y-2 p-6 text-center" data-practice-empty="true">
         <h3 className="font-semibold text-[var(--ui-text)]">{t('practice.dialog.emptyTitle')}</h3>
@@ -305,7 +310,7 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
             })}
           </p>
         </div>
-        <p className="truncate text-xs text-[var(--ui-text-muted)]" title={describeSource(t, card)}>
+        <p className="text-xs break-words text-[var(--ui-text-muted)]" title={describeSource(t, card)}>
           {describeOrigin(t, card)} · {describeSource(t, card)}
         </p>
         <div className="mx-auto w-full max-w-[340px]">
@@ -397,7 +402,7 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
             {t('practice.dialog.storageWarning')}
           </p>
         )}
-        {onSetChange && status === 'ready' && started && cards.length > 0 && !asking && !answered && (
+        {onSetChange && status === 'ready' && started && cards.some(item => !item.suspended) && !asking && !answered && (
           <PracticeSetBar cards={cards} filter={setFilter} onChange={onSetChange} onStart={onStartSet} />
         )}
         {body}
@@ -408,34 +413,40 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
         )}
       </div>
       <div className="ui-bar flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ui-border)] px-4 py-3">
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={onExport}
-            disabled={cards.length === 0}
-            className={secondaryButton}
-            title={t('practice.export.title')}
-          >
-            <span className="inline-flex items-center gap-2"><FaDownload aria-hidden="true" /> {t('practice.export')}</span>
-          </button>
-          <button type="button" onClick={onImport} className={secondaryButton} title={t('practice.import.title')}>
-            <span className="inline-flex items-center gap-2"><FaUpload aria-hidden="true" /> {t('practice.import')}</span>
-          </button>
-          {(asking || answered) && (
+        <details className="min-w-0">
+          <summary className="cursor-pointer py-3 text-sm text-[var(--ui-text-muted)]">{t('playOut.more')}</summary>
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={onDelete}
+              onClick={onExport}
+              disabled={cards.length === 0}
               className={secondaryButton}
-              aria-label={t(confirmingDelete ? 'practice.delete.confirmLabel' : 'practice.delete.label')}
-              data-practice-delete={confirmingDelete ? 'confirm' : 'ask'}
+              title={t('practice.export.title')}
             >
-              <span className="inline-flex items-center gap-2">
-                <FaTrash aria-hidden="true" /> {t(confirmingDelete ? 'practice.delete.confirm' : 'practice.delete')}
-              </span>
+              <span className="inline-flex items-center gap-2"><FaDownload aria-hidden="true" /> {t('practice.export')}</span>
             </button>
-          )}
-        </div>
+            <button type="button" onClick={onImport} className={secondaryButton} title={t('practice.import.title')}>
+              <span className="inline-flex items-center gap-2"><FaUpload aria-hidden="true" /> {t('practice.import')}</span>
+            </button>
+            {(asking || answered) && (
+              <button
+                type="button"
+                onClick={onDelete}
+                className={secondaryButton}
+                aria-label={t(confirmingDelete ? 'practice.delete.confirmLabel' : 'practice.delete.label')}
+                data-practice-delete={confirmingDelete ? 'confirm' : 'ask'}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <FaTrash aria-hidden="true" /> {t(confirmingDelete ? 'practice.delete.confirm' : 'practice.delete')}
+                </span>
+              </button>
+            )}
+          </div>
+        </details>
         <div className="flex flex-wrap gap-2">
+          {asking && !evaluating && onPlayOut && (
+            <button type="button" className={primaryButton} onClick={onPlayOut}>{t('playOut.title')}</button>
+          )}
           {asking && (
             <button type="button" onClick={onReveal} className={secondaryButton} data-practice-reveal="true">
               <span className="inline-flex items-center gap-2"><FaEye aria-hidden="true" /> {t('practice.showAnswer')}</span>
@@ -476,6 +487,7 @@ export const PracticeModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
   const status = usePracticeStore((state) => state.status);
   const location = usePracticeStore((state) => state.location);
 
+  const [chosenLesson, setLesson] = useState<PracticeCard | null>(null);
   const [session, dispatch] = useReducer(practiceSessionReducer, initialPracticeSession);
   const [started, setStarted] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -506,6 +518,10 @@ export const PracticeModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
 
   const cardId = currentPracticeCardId(session);
   const card = useMemo(() => cards.find((item) => item.id === cardId) ?? null, [cards, cardId]);
+  // Never compare an old answer with a guess searched by another network.
+  const model = useGameStore(state => lessonModel(state.settings));
+  const stale = !!card?.evidence && card.evidence.model !== model;
+  const lesson = chosenLesson ?? (stale && session.phase === 'asking' ? card : null);
   // Keyed by the position, not the card object, which changes when it is rated.
   const positionSource = card?.position;
   const position = useMemo(() => (positionSource ? replayPracticePosition(positionSource) : null), [positionSource]);
@@ -517,12 +533,10 @@ export const PracticeModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     setConfirmingDelete(false);
     const point = { x, y };
     const immediate = practiceGuessIsImmediate(card, point);
-    if (!immediate) {
-      const legal = playGuess(position, point);
-      if (!legal.ok) {
-        dispatch({ type: 'illegal', message: illegalGuessText(legal.reason, t.locale) });
-        return;
-      }
+    const legal = playGuess(position, point);
+    if (!legal.ok) {
+      dispatch({ type: 'illegal', message: illegalGuessText(legal.reason, t.locale) });
+      return;
     }
     const token = ++tokenRef.current;
     dispatch({ type: 'guess', card, point, token });
@@ -641,7 +655,7 @@ export const PracticeModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
       >
         <div className="ui-bar flex items-center justify-between border-b border-[var(--ui-border)] px-4 py-3">
           <h2 id="practice-title" className="text-lg font-semibold text-[var(--ui-text)]">
-            {t('practice.dialog.title')}
+            {t(lesson ? 'playOut.title' : 'practice.dialog.title')}
           </h2>
           <button
             type="button"
@@ -652,7 +666,18 @@ export const PracticeModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             <FaTimes aria-hidden="true" />
           </button>
         </div>
-        <PracticeSessionView
+        {lesson ? (
+          <PlayOutPanel key={lesson.id} card={lesson} onClose={() => {
+            if (stale || usePracticeStore.getState().cards.find(c => c.id === lesson.id)?.suspended)
+              dispatch({ type: 'removed', id: lesson.id });
+            setLesson(null);
+          }} onRate={(outcome, solved) => {
+            dispatch({ type: 'lesson', id: lesson.id, outcome, solved });
+            setLesson(null);
+            setNow(Date.now());
+          }} />
+        ) : <PracticeSessionView
+          onPlayOut={() => setLesson(card)}
           status={status}
           started={started}
           cards={cards}
@@ -674,7 +699,7 @@ export const PracticeModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
           setFilter={setFilter}
           onSetChange={handleSetChange}
           onStartSet={handleStartSet}
-        />
+        />}
         <input
           ref={fileInputRef}
           type="file"

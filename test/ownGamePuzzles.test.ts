@@ -91,6 +91,7 @@ describe('puzzles from your own games', () => {
   it('skips shallow positions, passes and the other side', () => {
     const { root, nodes } = line([[2, 2], [6, 6]]);
     root.analysis = analysis([candidate(4, 4, 0, 0), candidate(5, 5, 1, 2), candidate(2, 2, 2, 4)], 8);
+    root.analysisVisitsRequested = 5000;
     expect(find([entry(nodes[1]!, 4)]), 'searched 8 visits').toEqual([]);
     nodes[1]!.analysis = analysis([candidate(3, 3, 0, 0), candidate(5, 5, 1, 2), candidate(6, 6, 2, 4)]);
     expect(find([entry(nodes[2]!, 4)], DEFAULT_EVAL_THRESHOLDS, ['black'])).toEqual([]);
