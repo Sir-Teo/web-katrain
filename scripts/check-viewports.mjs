@@ -1823,6 +1823,22 @@ async function main() {
           }
           return failures;
         };
+        // On small screens the board can resize after closing the edit tools,
+        // playing a move or jumping Home. Read the current origin and spacing
+        // together with the bounding box for every click.
+        const clickBoardPoint = async (boardEl, x, y) => {
+          const r = boardEl.getBoundingClientRect();
+          const currentCellSize = Number(boardEl.getAttribute('data-board-cell-size'));
+          const currentOriginX = Number(boardEl.getAttribute('data-board-origin-x'));
+          const currentOriginY = Number(boardEl.getAttribute('data-board-origin-y'));
+          boardEl.dispatchEvent(new MouseEvent('click', {
+            bubbles: true,
+            cancelable: true,
+            clientX: r.left + currentOriginX + x * currentCellSize,
+            clientY: r.top + currentOriginY + y * currentCellSize,
+          }));
+          await waitForFrames(4);
+        };
         const runNavigationSmoke = async () => {
           const failures = [];
           const boardEl = document.querySelector('[data-board-snapshot="true"]');
@@ -1841,25 +1857,13 @@ async function main() {
           }
           if (!Number.isFinite(initialMoveCount)) return ['navigation smoke: move-count metadata invalid'];
 
-          const clickBoardIndex = async (index) => {
-            const x = index % size;
-            const y = Math.floor(index / size);
-            const r = boardEl.getBoundingClientRect();
-            boardEl.dispatchEvent(new MouseEvent('click', {
-              bubbles: true,
-              cancelable: true,
-              clientX: r.left + originX + x * cellSize,
-              clientY: r.top + originY + y * cellSize,
-            }));
-            await waitForFrames(4);
-          };
           const emptyIndexes = [];
           for (let i = 0; i < initialStones.length; i++) {
             if (initialStones[i] === '.') emptyIndexes.push(i);
           }
           if (emptyIndexes.length < 3) return ['navigation smoke: not enough empty points'];
           const moveIndexes = emptyIndexes.slice(0, 3);
-          for (const index of moveIndexes) await clickBoardIndex(index);
+          for (const index of moveIndexes) await clickBoardPoint(boardEl, index % size, Math.floor(index / size));
 
           const atEndMoveCount = Number(boardEl.getAttribute('data-board-move-count'));
           const atEndStones = boardEl.getAttribute('data-board-stones') || '';
@@ -1933,17 +1937,6 @@ async function main() {
           const expectedCaptor = firstPlayer === 'black' ? 'B' : firstPlayer === 'white' ? 'W' : null;
           if (!expectedCaptor) failures.push('capture smoke: current-player metadata invalid');
 
-          const clickPoint = async (x, y) => {
-            const r = boardEl.getBoundingClientRect();
-            boardEl.dispatchEvent(new MouseEvent('click', {
-              bubbles: true,
-              cancelable: true,
-              clientX: r.left + originX + x * cellSize,
-              clientY: r.top + originY + y * cellSize,
-            }));
-            await waitForFrames(4);
-          };
-
           const sequence = [
             [3, 4],  // Captor D15
             [4, 4],  // Captured stone E15
@@ -1953,7 +1946,7 @@ async function main() {
             [15, 15], // Tenuki Q4
             [4, 5],  // Captor E14 captures E15
           ];
-          for (const [x, y] of sequence) await clickPoint(x, y);
+          for (const [x, y] of sequence) await clickBoardPoint(boardEl, x, y);
 
           const moveCount = Number(boardEl.getAttribute('data-board-move-count'));
           const stones = boardEl.getAttribute('data-board-stones') || '';
@@ -1983,19 +1976,6 @@ async function main() {
             return ['edit tool smoke: board geometry metadata invalid'];
           }
 
-          const clickBoardPoint = async (x, y) => {
-            const r = boardEl.getBoundingClientRect();
-            const currentCellSize = Number(boardEl.getAttribute('data-board-cell-size'));
-            const currentOriginX = Number(boardEl.getAttribute('data-board-origin-x'));
-            const currentOriginY = Number(boardEl.getAttribute('data-board-origin-y'));
-            boardEl.dispatchEvent(new MouseEvent('click', {
-              bubbles: true,
-              cancelable: true,
-              clientX: r.left + currentOriginX + x * currentCellSize,
-              clientY: r.top + currentOriginY + y * currentCellSize,
-            }));
-            await waitForFrames(4);
-          };
           const xyToSgf = (x, y) => String.fromCharCode(97 + x) + String.fromCharCode(97 + y);
           const emptyIndexes = [];
           for (let i = 0; i < beforeStones.length; i++) {
@@ -2023,7 +2003,7 @@ async function main() {
           } else {
             whiteTool.click();
             await waitForFrames(2);
-            await clickBoardPoint(setupPoint.x, setupPoint.y);
+            await clickBoardPoint(boardEl, setupPoint.x, setupPoint.y);
             const afterSetup = boardEl.getAttribute('data-board-stones') || '';
             if (afterSetup[setupIndex] !== 'W') failures.push('setup white tool did not place W');
           }
@@ -2034,7 +2014,7 @@ async function main() {
           } else {
             triangleTool.click();
             await waitForFrames(2);
-            await clickBoardPoint(markerPoint.x, markerPoint.y);
+            await clickBoardPoint(boardEl, markerPoint.x, markerPoint.y);
             const triangles = (boardEl.getAttribute('data-board-triangles') || '').split(',').filter(Boolean);
             if (!triangles.includes(markerCoord)) failures.push('triangle marker tool did not record marker');
           }

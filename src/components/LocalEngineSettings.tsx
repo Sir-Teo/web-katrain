@@ -246,9 +246,9 @@ function EmbeddedSettings() {
                 {[1,2,3,4,5,6,7,8].map((n) => <option key={n}>{n}</option>)}
             </select>
         </label>}
-        <label className="flex items-center gap-2"><input type="checkbox" checked={s.embeddedCleanup}
+        <label className="flex min-h-11 cursor-pointer items-center gap-2"><input type="checkbox" checked={s.embeddedCleanup}
             onChange={(e) => update({ embeddedCleanup: e.target.checked })} />{t('embedded.cleanup')}</label>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={s.embeddedPlay}
+        <label className="flex min-h-11 cursor-pointer items-center gap-2"><input type="checkbox" checked={s.embeddedPlay}
             onChange={(e) => update({ embeddedPlay: e.target.checked })} />{t('embedded.play')}</label>
         <details><summary className="cursor-pointer">{t('embedded.extra')}</summary>
             <textarea spellCheck={false} aria-label={t('embedded.extra')} rows={4}
