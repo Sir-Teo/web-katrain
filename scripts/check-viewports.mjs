@@ -1133,6 +1133,13 @@ async function main() {
 
     const results = [];
     const viewportFailures = [];
+    // Navigation reuses a tab across sizes. Clearing its recovery file alone
+    // still lets Recent games asynchronously restore the previous board and
+    // analysis bar in the middle of the next layout measurement. Request the
+    // same blank tab state as New Game, before the app starts in each document.
+    const blankTab = await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: "sessionStorage.setItem('web-katrain:tab_recent_game:v1', '')",
+    });
     for (const viewport of VIEWPORTS) {
       const appUrl = `http://127.0.0.1:${appPort}/`;
       pageErrors = [];
@@ -1214,6 +1221,10 @@ async function main() {
       // card mounting, the engine reporting ready.
       await sleep(700);
       const layoutShift = await evaluate(cdp, `(() => {
+        const board = document.querySelector('[data-board-snapshot="true"]');
+        if (board && /[BW]/.test(board.dataset.boardStones || '')) {
+          throw new Error('A previous game leaked into the blank board layout check');
+        }
         const shifts = window.__shifts || [];
         return {
           total: shifts.reduce((sum, entry) => sum + entry.value, 0),
@@ -4141,6 +4152,7 @@ async function main() {
       );
       results.push(result);
     }
+    await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: blankTab.result.identifier });
     if (viewportFailures.length > 0) {
       cdp.close();
       throw new Error(
