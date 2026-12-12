@@ -17,6 +17,10 @@ export const NativeStudyGrid = memo(function NativeStudyGrid({ board, last, sugg
   const id = useId();
   const height = board.length;
   const width = board[0]!.length;
+  const fit = `min(100%, var(--fit-height) * ${(width + 1) / (height + 1)})`;
+  // A cell covers 96% of its pitch. Zoom must give at least a 44px
+  // target and still enlarge small boards that already exceed that size.
+  const displayWidth = enlarged ? `max(${(width + 1) * 46}px, 1.25 * ${fit})` : fit;
   // Focus changes need only update two tab stops, even on a 361-point grid.
   const moveTabStop = (cell: SVGRectElement) => {
     if (cell.tabIndex === 0) return;
@@ -48,8 +52,7 @@ export const NativeStudyGrid = memo(function NativeStudyGrid({ board, last, sugg
   return <div className="study-scroll">
     <span className="sr-only" id={id}>{t('nativeRecord.keys')}</span>
     <svg className="study-grid" role="grid" aria-label={width + ' × ' + height} aria-describedby={id}
-      style={{ width: enlarged ? (width + 1) * 46
-        : `min(100%, var(--fit-height) * ${(width + 1) / (height + 1)})` }}
+      style={{ width: displayWidth }}
       viewBox={[-1.25, -0.75, width + 1, height + 1].join(' ')}>
       <defs>
         {(['black', 'white'] as const).map(color =>

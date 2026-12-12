@@ -185,12 +185,26 @@ try {
 
   // Rotate and resize an open, full-size study. Only explicit zoom may
   // introduce an inner scroll region. The outer settings page still scrolls.
-  await evaluate(cdp, `study.querySelectorAll('select').forEach(select => {
-    select.value='19';
-    select.dispatchEvent(new Event('change',{bubbles:true}));
-  })`);
-  await evaluate(cdp, 'study.querySelector("[data-native-new]").click()');
-  await wait('study.querySelectorAll("[role=gridcell]").length===361');
+  const createStudy = async (width, height) => {
+    await evaluate(cdp, `study.querySelectorAll('select').forEach((select,index) => {
+      select.value=String(index ? ${height} : ${width});
+      select.dispatchEvent(new Event('change',{bubbles:true}));
+    })`);
+    await evaluate(cdp, 'study.querySelector("[data-native-new]").click()');
+    await wait('study.querySelectorAll("[role=gridcell]").length===' + width * height);
+  };
+  const toggleZoom = () => evaluate(cdp, 'study.querySelector(".study-layout [aria-pressed]").click()');
+  const gridWidth = () => evaluate(cdp, 'study.querySelector(".study-grid").getBoundingClientRect().width');
+  for (const [width,height] of [[2,2],[5,5],[2,19],[19,2],[19,19]]) {
+    await createStudy(width,height);
+    const fit = await gridWidth();
+    await toggleZoom();
+    assert.ok(await gridWidth() > fit, 'Zoom should enlarge ' + width + ' × ' + height);
+    assert.ok(await evaluate(cdp, 'study.querySelector("[role=gridcell]").getBoundingClientRect().width') >= 44);
+    await toggleZoom();
+    assert.equal(await gridWidth(), fit);
+  }
+  console.log('Zoom enlarged small, large and rectangular studies with 44px targets');
   for (const [width,height] of [[1024,500],[844,390],[568,320],[320,480],[390,844]]) {
     await setViewport(cdp, {width,height,mobile:width < 1024});
     await wait('innerWidth===' + width + ' && innerHeight===' + height);
