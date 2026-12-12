@@ -1,14 +1,27 @@
 import type { BoardState, GameRules, Player } from '../types';
 import type { KataGoAnalyzeInput } from '../engine/katago/remoteProtocol';
 import { isBoardSize } from './boardSize';
-import { applyCapturesInPlace, applySelfCaptureInPlace, getLiberties, getOpponent } from './gameLogic';
-import { isSuicideLegal, rulesFromSgf } from './goRules';
+import { applyCapturesInPlace, applySelfCaptureInPlace, boardsEqual, getLiberties, getOpponent } from './gameLogic';
+import { isSuicideLegal, rulesFromSgf, rulesOf, rulesToSgf } from './goRules';
 import { komiWithHandicapBonus } from './handicap';
-import { parseSgf } from './sgf';
+import { coordinateToSgf, parseSgf } from './sgf';
+
+export interface NativeRecord {
+  width: number;
+  height: number;
+  turns: number;
+  at(turn: number): KataGoAnalyzeInput;
+  play(turn: number, x: number, y: number): NativeRecord;
+  exportLine(turn: number): string;
+}
+
+export function blankNativeRecord(width: number, height: number, rules: GameRules) {
+  return nativeRecord(`(;GM[1]FF[4]SZ[${width}:${height}]KM[${rulesOf(rules).defaultKomi}]RU[${rulesToSgf(rules)}])`, rules);
+}
 
 /** Keep non-square boards out of the square-only browser search and editor.
  * The standard parser validates the syntax and expands compressed point lists. */
-export function nativeRecord(text: string, fallback: GameRules) {
+export function nativeRecord(text: string, fallback: GameRules): NativeRecord {
   const record = parseSgf(text, { rectangular: true });
   const { props } = record.tree;
   const [width, height = width, extra] = (props.SZ?.[0] ?? '19').split(':').map(Number);
@@ -29,29 +42,70 @@ export function nativeRecord(text: string, fallback: GameRules) {
   const start = record.initialBoard.slice(0, height).map((row) => row.slice(0, width));
   const komi = komiWithHandicapBonus(start, rules, record.komi);
   const first: Player = record.moves[0]?.player ?? (props.PL?.[0] === 'W' || (!props.PL && Number(props.HA?.[0]) > 1) ? 'white' : 'black');
-  function at(turn: number): KataGoAnalyzeInput {
-    if (!Number.isInteger(turn) || turn < 0 || turn > record.moves.length) throw new Error('Invalid turn.');
-    const moveHistory = record.moves.slice(0, turn);
-    let board = start;
-    let previousBoard: BoardState | undefined;
-    let previousPreviousBoard: BoardState | undefined;
-    let currentPlayer = first;
-    for (const { x, y, player } of moveHistory) {
-      previousPreviousBoard = previousBoard;
-      previousBoard = board;
-      currentPlayer = getOpponent(player);
-      if (x < 0) continue;
-      if (board[y]?.[x] !== null) throw new Error('Move outside the board or on an occupied point.');
-      board = board.map((row) => [...row]);
-      board[y]![x] = player;
-      applyCapturesInPlace(board, x, y, player);
-      const group = getLiberties(board, x, y);
-      if (!group.liberties) {
-        if (!isSuicideLegal(rules!) || group.group.length < 2) throw new Error('Illegal suicide.');
-        applySelfCaptureInPlace(board, x, y);
+  const ko = rulesOf(rules).ko;
+  const size = width === height ? String(width) : width + ':' + height;
+  const color = (player: Player) => player === 'black' ? 'B' : 'W';
+  const setup = (['black', 'white'] as const).map(player => {
+    const points = start.flatMap((row, y) => row.map((s, x) => s === player ? '[' + coordinateToSgf(x, y) + ']' : '')).join('');
+    return points ? 'A' + color(player) + points : '';
+  }).join('');
+  const handicap = Number(props.HA?.[0]);
+  const header = `(;GM[1]FF[4]SZ[${size}]KM[${record.komi}]RU[${rulesToSgf(rules)}]`
+    + (Number.isInteger(handicap) && handicap > 0 ? `HA[${handicap}]` : '') + setup + `PL[${color(first)}]`;
+
+  function line(moves: typeof record.moves, validate = false): NativeRecord {
+    function replay(turn: number, editing = false): KataGoAnalyzeInput {
+      if (!Number.isInteger(turn) || turn < 0 || turn > moves.length) throw new Error('Invalid turn.');
+      const moveHistory = moves.slice(0, turn);
+      let board = start;
+      let previousBoard: BoardState | undefined;
+      let previousPreviousBoard: BoardState | undefined;
+      let currentPlayer = first;
+      const history: BoardState[] = [];
+      for (const { x, y, player } of moveHistory) {
+        if (editing && ko !== 'simple' && (ko === 'positional' || currentPlayer === getOpponent(moveHistory[turn - 1]!.player))) {
+          history.push(board);
+        }
+        previousPreviousBoard = previousBoard;
+        previousBoard = board;
+        currentPlayer = getOpponent(player);
+        if (x < 0) continue;
+        if (board[y]?.[x] !== null) throw new Error('Move outside the board or on an occupied point.');
+        board = board.map((row) => [...row]);
+        board[y]![x] = player;
+        applyCapturesInPlace(board, x, y, player);
+        const group = getLiberties(board, x, y);
+        if (!group.liberties) {
+          if (!isSuicideLegal(rules!) || group.group.length < 2) throw new Error('Illegal suicide.');
+          applySelfCaptureInPlace(board, x, y);
+        }
       }
+      // Check only a newly played stone. Imported records may contain
+      // territory cleanup passes or edits that require KataGo's own replay.
+      if (editing && moveHistory[turn - 1]!.x >= 0) {
+        const forbidden = ko === 'simple' ? previousPreviousBoard && boardsEqual(board, previousPreviousBoard)
+          : history.some(past => boardsEqual(board, past));
+        if (forbidden) throw new Error('Illegal ko repetition.');
+      }
+      return { board, setup: { board: start, turn: 0 }, previousBoard, previousPreviousBoard, moveHistory, currentPlayer, komi, rules: rules! };
     }
-    return { board, setup: { board: start, turn: 0 }, previousBoard, previousPreviousBoard, moveHistory, currentPlayer, komi, rules: rules! };
+    if (validate) replay(moves.length, true);
+    return {
+      width: width!, height: height!, turns: moves.length,
+      at: turn => replay(turn),
+      play(turn, x, y) {
+        if (!(x === -1 && y === -1) && (!Number.isInteger(x) || !Number.isInteger(y) ||
+            x < 0 || y < 0 || x >= width! || y >= height!)) throw new Error('Move outside the board.');
+        if (!Number.isInteger(turn) || turn < 0 || turn > moves.length) throw new Error('Invalid turn.');
+        const player = turn === 0 ? first : getOpponent(moves[turn - 1]!.player);
+        const branch = [...moves.slice(0, turn), {x, y, player}];
+        return line(branch, true);
+      },
+      exportLine(turn) {
+        return header + moves.slice(0, turn).map(({x, y, player}) =>
+          `;${color(player)}[${x < 0 ? '' : coordinateToSgf(x, y)}]`).join('') + ')';
+      },
+    };
   }
-  return { width, height, turns: record.moves.length, at };
+  return line(record.moves);
 }

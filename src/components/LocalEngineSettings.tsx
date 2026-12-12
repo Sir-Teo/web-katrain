@@ -1,5 +1,6 @@
 import { NativeConsole } from './NativeConsole';
-import { embeddedAvailable, parseEmbeddedOverrides } from '../engine/katago/embeddedConfig';
+import { getServiceWorkerContainer } from '../utils/pwa';
+import { embeddedAvailable, embeddedInstructionsAvailable, parseEmbeddedOverrides } from '../engine/katago/embeddedConfig';
 import { NativeRecordReader } from './NativeRecordReader';
 import { SearchTuningSettings } from './SearchTuningSettings';
 import React from 'react';
@@ -62,6 +63,16 @@ export const LocalEngineSettings: React.FC = () => {
     const isLocal = engineSource === 'local';
     const isEmbedded = engineSource === 'embedded';
     const available = embeddedAvailable();
+    const [canReload, setCanReload] = React.useState(false);
+    React.useEffect(() => {
+        if (globalThis.crossOriginIsolated || !embeddedInstructionsAvailable()) return;
+        const workers = getServiceWorkerContainer();
+        if (!workers) return;
+        const check = () => setCanReload(!!workers.controller);
+        check();
+        workers.addEventListener('controllerchange', check);
+        return () => workers.removeEventListener('controllerchange', check);
+    }, []);
 
     const commitUrl = (): string => {
         const url = draftUrl.trim();
@@ -139,6 +150,8 @@ export const LocalEngineSettings: React.FC = () => {
                 </button>
             </div>
 
+            {canReload && <button type="button" className={buttonClass} data-engine-reload
+                onClick={() => window.location.reload()}>{t('embedded.reload')}</button>}
             {isEmbedded && <EmbeddedSettings />}
             <details className="mt-4 text-sm" open={isLocal || test.kind === 'error'}>
                 <summary className="cursor-pointer">{t('localEngine.heading')} · {t('localEngine.setupGuide')}</summary>

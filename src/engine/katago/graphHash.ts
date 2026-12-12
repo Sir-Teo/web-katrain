@@ -121,11 +121,9 @@ export function mixGraphHash(prevH0: number, prevH1: number, stateH0: number, st
   out[1] = (h1 + stateH1) | 0;
 }
 
-/** A Map key for a hash pair. Two 32-bit halves do not fit exactly, which costs a
- * few of the low bits and is far more precision than the few thousand nodes of a
- * browser-sized search need. */
-export function packHashKey(h0: number, h1: number): number {
-  return (h0 >>> 0) * 4294967296 + (h1 >>> 0);
+/** Preserve every bit of both signed Zobrist words in the transposition table. */
+export function packHashKey(h0: number, h1: number): bigint {
+  return (BigInt(h0 >>> 0) << 32n) | BigInt(h1 >>> 0);
 }
 
 const emptyCounted = { mark: new Int32Array(0), epoch: 0, area: -1 };

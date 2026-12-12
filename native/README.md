@@ -21,7 +21,10 @@ and speed depend on weights, hardware and the search budget.
 New isolated browser profiles use parallel search. Existing choices stay
 saved. The built-in engine requires a secure context, cross-origin isolation,
 WebAssembly SIMD, exception handling and shared memory. On a static host
-without COOP/COEP headers, reload once after the service worker activates.
+without COOP/COEP headers, open the engine settings and choose **Reload to
+enable shared memory** after the service worker activates. Save the game
+before reloading. Existing engine choices are preserved, so select
+**Built-in KataGo** after reloading if another engine was previously saved.
 An unsupported first visit uses the Browser option. A failed C++ model load
 or GTP move reports an error. Pick another engine explicitly to change paths.
 
@@ -32,8 +35,18 @@ a pthread. The board, history, rules, graph, neural features, model parser,
 Eigen inference, search, time management and reporting come from that build.
 The TypeScript adapter translates records, budgets and results. The app
 retains the game tree, square editor, interactive scoring UI, teaching
-strategies and grading. Rectangular positions are available in the record
-reader and the console, up to the upstream build maximum of 19 per side.
+strategies and grading. For rectangular positions, open **Rectangular board** under
+Built-in KataGo or Local KataGo. Pick two dimensions from 2 through 19,
+or open an SGF with setup at the root. Play stones, pass, move along the
+timeline, analyze any turn or click a suggestion to play it. Playing from
+an earlier turn replaces the remainder of the study line. The main game
+stays open and unchanged.
+
+Download the study line before leaving the panel. The SGF contains the
+initial stones, player, rules, komi, handicap and moves through the current
+turn. Annotations, variations and analysis are omitted. The editor checks
+ordinary captures, suicide and ko. Use the console for territory encore
+and other special game states.
 
 The web worker can send new requests and cancellation while search is
 running. An edit starts a new setup segment. Within a segment the app rejects
@@ -142,3 +155,21 @@ The comparison tests CPU search at a fixed budget. It does not measure Elo,
 physical mobile performance, equal-clock strength, desktop GPU throughput,
 or every legal Go history. CUDA, OpenCL, TensorRT, ONNX, training and
 distributed contribution tools are outside this WebAssembly build.
+
+## Timed CPU matches
+
+With the desktop binary above, run the following from the project root.
+
+```sh
+KATAGO_BINARY="$PWD/.external/desktop/katago" node scripts/match-native.mjs 0.2 > matches.jsonl
+```
+
+The argument is the time cap in seconds per move. Both GTP engines use
+one CPU search thread with the bundled b6 model and no pondering or
+resignation. Four 9×9 openings are played with both color assignments,
+Tromp–Taylor rules and 7.5 komi. Each side must accept every move and
+agree on the final score after two passes. The output records all moves,
+elapsed milliseconds for each generated move, results and a summary.
+The WASM player runs in Node. These eight games exercise clocked play
+and scoring. A strength comparison needs a larger sample across time
+controls and board sizes on the target hardware.

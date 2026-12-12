@@ -3182,7 +3182,7 @@ export class MctsSearch {
   private readonly avoidMoveUntilWhite: Int32Array | null;
   private readonly rootPolicyTemperature: number;
   private readonly rootPolicyTemperatureEarly: number;
-  private readonly transpositionTable = new Map<number, Node>();
+  private readonly transpositionTable = new Map<bigint, Node>();
   private readonly rootGraphHash = new Int32Array(2);
   private readonly graphHashScratch = new Int32Array(2);
   private buttonBonus = 0;

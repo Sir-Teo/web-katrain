@@ -82,11 +82,17 @@ describe('simpleRepetitionBoundGt', () => {
 describe('position hashing', () => {
   beforeEach(() => setBoardSize(9));
 
-  const hashOf = (args: { stones: Uint8Array; koPoint?: number; pla?: StoneColor; passes?: number }): number => {
+  const hashOf = (args: { stones: Uint8Array; koPoint?: number; pla?: StoneColor; passes?: number }): bigint => {
     const out = new Int32Array(2);
     computeStateHash(args.stones, args.koPoint ?? -1, args.pla ?? BLACK, args.passes ?? 0, out);
     return packHashKey(out[0]!, out[1]!);
   };
+
+  it('retains the low bits even with the high bit set', () => {
+    expect(packHashKey(-1, 0)).not.toBe(packHashKey(-1, 1));
+    expect(packHashKey(-1, -1)).toBe(0xffffffffffffffffn);
+    expect(packHashKey(1, 0)).not.toBe(packHashKey(0, -1));
+  });
 
   it('is the same position however it is spelled', () => {
     const a = stonesFrom('....X....');

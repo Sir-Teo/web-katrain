@@ -131,7 +131,23 @@ try {
   await evaluate(cdp,'consolePanel.querySelectorAll("button")[1].click()');
   await wait('replies.some(r=>r[0]==="board" && r[1]===2 && r[2]>=16)');
   console.log('Position loaded from editor and analyzed through both UI paths',await evaluate(cdp,'replies'));
-  await evaluate(cdp,'consolePanel.open=false');
+  await evaluate(cdp,`(()=>{
+    consolePanel.open=false;
+    window.study = document.querySelector('[data-native-record]');
+    study.open = true;
+    study.querySelector('button').click();
+  })()`);
+  await wait('!!study.querySelector("rect[aria-label=J1]")');
+  await evaluate(cdp, 'study.querySelector("rect[aria-label=J1]").dispatchEvent(new MouseEvent("click",{bubbles:true}))');
+  await wait('study.querySelector("input[type=range]").max==="1"');
+  await evaluate(cdp, 'study.querySelector("[data-native-analyze]").click()');
+  await wait('!!study.querySelector("[aria-live] button") || !!study.querySelector("[role=alert]")');
+  assert.equal(await evaluate(cdp,'study.querySelector("[role=alert]")?.innerText ?? ""'), '');
+  await evaluate(cdp, 'study.querySelector("[aria-live] button").click()');
+  await wait('study.querySelector("input[type=range]").max==="2"');
+  assert.equal(await evaluate(cdp,'study.querySelectorAll("rect").length'),52);
+  assert.equal(await evaluate(cdp,board+'.dataset.boardMoveCount'),'2');
+  console.log('Played on the 9 × 6 study board and applied a native suggestion independently');
   const run = (command,mode) => evaluate(cdp, '('+exercise.toString()+')('+JSON.stringify({ command, mode, base, workerUrl })+')');
   for(const mode of ['reference','parallel']) {
     const result = await run('analysis',mode);

@@ -304,6 +304,24 @@ async function main({ coldStart, embedded = false }) {
     assert.ok(chunks.length > 0, 'The build must identify the chunks its engine worker imports');
     const uncached = chunks.filter(chunk => !chunk.cached).map(chunk => chunk.url);
     assert.deepEqual(uncached, [], 'Engine chunks are missing from the first-visit cache');
+    if (embedded) {
+      const openSettings = async () => {
+        for (const type of ['keyDown', 'keyUp']) {
+          await command(cdp, 'Input.dispatchKeyEvent', {type,key:'F8',code:'F8',windowsVirtualKeyCode:119});
+        }
+        await wait(cdp, '!!document.querySelector("#tab-ai")');
+        await evaluate(cdp, 'document.querySelector("#tab-ai").click()');
+        await wait(cdp, '!!document.querySelector("[data-engine-source-option=embedded]")');
+      };
+      await openSettings();
+      assert.equal(await evaluate(cdp, 'document.querySelector("[data-engine-source-option=embedded]").disabled'), true);
+      await click(cdp, 'document.querySelector("[data-engine-reload]")');
+      await wait(cdp, 'crossOriginIsolated && !!document.querySelector("[data-board-snapshot]")', 'Opt-in isolation');
+      await openSettings();
+      await click(cdp, 'document.querySelector("[data-engine-source-option=embedded]")');
+      await wait(cdp, `JSON.parse(localStorage.getItem('web-katrain:settings:v3')).engineSource === 'embedded'`);
+      console.log('Enabled built-in KataGo on a first visit through Settings');
+    }
     if (coldStart) {
       assert.deepEqual(await evaluate(cdp, 'offlineCheckTrace.workers'), [], 'The cold fixture already started a worker');
       assert.deepEqual(await evaluate(cdp, 'offlineCheckTrace.requests'), []);
@@ -319,8 +337,6 @@ async function main({ coldStart, embedded = false }) {
       console.log(`Online control: ${online.result.visits} WASM visits`);
       await click(cdp, 'document.querySelector("button.analyze-toggle")');
     }
-    if (embedded) await evaluate(cdp, `localStorage.setItem('web-katrain:settings:v3',
-      JSON.stringify({...JSON.parse(localStorage.getItem('web-katrain:settings:v3')),engineSource:'embedded'}))`);
     network = await configureOffline(cdp, debugPort, `http://127.0.0.1:${controlServer.address().port}/network-control`);
     assert.equal(controlRequests, 1);
     // The warm run analysed an empty board online. Analysis is not unsaved
