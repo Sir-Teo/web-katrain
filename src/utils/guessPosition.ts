@@ -1,9 +1,10 @@
+import { territoryBalance } from './territoryBalance';
 import type { AppLocaleId, BoardState, GameNode, GameRules, Player } from '../types';
 import { translate } from '../i18n/translate';
 import { applyCapturesInPlace, applySelfCaptureInPlace, boardsEqual, getLiberties, getOpponent } from './gameLogic';
 import { isSuicideLegal, rulesOf } from './goRules';
 import { komiWithHandicapBonus } from './handicap';
-import { engineHistoryBoards } from './positionHistory';
+import { engineSetupForNode, engineHistoryBoards } from './positionHistory';
 import { positionalKey, situationalKey } from './superko';
 import { repetitionHistoryForNode } from './treeSuperko';
 import { appendMove, type MoveHistory } from './moveHistory';
@@ -24,6 +25,8 @@ export interface EnginePosition {
   currentPlayer: Player;
   /** Every move from the start, for the turn number and the network's recent-move planes. */
   moveHistory: MoveHistory;
+  setup?: import('./positionHistory').EngineSetup;
+  territoryBalance?: number;
   /** Situational keys of every position on the line, for the superko rulesets. */
   repetitionHistory?: string[];
   /** As handed to the engine: the game's komi plus any handicap bonus. */
@@ -40,6 +43,8 @@ export function enginePositionForNode(node: GameNode, rootBoard: BoardState, rul
     previousPreviousBoard,
     currentPlayer: node.gameState.currentPlayer,
     moveHistory: node.gameState.moveHistory,
+    setup: engineSetupForNode(node),
+    territoryBalance: territoryBalance(node.gameState, rules),
     repetitionHistory: repetitionHistoryForNode(node, rules),
     komi: komiWithHandicapBonus(rootBoard, rules, node.gameState.komi),
     rules,
@@ -102,6 +107,9 @@ export function playGuess(position: EnginePosition, point: { x: number; y: numbe
       previousPreviousBoard: position.previousBoard,
       currentPlayer: opponent,
       moveHistory: appendMove(position.moveHistory, { x: point.x, y: point.y, player }),
+      setup: position.setup,
+      territoryBalance: position.territoryBalance === undefined ? undefined :
+        position.territoryBalance + (rulesOf(rules).scoring === 'area' ? 0 : player === 'black' ? 1 : -1),
       repetitionHistory,
       komi: position.komi,
       rules,

@@ -102,3 +102,27 @@ export function formatThinkTime(ms: number): string {
   const seconds = ms / 1000;
   return `${Number.isInteger(seconds) ? seconds : seconds.toFixed(1)} s`;
 }
+
+/**
+ * Optional per-side game budget. Charge only moves on the active line, so
+ * exploring a variation and returning does not consume the original line's
+ * allowance. The user's practice timer does not run on the computer's turn.
+ */
+export function allocateAiTime(args: {
+  node: import('../types').GameNode;
+  budgetMs: number;
+  gameSeconds?: number;
+}): number {
+  const { node, budgetMs, gameSeconds } = args;
+  if (!gameSeconds || !Number.isFinite(gameSeconds) || gameSeconds <= 0) return budgetMs;
+  let remainingMs = gameSeconds * 1000;
+  for (let n: typeof node | null = node; n; n = n.parent) {
+    if (n.move?.player === node.gameState.currentPlayer) remainingMs -= n.aiTimeUsedMs ?? 0;
+  }
+  const size = node.gameState.board.length;
+  const turnsLeft = Math.max(5, (size * size * 0.7 - node.gameState.moveHistory.length) / 2);
+  const candidates = node.analysis?.moves ?? [];
+  const obvious = candidates.length > 1 && (candidates[0]?.prior ?? 0) > 0.9 && (candidates[1]?.pointsLost ?? 0) > 3;
+  const share = (remainingMs - 150) / turnsLeft;
+  return Math.max(25, Math.min(budgetMs, Math.floor(share * (obvious ? 0.4 : 1))));
+}

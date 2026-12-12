@@ -1,3 +1,4 @@
+import { territoryBalance } from './territoryBalance';
 import type { GameNode, GameRules, Player } from '../types';
 import type { ScoredPosition } from '../engine/katago/humanLikelihood';
 import { komiWithHandicapBonus } from './handicap';
@@ -35,6 +36,7 @@ export function scoredPositionFor(node: Pick['node'], rootBoard: GameNode['gameS
     ...engineHistoryBoards(parent),
     currentPlayer: node.move.player,
     moveHistory: moveHistoryToArray(parent.gameState.moveHistory),
+    territoryBalance: territoryBalance(parent.gameState, rules),
     repetitionHistory: repetitionHistoryForNode(parent, rules),
     komi: komiWithHandicapBonus(rootBoard, rules, parent.gameState.komi),
     move: { x: node.move.x, y: node.move.y },

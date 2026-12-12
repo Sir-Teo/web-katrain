@@ -12,7 +12,7 @@ const setViewport = (width: number, height: number) => (window as unknown as Hap
 
 describe('unsupported SGF board size', () => {
   it('says nothing for the sizes the app actually supports', () => {
-    for (let size = 5; size <= 19; size++) {
+    for (let size = 2; size <= 19; size++) {
       expect(unsupportedSgfBoardSize(`(;GM[1]FF[4]SZ[${size}]KM[6.5];B[cc])`)).toBeNull();
     }
     // Square SZ[w:h] is still just that size.
@@ -20,9 +20,9 @@ describe('unsupported SGF board size', () => {
   });
 
   it('names a legal board the app cannot open at its own size', () => {
-    // Tiny and oversized boards still require a clear fallback notice.
-    expect(unsupportedSgfBoardSize('(;GM[1]FF[4]SZ[4]KM[6.5];B[cc])')).toBe('4');
-    expect(unsupportedSgfBoardSize('(;GM[1]FF[4]SZ[3];B[cc])')).toBe('3');
+    // Single-point and oversized boards still require a clear fallback notice.
+    expect(unsupportedSgfBoardSize('(;GM[1]FF[4]SZ[1]KM[6.5])')).toBe('1');
+    expect(unsupportedSgfBoardSize('(;GM[1]FF[4]SZ[3];B[cc])')).toBeNull();
     expect(unsupportedSgfBoardSize('(;GM[1]FF[4]SZ[21];B[cc])')).toBe('21');
     expect(unsupportedSgfBoardSize('(;GM[1]FF[4]SZ[25];B[cc])')).toBe('25');
   });
@@ -47,8 +47,8 @@ describe('unsupported SGF board size', () => {
 
   describe('reported on every path that loads a user-supplied SGF', () => {
     // Reported after loadGame, so it can say what size the game actually got.
-    const BIG = '(;GM[1]FF[4]SZ[4]PB[Big]PW[Board];B[aa];W[bb])';
-    const NOTICE = 'Board size 4 is not supported, so it opened as';
+    const BIG = '(;GM[1]FF[4]SZ[19:9]PB[Big]PW[Board];B[aa];W[bb])';
+    const NOTICE = 'Board size 19:9 is not supported, so it opened as';
     const noticeShown = (app: LayoutHarness) =>
       app.toasts().some((toast) => toast.type === 'info' && toast.message.includes(NOTICE));
 

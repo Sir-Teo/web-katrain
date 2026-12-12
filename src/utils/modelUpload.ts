@@ -6,6 +6,8 @@ export const MAX_BROWSER_MODEL_UPLOAD_BYTES = 128 * 1024 * 1024;
 export const MAX_BROWSER_MODEL_UPLOAD_LABEL = '128 MB';
 
 export const MODEL_UPLOAD_ACCEPT = [
+  '.txt',
+  '.txt.gz',
   '.bin',
   '.bin.gz',
   '.gz',
@@ -84,8 +86,17 @@ export const isUploadedModelUrl = (url: string): boolean => url.startsWith('blob
 
 export const isKataGoModelWeightsFile = (file: ModelFileLike): boolean => {
   const name = (file.name ?? '').toLowerCase();
-  return name.endsWith('.bin') || name.endsWith('.bin.gz') || name.endsWith('.gz');
+  return name.endsWith('.txt') || name.endsWith('.bin') || name.endsWith('.bin.gz') || name.endsWith('.gz');
 };
+
+/** A general file picker must not treat a user's notes as replacement weights. */
+export async function isModelImport(file: File): Promise<boolean> {
+  if (!isKataGoModelWeightsFile(file)) return false;
+  if (!file.name.toLowerCase().endsWith('.txt')) return true;
+  const prefix = await file.slice(0, 1024).text();
+  // Name, model version, spatial input channels and global input channels.
+  return /^\s*\S+\s+(?:[89]|1[0-7])\s+22\s+19\s/.test(prefix);
+}
 
 const modelUploadTooLargeMessage = (size: number): string =>
   `This model is too large for the browser engine (${(size / (1024 * 1024)).toFixed(0)} MB). ` +
@@ -113,7 +124,7 @@ export const getUploadedModelInfo = (): UploadedModelInfo | null => uploadedMode
 
 export const validateModelUploadFile = (file: ModelFileLike): string | null => {
   if (!isKataGoModelWeightsFile(file)) {
-    return 'Use a KataGo .bin.gz weights file.';
+    return 'Use KataGo binary or text weights (.bin, .txt or gzip).';
   }
   const size = typeof file.size === 'number' && Number.isFinite(file.size) ? file.size : 0;
   if (size > MAX_BROWSER_MODEL_UPLOAD_BYTES) return modelUploadTooLargeMessage(size);

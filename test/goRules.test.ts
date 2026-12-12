@@ -70,8 +70,9 @@ describe('rule predicates', () => {
     expect(areaFeatureModeForRules('korean')).toBe('none');
   });
 
-  it('taxes living groups only under stone scoring', () => {
+  it('taxes living groups under stone scoring and ancient territory', () => {
     expect(groupTaxPerRegion('stone-scoring')).toBe(2);
+    expect(groupTaxPerRegion('ancient-territory')).toBe(2);
     expect(groupTaxPerRegion('chinese')).toBe(0);
     expect(groupTaxPerRegion('japanese')).toBe(0);
   });
@@ -86,7 +87,7 @@ describe('rule predicates', () => {
   it('falls back to Japanese for anything unknown', () => {
     expect(rulesOf('nonsense' as never).id).toBe('japanese');
     expect(isGameRules('aga')).toBe(true);
-    expect(isGameRules('ing')).toBe(false);
+    expect(isGameRules('ing')).toBe(true);
     expect(rulesLabel('new-zealand')).toBe('New Zealand');
   });
 });
@@ -100,7 +101,7 @@ describe('SGF round trip', () => {
 
   it('understands the aliases other clients write', () => {
     expect(rulesFromSgf('jp')).toBe('japanese');
-    expect(rulesFromSgf('Chinese-OGS')).toBe('chinese');
+    expect(rulesFromSgf('Chinese-OGS')).toBe('chinese-ogs');
     expect(rulesFromSgf('BGA')).toBe('aga');
     expect(rulesFromSgf('NZ')).toBe('new-zealand');
     expect(rulesFromSgf('TrompTaylor')).toBe('tromp-taylor');
@@ -114,7 +115,7 @@ describe('SGF round trip', () => {
   });
 
   it('returns null for rulesets we do not serve', () => {
-    expect(rulesFromSgf('Ing')).toBeNull();
+    expect(rulesFromSgf('unknown')).toBeNull();
     expect(rulesFromSgf('')).toBeNull();
     expect(rulesFromSgf(undefined)).toBeNull();
   });

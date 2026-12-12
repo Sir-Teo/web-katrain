@@ -4,10 +4,10 @@
  * itself. The AI slice owns the searching; play, analysis and the game
  * lifecycle all cancel it or wait on it.
  */
+import { gameEndedByPasses } from '../../../utils/button';
 import type { Player, GameNode } from '../../../types';
 import { analysisQueue } from '../../../utils/analysisQueue';
 import { currentTranslator } from '../../../i18n/useT';
-import { isPassMove } from '../../gameTree';
 import type { GameStoreGet, StoreNotification } from '../types';
 
 export const aiMoveWork = {
@@ -68,14 +68,14 @@ export const asEngineMove = <T,>(play: () => T): T => {
  * at the end of the line: an earlier position the player stepped back to is
  * one the AI will not answer, and trying a variation there stays allowed.
  */
-export const isAwaitingAiReply = (state: { isAiPlaying: boolean; aiColor: Player | null; currentPlayer: Player; currentNode: GameNode }) =>
+export const isAwaitingAiReply = (state: { isAiPlaying: boolean; aiColor: Player | null; currentPlayer: Player; currentNode: GameNode; settings?: { gameRules: import('../../../types').GameRules } }) =>
   engineMoveDepth === 0
   && state.isAiPlaying
   && state.aiColor === state.currentPlayer
   && state.currentNode.children.length === 0
   // Two passes ended the game: the AI will not move again, and play on
   // (dispute, resumption) is the player's to choose.
-  && !(isPassMove(state.currentNode.move) && isPassMove(state.currentNode.parent?.move))
+  && !gameEndedByPasses(state.currentNode.gameState.moveHistory, state.settings?.gameRules)
   && !state.currentNode.endState;
 
 /**

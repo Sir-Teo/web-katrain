@@ -3,6 +3,7 @@
  * localStorage, which holds input the app did not write (see
  * normalizeStoredSettings).
  */
+import { normalizeTuning } from '../engine/katago/tuning';
 import { DEFAULT_BOARD_SIZE, type GameSettings, type BoardSize, type KataGoBackendPreference } from '../types';
 import { DEFAULT_EVAL_THRESHOLDS } from '../utils/nodeAnalysis';
 import { DEFAULT_STUDENT_LEVEL, isStudentLevel } from '../utils/studentLevel';
@@ -228,6 +229,7 @@ export function normalizeStoredSettings(parsed: unknown): Partial<GameSettings> 
       }
     }
 
+    if ('katagoTuning' in fields) fields.katagoTuning = normalizeTuning(fields.katagoTuning);
     return parsed as Partial<GameSettings>;
   }
 }

@@ -1,3 +1,4 @@
+import { gameEndedByPasses } from '../utils/button';
 import React, { useEffect, useMemo, useState } from 'react';
 import { FaPause, FaPlay } from 'react-icons/fa';
 import { shallow } from 'zustand/shallow';
@@ -15,7 +16,7 @@ import {
 import { getAnimationNow } from '../utils/animationFrame';
 
 const isClockStopped = (s: ReturnType<typeof useGameStore.getState>): boolean =>
-  isGameClockStopped(s.currentNode, s.rootNode);
+  isGameClockStopped(s.currentNode, s.rootNode, gameEndedByPasses(s.moveHistory, s.settings.gameRules));
 
 const TimerView: React.FC<{ variant?: 'default' | 'status' }> = ({ variant = 'default' }) => {
   const t = useT();

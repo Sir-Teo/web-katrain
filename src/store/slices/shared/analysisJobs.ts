@@ -3,6 +3,7 @@
  * the analysis queue, the key its cached answer is stored under, and how a
  * cancelled one is told apart from a failure.
  */
+import { getKataGoEngineSource, nativeSession } from '../../../engine/katago/engineSource';
 import { isKataGoCanceledError } from '../../../engine/katago/client';
 import { isAnalysisQueueCanceledError, isAnalysisQueueStaleError } from '../../../utils/analysisQueue';
 
@@ -32,4 +33,7 @@ export const ANALYSIS_QUEUE_PRIORITY = {
 export const isAnalysisCanceled = (err: unknown): boolean =>
   isKataGoCanceledError(err) || isAnalysisQueueCanceledError(err) || isAnalysisQueueStaleError(err);
 
-export const analysisCacheKey = (...parts: unknown[]): string => JSON.stringify(parts);
+export const analysisCacheKey = (...parts: unknown[]): string => {
+  const source = getKataGoEngineSource();
+  return JSON.stringify(source.kind === 'local' ? [nativeSession(source.url), ...parts] : parts);
+};

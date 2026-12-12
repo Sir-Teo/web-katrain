@@ -48,6 +48,7 @@ export const createUiSlice: StateCreator<GameStore, [], [], UiSlice> = (set) => 
       const nextSettings: GameSettings = { ...state.settings, ...newSettings };
       saveStoredSettings(nextSettings);
       const engineKeys: Array<keyof GameSettings> = [
+        'katagoTuning',
         'katagoModelUrl',
         'katagoBackend',
         'katagoVisits',

@@ -4,6 +4,7 @@
  * result, navigating moves and branches, pinned variations, teach mode and
  * the game clock.
  */
+import { gameEndedByPasses } from '../../utils/button';
 import type { StateCreator } from 'zustand';
 import { DEFAULT_BOARD_SIZE, type GameState, type Player, type GameNode, type Move } from '../../types';
 import { findMistakeNavigationTarget } from '../../utils/mistakeNavigation';
@@ -48,7 +49,7 @@ import { koReferenceBoard } from '../../utils/positionHistory';
 import { lineViolatesSuperko } from '../../utils/treeSuperko';
 import { getResignResult } from '../../utils/resign';
 import { appendMove } from '../../utils/moveHistory';
-import { createNode, findNodeById, createChildForMove, isPassMove } from '../gameTree';
+import { createNode, findNodeById, createChildForMove } from '../gameTree';
 import { isAwaitingAiReply, refuseWhileAwaitingAi, cancelAiMoveWork } from './shared/aiMoveWork';
 import {
   clearEditHistory,
@@ -233,7 +234,7 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
     const koRule = rulesOf(state.settings.gameRules).ko;
     {
       const nextPlayerToMove: Player = state.currentPlayer === 'black' ? 'white' : 'black';
-      if (lineViolatesSuperko(state.currentNode, newBoard, nextPlayerToMove, koRule)) {
+      if (lineViolatesSuperko(state.currentNode, newBoard, nextPlayerToMove, koRule, state.settings.gameRules)) {
         const message = currentTranslator()(
           koRule === 'situational' ? 'store.play.superkoSituational' : 'store.play.superkoPositional'
         );
@@ -591,7 +592,7 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
       const existing = parent.children.find(
         (child) => child.move && child.move.x === move.x && child.move.y === move.y && child.move.player === move.player
       );
-      const next = existing ?? createChildForMove(parent, move, isSuicideLegal(state.settings.gameRules), rulesOf(state.settings.gameRules).ko);
+      const next = existing ?? createChildForMove(parent, move, isSuicideLegal(state.settings.gameRules), rulesOf(state.settings.gameRules).ko, state.settings.gameRules);
       if (!next) break;
       if (existing) reused += 1;
       else created += 1;
@@ -777,7 +778,7 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
       if (existingChild) {
            get().jumpToNode(existingChild);
            const after = get();
-           const ended = isPassMove(after.currentNode.move) && isPassMove(after.currentNode.parent?.move);
+           const ended = gameEndedByPasses(after.moveHistory, after.settings.gameRules);
            if (ended) announceGameEnd(set);
            if (!ended && after.isAiPlaying && after.aiColor && after.currentPlayer === after.aiColor) {
              after.scheduleAiMove(500);
@@ -814,7 +815,7 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
       });
 
       const after = get();
-      const ended = isPassMove(after.currentNode.move) && isPassMove(after.currentNode.parent?.move);
+      const ended = gameEndedByPasses(after.moveHistory, after.settings.gameRules);
       if (ended) announceGameEnd(set);
       if (!ended && after.isAiPlaying && after.aiColor && after.currentPlayer === after.aiColor) {
         after.scheduleAiMove(500);
@@ -856,7 +857,7 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
   recordCountedResult: (result: string) => {
     const state = get();
     const node = state.currentNode;
-    const bothPassed = isPassMove(node.move) && isPassMove(node.parent?.move);
+    const bothPassed = gameEndedByPasses(state.moveHistory, state.settings.gameRules);
     if (!bothPassed) return false;
     // Never overwrite a result the game already carries: a loaded SGF's RE is
     // what the players agreed, and a count here is only this app's arithmetic.

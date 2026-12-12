@@ -44,7 +44,7 @@ describe('katago bridge arguments', () => {
     expect(options.port).toBe(DEFAULT_PORT);
     expect(options.katago).toBe('katago');
     expect(options.allowedOrigins).toEqual([...DEFAULT_ALLOWED_ORIGINS]);
-    expect(options.allowedOrigins).toEqual(['http://localhost:5173', 'http://127.0.0.1:5173', 'https://teozeng.dev']);
+    expect(options.allowedOrigins).toEqual(['http://localhost:5173', 'http://127.0.0.1:5173', 'https://teozeng.dev', 'https://sir-teo.github.io']);
     expect(options.token).toBeNull();
   });
 

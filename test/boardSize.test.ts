@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { BOARD_SIZES, getHandicapPoints, getHoshiPoints, getMaxHandicap, isBoardSize, normalizeBoardSize } from '../src/utils/boardSize';
 
 describe('board size helpers', () => {
-  it('supports every square board from 5 through 19, odd or even', () => {
-    expect(BOARD_SIZES).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+  it('supports every square board from 2 through 19, odd or even', () => {
+    expect(BOARD_SIZES).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
     for (const size of BOARD_SIZES) {
       expect(isBoardSize(size)).toBe(true);
       expect(normalizeBoardSize(size, 19)).toBe(size);
     }
-    for (const size of [0, 3, 4, 20, 21, 5.5, NaN, Infinity]) {
+    for (const size of [0, 1, 20, 21, 5.5, NaN, Infinity]) {
       expect(isBoardSize(size)).toBe(false);
       expect(normalizeBoardSize(size, 19)).toBe(19);
     }

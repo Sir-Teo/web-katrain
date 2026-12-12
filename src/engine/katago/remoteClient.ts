@@ -1,7 +1,7 @@
 import type { GameRules } from '../../types';
 import type { KataGoAnalysisPayload } from './types';
 import { KataGoCanceledError } from './canceled';
-import { NATIVE_KATAGO_BACKEND } from './engineSource';
+import { setNativeSession, NATIVE_KATAGO_BACKEND } from './engineSource';
 import {
   buildKataGoAnalyzeQuery,
   buildKataGoEvalQuery,
@@ -30,6 +30,9 @@ import {
 const BRIDGE_CLOSE_BAD_TOKEN = 4401;
 const BRIDGE_CLOSE_ORIGIN_NOT_ALLOWED = 4403;
 const BRIDGE_CLOSE_ENGINE_EXITED = 4500;
+
+const SHORTENED_HISTORY = 'KataGo used a shorter move history. Ko restrictions may be incomplete.';
+const MISSING_HUMAN_MODEL = 'The bridge started without a human model. Restart it with --human-model to enable human policy.';
 
 const CONNECT_TIMEOUT_MS = 8000;
 const PROBE_TIMEOUT_MS = 8000;
@@ -166,7 +169,16 @@ export class KataGoRemoteClient {
   private version: string | null = null;
   private lastBridgeError: string | null = null;
   private warnings = new Set<string>();
+  private backendNote: string | null = null;
   private disposed = false;
+  private focusSupport?: Promise<boolean>;
+
+  /** The master build and stable release can have the same version string.
+   * Ask about a nonexistent target so the probe changes no live query. */
+  private async checkExperimentalSupport(): Promise<void> {
+    this.focusSupport ??= this.queryAction('set_focus', { targetId: '__capability_probe' }).then(() => true, () => false);
+    if (!await this.focusSupport) throw new Error('This KataGo build lacks focus support. Use a compatible build or disable experimental search controls.');
+  }
 
   constructor(url: string, options: { createSocket?: BridgeSocketFactory } = {}) {
     this.url = url.trim();
@@ -174,7 +186,7 @@ export class KataGoRemoteClient {
   }
 
   getEngineInfo(): { backend: string | null; modelName: string | null; backendNote: string | null } {
-    return { backend: NATIVE_KATAGO_BACKEND, modelName: this.modelName, backendNote: null };
+    return { backend: NATIVE_KATAGO_BACKEND, modelName: this.modelName, backendNote: this.backendNote };
   }
 
   /** Connect now rather than on the first request. The model is KataGo's own, so its arguments are ignored. */
@@ -184,6 +196,7 @@ export class KataGoRemoteClient {
 
   dispose(): void {
     this.disposed = true;
+    if (shared === this) setNativeSession(this.url);
     this.failAll(new KataGoCanceledError('The local KataGo connection was closed'));
     const socket = this.socket;
     this.socket = null;
@@ -261,13 +274,19 @@ export class KataGoRemoteClient {
         const message = this.parse(event.data);
         if (!message) return;
         if (message.bridge === 'hello') {
+          this.focusSupport = undefined;
+          this.backendNote = null;
+          this.warnings.clear();
           this.hello = {
             protocol: typeof message.protocol === 'number' ? message.protocol : 0,
             ready: message.ready === true,
             model: typeof message.model === 'string' ? message.model : null,
             humanModel: message.humanModel === true,
           };
-          if (this.hello.model && !this.modelName) this.modelName = modelNameFromPath(this.hello.model);
+          if (shared === this) {
+            setNativeSession(this.url, typeof message.engineSession === 'string' ? message.engineSession : undefined);
+          }
+          if (this.hello.model) this.modelName = modelNameFromPath(this.hello.model);
           settle();
           if (this.hello.ready) this.requestEngineDetails();
           return;
@@ -278,6 +297,7 @@ export class KataGoRemoteClient {
         // A close event always follows and carries the code that says why.
       };
       socket.onclose = (event) => {
+        if (shared === this) setNativeSession(this.url);
         const wasConnected = settled && this.hello !== null;
         const reason = this.lastBridgeError ?? event.reason;
         const error = closeError(this.url, event.code, reason, wasConnected);
@@ -299,6 +319,8 @@ export class KataGoRemoteClient {
     await this.connect();
     if (args.signal?.aborted) throw new KataGoCanceledError();
 
+    if (args.focus || args.tuning?.visitCapContempt) await this.checkExperimentalSupport();
+    if (args.signal?.aborted) throw new KataGoCanceledError();
     // Like the browser worker, a newer request in the same group replaces the
     // older one instead of queueing behind it.
     const group = args.analysisGroup ?? 'background';
@@ -306,19 +328,25 @@ export class KataGoRemoteClient {
     if (superseded) this.cancel(superseded);
 
     const boardSize = args.board.length;
-    const convert = (response: KataGoAnalysisResponse) =>
-      convertKataGoAnalysis(response, {
+    const warnings = new Set<string>();
+    const warn = (key: string, message: string) => {
+      warnings.add(message);
+      this.warnOnce(key, message);
+    };
+    const convert = (response: KataGoAnalysisResponse) => {
+      const payload = convertKataGoAnalysis(response, {
         boardSize,
+        boardWidth: args.board[0]?.length,
         currentPlayer: args.currentPlayer,
         perspective: 'BLACK',
         topK: args.topK,
         analysisPvLen: args.analysisPvLen,
       });
+      if (warnings.size) payload.engineWarning = [...warnings].join(' ');
+      return payload;
+    };
     if (args.humanModelUrl && args.humanSlProfile && !this.hello?.humanModel) {
-      this.warnOnce(
-        'human-model',
-        'The KataGo bridge was started without a human model, so human-like policy is unavailable. Restart it with --human-model to enable it.'
-      );
+      warn('human-model', MISSING_HUMAN_MODEL);
     }
 
     const buildQuery = (id: string, bare: boolean): KataGoAnalysisQuery => {
@@ -326,6 +354,7 @@ export class KataGoRemoteClient {
         bare ? { ...args, previousBoard: undefined, moveHistory: [] } : args,
         { id, humanModelAvailable: this.hello?.humanModel === true, reportProgress: !!args.onProgress },
       );
+      if (query.moves.length < args.moveHistory.length) warn('shortened', SHORTENED_HISTORY);
       return query;
     };
 
@@ -342,18 +371,20 @@ export class KataGoRemoteClient {
             const field = message.field;
             if (!retriedBare && (field === 'moves' || field === 'initialStones')) {
               retriedBare = true;
+              warn('shortened', SHORTENED_HISTORY);
               this.pending.delete(id);
               id = this.makeId('a');
               this.latestByGroup.set(group, id);
               this.pending.set(id, entry);
-              this.send(buildQuery(id, true));
+              try { this.send(buildQuery(id, true)); }
+              catch (error) { reject(error as Error); this.pending.delete(id); }
               return false;
             }
             reject(new Error(`KataGo rejected the analysis request: ${message.error}`));
             return true;
           }
           if (typeof message.warning === 'string') {
-            this.warnOnce(`${String(message.field)}:${message.warning}`, `KataGo warning (${String(message.field)}): ${message.warning}`);
+            warn(`${String(message.field)}:${message.warning}`, `KataGo warning (${String(message.field)}): ${message.warning}`);
             return false;
           }
           if (message.noResults === true) {
@@ -386,6 +417,113 @@ export class KataGoRemoteClient {
       this.pending.delete(id);
       if (this.latestByGroup.get(group) === id) this.latestByGroup.delete(group);
     }
+  }
+
+  /** Analyze one line with a single JSON request. The engine can finish
+   * turns in any order. Branches and setup boundaries use separate queries. */
+  async analyzeGroup(args: {
+    signal?: RemoteAnalyzeArgs['signal'];
+    analysisGroup?: 'interactive' | 'background';
+    entries: KataGoAnalyzeInput[];
+  }): Promise<KataGoAnalysisPayload[]> {
+    const { entries, signal } = args;
+    if (signal?.aborted) throw new KataGoCanceledError();
+    if (!entries.length) return [];
+    await this.connect();
+    if (signal?.aborted) throw new KataGoCanceledError();
+    if (entries.some((e) => e.focus || e.tuning?.visitCapContempt)) await this.checkExperimentalSupport();
+    if (signal?.aborted) throw new KataGoCanceledError();
+    const group = args.analysisGroup ?? 'background';
+    const individual = async () => {
+      const results: KataGoAnalysisPayload[] = [];
+      for (const entry of entries) results.push(await this.analyze({ ...entry, analysisGroup: group, signal }));
+      return results;
+    };
+    const id = this.makeId('g');
+    const queries = entries.map((entry) => buildKataGoAnalyzeQuery({ ...entry, analysisGroup: group }, {
+      id, reportProgress: false, humanModelAvailable: this.hello?.humanModel === true,
+    }));
+    const line = queries.reduce((a, b) => a.moves.length > b.moves.length ? a : b);
+    const indices = new Map<number, number>();
+    for (const [i, query] of queries.entries()) {
+      const turn = query.moves.length;
+      if (indices.has(turn) || JSON.stringify(query) !== JSON.stringify({ ...line, moves: line.moves.slice(0, turn) })) {
+        return individual();
+      }
+      indices.set(turn, i);
+    }
+    const superseded = this.latestByGroup.get(group);
+    if (superseded) this.cancel(superseded);
+    const analyzeTurns = [...indices.keys()];
+    const request = { ...line, analyzeTurns, priority: undefined, priorities: analyzeTurns.map((_, i) => (line.priority ?? 0) - i) };
+    const warnings = new Set<string>();
+    if (entries.some((entry) => entry.humanModelUrl && entry.humanSlProfile) && !this.hello?.humanModel) {
+      warnings.add(MISSING_HUMAN_MODEL);
+      this.warnOnce('human-model', MISSING_HUMAN_MODEL);
+    }
+    const results = new Array<KataGoAnalysisPayload>(entries.length);
+    const result = new Promise<KataGoAnalysisPayload[] | null>((resolve, reject) => {
+      this.pending.set(id, { reject, handle: (message) => {
+        if (message.warning) {
+          warnings.add(String(message.warning));
+          this.warnOnce(String(message.warning), String(message.warning));
+          return false;
+        }
+        if (message.error) {
+          if (['moves', 'initialStones', 'analyzeTurns', 'priorities'].includes(String(message.field))) resolve(null);
+          else reject(new Error(String(message.error)));
+          return true;
+        }
+        if (message.isDuringSearch === true) return false;
+        if (message.noResults) { reject(new KataGoCanceledError()); return true; }
+        const turn = message.turnNumber;
+        const index = typeof turn === 'number' ? indices.get(turn) : undefined;
+        if (index === undefined || !message.rootInfo) { reject(new Error('Unexpected KataGo analysis turn.')); return true; }
+        const entry = entries[index]!;
+        results[index] = convertKataGoAnalysis(message as unknown as KataGoAnalysisResponse, {
+          currentPlayer: entry.currentPlayer, perspective: 'BLACK', boardSize: entry.board.length, boardWidth: entry.board[0]?.length,
+          topK: entry.topK, analysisPvLen: entry.analysisPvLen,
+        });
+        indices.delete(turn as number);
+        if (indices.size) return false;
+        for (const [i, payload] of results.entries()) {
+          const notes = [...warnings];
+          if (queries[i]!.moves.length < entries[i]!.moveHistory.length) notes.push(SHORTENED_HISTORY);
+          if (notes.length) payload.engineWarning = notes.join(' ');
+        }
+        resolve(results);
+        return true;
+      } });
+    });
+    this.latestByGroup.set(group, id);
+    const unsubscribe = signal?.addAbortListener(() => this.cancel(id));
+    try {
+      this.send(request);
+      const completed = await result;
+      if (completed) return completed;
+    } finally {
+      unsubscribe?.();
+      this.pending.delete(id);
+      if (this.latestByGroup.get(group) === id) this.latestByGroup.delete(group);
+    }
+    return individual();
+  }
+
+  async clearCache(): Promise<void> {
+    await this.connect();
+    await this.queryAction('clear_cache');
+  }
+
+  async setFocus(moves: string[], probability = 0.5, turnNumbers?: number[]): Promise<boolean> {
+    const targetId = this.latestByGroup.get('interactive');
+    if (!targetId) return false;
+    await this.queryAction('set_focus', { targetId, focusMoves: moves, focusProb: probability, turnNumbers });
+    return true;
+  }
+
+  async terminateTurns(turnNumbers: number[]): Promise<void> {
+    const terminateId = this.latestByGroup.get('background');
+    if (terminateId && turnNumbers.length) await this.queryAction('terminate', { terminateId, turnNumbers });
   }
 
   async evaluate(args: RemoteEvaluateArgs): Promise<KataGoEvalResult> {
@@ -514,6 +652,7 @@ export class KataGoRemoteClient {
   }
 
   private warnOnce(key: string, message: string): void {
+    this.backendNote = message;
     if (this.warnings.has(key)) return;
     this.warnings.add(key);
     console.warn(`[katago] ${message}`);
@@ -525,7 +664,7 @@ export class KataGoRemoteClient {
     void this.queryModels().catch(() => undefined);
   }
 
-  private queryAction(action: string): Promise<Record<string, unknown>> {
+  private queryAction(action: string, fields: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
     const id = this.makeId(action === 'query_models' ? 'm' : 'v');
     return new Promise<Record<string, unknown>>((resolve, reject) => {
       this.pending.set(id, {
@@ -537,7 +676,7 @@ export class KataGoRemoteClient {
         },
       });
       try {
-        this.send({ id, action });
+        this.send({ ...fields, id, action });
       } catch (err) {
         this.pending.delete(id);
         reject(err instanceof Error ? err : new Error(String(err)));

@@ -105,7 +105,7 @@ its first move played, then as it changes; analysis alone writes nothing.
 
 ## Invariants
 
-- Board sizes are 5 through 19; star and handicap points derive from size.
+- The editor supports square boards from 2 through 19. Star and handicap points start at size 5. The Local KataGo reader can inspect rectangular records separately.
 - Worker messages stay serializable.
 - Model URLs are normalized before fetch so deployed base paths work.
 - Tree mutations go through store actions.

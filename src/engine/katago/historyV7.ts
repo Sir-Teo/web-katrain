@@ -17,6 +17,7 @@ export function historyFeaturesV7(args: {
   recentMoves: readonly RecentMove[];
   currentPlayer: Player;
   rules: GameRules;
+  encorePhase?: number;
   conservativePassAndIsRoot?: boolean;
   enablePassingHacks?: boolean;
   maxHistory?: number;
@@ -27,9 +28,10 @@ export function historyFeaturesV7(args: {
   const { recentMoves, currentPlayer } = args;
   const rules = rulesOf(args.rules);
   const last = recentMoves.length - 1;
-  const afterPass = recentMoves[last]?.move === PASS_MOVE;
-  const afterTwoPasses = afterPass && recentMoves[last - 1]?.move === PASS_MOVE;
-  const passWouldEndGame = rules.scoring === 'area' && afterPass;
+  const buttonIndex = rules.hasButton ? recentMoves.findIndex((m) => m.move === PASS_MOVE) : -1;
+  const afterPass = !(args.encorePhase && args.maxHistory === 0) && last !== buttonIndex && recentMoves[last]?.move === PASS_MOVE;
+  const afterTwoPasses = (args.maxHistory ?? 5) >= 2 && afterPass && last - 1 !== buttonIndex && recentMoves[last - 1]?.move === PASS_MOVE;
+  const passWouldEndGame = (rules.scoring === 'area' || args.encorePhase === 2) && afterPass;
   let losingOrDraw = false;
   if (passWouldEndGame && args.enablePassingHacks && args.areaMap) {
     const own = currentPlayer === 'black' ? 1 : 2;
@@ -46,7 +48,7 @@ export function historyFeaturesV7(args: {
   // After an ending, retain its final pass and only the moves played since it.
   // Five recent moves suffice: any earlier boundary cannot lower a five-move cap.
   for (let offset = 0; offset < cap && last - offset > 0; offset++) {
-    if (recentMoves[last - offset]!.move === PASS_MOVE && recentMoves[last - offset - 1]!.move === PASS_MOVE) {
+    if (last - offset - 1 !== buttonIndex && recentMoves[last - offset]!.move === PASS_MOVE && recentMoves[last - offset - 1]!.move === PASS_MOVE) {
       cap = Math.min(cap, offset + 1);
       break;
     }

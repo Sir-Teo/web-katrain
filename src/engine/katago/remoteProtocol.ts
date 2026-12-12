@@ -1,8 +1,9 @@
+import { normalizeTuning } from './tuning';
 import type { BoardSize, BoardState, GameRules, Move, Player, RegionOfInterest } from '../../types';
 import type { KataGoAnalysisPayload } from './types';
 import { formatGtpMove, parseGtpMove } from '../../lib/gtp';
 import { applyCapturesInPlace, applySelfCaptureInPlace, boardsEqual, getLiberties } from '../../utils/gameLogic';
-import { isGameRules } from '../../utils/goRules';
+import { isGameRules, isAreaScoring } from '../../utils/goRules';
 import { ENGINE_MAX_TIME_MS, ENGINE_MAX_VISITS } from './limits';
 import { moveHistoryToArray, type MoveHistory } from '../../utils/moveHistory';
 
@@ -36,6 +37,15 @@ export interface KataGoAnalysisQuery {
   includeOwnership?: boolean;
   includeOwnershipStdev?: boolean;
   includeMovesOwnership?: boolean;
+  includeNoResultValue?: boolean;
+  includeMovesOwnershipStdev?: boolean;
+  firstReportDuringSearchAfter?: number;
+  rootFpuReductionMax?: number;
+  analyzeTurns?: number[];
+  priorities?: number[];
+  focusMoves?: string[];
+  focusWeights?: number[];
+  focusProb?: number;
   includePolicy?: boolean;
   includePVVisits?: boolean;
   reportDuringSearchEvery?: number;
@@ -69,10 +79,19 @@ interface KataGoMoveInfo {
   pv?: string[];
   pvVisits?: number[];
   pvEdgeVisits?: number[];
+  ownershipStdev?: number[];
   ownership?: number[];
 }
 
 interface KataGoRootInfo {
+  thisHash?: string;
+  symHash?: string;
+  weight?: number;
+  humanWinrate?: number;
+  humanScoreMean?: number;
+  humanScoreStdev?: number;
+  humanStWrError?: number;
+  humanStScoreError?: number;
   currentPlayer?: string;
   winrate?: number;
   scoreLead?: number;
@@ -111,6 +130,8 @@ export interface KataGoPositionInput {
   currentPlayer: Player;
   /** Every move from the root of the game to this position. */
   moveHistory: MoveHistory;
+  setup?: import('../../utils/positionHistory').EngineSetup;
+  territoryBalance?: number;
   komi: number;
 }
 
@@ -122,6 +143,9 @@ export interface KataGoAnalyzeInput extends KataGoPositionInput {
   topK?: number;
   analysisPvLen?: number;
   includeMovesOwnership?: boolean;
+  tuning?: import('./tuning').SearchTuning;
+  antiMirror?: boolean;
+  focus?: import('./tuning').SearchFocus;
   wideRootNoise?: number;
   playoutDoublingAdvantage?: number;
   playoutDoublingAdvantagePla?: Player;
@@ -129,6 +153,8 @@ export interface KataGoAnalyzeInput extends KataGoPositionInput {
   visits?: number;
   maxTimeMs?: number;
   reportDuringSearchEveryMs?: number;
+  firstReportDuringSearchAfterMs?: number;
+  rootFpuReductionMax?: number;
   ownershipMode?: 'none' | 'root' | 'tree';
   humanModelUrl?: string;
   humanSlProfile?: string;
@@ -161,7 +187,7 @@ const stonesOf = (board: BoardState): KataGoPlacement[] => {
   const size = board.length;
   const stones: KataGoPlacement[] = [];
   for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
+    for (let x = 0; x < board[y]!.length; x++) {
       const stone = board[y]?.[x];
       if (stone) stones.push([colorOf(stone), formatGtpMove(x, y, size)]);
     }
@@ -175,7 +201,7 @@ const placementOf = (move: Move, size: number): KataGoPlacement => [colorOf(move
 const playInPlace = (board: BoardState, move: Move): boolean => {
   if (isPass(move)) return true;
   const size = board.length;
-  if (move.x >= size || move.y >= size || board[move.y]![move.x] !== null) return false;
+  if (move.x >= board[0]!.length || move.y >= size || board[move.y]![move.x] !== null) return false;
   board[move.y]![move.x] = move.player;
   applyCapturesInPlace(board, move.x, move.y, move.player);
   // Only rulesets that allow suicide let the app record one, so lifting the
@@ -213,12 +239,12 @@ interface KataGoGameSetup {
  *
  * KataGo wants the real move history where it is known: the simple-ko ban comes
  * from the last move, and superko from every earlier position. The app sends the
- * board, the two boards before it and the moves since the root, but not the
- * root's own stones, and a node edited mid-game has a history that no longer
+ * setup, the two preceding boards and the moves since the root. Older inputs
+ * can omit setup, and a node edited mid-game may have a history that no longer
  * replays to it. So each candidate history is replayed here, and the first one
  * that reproduces both the board before the last move and the board itself wins:
  *
- * 1. the whole game, from the stones nobody ever played over (handicap, set-up);
+ * 1. from the most recent setup, inferring surviving stones on legacy inputs;
  * 2. the last two moves, from the board before them;
  * 3. the last move, from the board before it;
  * 4. the bare position with nobody's move to remember, which is also right for
@@ -229,7 +255,7 @@ interface KataGoGameSetup {
  */
 export function reconstructKataGoGame(position: KataGoPositionInput): KataGoGameSetup {
   const { board, previousBoard, previousPreviousBoard, currentPlayer } = position;
-  const moveHistory = moveHistoryToArray(position.moveHistory);
+  const moveHistory = moveHistoryToArray(position.moveHistory).slice(position.setup?.turn ?? 0);
   const size = board.length;
   const bare: KataGoGameSetup = { initialStones: stonesOf(board), moves: [], initialPlayer: colorOf(currentPlayer) };
   const last = moveHistory[moveHistory.length - 1];
@@ -238,7 +264,7 @@ export function reconstructKataGoGame(position: KataGoPositionInput): KataGoGame
   if (!last || !previousBoard || opponentOf(last.player) !== currentPlayer) return bare;
 
   const fromStart = (() => {
-    const current = inferredSetup(board, moveHistory);
+    const current = position.setup ? cloneBoard(position.setup.board) : inferredSetup(board, moveHistory);
     const initialStones = stonesOf(current);
     for (let i = 0; i < moveHistory.length - 1; i++) {
       if (!playInPlace(current, moveHistory[i]!)) return null;
@@ -274,7 +300,12 @@ export function reconstructKataGoGame(position: KataGoPositionInput): KataGoGame
 }
 
 /** KataGo only takes integer or half-integer komi. */
-const kataGoKomi = (komi: number): number => clamp(Math.round(finite(komi, 6.5) * 2) / 2, -150, 150);
+function kataGoKomi(komi: number): number {
+  if (!Number.isInteger(komi * 2) || Math.abs(komi) > 400) {
+    throw new Error('Local KataGo needs whole or half-point komi between −400 and 400.');
+  }
+  return komi;
+}
 
 const normalizedRegion = (roi: RegionOfInterest | null | undefined, size: number): RegionOfInterest | null => {
   if (!roi) return null;
@@ -304,54 +335,51 @@ export function kataGoMoveRestrictions(input: Pick<KataGoAnalyzeInput, 'avoidMov
 } {
   const size = input.boardSize;
   const onBoard = (move: { x: number; y: number }) => isPass(move) || (move.x < size && move.y < size);
-  const avoidGroups = new Map<string, KataGoMoveRestriction>();
-  for (const move of input.avoidMoves ?? []) {
-    if (!onBoard(move)) continue;
-    const player = colorOf(move.player ?? input.currentPlayer);
-    const untilDepth = depthOf(move.untilDepth);
-    const key = `${player}:${untilDepth}`;
-    const group = avoidGroups.get(key) ?? { player, moves: [], untilDepth };
-    const vertex = formatGtpMove(move.x, move.y, size);
-    if (!group.moves.includes(vertex)) group.moves.push(vertex);
-    avoidGroups.set(key, group);
-  }
-
-  const allowByPlayer = new Map<KataGoColor, { moves: Set<string>; untilDepth: number }>();
-  const addAllowed = (player: KataGoColor, moves: string[], untilDepth: number) => {
-    if (moves.length === 0) return;
-    const existing = allowByPlayer.get(player);
-    if (!existing) {
-      allowByPlayer.set(player, { moves: new Set(moves), untilDepth });
-      return;
-    }
-    const both = moves.filter((move) => existing.moves.has(move));
-    // An empty intersection would ban every move; keep the stricter earlier list.
-    if (both.length > 0) existing.moves = new Set(both);
-    existing.untilDepth = Math.max(existing.untilDepth, untilDepth);
-  };
+  // KataGo rejects a query containing both kinds of restriction. Expand
+  // overlapping masks into per-vertex exclusions with independent depths.
+  const allowed: KataGoMoveRestriction[] = [];
   for (const allow of input.allowMoves ?? []) {
     const moves = allow.moves.filter(onBoard).map((move) => formatGtpMove(move.x, move.y, size));
-    addAllowed(colorOf(allow.player ?? input.currentPlayer), moves, depthOf(allow.untilDepth));
+    if (moves.length) allowed.push({ player: colorOf(allow.player ?? input.currentPlayer), moves, untilDepth: depthOf(allow.untilDepth) });
   }
   const roi = normalizedRegion(input.regionOfInterest, size);
   if (roi) {
-    const moves: string[] = ['pass'];
+    const moves = ['pass'];
     for (let y = roi.yMin; y <= roi.yMax; y++) {
       for (let x = roi.xMin; x <= roi.xMax; x++) moves.push(formatGtpMove(x, y, size));
     }
-    addAllowed(colorOf(input.currentPlayer), moves, 1);
+    allowed.push({ player: colorOf(input.currentPlayer), moves, untilDepth: 1 });
+  }
+  if (!input.avoidMoves?.length && allowed.length && new Set(allowed.map((a) => a.player)).size === allowed.length) {
+    return { allowMoves: allowed };
   }
 
-  const avoidMoves = [...avoidGroups.values()];
-  const allowMoves = [...allowByPlayer.entries()].map(([player, entry]) => ({
-    player,
-    moves: [...entry.moves],
-    untilDepth: entry.untilDepth,
-  }));
-  return {
-    ...(avoidMoves.length > 0 ? { avoidMoves } : {}),
-    ...(allowMoves.length > 0 ? { allowMoves } : {}),
-  };
+  const avoidMoves: KataGoMoveRestriction[] = [];
+  for (const player of ['B', 'W'] as const) {
+    const depths = new Map<string, number>();
+    const ban = (vertex: string, depth: number) => depths.set(vertex, Math.max(depths.get(vertex) ?? 0, depth));
+    for (const move of input.avoidMoves ?? []) {
+      if (onBoard(move) && colorOf(move.player ?? input.currentPlayer) === player) {
+        ban(formatGtpMove(move.x, move.y, size), depthOf(move.untilDepth));
+      }
+    }
+    for (const entry of allowed) {
+      if (entry.player !== player) continue;
+      const mask = new Set(entry.moves);
+      for (let i = 0; i <= size * size; i++) {
+        const vertex = i === size * size ? 'pass' : formatGtpMove(i % size, Math.floor(i / size), size);
+        if (!mask.has(vertex)) ban(vertex, entry.untilDepth);
+      }
+    }
+    if (depths.size === size * size + 1) throw new Error('Move restrictions exclude every point and pass.');
+    const groups = new Map<number, string[]>();
+    for (const [vertex, depth] of depths) {
+      if (!groups.has(depth)) groups.set(depth, []);
+      groups.get(depth)!.push(vertex);
+    }
+    for (const [untilDepth, moves] of groups) avoidMoves.push({ player, moves, untilDepth });
+  }
+  return avoidMoves.length ? { avoidMoves } : {};
 }
 
 const KATAGO_QUERY_PRIORITY = { interactive: 10, evaluate: 5, background: 0 } as const;
@@ -359,15 +387,27 @@ const KATAGO_QUERY_PRIORITY = { interactive: 10, evaluate: 5, background: 0 } as
 /** The fields every query shares: the position, the rules and the perspective. */
 function baseQuery(id: string, position: KataGoPositionInput, rules: GameRules | undefined, conservativePass: boolean | undefined) {
   const size = position.board.length;
+  const game = reconstructKataGoGame(position);
+  const rule = isGameRules(rules) ? rules : 'japanese';
+  // When an edit or a shortened replay drops old captures, compensate only
+  // for the portion KataGo cannot reconstruct from initialStones + moves.
+  let komi = position.komi;
+  if (!isAreaScoring(rule) && position.territoryBalance !== undefined) {
+    let represented = 0;
+    for (const [color, vertex] of [...game.initialStones, ...game.moves]) {
+      if (vertex !== 'pass') represented += color === 'B' ? 1 : -1;
+    }
+    komi += position.territoryBalance - represented;
+  }
   return {
     id,
-    ...reconstructKataGoGame(position),
-    rules: isGameRules(rules) ? rules : 'japanese',
+    ...game,
+    rules: rule,
     // The app already folds the handicap compensation into the komi it sends
     // (komiWithHandicapBonus), so KataGo must not add its own on top.
     whiteHandicapBonus: '0' as const,
-    komi: kataGoKomi(position.komi),
-    boardXSize: size,
+    komi: kataGoKomi(komi),
+    boardXSize: position.board[0]!.length,
     boardYSize: size,
     overrideSettings: {
       // The bridge already starts KataGo this way; saying it per query keeps the
@@ -383,11 +423,15 @@ export function buildKataGoAnalyzeQuery(
   options: { id: string; humanModelAvailable: boolean; reportProgress: boolean },
 ): KataGoAnalysisQuery {
   const size = input.board.length;
+  if (input.board[0]?.length !== size && (input.allowMoves || input.avoidMoves || input.regionOfInterest)) {
+    throw new Error('Rectangular records support unrestricted analysis only.');
+  }
   const query: KataGoAnalysisQuery = {
     ...baseQuery(options.id, input, input.rules, input.conservativePass),
     maxVisits: clamp(Math.floor(finite(input.visits, 256)), 1, ENGINE_MAX_VISITS),
     // KataGo wants at least one move after the first; the converter trims back.
     analysisPVLen: clamp(Math.floor(finite(input.analysisPvLen, 15)), 1, 60),
+    includeNoResultValue: true,
     includePolicy: true,
     includePVVisits: true,
     priority: input.analysisGroup === 'interactive' ? KATAGO_QUERY_PRIORITY.interactive : KATAGO_QUERY_PRIORITY.background,
@@ -396,8 +440,18 @@ export function buildKataGoAnalyzeQuery(
   const ownershipMode = input.includeMovesOwnership ? 'tree' : input.ownershipMode ?? 'root';
   if (ownershipMode !== 'none') query.includeOwnership = true;
   if (ownershipMode === 'tree') query.includeOwnershipStdev = true;
-  if (input.includeMovesOwnership) query.includeMovesOwnership = true;
+  if (input.includeMovesOwnership) {
+    query.includeMovesOwnership = true;
+    query.includeMovesOwnershipStdev = true;
+  }
+  if (input.rootFpuReductionMax !== undefined) query.rootFpuReductionMax = clamp(finite(input.rootFpuReductionMax, 0.2), 0, 2);
+  if (input.focus?.moves.length) {
+    query.focusMoves = input.focus.moves.map((m) => formatGtpMove(m.x, m.y, size));
+    query.focusWeights = input.focus.moves.map((m) => clamp(finite(m.weight, 1), 0.001, 1000));
+    query.focusProb = clamp(finite(input.focus.probability, 0.5), 0, 0.99);
+  }
   if (options.reportProgress && finite(input.reportDuringSearchEveryMs, 0) > 0) {
+    query.firstReportDuringSearchAfter = clamp(finite(input.firstReportDuringSearchAfterMs, Math.min(100, input.reportDuringSearchEveryMs!)) / 1000, 0.001, 1_000_000);
     query.reportDuringSearchEvery = clamp(input.reportDuringSearchEveryMs! / 1000, 0.001, 1_000_000);
   }
   if (typeof input.rootPolicyTemperature === 'number' && Number.isFinite(input.rootPolicyTemperature)) {
@@ -405,6 +459,12 @@ export function buildKataGoAnalyzeQuery(
   }
 
   const settings = query.overrideSettings;
+  const tuning = normalizeTuning(input.tuning);
+  if (tuning.rootFpuReductionMax !== undefined) query.rootFpuReductionMax = tuning.rootFpuReductionMax;
+  for (const key of ['cpuctExploration', 'rootNumSymmetriesToSample', 'visitCapContempt', 'avoidRepeatedPatternUtility'] as const) {
+    if (tuning[key] !== undefined) settings[key] = tuning[key];
+  }
+  if (input.antiMirror) settings.antiMirror = true;
   if (typeof input.maxTimeMs === 'number' && Number.isFinite(input.maxTimeMs)) {
     settings.maxTime = clamp(input.maxTimeMs, 25, ENGINE_MAX_TIME_MS) / 1000;
   }
@@ -426,7 +486,11 @@ export function buildKataGoAnalyzeQuery(
     // Its human-play recipe: people react to the last few moves.
     settings.ignorePreRootHistory = false;
     const explore = clamp(finite(input.humanSlRootExploreProb, 0), 0, 1);
-    if (explore > 0) settings.humanSLRootExploreProbWeightless = explore;
+    if (explore > 0) settings.humanSLRootExploreProbWeightless = Math.min(explore, 1 - (tuning.humanSLRootExploreProbWeightful ?? 0));
+    for (const [key, value] of Object.entries(tuning)) {
+      // The app applies the final move blend once, after conversion.
+      if (key.startsWith('humanSL') && key.includes('ExploreProb')) settings[key] = value;
+    }
   }
   return query;
 }
@@ -465,8 +529,8 @@ const signedGrid = (values: unknown, length: number, sign: number): Float32Array
   return out;
 };
 
-const parseVertex = (vertex: string, size: number): { x: number; y: number } | null => {
-  const parsed = parseGtpMove(vertex, size as BoardSize);
+const parseVertex = (vertex: string, size: number, width: number): { x: number; y: number } | null => {
+  const parsed = parseGtpMove(vertex, size as BoardSize, width);
   if (!parsed) return null;
   return parsed.kind === 'pass' ? { x: -1, y: -1 } : { x: parsed.x, y: parsed.y };
 };
@@ -486,10 +550,11 @@ const parseVertex = (vertex: string, size: number): { x: number; y: number } | n
  */
 export function convertKataGoAnalysis(
   response: KataGoAnalysisResponse,
-  context: { boardSize: number; currentPlayer: Player; perspective: KataGoPerspective; topK?: number; analysisPvLen?: number },
+  context: { boardSize: number; boardWidth?: number; currentPlayer: Player; perspective: KataGoPerspective; topK?: number; analysisPvLen?: number },
 ): KataGoAnalysisPayload {
   const size = context.boardSize;
-  const area = size * size;
+  const width = context.boardWidth ?? size;
+  const area = width * size;
   const sideToMove = sideToMoveOf(response, context.currentPlayer);
   const forBlack = reportsForBlack(context.perspective, sideToMove);
   const sign = forBlack ? 1 : -1;
@@ -509,7 +574,7 @@ export function convertKataGoAnalysis(
   const parsedMoves: Array<{ info: KataGoMoveInfo; x: number; y: number }> = [];
   for (const info of sorted) {
     if (parsedMoves.length >= topK) break;
-    const vertex = typeof info.move === 'string' ? parseVertex(info.move, size) : null;
+    const vertex = typeof info.move === 'string' ? parseVertex(info.move, size, width) : null;
     if (vertex) parsedMoves.push({ info, ...vertex });
   }
 
@@ -542,6 +607,8 @@ export function convertKataGoAnalysis(
     if (typeof info.playSelectionValue === 'number') move.playSelectionValue = info.playSelectionValue;
     if (typeof info.utility === 'number') move.utility = points(info.utility);
     if (typeof info.humanPrior === 'number') move.humanPrior = info.humanPrior;
+    if (info.isSymmetryOf) move.isSymmetryOf = parseVertex(info.isSymmetryOf, size, width) ?? undefined;
+    if (Array.isArray(info.ownershipStdev)) move.ownershipStdev = signedGrid(info.ownershipStdev, area, 1);
     if (Array.isArray(info.ownership)) move.ownership = signedGrid(info.ownership, area, sign);
     return move;
   });
@@ -566,10 +633,20 @@ export function convertKataGoAnalysis(
     rootVisits: finite(root.visits, 0),
     ownership: signedGrid(response.ownership, area, sign),
     // Spread, not direction: the same whoever's point of view it is.
-    ownershipStdev: signedGrid(response.ownershipStdev, area, 1),
+    ownershipStdev: response.ownershipStdev?.length === area ? signedGrid(response.ownershipStdev, area, 1) : new Float32Array(0),
     policy,
     moves: converted,
   };
+  payload.ownershipMode = response.ownership?.length === area ? 'tree' : 'none';
+  if (root.thisHash) payload.thisHash = root.thisHash;
+  if (root.symHash) payload.symHash = root.symHash;
+  if (typeof root.weight === 'number') payload.rootWeight = root.weight;
+  if (typeof root.utility === 'number') payload.rootUtility = points(root.utility);
+  if (typeof root.humanWinrate === 'number') payload.humanWinRate = winRate(root.humanWinrate);
+  if (typeof root.humanScoreMean === 'number') payload.humanScoreMean = points(root.humanScoreMean);
+  if (typeof root.humanScoreStdev === 'number') payload.humanScoreStdev = root.humanScoreStdev;
+  if (typeof root.humanStWrError === 'number') payload.humanStWrError = root.humanStWrError < 0 ? -1 : 2 * root.humanStWrError;
+  if (typeof root.humanStScoreError === 'number') payload.humanStScoreError = root.humanStScoreError;
   if (typeof root.rawWinrate === 'number') payload.rawWinRate = winRate(root.rawWinrate);
   if (typeof root.rawLead === 'number') payload.rawScoreLead = points(root.rawLead);
   if (typeof root.rawScoreSelfplay === 'number') payload.rawScoreSelfplay = points(root.rawScoreSelfplay);

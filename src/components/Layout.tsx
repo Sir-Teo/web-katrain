@@ -1,3 +1,4 @@
+import { buttonOwner } from '../utils/button';
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { shallow } from 'zustand/shallow';
 import { setNotificationHeld, useGameStore } from '../store/gameStore';
@@ -68,7 +69,7 @@ import { isComposingKeyEvent } from '../utils/keyboardComposition';
 import { getMoveInsight } from '../utils/moveInsight';
 import {
   createUploadedModelUrl,
-  isKataGoModelWeightsFile,
+  isModelImport,
   MODEL_UPLOAD_ACCEPT,
   restorePersistedUploadedModelUrl,
   savePersistedUploadedModel,
@@ -800,9 +801,10 @@ export const Layout: React.FC = () => {
             deadStones: manualDeadStones,
             rules: settings.gameRules,
             handicapStones: handicap,
+            buttonOwner: buttonOwner(settings.gameRules, currentNode.gameState.moveHistory),
           })
         : NO_MANUAL_SCORE_ESTIMATE,
-    [board, capturedBlack, capturedWhite, handicap, komi, manualDeadStones, scoringMode, settings.gameRules]
+    [board, currentNode, capturedBlack, capturedWhite, handicap, komi, manualDeadStones, scoringMode, settings.gameRules]
   );
   // Whether the engine's ownership can mark dead stones, as a boolean: the map
   // itself changes with every analysis update, and is read when it is used.
@@ -2360,7 +2362,7 @@ export const Layout: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      if (isKataGoModelWeightsFile(file)) {
+      if (await isModelImport(file)) {
         await handleModelWeightsFile(file);
         return;
       }
@@ -2828,7 +2830,7 @@ export const Layout: React.FC = () => {
       }
       return;
     }
-    if (isKataGoModelWeightsFile(file)) {
+    if (await isModelImport(file)) {
       await handleModelWeightsFile(file);
       return;
     }

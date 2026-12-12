@@ -43,6 +43,9 @@ export function CandidateMoveTooltip({ boardRef, anchorX, anchorY, cellSize, boa
   if (finite(move.winRateLost)) metrics.push({ label: t('candidateTip.winLoss'), value: formatCandidateWinRate(move.winRateLost), description: t('candidateTip.winLossTitle') });
   if (finite(move.lcb)) metrics.push({ label: t('candidateTip.lcb'), value: formatCandidateWinRate(move.lcb), description: t('candidateTip.lcbTitle') });
   if (finite(move.prior)) metrics.push({ label: t('candidates.col.prior'), value: formatCandidateWinRate(move.prior) });
+  if (finite(move.noResultValue) && move.noResultValue > 0.0005) {
+    metrics.push({ label: t('candidateTip.noResult'), value: formatCandidateWinRate(move.noResultValue) });
+  }
   if (finite(move.humanPrior)) metrics.push({ label: t('candidateTip.human'), value: formatCandidateWinRate(move.humanPrior), description: t('candidateTip.humanTitle') });
 
   // Measure before revealing the card. Only this small component rerenders;

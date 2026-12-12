@@ -192,7 +192,7 @@ describe('naming the reason a move was refused', () => {
 
     const warning = warningFor(sgf('Japanese'));
     expect(warning).toContain('is a multi-stone suicide, which Japanese rules forbid');
-    expect(warning).toContain('New Zealand and Tromp-Taylor rules allow it');
+    expect(warning).toContain('New Zealand, Tromp-Taylor and Ing / GOE rules allow it');
 
     // And the advice is true: the same file under one of those rulesets loads
     // whole. A message that names a setting has to be worth acting on.
@@ -202,4 +202,14 @@ describe('naming the reason a move was refused', () => {
     expect(mainLineLength()).toBe(3);
     expect(useGameStore.getState().sgfLoadWarning).toBeNull();
   });
+});
+
+it('identifies an unrecognized rule and the fallback used for analysis', () => {
+  useGameStore.getState().updateSettings({ gameRules: 'japanese' });
+  load('(;GM[1]SZ[9]RU[Club rules];B[ee])');
+  expect(useGameStore.getState().sgfLoadWarning).toMatch(/Club rules.*Japanese/);
+  expect(mainLineLength()).toBe(1);
+  load('(;GM[1]SZ[9]RU[Chinese-OGS];B[ee])');
+  expect(useGameStore.getState().sgfLoadWarning).toBeNull();
+  expect(useGameStore.getState().settings.gameRules).toBe('chinese-ogs');
 });

@@ -1,5 +1,9 @@
+import { analysisDetails } from './analysisDetails';
 import type { AnalysisResult, CandidateMove, GameSettings } from '../types';
+import { nativeSession, pageSession } from '../engine/katago/engineSource';
 import { getIndexedDB } from './storage';
+import { KATAGO_SMALL_MODEL_PATH } from '../engine/katago/modelDefaults';
+import { publicUrl } from './publicUrl';
 import { resolveModelUrlForFetch } from './modelUrl';
 
 /**
@@ -44,6 +48,8 @@ export interface PersistedEvaluation {
   moves: CandidateMove[];
   /** Root ownership, row-major, Black-positive, as -127..127; absent when the search had none. */
   ownership?: Int8Array;
+  ownershipMode?: AnalysisResult['ownershipMode'];
+  details?: ReturnType<typeof analysisDetails>;
   boardSize: number;
 }
 
@@ -66,8 +72,16 @@ function cyrb53(text: string, seed: number): string {
  * setting. "Review game" and Batch review both key by it, so either finds
  * what the other stored.
  */
-export function persistedEvaluationModelId(settings: Pick<GameSettings, 'engineSource' | 'katagoModelUrl'>): string {
-  return `${settings.engineSource}|${resolveModelUrlForFetch(settings.katagoModelUrl)}`;
+export function persistedEvaluationModelId(settings: Pick<GameSettings, 'engineSource' | 'katagoModelUrl'> & Partial<GameSettings>): string {
+  const url = settings.katagoModelUrl.trim();
+  const model = settings.engineSource === 'local'
+    ? nativeSession(settings.localEngineUrl ?? '')
+    : [resolveModelUrlForFetch(url), url === publicUrl(KATAGO_SMALL_MODEL_PATH) || url === KATAGO_SMALL_MODEL_PATH ? 'g170-b6c96-s175395328-d26788732' : pageSession];
+  return JSON.stringify(['analysis-v3', settings.engineSource, model,
+    settings.katagoBackend, settings.katagoBatchSize, settings.humanSlEnabled ? settings.humanSlModelUrl : undefined,
+    settings.katagoTuning, settings.katagoConservativePass, settings.katagoFillDameBeforePass, settings.katagoRootPolicyTemperature,
+    settings.katagoWideRootNoise, settings.katagoNnRandomize, settings.katagoMaxChildren,
+    settings.humanSlEnabled, settings.humanSlProfile, settings.katagoTopK, settings.katagoAnalysisPvLen]);
 }
 
 /** The record key for a position analysed with a network. */
@@ -78,8 +92,9 @@ export function persistedEvaluationKey(modelUrl: string, positionKey: string): s
 
 /** The fields of a candidate a review reads; per-move ownership is left behind. */
 function compactMove(move: CandidateMove): CandidateMove {
-  const { ownership: _ownership, ...rest } = move;
+  const { ownership: _ownership, ownershipStdev: _stdev, ...rest } = move;
   void _ownership;
+  void _stdev;
   return rest;
 }
 
@@ -114,7 +129,8 @@ export function toPersistedEvaluation(args: {
     rootScoreSelfplay: analysis.rootScoreSelfplay,
     rootScoreStdev: analysis.rootScoreStdev,
     moves: analysis.moves.map(compactMove),
-    ...(ownership ? { ownership } : {}),
+    details: analysisDetails(analysis),
+    ...(ownership ? { ownership, ownershipMode: analysis.ownershipMode } : {}),
     boardSize,
   };
 }
@@ -138,7 +154,8 @@ export function fromPersistedEvaluation(record: PersistedEvaluation): AnalysisRe
     territory,
     policy: undefined,
     ownershipStdev: undefined,
-    ownershipMode: record.ownership ? 'root' : 'none',
+    ...analysisDetails(record.details ?? {}),
+    ownershipMode: record.ownership ? (record.ownershipMode ?? 'root') : 'none',
   };
 }
 

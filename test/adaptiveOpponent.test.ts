@@ -52,13 +52,13 @@ describe('the adaptive human-style bot', () => {
 
 describe('profile pickers', () => {
   it('show an off-list rank in its place among the ranks', () => {
-    const options = humanProfileOptions(KATAGO_HUMAN_PROFILES, 'rank_6k');
-    expect(options.indexOf('rank_6k')).toBe(options.indexOf('rank_8k') + 1);
+    const options = humanProfileOptions(KATAGO_HUMAN_PROFILES.filter((p) => p !== 'rank_6k'), 'rank_6k');
+    expect(options.indexOf('rank_6k')).toBe(options.indexOf('rank_7k') + 1);
     expect(options.indexOf('rank_6k')).toBe(options.indexOf('rank_5k') - 1);
-    const dan = humanProfileOptions(KATAGO_HUMAN_PROFILES, 'rank_2d');
+    const dan = humanProfileOptions(KATAGO_HUMAN_PROFILES.filter((p) => p !== 'rank_2d'), 'rank_2d');
     expect(dan.indexOf('rank_2d')).toBe(dan.indexOf('rank_1d') + 1);
     const strongest = humanProfileOptions(KATAGO_HUMAN_PROFILES.filter((p) => p !== 'rank_9d'), 'rank_9d');
-    expect(strongest.indexOf('rank_9d')).toBe(strongest.indexOf('rank_7d') + 1);
+    expect(strongest.indexOf('rank_9d')).toBe(strongest.indexOf('rank_8d') + 1);
   });
 
   it('leave the list alone otherwise', () => {

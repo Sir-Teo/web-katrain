@@ -97,7 +97,7 @@ export class KataGoBinModelParser {
 
   readFloatAscii(): number {
     const tok = this.readToken();
-    const value = Number.parseFloat(tok);
+    const value = Number(tok);
     if (!Number.isFinite(value)) throw new Error(`Invalid float token: ${tok}`);
     return value;
   }
@@ -106,7 +106,16 @@ export class KataGoBinModelParser {
     this.skipWhitespace();
     const markerStart = this.idx;
     const half = this.markerAt(HALF_MARKER);
-    if (!half && !this.markerAt(FLOAT_MARKER)) throw new Error('Expected @BIN@ marker');
+    if (!half && !this.markerAt(FLOAT_MARKER)) {
+      // KataGo text exports use the same tensor shapes, one whitespace-
+      // separated decimal token per weight. Bound allocation before parsing.
+      const first = this.data[this.idx];
+      if (first === undefined || !/[+0-9.-]/.test(String.fromCharCode(first))) throw new Error('Expected @BIN@ marker or a text weight');
+      if (!Number.isSafeInteger(count) || count < 0 || count > this.data.length - this.idx) throw new Error('Invalid text tensor size');
+      const values = new Float32Array(count);
+      for (let i = 0; i < count; i++) values[i] = this.readFloatAscii();
+      return values;
+    }
     this.idx += half ? HALF_MARKER.length : FLOAT_MARKER.length;
 
     const dataStart = this.idx;

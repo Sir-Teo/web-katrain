@@ -31,6 +31,7 @@ export interface KataGoAnalyzeRequest {
   currentPlayer: Player;
   moveHistory: Move[];
   /** Full exact situational keys for superko, separate from the five NN history moves. */
+  territoryBalance?: number;
   repetitionHistory?: readonly string[];
   komi: number;
   rules?: GameRules;
@@ -38,6 +39,9 @@ export interface KataGoAnalyzeRequest {
   topK?: number;
   analysisPvLen?: number;
   includeMovesOwnership?: boolean;
+  tuning?: import('./tuning').SearchTuning;
+  antiMirror?: boolean;
+  focus?: import('./tuning').SearchFocus;
   wideRootNoise?: number;
   /** KataGo rootPolicyTemperature: above 1 flattens the root policy, widening the search. */
   rootPolicyTemperature?: number;
@@ -87,6 +91,18 @@ export interface KataGoAnalysisPayload {
   rootScoreSelfplay: number;
   rootScoreStdev: number;
   rootVisits: number;
+  ownershipMode?: 'root' | 'tree' | 'none';
+  engineWarning?: string;
+  rootWeight?: number;
+  rootUtility?: number;
+  thisHash?: string;
+  symHash?: string;
+  humanWinRate?: number;
+  humanScoreMean?: number;
+  humanScoreStdev?: number;
+  humanStWrError?: number;
+  humanStScoreError?: number;
+
   // KataGo rootInfo's raw* fields: the network's own read, before any search.
   rawWinRate?: number;
   rawScoreLead?: number;
@@ -111,6 +127,8 @@ export interface KataGoAnalysisPayload {
     scoreStdev: number;
     visits: number;
     edgeVisits?: number; // what the parent paid for; visits can exceed it
+    ownershipStdev?: FloatArray;
+    isSymmetryOf?: { x: number; y: number };
     noResultValue?: number; // chance this move's subtree ends with no result
     weight?: number;
     edgeWeight?: number;
@@ -169,6 +187,7 @@ interface KataGoEvalRequest {
   currentPlayer: Player;
   moveHistory: Move[];
   /** Full exact situational keys for superko, separate from the five NN history moves. */
+  territoryBalance?: number;
   repetitionHistory?: readonly string[];
   komi: number;
   rules?: GameRules;
@@ -202,6 +221,7 @@ interface KataGoEvalBatchRequest {
     currentPlayer: Player;
     moveHistory: Move[];
     /** Full exact situational keys for superko, separate from the five NN history moves. */
+    territoryBalance?: number;
     repetitionHistory?: readonly string[];
     komi: number;
   }>;
@@ -245,6 +265,7 @@ interface KataGoHumanLikelihoodRequest {
     previousPreviousBoard?: BoardState;
     currentPlayer: Player;
     moveHistory: Move[];
+    territoryBalance?: number;
     repetitionHistory?: readonly string[];
     komi: number;
     /** The move that was played from this position; passes are not scored. */

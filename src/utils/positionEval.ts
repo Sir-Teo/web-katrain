@@ -1,4 +1,5 @@
-import { engineHistoryBoards } from './positionHistory';
+import { territoryBalance } from './territoryBalance';
+import { engineSetupForNode, engineHistoryBoards } from './positionHistory';
 import { repetitionHistoryForNode } from './treeSuperko';
 import { getKataGoEngineClient } from '../engine/katago/client';
 import type { GameNode, GameSettings } from '../types';
@@ -47,6 +48,8 @@ export async function evaluateNode(node: GameNode, settings: GameSettings): Prom
     ...engineHistoryBoards(node),
     currentPlayer: node.gameState.currentPlayer,
     moveHistory: node.gameState.moveHistory,
+    setup: engineSetupForNode(node),
+    territoryBalance: territoryBalance(node.gameState, settings.gameRules),
     repetitionHistory: repetitionHistoryForNode(node, settings.gameRules),
     komi: komiWithHandicapBonus(rootBoardOf(node), settings.gameRules, node.gameState.komi),
     rules: settings.gameRules,

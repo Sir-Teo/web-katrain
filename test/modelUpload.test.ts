@@ -50,7 +50,7 @@ describe('model upload helpers', () => {
   });
 
   it('validates browser upload size before creating object URLs', () => {
-    expect(validateModelUploadFile({ name: 'game.sgf', size: 12 })).toBe('Use a KataGo .bin.gz weights file.');
+    expect(validateModelUploadFile({ name: 'game.sgf', size: 12 })).toBe('Use KataGo binary or text weights (.bin, .txt or gzip).');
     expect(validateModelUploadFile({ name: 'kata1.bin.gz', size: MAX_BROWSER_MODEL_UPLOAD_BYTES })).toBeNull();
     expect(validateModelUploadFile({ name: 'kata1.bin.gz', size: MAX_BROWSER_MODEL_UPLOAD_BYTES + 1 })).toContain(
       'too large for the browser engine'

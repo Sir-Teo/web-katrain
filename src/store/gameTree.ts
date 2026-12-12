@@ -688,7 +688,7 @@ export const rebuildDescendants = (node: GameNode, suicideLegal = false): number
 };
 
 /** Replay a move for insert mode or adding a variation, under the same ko rules as playMove. */
-export const createChildForMove = (parent: GameNode, move: Move, suicideLegal = false, koRule: KoRule = 'simple'): GameNode | null => {
+export const createChildForMove = (parent: GameNode, move: Move, suicideLegal = false, koRule: KoRule = 'simple', rules?: GameRules): GameNode | null => {
   const st = parent.gameState;
   if (st.currentPlayer !== move.player) return null;
 
@@ -723,7 +723,7 @@ export const createChildForMove = (parent: GameNode, move: Move, suicideLegal = 
   const koBoard = koReferenceBoard(parent);
   if (koBoard && boardsEqual(newBoard, koBoard)) return null;
   const nextPlayer: Player = st.currentPlayer === 'black' ? 'white' : 'black';
-  if (lineViolatesSuperko(parent, newBoard, nextPlayer, koRule)) return null;
+  if (lineViolatesSuperko(parent, newBoard, nextPlayer, koRule, rules)) return null;
 
   const newCapturedBlack =
     st.capturedBlack +

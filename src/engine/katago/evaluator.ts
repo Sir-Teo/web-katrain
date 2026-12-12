@@ -55,6 +55,8 @@ export type EvalState = {
   prevLibertyMap?: Uint8Array;
   prevPrevLibertyMap?: Uint8Array;
   komi?: number;
+  encorePhase?: number;
+  secondEncoreStart?: Uint8Array;
   conservativePassAndIsRoot?: boolean;
   symmetry?: number;
   /** KataGo maxHistory: how far back the history planes may look. Defaults to 5. */
@@ -199,7 +201,14 @@ export async function evaluateBatch(args: {
     const libertyMap = state.libertyMap ?? computeLibertyMapInto(state.stones, new Uint8Array(BOARD_AREA));
     libertyMaps[i] = libertyMap;
     let areaMap: Uint8Array | undefined;
-    if (includeAreaFeature) {
+    if (state.secondEncoreStart) {
+      const slot = scratch.areaMapScratch;
+      computeIndependentLifeAreaInto(state.stones, slot, { keepStones: false, isMultiStoneSuicideLegal: multiStoneSuicideLegal });
+      for (let p = 0; p < slot.length; p++) {
+        if (!slot[p] && state.secondEncoreStart[p] === state.stones[p]) slot[p] = state.stones[p]!;
+      }
+      areaMap = slot;
+    } else if (includeAreaFeature) {
       const slot = scratch.areaMapScratch;
       if (areaMode === 'independent-life') {
         computeIndependentLifeAreaInto(state.stones, slot, { keepStones: true, isMultiStoneSuicideLegal: multiStoneSuicideLegal });
@@ -222,6 +231,7 @@ export async function evaluateBatch(args: {
     const recentMoves = state.recentMoves;
     const history = historyFeaturesV7({
       recentMoves, currentPlayer: state.currentPlayer, rules,
+      encorePhase: state.encorePhase,
       conservativePassAndIsRoot: state.conservativePassAndIsRoot,
       enablePassingHacks: state.enablePassingHacks, maxHistory: state.maxHistory,
       areaMap,
@@ -262,6 +272,8 @@ export async function evaluateBatch(args: {
       superkoBanned: state.superkoBanned,
       currentPlayer: state.currentPlayer,
       recentMoves,
+      encorePhase: state.encorePhase,
+      secondEncoreStart: state.secondEncoreStart,
       komi: state.komi ?? args.komi,
       rules,
       conservativePassAndIsRoot: state.conservativePassAndIsRoot,
@@ -371,6 +383,7 @@ export async function evaluateBatch(args: {
     }
     results.push(
       decodeOutputs({
+        rules,
         model,
         layout,
         row,
@@ -453,6 +466,7 @@ async function readOutputs(
 
 /** One position's evaluation from its row of network outputs. */
 function decodeOutputs(args: {
+  rules: GameRules;
   model: KataGoModelV8Tf;
   layout: OutputLayout;
   row: Float32Array;
@@ -490,6 +504,7 @@ function decodeOutputs(args: {
   const scoreStart = rowStart + layout.score;
   const evaled = postprocessKataGoV8({
     nextPlayer: args.state.currentPlayer,
+    rules: args.rules,
     valueLogits: row.subarray(valueStart, valueStart + 3),
     scoreValue: row.subarray(scoreStart, scoreStart + layout.scoreChannels),
     postProcessParams: model.postProcessParams,

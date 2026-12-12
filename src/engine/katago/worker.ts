@@ -103,6 +103,7 @@ function getEvalBatchBuffersV7(batch: number): { spatial: Float32Array; global: 
 type SearchKey = {
   positionId: string;
   positionKey: string | null;
+  territoryBalance?: number;
   repetitionKey: string;
   modelUrl: string;
   boardSize: number;
@@ -122,6 +123,7 @@ type SearchKey = {
   roiKey: string | null;
   humanKey: string | null;
   avoidKey: string | null;
+  tuningKey?: string;
   ignorePreRootHistory: boolean;
 };
 
@@ -148,6 +150,7 @@ function sameSearchSettings(a: SearchKey, b: SearchKey): boolean {
     a.maxChildren === b.maxChildren &&
     a.ownershipMode === b.ownershipMode &&
     a.komi === b.komi &&
+    a.tuningKey === b.tuningKey &&
     a.wideRootNoise === b.wideRootNoise &&
     a.rootPolicyTemperature === b.rootPolicyTemperature &&
     a.fillDameBeforePass === b.fillDameBeforePass &&
@@ -169,6 +172,7 @@ function isSameSearch(previous: SearchKey, next: SearchKey): boolean {
   return (
     previous.positionId === next.positionId &&
     previous.positionKey === next.positionKey &&
+    previous.territoryBalance === next.territoryBalance &&
     previous.repetitionKey === next.repetitionKey &&
     previous.boardSize === next.boardSize &&
     previous.currentPlayer === next.currentPlayer &&
@@ -753,6 +757,7 @@ async function computeHumanPolicyLogits(args: {
   previousPreviousBoard?: KataGoAnalyzeRequest['previousPreviousBoard'];
   currentPlayer: KataGoAnalyzeRequest['currentPlayer'];
   moveHistory: KataGoAnalyzeRequest['moveHistory'];
+  territoryBalance?: number;
   repetitionHistory?: readonly string[];
   komi: number;
   rules: GameRules;
@@ -772,6 +777,7 @@ async function computeHumanPolicyLogits(args: {
     previousPreviousBoard: args.previousPreviousBoard,
     currentPlayer: args.currentPlayer,
     moveHistory: args.moveHistory,
+    territoryBalance: args.territoryBalance,
     repetitionHistory: args.repetitionHistory,
     komi: args.komi,
     rules: args.rules,
@@ -863,11 +869,13 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
     const rules: GameRules = isGameRules(msg.rules) ? msg.rules : 'japanese';
 
     fillInputsV7FastForPosition({
+      maxHistory: 0,
       board: msg.board,
       previousBoard: msg.previousBoard,
       previousPreviousBoard: msg.previousPreviousBoard,
       currentPlayer: msg.currentPlayer,
       moveHistory: msg.moveHistory,
+      territoryBalance: msg.territoryBalance,
       repetitionHistory: msg.repetitionHistory,
       komi: msg.komi,
       rules,
@@ -893,6 +901,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
     }
 
     const evaled = postprocessKataGoV8({
+      rules,
       nextPlayer: msg.currentPlayer,
       valueLogits: valueLogitsArr,
       scoreValue: scoreValueArr,
@@ -907,7 +916,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
       backend: tf.getBackend(),
       modelName: loadedModelName,
       eval: {
-        rootWinRate: evaled.blackWinProb,
+        rootWinRate: evaled.blackWinProb + 0.5 * evaled.blackNoResultProb,
         rootScoreLead: evaled.blackScoreLead,
         rootScoreSelfplay: evaled.blackScoreMean,
         rootScoreStdev: evaled.blackScoreStdev,
@@ -945,11 +954,13 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
     for (let i = 0; i < batch; i++) {
       const pos = msg.positions[i]!;
       fillInputsV7FastForPosition({
+        maxHistory: 0,
         board: pos.board,
         previousBoard: pos.previousBoard,
         previousPreviousBoard: pos.previousPreviousBoard,
         currentPlayer: pos.currentPlayer,
         moveHistory: pos.moveHistory,
+        territoryBalance: pos.territoryBalance,
         repetitionHistory: pos.repetitionHistory,
         komi: pos.komi,
         rules,
@@ -978,6 +989,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
     const evals = new Array(batch);
     for (let i = 0; i < batch; i++) {
       const evaled = postprocessKataGoV8({
+        rules,
         nextPlayer: msg.positions[i]!.currentPlayer,
         valueLogits: valueLogitsArr.subarray(i * 3, i * 3 + 3),
         scoreValue: scoreValueArr.subarray(i * scoreChannels, i * scoreChannels + scoreChannels),
@@ -985,7 +997,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
         modelVersion: model.modelVersion,
       });
       evals[i] = {
-        rootWinRate: evaled.blackWinProb,
+        rootWinRate: evaled.blackWinProb + 0.5 * evaled.blackNoResultProb,
         rootScoreLead: evaled.blackScoreLead,
         rootScoreSelfplay: evaled.blackScoreMean,
         rootScoreStdev: evaled.blackScoreStdev,
@@ -1093,7 +1105,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
     const playoutDoublingAdvantagePla = msg.playoutDoublingAdvantagePla === 'white' ? 'white' : 'black';
     const rules: GameRules = isGameRules(msg.rules) ? msg.rules : 'japanese';
     const nnRandomize = msg.nnRandomize !== false;
-    const rootSymmetrySamples = rootSymmetrySamplesForBackend(tf.getBackend());
+    const rootSymmetrySamples = msg.tuning?.rootNumSymmetriesToSample ?? rootSymmetrySamplesForBackend(tf.getBackend());
     const conservativePass = msg.conservativePass !== false;
     // KataGo's analysis default; AI moves turn it off, as genmove does.
     const ignorePreRootHistory = msg.ignorePreRootHistory !== false;
@@ -1166,6 +1178,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
           previousPreviousBoard: msg.previousPreviousBoard,
           currentPlayer: msg.currentPlayer,
           moveHistory: msg.moveHistory,
+          territoryBalance: msg.territoryBalance,
           repetitionHistory: msg.repetitionHistory,
           komi: msg.komi,
           rules,
@@ -1184,6 +1197,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
         ? {
             positionId: msg.positionId,
             positionKey: msg.positionKey ?? null,
+            territoryBalance: msg.territoryBalance,
             repetitionKey,
             modelUrl: msg.modelUrl,
             boardSize,
@@ -1203,6 +1217,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
             roiKey,
             humanKey,
             avoidKey,
+            tuningKey: JSON.stringify([msg.tuning, msg.focus]),
             ignorePreRootHistory,
           }
         : null;
@@ -1220,6 +1235,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
           previousPreviousBoard: msg.previousPreviousBoard,
           currentPlayer: msg.currentPlayer,
           moveHistory: msg.moveHistory,
+          territoryBalance: msg.territoryBalance,
           repetitionHistory: msg.repetitionHistory,
           komi: msg.komi,
           rules,
@@ -1243,6 +1259,7 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
         previousPreviousBoard: msg.previousPreviousBoard,
         currentPlayer: msg.currentPlayer,
         moveHistory: msg.moveHistory,
+        territoryBalance: msg.territoryBalance,
         repetitionHistory: msg.repetitionHistory,
         komi: msg.komi,
         rules,
@@ -1260,7 +1277,11 @@ async function handleMessage(msg: KataGoWorkerRequest): Promise<void> {
         nnCache: nnCacheFor(model),
         regionOfInterest: msg.regionOfInterest,
         humanPolicy: humanMovePriors,
-        humanSlRootExploreProbWeightless: humanSlRootExploreProb,
+        focus: msg.focus,
+        rootSymmetryPruning: !msg.focus,
+        rootFpuReductionMax: msg.tuning?.rootFpuReductionMax,
+        humanSlRootExploreProbWeightless: msg.tuning?.humanSLRootExploreProbWeightless ?? humanSlRootExploreProb,
+        humanSlRootExploreProbWeightful: msg.tuning?.humanSLRootExploreProbWeightful,
         avoidMoveUntilBlack,
         avoidMoveUntilWhite,
         ignorePreRootHistory,
@@ -1414,7 +1435,7 @@ async function handleAnalyzeGroup(msg: KataGoAnalyzeGroupRequest): Promise<void>
   ensureBoardSizeForWorker(first.board.length);
   const boardSize = BOARD_SIZE;
   const backend = tf.getBackend();
-  const rootSymmetrySamples = rootSymmetrySamplesForBackend(backend);
+  const rootSymmetrySamples = msg.entries[0]?.tuning?.rootNumSymmetriesToSample ?? rootSymmetrySamplesForBackend(backend);
   // The searches share the network, so they share their entries' time.
   const groupTimeMs = Math.min(
     msg.entries.reduce((sum, entry) => sum + Math.max(25, Math.min(entry.maxTimeMs ?? 800, ENGINE_MAX_TIME_MS)), 0),
@@ -1428,6 +1449,7 @@ async function handleAnalyzeGroup(msg: KataGoAnalyzeGroupRequest): Promise<void>
     const key: SearchKey = {
       positionId: entry.positionId ?? `group:${msg.id}:${entry.id}`,
       positionKey: entry.positionKey ?? null,
+      territoryBalance: entry.territoryBalance,
       repetitionKey: [...new Set(entry.repetitionHistory ?? [])].sort().join(';'),
       modelUrl: entry.modelUrl,
       boardSize,
@@ -1435,6 +1457,7 @@ async function handleAnalyzeGroup(msg: KataGoAnalyzeGroupRequest): Promise<void>
       ownershipMode,
       komi: entry.komi,
       currentPlayer: entry.currentPlayer,
+      tuningKey: JSON.stringify([entry.tuning, undefined]),
       wideRootNoise: Math.max(0, Math.min(entry.wideRootNoise ?? 0.04, 5)),
       rootPolicyTemperature: Math.max(0.01, Math.min(entry.rootPolicyTemperature ?? 1, 100)),
       fillDameBeforePass: entry.fillDameBeforePass !== false,
@@ -1493,6 +1516,7 @@ async function handleAnalyzeGroup(msg: KataGoAnalyzeGroupRequest): Promise<void>
             previousPreviousBoard: entry.previousPreviousBoard,
             currentPlayer: entry.currentPlayer,
             moveHistory: entry.moveHistory,
+            territoryBalance: entry.territoryBalance,
             repetitionHistory: entry.repetitionHistory,
             komi: entry.komi,
             rules: key.rules,
@@ -1504,12 +1528,14 @@ async function handleAnalyzeGroup(msg: KataGoAnalyzeGroupRequest): Promise<void>
       const groupSearch =
         found ??
         (await MctsSearch.create({
+          rootFpuReductionMax: entry.tuning?.rootFpuReductionMax,
           model: net,
           board: entry.board,
           previousBoard: entry.previousBoard,
           previousPreviousBoard: entry.previousPreviousBoard,
           currentPlayer: entry.currentPlayer,
           moveHistory: entry.moveHistory,
+          territoryBalance: entry.territoryBalance,
           repetitionHistory: entry.repetitionHistory,
           komi: entry.komi,
           rules: key.rules,

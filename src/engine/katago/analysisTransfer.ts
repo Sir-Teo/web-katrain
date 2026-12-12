@@ -6,7 +6,7 @@ interface AnalysisTransferSource {
   ownershipStdev?: FloatArray;
   policy?: FloatArray;
   humanPolicy?: FloatArray;
-  moves: ReadonlyArray<{ ownership?: FloatArray }>;
+  moves: ReadonlyArray<{ ownership?: FloatArray; ownershipStdev?: FloatArray }>;
 }
 
 /**
@@ -39,6 +39,9 @@ export function collectAnalysisTransferables(analysis: AnalysisTransferSource): 
   push(analysis.ownershipStdev);
   push(analysis.policy);
   push(analysis.humanPolicy);
-  for (const move of analysis.moves) push(move.ownership);
+  for (const move of analysis.moves) {
+    push(move.ownership);
+    push(move.ownershipStdev);
+  }
   return transfer;
 }

@@ -1,4 +1,5 @@
-import type { Player } from '../../types';
+import { rulesOf } from '../../utils/goRules';
+import type { Player, GameRules } from '../../types';
 
 type KataGoEval = {
   blackWinProb: number; // 0..1
@@ -40,6 +41,7 @@ const softPlus = (x: number): number => {
 
 export function postprocessKataGoV8(args: {
   nextPlayer: Player;
+  rules?: GameRules;
   valueLogits: ArrayLike<number>; // [win, loss, noResult] from player-to-move perspective
   // [scoreMean, scoreStdevPreSoftplus, lead, varTimeLeftPreSoftplus,
   //  shorttermWinlossErrorPreSoftplus, shorttermScoreErrorPreSoftplus]
@@ -53,7 +55,10 @@ export function postprocessKataGoV8(args: {
   const outputScaleMultiplier = postProcessParams?.outputScaleMultiplier ?? 1.0;
   const winLogits = valueLogits[0] * outputScaleMultiplier;
   const lossLogits = valueLogits[1] * outputScaleMultiplier;
-  const noResultLogits = valueLogits[2] * outputScaleMultiplier;
+  const rules = args.rules && rulesOf(args.rules);
+  // Superko prevents a long cycle from producing a no-result under area scoring.
+  const noResultLogits = rules?.scoring === 'area' && rules.ko !== 'simple'
+    ? -Infinity : valueLogits[2] * outputScaleMultiplier;
 
   const maxLogits = Math.max(winLogits, lossLogits, noResultLogits);
   let winProb = Math.exp(winLogits - maxLogits);

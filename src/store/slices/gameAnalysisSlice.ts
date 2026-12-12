@@ -4,6 +4,8 @@
  * time, owned by `runTokens.gameAnalysis`; what each finds is stored on its
  * node and kept for the next session.
  */
+import { analysisDetails } from '../../utils/analysisDetails';
+import { territoryBalance } from '../../utils/territoryBalance';
 import type { StateCreator } from 'zustand';
 import type { GameNode } from '../../types';
 import { getKataGoEngineClient } from '../../engine/katago/client';
@@ -22,7 +24,7 @@ import { getEffectiveEvalThresholds } from '../../utils/studentLevel';
 import { analysisQueue } from '../../utils/analysisQueue';
 import { getCurrentLineNodes } from '../../utils/branchNavigation';
 import { komiWithHandicapBonus } from '../../utils/handicap';
-import { engineHistoryBoards } from '../../utils/positionHistory';
+import { engineSetupForNode, engineHistoryBoards } from '../../utils/positionHistory';
 import { resolveModelUrlForFetch } from '../../utils/modelUrl';
 import { repetitionHistoryForNode } from '../../utils/treeSuperko';
 import { getAnimationNow } from '../../utils/animationFrame';
@@ -74,6 +76,7 @@ const searchGameNode = (
     label: opts.label,
     group: 'game-analysis',
     priority: opts.priority,
+    bypassCache: !!node.analysis,
     cacheKey: analysisCacheKey(
       opts.kind,
       node.id,
@@ -87,6 +90,7 @@ const searchGameNode = (
       args.maxChildren,
       args.topK,
       args.analysisPvLen,
+      args.tuning,
       args.wideRootNoise,
       args.rootPolicyTemperature,
       args.nnRandomize,
@@ -99,7 +103,7 @@ const searchGameNode = (
 /**
  * Searches `nodes` as one queue job, side by side in a search group
  * (engine/katago/searchGroup.ts), or the one node alone as searchGameNode
- * does. An engine without groups (Local KataGo) takes them one by one.
+ * does. An engine without groups takes them one by one.
  */
 const searchGameNodes = async (
   s: GameStore,
@@ -380,6 +384,8 @@ export const createGameAnalysisSlice: StateCreator<GameStore, [], [], GameAnalys
                 ...engineHistoryBoards(n),
                 currentPlayer: n.gameState.currentPlayer,
                 moveHistory: n.gameState.moveHistory,
+                setup: engineSetupForNode(n),
+                territoryBalance: territoryBalance(n.gameState, rules),
                 repetitionHistory: repetitionHistoryForNode(n, rules),
                 komi: komiWithHandicapBonus(s.rootNode.gameState.board, rules, n.gameState.komi),
               })),
@@ -591,7 +597,10 @@ export const createGameAnalysisSlice: StateCreator<GameStore, [], [], GameAnalys
         priority: ANALYSIS_QUEUE_PRIORITY.fastGame,
       });
       if (!deep || token !== runTokens.gameAnalysis) return;
-      for (const node of nodes) reviewedLineNodes.add(node);
+      const selected = new Set(keyNodes);
+      for (const node of nodes) {
+        if (!selected.has(node) || reviewKeySatisfied(node, keyBudget.visits)) reviewedLineNodes.add(node);
+      }
       const failed = pass.failed + deep.failed;
       set((cur) => ({
         isGameAnalysisRunning: false,
@@ -676,6 +685,7 @@ export const createGameAnalysisSlice: StateCreator<GameStore, [], [], GameAnalys
               label: 'Full game analysis',
               group: 'game-analysis',
               priority: ANALYSIS_QUEUE_PRIORITY.fullGame,
+              bypassCache: !!node.analysis,
               cacheKey: analysisCacheKey(
                 'full-game',
                 node.id,
@@ -690,6 +700,7 @@ export const createGameAnalysisSlice: StateCreator<GameStore, [], [], GameAnalys
                 topK,
                 analysisPvLen,
                 s.settings.katagoOwnershipMode,
+                s.settings.katagoTuning,
                 s.settings.katagoWideRootNoise,
                 s.settings.katagoNnRandomize,
                 s.settings.katagoConservativePass,
@@ -709,12 +720,15 @@ export const createGameAnalysisSlice: StateCreator<GameStore, [], [], GameAnalys
               previousPreviousBoard: grandparentBoard,
               currentPlayer: node.gameState.currentPlayer,
               moveHistory: node.gameState.moveHistory,
+              setup: engineSetupForNode(node),
+              territoryBalance: territoryBalance(node.gameState, rules),
               repetitionHistory: repetitionHistoryForNode(node, rules),
               komi: komiWithHandicapBonus(s.rootNode.gameState.board, rules, node.gameState.komi),
               rules,
               topK,
               analysisPvLen,
               includeMovesOwnership: s.settings.katagoOwnershipMode === 'tree',
+              tuning: s.settings.katagoTuning,
               wideRootNoise: s.settings.katagoWideRootNoise,
               rootPolicyTemperature: s.settings.katagoRootPolicyTemperature,
               fillDameBeforePass: s.settings.katagoFillDameBeforePass,
@@ -754,25 +768,18 @@ export const createGameAnalysisSlice: StateCreator<GameStore, [], [], GameAnalys
               }
               throw new Error(currentTranslator()('store.gameAnalysis.positionChanged'));
             }
-            if (!(node.analysis && node.analysis.moves.length > 0 && nodeAnalysisVisitCount(node) > visits)) node.analysis = {
+            if (!(node.analysis && node.analysis.moves.length > 0 && nodeAnalysisVisitCount(node) > analysis.rootVisits)) node.analysis = {
               rootWinRate: analysis.rootWinRate,
               rootScoreLead: analysis.rootScoreLead,
               rootScoreSelfplay: analysis.rootScoreSelfplay,
               rootScoreStdev: analysis.rootScoreStdev,
+              ...analysisDetails(analysis),
               rootVisits: analysis.rootVisits,
-              rawWinRate: analysis.rawWinRate,
-              rawScoreLead: analysis.rawScoreLead,
-              rawScoreSelfplay: analysis.rawScoreSelfplay,
-              rawScoreSelfplayStdev: analysis.rawScoreSelfplayStdev,
-              rawNoResultProb: analysis.rawNoResultProb,
-              rawStWrError: analysis.rawStWrError,
-              rawStScoreError: analysis.rawStScoreError,
-              rawVarTimeLeft: analysis.rawVarTimeLeft,
               moves: analysis.moves,
               territory: ownershipToTerritoryGrid(analysis.ownership, boardSize),
               policy: analysis.policy,
               ownershipStdev: analysis.ownershipStdev,
-              ownershipMode: s.settings.katagoOwnershipMode,
+              ownershipMode: analysis.ownershipMode ?? s.settings.katagoOwnershipMode,
             };
             node.analysisVisitsRequested = Math.max(node.analysisVisitsRequested ?? 0, visits);
           } catch (err) {

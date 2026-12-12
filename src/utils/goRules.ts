@@ -34,7 +34,7 @@ type RulesDefinition = {
   sgf: string;
 };
 
-export const RULES: Record<GameRules, RulesDefinition> = {
+const presets = {
   japanese: {
     id: 'japanese',
     label: 'Japanese',
@@ -133,6 +133,26 @@ export const RULES: Record<GameRules, RulesDefinition> = {
     defaultKomi: 7.5,
     sgf: 'Tromp-Taylor',
   },
+} satisfies Partial<Record<GameRules, RulesDefinition>>;
+
+export const RULES: Record<GameRules, RulesDefinition> = {
+  ...presets,
+  'chinese-ogs': {
+    ...presets.chinese, id: 'chinese-ogs', label: 'Chinese (OGS / KGS)', sgf: 'Chinese-OGS',
+    ko: 'positional', summary: 'Chinese scoring with positional superko.',
+  },
+  'ancient-territory': {
+    ...presets.japanese, id: 'ancient-territory', label: 'Ancient territory', sgf: 'Ancient-Territory',
+    tax: 'all', summary: 'Territory scoring with a two-point tax per living group.',
+  },
+  'aga-button': {
+    ...presets.aga, id: 'aga-button', label: 'AGA button', sgf: 'AGA-Button',
+    hasButton: true, defaultKomi: 7, summary: 'The first pass earns half a point. Two more passes end play.',
+  },
+  ing: {
+    ...presets['tromp-taylor'], id: 'ing', label: 'Ing / GOE', sgf: 'Ing',
+    friendlyPassOk: true, summary: 'Area scoring, positional superko, multi-stone suicide and friendly pass.',
+  },
 };
 
 export const RULES_OPTIONS: RulesDefinition[] = [
@@ -143,6 +163,10 @@ export const RULES_OPTIONS: RulesDefinition[] = [
   RULES['new-zealand'],
   RULES['tromp-taylor'],
   RULES['stone-scoring'],
+  RULES['chinese-ogs'],
+  RULES['ancient-territory'],
+  RULES['aga-button'],
+  RULES.ing,
 ];
 
 export const isGameRules = (value: unknown): value is GameRules =>
@@ -174,7 +198,7 @@ export const suicideAllowingRulesLabels = (): string[] =>
  *
  * KataGo computes them from pass-alive area for area scoring without a group
  * tax, and from independent-life area when a group tax applies. Territory
- * scoring omits the feature outside the encore, which we never enter.
+ * scoring omits the feature outside the encore.
  */
 type AreaFeatureMode = 'none' | 'pass-alive' | 'independent-life';
 
@@ -203,7 +227,11 @@ export const handicapBonusForWhite = (rules: GameRules, handicapStones: number):
 const SGF_ALIASES: Array<{ match: RegExp; rules: GameRules }> = [
   { match: /^(japanese|jp)$/i, rules: 'japanese' },
   { match: /^(korean|kr)$/i, rules: 'korean' },
-  { match: /^(chinese|cn|chinese-?(ogs|kgs))$/i, rules: 'chinese' },
+  { match: /^(chinese|cn)$/i, rules: 'chinese' },
+  { match: /^chinese[-_ ]?(ogs|kgs)$/i, rules: 'chinese-ogs' },
+  { match: /^ancient[-_ ]?territory$/i, rules: 'ancient-territory' },
+  { match: /^aga[-_ ]?button$/i, rules: 'aga-button' },
+  { match: /^(goe|ing)$/i, rules: 'ing' },
   { match: /^(aga|bga|french)$/i, rules: 'aga' },
   { match: /^(nz|new[-_ ]?zealand)$/i, rules: 'new-zealand' },
   { match: /^(tromp[-_ ]?taylor|tromptaylor|tt)$/i, rules: 'tromp-taylor' },

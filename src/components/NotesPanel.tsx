@@ -1,3 +1,4 @@
+import { analysisDetails } from '../utils/analysisDetails';
 import React, { useMemo } from 'react';
 import { FaEdit, FaSave, FaStickyNote, FaTh, FaTimes, FaMinus, FaPlus } from 'react-icons/fa';
 import { shallow } from 'zustand/shallow';
@@ -682,7 +683,18 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
             'p-2 text-xs text-[var(--ui-text-muted)] whitespace-pre-wrap font-mono overflow-y-auto',
           ].join(' ')}
         >
+          {currentNode.analysis?.engineWarning && <div role="status" className="mb-2 font-semibold">{currentNode.analysis.engineWarning}</div>}
           {infoText || (currentNode.analysis ? '' : analysisStatusText)}
+          {showProDetails && currentNode.analysis && (
+            <details className="mt-2">
+              <summary className="cursor-pointer">{t('notes.engineDetails')}</summary>
+              <div>{t('notes.searchDepth', { actual: currentNode.analysis.rootVisits ?? '–', requested: currentNode.analysisVisitsRequested ?? '–' })}</div>
+              <div>{t(currentNode.analysis.ownershipMode === 'tree' ? 'notes.ownershipTree'
+                : currentNode.analysis.ownershipMode === 'root' ? 'notes.ownershipDirect' : 'notes.ownershipNone')}</div>
+              {Object.entries(analysisDetails(currentNode.analysis)).map(([name, value]) =>
+                name !== 'engineWarning' && value != null && <div className="break-all" key={name}>{name} {typeof value === 'number' ? Number(value.toPrecision(6)) : value}</div>)}
+            </details>
+          )}
         </div>
       )}
 

@@ -5,6 +5,9 @@
  * reply nothing is searching for. Moves it plays go through `asEngineMove`,
  * so they are not refused as the player's move on the AI's turn.
  */
+import { gameEndedByPasses } from '../../utils/button';
+import { analysisDetails } from '../../utils/analysisDetails';
+import { territoryBalance } from '../../utils/territoryBalance';
 import type { StateCreator, StoreApi } from 'zustand';
 import type { FloatArray, Player, AnalysisResult, GameNode, Move, CandidateMove } from '../../types';
 import {
@@ -19,7 +22,7 @@ import { getKataGoEngineClient } from '../../engine/katago/client';
 import type { KataGoAnalysisPayload } from '../../engine/katago/types';
 import { ENGINE_MAX_TIME_MS } from '../../engine/katago/limits';
 import { clampAnalysisVisits } from '../../utils/visitPresets';
-import { aiMoveBudget } from '../../utils/aiMoveBudget';
+import { aiMoveBudget, allocateAiTime } from '../../utils/aiMoveBudget';
 import { analysisQueue } from '../../utils/analysisQueue';
 import { rememberActiveBranchPath } from '../../utils/branchNavigation';
 import { describeHumanBotPick, pickHumanBotMove } from '../../utils/humanBotMove';
@@ -28,7 +31,7 @@ import { humanBotPresets } from '../../engine/katago/chosenMove';
 import { countMoveTreeDescendants, isNodeDescendantOf } from '../../utils/moveTreeCollapse';
 import { formatGtpMove } from '../../lib/gtp';
 import { isSuicideLegal, rulesOf } from '../../utils/goRules';
-import { engineHistoryBoards, koReferenceBoard } from '../../utils/positionHistory';
+import { engineSetupForNode, engineHistoryBoards, koReferenceBoard } from '../../utils/positionHistory';
 import { resolveModelUrlForFetch } from '../../utils/modelUrl';
 import { lineViolatesSuperko, repetitionHistoryForNode } from '../../utils/treeSuperko';
 import { chooseAntiMirrorMove, isOpponentMirroring } from '../../utils/antiMirrorAi';
@@ -42,7 +45,6 @@ import {
   parentAnalysisPositionKey,
   findNodeById,
   getBoardSizeFromBoard,
-  isPassMove,
   ownershipToTerritoryGrid,
   nodeAnalysisVisitCount,
 } from '../gameTree';
@@ -91,6 +93,7 @@ const analyzeForPlayout = (
       s.settings.katagoBatchSize,
       s.settings.katagoMaxChildren,
       s.settings.katagoConservativePass,
+      s.settings.katagoTuning,
       wideRootNoise
     ),
     run: (ctx) => getKataGoEngineClient().analyze({
@@ -106,6 +109,8 @@ const analyzeForPlayout = (
       previousPreviousBoard: grandparentBoard,
       currentPlayer: s.currentPlayer,
       moveHistory: s.moveHistory,
+      setup: engineSetupForNode(node),
+      territoryBalance: territoryBalance(node.gameState, rules),
       repetitionHistory: repetitionHistoryForNode(node, rules),
       komi: komiWithHandicapBonus(s.rootNode.gameState.board, rules, s.komi),
       rules,
@@ -113,6 +118,7 @@ const analyzeForPlayout = (
       analysisPvLen: Math.max(0, Math.min(s.settings.katagoAnalysisPvLen, 30)),
       includeMovesOwnership: false,
       wideRootNoise,
+      tuning: s.settings.katagoTuning,
       rootPolicyTemperature: 1.0,
       fillDameBeforePass: s.settings.katagoFillDameBeforePass,
       nnRandomize: false,
@@ -218,7 +224,7 @@ export const heuristicLegalMoves = (store: Pick<GameStore, 'board' | 'currentPla
         if (captured.length === 0 && getLiberties(tentative, m.x, m.y).liberties === 0) {
           applySelfCaptureInPlace(tentative, m.x, m.y);
         }
-        return !lineViolatesSuperko(currentNode, tentative, nextPlayer, koRule);
+        return !lineViolatesSuperko(currentNode, tentative, nextPlayer, koRule, rules);
     });
 };
 
@@ -410,9 +416,7 @@ export const createAiSlice: StateCreator<GameStore, [], [], AiSlice> = (set, get
         if (token !== runTokens.selfplay) return;
         if (!s.isSelfplayToEnd) return;
 
-        const last = s.moveHistory.at(-1);
-        const prev = s.moveHistory.at(-2);
-        if (isPassMove(last) && isPassMove(prev)) {
+        if (gameEndedByPasses(s.moveHistory, s.settings.gameRules)) {
           set((cur) => ({ isSelfplayToEnd: false, ...collapseFinishedSelfplay(cur) }));
           return;
         }
@@ -666,7 +670,10 @@ export const createAiSlice: StateCreator<GameStore, [], [], AiSlice> = (set, get
         // evaluation, a searching bot the AI think time (utils/aiMoveBudget).
         const budget = aiMoveBudget(state.settings, { engineSource: state.settings.engineSource, backend: state.engineBackend });
         const visits = budget.visits;
-        const maxTimeMs = budget.maxTimeMs;
+        const maxTimeMs = budget.policyOnly ? budget.maxTimeMs : allocateAiTime({
+          node, budgetMs: budget.maxTimeMs, gameSeconds: state.settings.katagoTuning?.aiGameTimeSeconds,
+        });
+        let startedAt: number | undefined;
         const batchSize = state.settings.katagoBatchSize;
         const maxChildren = state.settings.katagoMaxChildren;
         const positionKey = nodeAnalysisPositionKey(node, rules);
@@ -689,6 +696,8 @@ export const createAiSlice: StateCreator<GameStore, [], [], AiSlice> = (set, get
           staleKey: `ai-move:${playerAtStart}`,
           cacheKey: analysisCacheKey(
             'ai-move',
+            state.settings.katagoTuning,
+            state.settings.aiStrategy,
             nodeId,
             positionKey,
             modelUrl,
@@ -711,7 +720,9 @@ export const createAiSlice: StateCreator<GameStore, [], [], AiSlice> = (set, get
             handicapPda
           ),
           preempt: true,
-          run: (ctx) => getKataGoEngineClient().analyze({
+          run: (ctx) => {
+            startedAt = performance.now();
+            return getKataGoEngineClient().analyze({
 	          signal: ctx.signal,
 	          positionId: nodeId,
 	          parentPositionId: node.parent?.id,
@@ -724,6 +735,8 @@ export const createAiSlice: StateCreator<GameStore, [], [], AiSlice> = (set, get
 	          previousPreviousBoard: grandparentBoard,
 	          currentPlayer: state.currentPlayer,
 	          moveHistory: state.moveHistory,
+	          setup: engineSetupForNode(node),
+	          territoryBalance: territoryBalance(node.gameState, rules),
 	          repetitionHistory: repetitionHistoryForNode(node, rules),
 	          komi: komiWithHandicapBonus(state.rootNode.gameState.board, rules, state.komi),
             rules,
@@ -733,6 +746,8 @@ export const createAiSlice: StateCreator<GameStore, [], [], AiSlice> = (set, get
             wideRootNoise,
             rootPolicyTemperature,
             fillDameBeforePass,
+            tuning: state.settings.katagoTuning,
+            antiMirror: state.settings.aiStrategy === 'antimirror',
             playoutDoublingAdvantage: handicapPda,
             playoutDoublingAdvantagePla: 'black',
             nnRandomize,
@@ -752,9 +767,11 @@ export const createAiSlice: StateCreator<GameStore, [], [], AiSlice> = (set, get
           analysisGroup: 'background',
           // As KataGo's genmove: the net sees the moves that led here.
           ignorePreRootHistory: false,
-          }),
+            });
+          },
         })
         .then((analysis) => {
+          const elapsedMs = startedAt === undefined ? 0 : performance.now() - startedAt;
           if (!ownsPosition()) return;
           // Settings changed under the search (model, rules, visits): its
           // answer is for the old ones. Dropped, it left the AI to move with
@@ -779,21 +796,14 @@ export const createAiSlice: StateCreator<GameStore, [], [], AiSlice> = (set, get
             rootScoreLead: analysis.rootScoreLead,
             rootScoreSelfplay: analysis.rootScoreSelfplay,
             rootScoreStdev: analysis.rootScoreStdev,
+            ...analysisDetails(analysis),
             rootVisits: analysis.rootVisits,
-            rawWinRate: analysis.rawWinRate,
-            rawScoreLead: analysis.rawScoreLead,
-            rawScoreSelfplay: analysis.rawScoreSelfplay,
-            rawScoreSelfplayStdev: analysis.rawScoreSelfplayStdev,
-            rawNoResultProb: analysis.rawNoResultProb,
-            rawStWrError: analysis.rawStWrError,
-            rawStScoreError: analysis.rawStScoreError,
-            rawVarTimeLeft: analysis.rawVarTimeLeft,
             moves: analysis.moves,
             territory: ownershipToTerritoryGrid(analysis.ownership, boardSize),
             policy: analysis.policy,
             humanPolicy: analysis.humanPolicy,
             ownershipStdev: analysis.ownershipStdev,
-            ownershipMode: aiOwnershipMode,
+            ownershipMode: analysis.ownershipMode ?? aiOwnershipMode,
           };
 
           // Cache analysis on the node we analyzed -- unless the search was
@@ -879,7 +889,10 @@ export const createAiSlice: StateCreator<GameStore, [], [], AiSlice> = (set, get
                   candidates,
                   playerToMove: playerAtStart,
                   turnNumber: latest.moveHistory.length,
-                  params: humanBotPresets[settings.humanSlBotStyle],
+                  params: {
+                    ...humanBotPresets[settings.humanSlBotStyle],
+                    chosenMoveProp: settings.katagoTuning?.humanSLChosenMoveProp ?? humanBotPresets[settings.humanSlBotStyle].chosenMoveProp,
+                  },
                   isLegal: (x, y) => isValidMove(latest.board, x, y, playerAtStart, koReferenceBoard(node)),
                 });
                 if (pick) {
@@ -1452,6 +1465,7 @@ export const createAiSlice: StateCreator<GameStore, [], [], AiSlice> = (set, get
           });
 
           const after = get();
+          if (after.currentNode.parent === node) after.currentNode.aiTimeUsedMs = elapsedMs;
           after.currentNode.aiThoughts = chosen.thoughts;
           set((s) => ({ treeVersion: s.treeVersion + 1 }));
         })

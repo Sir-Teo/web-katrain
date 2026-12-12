@@ -1,6 +1,6 @@
 import type { BoardSize, BoardState } from '../types';
 
-export const BOARD_SIZES: BoardSize[] = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+export const BOARD_SIZES: BoardSize[] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
 export const MAX_BOARD_SIZE = 19;
 
 export const isBoardSize = (value: number): value is BoardSize =>
@@ -11,7 +11,7 @@ export const normalizeBoardSize = (value: number | null | undefined, fallback: B
 
 /**
  * The board size a file asked for, when the app cannot honour it. Square
- * boards from 5 through 19 are supported. A smaller one, or a non-square
+ * boards from 2 through 19 are supported. A smaller one, or a non-square
  * SZ[w:h], is loaded as 19x19 — the stones keep their coordinates but the
  * shape is unrecognisable, and reporting a plain "Loaded SGF" leaves the reader
  * thinking it is broken. A larger one is not loaded at all: `parseSgf` refuses
@@ -46,6 +46,7 @@ const hoshiOffset = (size: BoardSize): number => size < 7 ? 1 : size < 13 ? 2 : 
 const isEven = (size: BoardSize): boolean => size % 2 === 0;
 
 const handicapPoints = (size: BoardSize): Array<[number, number]> => {
+  if (size < 5) return [];
   const low = hoshiOffset(size);
   const high = size - low - 1;
   const center = Math.floor(size / 2);
@@ -70,6 +71,7 @@ const HANDICAP_PATTERNS: Record<number, number[]> = {
 export const getHoshiPoints = (size: BoardSize): Array<[number, number]> => {
   const center = Math.floor(size / 2);
   if (size === 5) return [[center, center]];
+  if (size < 5) return [];
   const low = hoshiOffset(size);
   const high = size - low - 1;
   if (isEven(size)) {

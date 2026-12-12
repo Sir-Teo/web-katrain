@@ -9,7 +9,7 @@ export const boardsEqual = (a: BoardState, b: BoardState): boolean => {
     const rowA = a[y];
     const rowB = b[y];
     if (!rowA || !rowB || rowA.length !== rowB.length) return false;
-    for (let x = 0; x < size; x++) {
+    for (let x = 0; x < rowA.length; x++) {
       if (rowA[x] !== rowB[x]) return false;
     }
   }
@@ -20,14 +20,14 @@ export const getLiberties = (board: BoardState, x: number, y: number): { liberti
   const player = board[y][x];
   if (!player) return { liberties: 0, group: [] };
 
-  const size = board.length;
+  const size = board[0]!.length;
   const group: {x: number, y: number}[] = [];
   // One mark per point, indexed by y * size + x: the group's stones and the
   // liberties already counted. String keys in two Sets made this the bulk of
   // replaying a long game.
   const GROUP = 1;
   const LIBERTY = 2;
-  const marks = new Uint8Array(size * size);
+  const marks = new Uint8Array(size * board.length);
   let liberties = 0;
   const stack = [{x, y}];
 
@@ -44,7 +44,7 @@ export const getLiberties = (board: BoardState, x: number, y: number): { liberti
     ];
 
     for (const n of neighbors) {
-      if (n.x < 0 || n.x >= size || n.y < 0 || n.y >= size) continue;
+      if (n.x < 0 || n.x >= size || n.y < 0 || n.y >= board.length) continue;
 
       const key = n.y * size + n.x;
       const content = board[n.y][n.x];
@@ -67,7 +67,7 @@ export const getLiberties = (board: BoardState, x: number, y: number): { liberti
 
 export const applyCapturesInPlace = (board: BoardState, x: number, y: number, player: Player): { x: number; y: number }[] => {
   const opponent = getOpponent(player);
-  const size = board.length;
+  const size = board[0]!.length;
   const neighbors = [
     {x: x + 1, y},
     {x: x - 1, y},
@@ -78,7 +78,7 @@ export const applyCapturesInPlace = (board: BoardState, x: number, y: number, pl
   const captured: {x: number, y: number}[] = [];
 
   for (const n of neighbors) {
-    if (n.x < 0 || n.x >= size || n.y < 0 || n.y >= size) continue;
+    if (n.x < 0 || n.x >= size || n.y < 0 || n.y >= board.length) continue;
 
     if (board[n.y][n.x] === opponent) {
       const { liberties, group } = getLiberties(board, n.x, n.y);

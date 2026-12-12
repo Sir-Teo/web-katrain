@@ -41,7 +41,7 @@ type ParsedGtpMove =
       y: number;
     };
 
-export function parseGtpMove(s: string, boardSize: BoardSize = DEFAULT_BOARD_SIZE): ParsedGtpMove | null {
+export function parseGtpMove(s: string, boardSize: BoardSize = DEFAULT_BOARD_SIZE, width: number = boardSize): ParsedGtpMove | null {
   const t = s.trim().toUpperCase();
   if (t === 'PASS') return { kind: 'pass' };
   const m = /^([A-T])([1-9]|1[0-9])$/.exec(t);
@@ -52,7 +52,7 @@ export function parseGtpMove(s: string, boardSize: BoardSize = DEFAULT_BOARD_SIZ
   const x = raw >= 9 ? raw - 1 : raw;
   const row = Number.parseInt(m[2]!, 10);
   const y = boardSize - row;
-  if (x < 0 || x >= boardSize || y < 0 || y >= boardSize) return null;
+  if (x < 0 || x >= width || y < 0 || y >= boardSize) return null;
   if (x >= GTP_COORD.length) return null;
   return { kind: 'move', x, y };
 }

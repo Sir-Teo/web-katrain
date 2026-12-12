@@ -1,3 +1,4 @@
+import { inputBalance } from '../../utils/territoryBalance';
 import { historyFeaturesV7 } from './historyV7';
 import { positionSuperkoBans } from './superkoHistory';
 import type { BoardState, GameRules, Move, Player } from '../../types';
@@ -112,6 +113,8 @@ export function fillInputsV7FastForPosition(args: {
   previousPreviousBoard?: BoardState;
   currentPlayer: Player;
   moveHistory: Move[];
+  maxHistory?: number;
+  territoryBalance?: number;
   repetitionHistory?: readonly string[];
   komi: number;
   rules: GameRules;
@@ -139,7 +142,7 @@ export function fillInputsV7FastForPosition(args: {
 
   const recentMoves = movesToRecentMoves(args.moveHistory);
   const history = historyFeaturesV7({ recentMoves, currentPlayer: args.currentPlayer,
-    rules: args.rules, conservativePassAndIsRoot: args.conservativePassAndIsRoot });
+    rules: args.rules, maxHistory: args.maxHistory, conservativePassAndIsRoot: args.conservativePassAndIsRoot });
   const numTurnsOfHistoryIncluded = history.turnsIncluded;
 
   const prevLadderStones = numTurnsOfHistoryIncluded < 1 ? s.stones : s.prevStones;
@@ -184,7 +187,7 @@ export function fillInputsV7FastForPosition(args: {
     currentPlayer: args.currentPlayer,
     recentMoves,
     historyFeatures: history,
-    komi: args.komi,
+    komi: args.komi + inputBalance(args),
     rules: args.rules,
     conservativePassAndIsRoot: args.conservativePassAndIsRoot,
     playoutDoublingAdvantage: args.playoutDoublingAdvantage,

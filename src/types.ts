@@ -3,7 +3,7 @@ import type { StudentLevel } from './utils/studentLevel';
 import type { LayoutPreset } from './utils/layoutPreset';
 import type { MoveHistory } from './utils/moveHistory';
 
-export type BoardSize = 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19;
+export type BoardSize = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19;
 export const DEFAULT_BOARD_SIZE: BoardSize = 19;
 export const KOMI = 6.5;
 
@@ -17,7 +17,11 @@ export type GameRules =
   | 'aga'
   | 'new-zealand'
   | 'tromp-taylor'
-  | 'stone-scoring';
+  | 'stone-scoring'
+  | 'chinese-ogs'
+  | 'aga-button'
+  | 'ancient-territory'
+  | 'ing';
 export type KataGoBackendPreference = 'wasm' | 'webgpu' | 'cpu';
 export type FloatArray = Float32Array | number[];
 
@@ -46,6 +50,8 @@ export interface CandidateMove {
   scoreStdev?: number;
   visits: number;
   edgeVisits?: number; // KataGo edgeVisits: what the root paid for this move
+  ownershipStdev?: FloatArray;
+  isSymmetryOf?: { x: number; y: number };
   noResultValue?: number; // KataGo noResultValue for this move's subtree
   weight?: number; // total weight behind the child
   edgeWeight?: number; // the share of it this edge bought
@@ -70,6 +76,17 @@ export interface AnalysisResult {
   rootScoreSelfplay?: number;
   rootScoreStdev?: number;
   rootVisits?: number;
+  engineWarning?: string;
+  rootWeight?: number;
+  rootUtility?: number;
+  thisHash?: string;
+  symHash?: string;
+  humanWinRate?: number;
+  humanScoreMean?: number;
+  humanScoreStdev?: number;
+  humanStWrError?: number;
+  humanStScoreError?: number;
+
   // KataGo rootInfo's raw* fields: what the network said before any search.
   rawWinRate?: number;
   rawScoreLead?: number;
@@ -124,6 +141,7 @@ export interface GameNode {
   move: Move | null;
   gameState: GameState;
   endState?: string | null; // KaTrain-like: e.g. "B+R" for resignation, applied at this node.
+  aiTimeUsedMs?: number;
   timeUsedSeconds?: number; // KaTrain-like: time used on this move (for timer/byo-yomi).
   analysis?: AnalysisResult | null;
   analysisVisitsRequested?: number; // KaTrain-like: requested visits for this node analysis.
@@ -154,6 +172,7 @@ export type AnalysisExperience = 'coach' | 'pro';
 export type AppLocaleId = 'en' | 'zh' | 'zh-TW' | 'ko' | 'ja' | 'fr' | 'de' | 'es' | 'it' | 'uk' | 'ru' | 'pt' | 'vi';
 
 export interface GameSettings {
+  katagoTuning?: import('./engine/katago/tuning').SearchTuning;
   appLocale: AppLocaleId;
   soundEnabled: boolean;
   showCoordinates: boolean;

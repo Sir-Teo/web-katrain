@@ -102,7 +102,7 @@ describe('"Review game" and the stored evaluations', () => {
         rootScoreLead: score,
         rootScoreSelfplay: score,
         rootScoreStdev: 20,
-        rootVisits: args.visits > 8 ? 60 : 8,
+        rootVisits: args.visits > 8 ? 100 : 8,
         moves: [{ x: 8, y: 8, winRate: 0.5, scoreLead: score, visits: 5, pointsLost: 0, order: 0, prior: 0.5, pv: ['J1'] }],
         ownership: new Array(81).fill(0.25),
       };
@@ -145,5 +145,16 @@ describe('"Review game" and the stored evaluations', () => {
     idb.stores.set('evaluations', new Map([['x', { key: 'x' }]]));
     useGameStore.getState().clearAnalysisCache();
     await waitFor(() => idb.stores.get('evaluations')!.size === 0, 'cleared');
+  });
+});
+
+it('retains tree ownership and diagnostics without storing a grid for each candidate', async () => {
+  const { toPersistedEvaluation, fromPersistedEvaluation } = await persistence();
+  const data = analysis({ rootWeight: 12.5, rawNoResultProb: 0.02, humanWinRate: 0.61, ownershipMode: 'tree',
+    moves: [candidate({ ownershipStdev: new Float32Array(81) })] });
+  const saved = toPersistedEvaluation({ analysis: data, visitsRequested: 256, key: 'tree' })!;
+  expect(saved.moves[0]?.ownershipStdev).toBeUndefined();
+  expect(fromPersistedEvaluation(saved)).toMatchObject({
+    rootVisits: 42, rootWeight: 12.5, rawNoResultProb: 0.02, humanWinRate: 0.61, ownershipMode: 'tree',
   });
 });

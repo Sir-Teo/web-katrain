@@ -3,6 +3,7 @@
  * written in batches as a review runs, read back when a line is reviewed
  * again, and dropped with the analysis cache.
  */
+import { getKataGoEngineClient } from '../../../engine/katago/client';
 import type { GameNode } from '../../../types';
 import {
   fromPersistedEvaluation,
@@ -65,6 +66,14 @@ export const restorePersistedEvaluations = async (get: GameStoreGet, nodes: read
   const s = get();
   const wanted = nodes.filter((node) => !isReportReadyAnalysis(node.analysis));
   if (wanted.length === 0) return 0;
+  // The bridge identifies the running model and config with a session ID.
+  if (s.settings.engineSource === 'local') {
+    try {
+      await getKataGoEngineClient().init(s.settings.katagoModelUrl, s.settings.katagoBackend);
+    } catch {
+      return 0;
+    }
+  }
   const keys = wanted.map((node) => persistedKeyForNode(s, node));
   const records = await loadPersistedEvaluations(keys);
   let restored = 0;

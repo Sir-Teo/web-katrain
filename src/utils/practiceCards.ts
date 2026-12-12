@@ -1,3 +1,4 @@
+import { stoneBalance } from './territoryBalance';
 import { persistedEvaluationKey } from './analysisPersistence';
 import { lessonFields, type LessonEvidence, type LessonHistory } from './lessonRecord';
 import type { AppLocaleId, BoardState, GameNode, GameRules, Move, Player } from '../types';
@@ -212,6 +213,9 @@ export function replayPracticePosition(position: PracticeCardPosition): Replayed
     previousPreviousBoard: moves.length >= 2 ? boards[boards.length - 3] : undefined,
     currentPlayer: position.toPlay,
     moveHistory: moves,
+    setup: { board: boards[0]!, turn: 0 },
+    territoryBalance: rulesOf(position.rules).scoring === 'area' ? 0 :
+      stoneBalance(boards[0]!) + moves.reduce((sum, m) => sum + (m.x < 0 ? 0 : m.player === 'black' ? 1 : -1), 0),
     repetitionHistory: keyed ? [...keys].sort() : undefined,
     komi: position.engineKomi,
     rules: position.rules,

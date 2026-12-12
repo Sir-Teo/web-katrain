@@ -30,6 +30,7 @@ export const DEFAULT_ALLOWED_ORIGINS = Object.freeze([
   'http://localhost:5173',
   'http://127.0.0.1:5173',
   'https://teozeng.dev',
+  'https://sir-teo.github.io',
 ]);
 export const BRIDGE_PROTOCOL_VERSION = 1;
 /** Close codes the app turns into specific advice. */
@@ -330,7 +331,8 @@ export function scopeClientMessage(connectionId, message, openQueries) {
   if (message.action === 'terminate_all') {
     // Another tab's analyses are not this page's to stop.
     return {
-      forward: [...openQueries].map((queryId) => ({ id: scoped.id, action: 'terminate', terminateId: queryId })),
+      forward: [...openQueries].map((queryId) => ({ id: scoped.id, action: 'terminate', terminateId: queryId,
+        ...(Array.isArray(message.turnNumbers) ? { turnNumbers: message.turnNumbers } : {}) })),
       ack: { ...message },
     };
   }
@@ -365,6 +367,9 @@ export function startBridge(options, io = {}) {
   const token = options.token ?? generateToken();
   const spawnEngine = io.spawn ?? spawn;
   const katagoArgs = buildKataGoArgs(options);
+  // One process owns exactly one engine configuration. Do not expose its
+  // filesystem paths or use credentials as a persistent cache identifier.
+  const engineSession = randomBytes(16).toString('hex');
   const connections = new Map();
   let nextConnectionId = 1;
   let ready = false;
@@ -448,7 +453,12 @@ export function startBridge(options, io = {}) {
     const connection = connections.get(connectionId);
     if (!connection) return;
     if (response.isDuringSearch === false || typeof response.error === 'string') {
-      connection.openQueries.delete(response.id);
+      const turns = connection.turns.get(response.id);
+      turns?.delete(response.turnNumber);
+      if (!turns?.size || typeof response.error === 'string') {
+        connection.turns.delete(response.id);
+        connection.openQueries.delete(response.id);
+      }
     }
     send(connection, unscopeResponse(response));
   });
@@ -479,7 +489,7 @@ export function startBridge(options, io = {}) {
       'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
       + `Sec-WebSocket-Accept: ${websocketAcceptKey(key)}\r\n\r\n`,
     );
-    const connection = { id: nextConnectionId++, socket, openQueries: new Set(), closed: false };
+    const connection = { id: nextConnectionId++, socket, openQueries: new Set(), turns: new Map(), closed: false };
 
     // A refused page still completes the handshake, but only so it can be told
     // why in a close frame: a bare 403 reaches the page as an anonymous network
@@ -500,6 +510,7 @@ export function startBridge(options, io = {}) {
     log(`Connected: ${origin} (connection ${connection.id}).`);
     send(connection, {
       bridge: 'hello',
+      engineSession,
       protocol: BRIDGE_PROTOCOL_VERSION,
       ready,
       // The file name only: the page has no business knowing local paths.
@@ -545,7 +556,10 @@ export function startBridge(options, io = {}) {
         }
         if (scoped.ack) send(connection, scoped.ack);
         for (const outgoing of scoped.forward) {
-          if (scoped.isQuery) connection.openQueries.add(outgoing.id);
+          if (scoped.isQuery) {
+            connection.openQueries.add(outgoing.id);
+            if (Array.isArray(outgoing.analyzeTurns)) connection.turns.set(outgoing.id, new Set(outgoing.analyzeTurns));
+          }
           writeToEngine(outgoing);
         }
       }

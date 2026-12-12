@@ -24,7 +24,7 @@ import {
   type ParsedSgf,
 } from '../../utils/sgf';
 import { ENGINE_MAX_VISITS } from '../../engine/katago/limits';
-import { reviewPassBudget } from '../../utils/progressiveReview';
+import { reviewKeyMoveBudget, reviewPassBudget } from '../../utils/progressiveReview';
 import { decodeKaTrainKt, kaTrainAnalysisToAnalysisResult } from '../../utils/katrainSgfAnalysis';
 import { decodeKayaKa } from '../../utils/kayaSgfAnalysis';
 import { createEmptyBoard, getMaxHandicap, normalizeBoardSize } from '../../utils/boardSize';
@@ -66,6 +66,7 @@ import { pushEditHistory, clearEditHistory } from './shared/editHistory';
 import {
   reviewEngineOf,
   reviewPassSatisfied,
+  reviewKeySatisfied,
   reviewedLineNodes,
   gameReviewHasWork,
   shouldOfferGameReview,
@@ -114,7 +115,14 @@ export const createLibrarySlice: StateCreator<GameStore, [], [], LibrarySlice> =
     if (state.rootNode.id !== rootId) return restored;
     const passVisits = reviewPassBudget(state.settings, reviewEngineOf(state)).visits;
     const reviewed = opts?.reviewed === true && nodes.every((node) => reviewPassSatisfied(node, passVisits));
-    if (reviewed) for (const node of nodes) reviewedLineNodes.add(node);
+    if (reviewed) {
+      const keyVisits = reviewKeyMoveBudget(state.settings, reviewEngineOf(state)).visits;
+      for (const node of nodes) {
+        if ((node.analysisVisitsRequested ?? 0) <= passVisits || reviewKeySatisfied(node, keyVisits)) {
+          reviewedLineNodes.add(node);
+        }
+      }
+    }
     if (restored > 0 || reviewed) {
       set((cur) => ({
         treeVersion: cur.treeVersion + 1,
@@ -525,7 +533,9 @@ export const createLibrarySlice: StateCreator<GameStore, [], [], LibrarySlice> =
       applyHandicapStones(currentBoard, boardSize, safeHandicap);
     }
     const rootPlayer: Player = pl ?? firstMovePlayer ?? (safeHandicap > 0 ? 'white' : 'black');
-    const rules = parseSgfRu(sgfProps?.['RU']?.[0]) ?? state.settings.gameRules;
+    const declaredRules = sgfProps?.['RU']?.[0]?.trim();
+    const parsedRules = parseSgfRu(declaredRules);
+    const rules = parsedRules ?? state.settings.gameRules;
 
     const rootState: GameState = {
       board: currentBoard,
@@ -876,7 +886,13 @@ export const createLibrarySlice: StateCreator<GameStore, [], [], LibrarySlice> =
       // survive the replacement; nor can a guided review.
       mistakeDrill: null,
       ...guidedReviewTeardown(get()),
-      sgfLoadWarning: t.sentences(sgf.truncated && t('store.sgf.truncated'), describeRejected()) || null,
+      sgfLoadWarning: t.sentences(
+        sgf.truncated && t('store.sgf.truncated'),
+        !!declaredRules && !parsedRules && t('store.sgf.ruleFallback', {
+          declared: declaredRules.slice(0, 80), applied: t(`rules.label.${rules}`),
+        }),
+        describeRejected()
+      ) || null,
       rootNode: newRoot,
       currentNode: current,
       pinnedVariations: restorePinnedVariations(newRoot),

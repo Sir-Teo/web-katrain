@@ -38,3 +38,15 @@ export const engineHistoryBoards = (
   const previousPreviousBoard = current?.move ? koReferenceBoard(current.parent) : undefined;
   return { previousBoard, previousPreviousBoard };
 };
+
+/** Initial stones cannot be inferred from a final board after captures. An
+ * intervening setup edit starts a new replay segment and clears ko history. */
+export type EngineSetup = { board: BoardState; turn: number };
+
+export function engineSetupForNode(node: GameNode): EngineSetup {
+  let base = node;
+  while (base.parent && (base.move || boardsEqual(base.gameState.board, base.parent.gameState.board))) {
+    base = base.parent;
+  }
+  return { board: base.gameState.board, turn: base.gameState.moveHistory.length };
+}

@@ -469,7 +469,7 @@ async function restoreStored(nodes: readonly GameNode[], settings: GameSettings,
   nodes.forEach((node, index) => {
     const record = records.get(keys[index]!);
     if (!record) return;
-    if (isReportReadyAnalysis(node.analysis) && searchedVisits(node) >= record.visitsRequested) return;
+    if (isReportReadyAnalysis(node.analysis) && searchedVisits(node) >= record.visits) return;
     node.analysis = fromPersistedEvaluation(record);
     node.analysisVisitsRequested = Math.max(node.analysisVisitsRequested ?? 0, record.visitsRequested);
   });
@@ -493,6 +493,7 @@ async function reviewJob(job: BatchReviewJob, control: JobControl): Promise<numb
   if (game.line.length <= 1) throw new Error('This game has no moves to review.');
   const settings: GameSettings = { ...base, gameRules: game.rules };
   const engine = reviewEngine(settings);
+  if (settings.engineSource === 'local') await getKataGoEngineClient().init(settings.katagoModelUrl);
   const modelId = persistedEvaluationModelId(settings);
   const thresholds = getEffectiveEvalThresholds(settings);
 
@@ -504,6 +505,7 @@ async function reviewJob(job: BatchReviewJob, control: JobControl): Promise<numb
   };
   const keep = (node: GameNode, visits: number) => {
     if (!node.analysis) return;
+    if (modelId !== persistedEvaluationModelId(settings)) throw new Error('The engine changed during batch review.');
     const key = persistedEvaluationKey(modelId, nodeAnalysisPositionKey(node, settings.gameRules));
     const record = toPersistedEvaluation({ key, analysis: node.analysis, visitsRequested: visits });
     if (record) pending.push(record);

@@ -63,6 +63,8 @@ export function fillInputsV7Fast(args: {
   ladderWorkingMoves?: Uint8Array; // V7 plane 17, 1 where moves are ladder-capturing
   /** Shared with the caller’s ladder-history selection when supplied. */
   historyFeatures?: HistoryFeaturesV7;
+  encorePhase?: number;
+  secondEncoreStart?: Uint8Array;
   outSpatial: Float32Array; // len 19*19*22
   outGlobal: Float32Array; // len 19
 }): void {
@@ -129,17 +131,17 @@ export function fillInputsV7Fast(args: {
   // into the komi, so a komi that can produce a jigo is shifted by how much a draw
   // is worth. At the default of 0.5 -- a draw being half a win -- this is zero.
   const drawEquivalentWinsForWhite = args.drawEquivalentWinsForWhite ?? 0.5;
-  // Rules::gameResultWillBeInteger, with hasButton false for every ruleset here.
-  const gameResultWillBeInteger = Math.trunc(komi) === komi;
+  const button = rules === 'aga-button' ? recentMoves.find((m) => m.move === PASS_MOVE) : undefined;
+  const gameResultWillBeInteger = (Math.trunc(komi) === komi) !== (rules === 'aga-button');
   const drawAdjustment = gameResultWillBeInteger ? drawEquivalentWinsForWhite - 0.5 : 0;
-  const whiteKomiAdjusted = komi + drawAdjustment;
+  const whiteKomiAdjusted = komi + drawAdjustment + (button ? (button.player === 'white' ? 0.5 : -0.5) : 0);
   const selfKomi = pla === 'white' ? whiteKomiAdjusted : -whiteKomiAdjusted;
 
   // KataGo counts the score this feature implies while it fills it in, so that the
   // passing hacks below can ask whether ending the game right now would be a win.
   // Note it uses the unclamped komi here, and the clamped one for the komi plane.
   const areaMode = areaFeatureModeForRules(rules);
-  const hasAreaFeature = areaMode !== 'none';
+  const hasAreaFeature = areaMode !== 'none' || args.encorePhase === 2;
   let area: Uint8Array | undefined;
   if (hasAreaFeature) {
     // Callers pass the map in; the fallback keeps this usable standalone.
@@ -205,8 +207,16 @@ export function fillInputsV7Fast(args: {
     global[10] = 1.0;
     global[11] = 1.0;
   }
-  if (ruleset.hasButton) global[17] = 1.0;
+  if (ruleset.hasButton && !button) global[17] = 1.0;
 
+  if (args.encorePhase) global[12] = 1;
+  if (args.secondEncoreStart) {
+    global[13] = 1;
+    for (let p = 0; p < args.secondEncoreStart.length; p++) {
+      const stone = args.secondEncoreStart[p];
+      if (stone) spatial[p * INPUT_SPATIAL_CHANNELS_V7 + (stone === plaColor ? 20 : 21)] = 1;
+    }
+  }
   global[14] = history.passWouldEndPhase ? 1.0 : 0.0;
 
   // KataGo fillRowV7: playoutDoublingAdvantage, already signed for the side to
@@ -218,7 +228,7 @@ export function fillInputsV7Fast(args: {
   }
 
   // KataGo applies the komi parity wave under any area scoring.
-  if (ruleset.scoring === 'area') {
+  if (ruleset.scoring === 'area' || args.encorePhase === 2) {
     const boardAreaIsEven = (BOARD_SIZE * BOARD_SIZE) % 2 === 0;
     const drawableKomisAreEven = boardAreaIsEven;
 

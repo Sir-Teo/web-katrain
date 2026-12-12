@@ -3,6 +3,7 @@ import type { BoardState, GameRules, KataGoBackendPreference, Player, RegionOfIn
 import { getWorkerConstructor } from '../../utils/browserWorker';
 import { recordEngineSpeed } from '../../utils/engineSpeed';
 import type { AnalysisQueueSignal } from '../../utils/analysisQueue';
+import { inputBalance } from '../../utils/territoryBalance';
 import { lastMoves, moveHistoryToArray, type MoveHistory } from '../../utils/moveHistory';
 import { KataGoCanceledError } from './canceled';
 import { getKataGoEngineSource } from './engineSource';
@@ -15,7 +16,11 @@ type EvalResult = NonNullable<Extract<KataGoWorkerResponse, { type: 'katago:eval
 type EvalBatchResult = NonNullable<Extract<KataGoWorkerResponse, { type: 'katago:eval_batch_result' }>['evals']>;
 
 /** The moves the network's input planes read; value-only evaluation needs nothing older. */
-const takeFeatureHistory = (moves: MoveHistory) => lastMoves(moves, 5);
+function fullBalance(pos: { board: BoardState; moveHistory: MoveHistory; territoryBalance?: number }, rules?: GameRules) {
+  return pos.territoryBalance ?? inputBalance({ board: pos.board, moveHistory: moveHistoryToArray(pos.moveHistory), rules: rules ?? 'japanese' });
+}
+const takeFeatureHistory = (moves: MoveHistory, rules?: GameRules) =>
+  rules === 'aga-button' ? moveHistoryToArray(moves) : lastMoves(moves, 5);
 
 type WorkerErrorEventLike = { error?: unknown; message?: string };
 
@@ -335,6 +340,8 @@ class KataGoEngineClient {
     currentPlayer: Player;
     moveHistory: MoveHistory;
     /** Full exact situational keys for superko, separate from the five NN history moves. */
+    setup?: import('../../utils/positionHistory').EngineSetup;
+    territoryBalance?: number;
     repetitionHistory?: readonly string[];
     komi: number;
     rules?: GameRules;
@@ -342,6 +349,9 @@ class KataGoEngineClient {
     topK?: number;
     analysisPvLen?: number;
     includeMovesOwnership?: boolean;
+    tuning?: import('./tuning').SearchTuning;
+    antiMirror?: boolean;
+    focus?: import('./tuning').SearchFocus;
     wideRootNoise?: number;
     playoutDoublingAdvantage?: number;
     playoutDoublingAdvantagePla?: Player;
@@ -385,6 +395,7 @@ class KataGoEngineClient {
       // Search uses the true turn number and repeated opponent passes, beyond
       // the five recent moves that the neural input planes consume.
       moveHistory: moveHistoryToArray(args.moveHistory),
+      territoryBalance: args.territoryBalance,
       repetitionHistory: args.repetitionHistory,
       komi: args.komi,
       rules: args.rules,
@@ -392,6 +403,8 @@ class KataGoEngineClient {
       topK: args.topK,
       analysisPvLen: args.analysisPvLen,
       includeMovesOwnership: args.includeMovesOwnership,
+      focus: args.focus,
+      tuning: args.tuning,
       wideRootNoise: args.wideRootNoise,
       playoutDoublingAdvantage: args.playoutDoublingAdvantage,
       playoutDoublingAdvantagePla: args.playoutDoublingAdvantagePla,
@@ -468,12 +481,14 @@ class KataGoEngineClient {
       previousPreviousBoard: entry.previousPreviousBoard,
       currentPlayer: entry.currentPlayer,
       moveHistory: moveHistoryToArray(entry.moveHistory),
+      territoryBalance: entry.territoryBalance,
       repetitionHistory: entry.repetitionHistory,
       komi: entry.komi,
       rules: entry.rules,
       topK: entry.topK,
       analysisPvLen: entry.analysisPvLen,
       includeMovesOwnership: entry.includeMovesOwnership,
+      tuning: entry.tuning,
       wideRootNoise: entry.wideRootNoise,
       rootPolicyTemperature: entry.rootPolicyTemperature,
       fillDameBeforePass: entry.fillDameBeforePass,
@@ -528,6 +543,8 @@ class KataGoEngineClient {
     currentPlayer: Player;
     moveHistory: MoveHistory;
     /** Full exact situational keys for superko, separate from the five NN history moves. */
+    setup?: import('../../utils/positionHistory').EngineSetup;
+    territoryBalance?: number;
     repetitionHistory?: readonly string[];
     komi: number;
     rules?: GameRules;
@@ -544,7 +561,8 @@ class KataGoEngineClient {
       previousBoard: args.previousBoard,
       previousPreviousBoard: args.previousPreviousBoard,
       currentPlayer: args.currentPlayer,
-      moveHistory: takeFeatureHistory(args.moveHistory),
+      moveHistory: takeFeatureHistory(args.moveHistory, args.rules),
+      territoryBalance: fullBalance(args, args.rules),
       repetitionHistory: args.repetitionHistory,
       komi: args.komi,
       rules: args.rules,
@@ -572,6 +590,8 @@ class KataGoEngineClient {
       currentPlayer: Player;
       moveHistory: MoveHistory;
       /** Full exact situational keys for superko, separate from the five NN history moves. */
+      setup?: import('../../utils/positionHistory').EngineSetup;
+      territoryBalance?: number;
       repetitionHistory?: readonly string[];
       komi: number;
     }>;
@@ -590,7 +610,8 @@ class KataGoEngineClient {
         previousBoard: p.previousBoard,
         previousPreviousBoard: p.previousPreviousBoard,
         currentPlayer: p.currentPlayer,
-        moveHistory: takeFeatureHistory(p.moveHistory),
+        moveHistory: takeFeatureHistory(p.moveHistory, args.rules),
+        territoryBalance: fullBalance(p, args.rules),
         repetitionHistory: p.repetitionHistory,
         komi: p.komi,
       })),
@@ -624,6 +645,8 @@ class KataGoEngineClient {
       previousPreviousBoard?: BoardState;
       currentPlayer: Player;
       moveHistory: MoveHistory;
+      setup?: import('../../utils/positionHistory').EngineSetup;
+      territoryBalance?: number;
       repetitionHistory?: readonly string[];
       komi: number;
       move: { x: number; y: number };
@@ -640,7 +663,7 @@ class KataGoEngineClient {
       backend: args.backend,
       humanModelUrl: args.humanModelUrl,
       profiles: args.profiles,
-      positions: args.positions.map((p) => ({ ...p, moveHistory: takeFeatureHistory(p.moveHistory) })),
+      positions: args.positions.map((p) => ({ ...p, territoryBalance: fullBalance(p, args.rules), moveHistory: takeFeatureHistory(p.moveHistory, args.rules) })),
       rules: args.rules,
       conservativePass: args.conservativePass,
     };
@@ -679,6 +702,7 @@ type KataGoEvaluateBatchArgs = Parameters<KataGoEngineClient['evaluateBatch']>[0
 
 /** What the app asks of an engine, whether it runs in the browser or natively. */
 interface KataGoEngine {
+  clearCache?(): Promise<void>;
   analyze(args: KataGoAnalyzeArgs): Promise<Analysis>;
   /** The browser engine's search groups; an engine without them is asked one position at a time. */
   analyzeGroup?: KataGoEngineClient['analyzeGroup'];

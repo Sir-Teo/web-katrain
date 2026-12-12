@@ -54,10 +54,10 @@ interface PuzzleEntry {
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
-/** For queue completion only. Time-limited jobs must not loop forever. */
+/** Fall back to the requested budget only for legacy records without measured visits. */
 export function searchedVisits(node: GameNode): number {
   const visits = node.analysis?.rootVisits;
-  return Math.max(finite(visits) ? Math.floor(visits) : 0, Math.floor(node.analysisVisitsRequested ?? 0) || 0);
+  return Math.max(0, finite(visits) ? Math.floor(visits) : Math.floor(node.analysisVisitsRequested ?? 0) || 0);
 }
 
 /** How far `candidate` trails `top`, in points, or null when the search did not say. */

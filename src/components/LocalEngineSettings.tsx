@@ -1,3 +1,5 @@
+import { NativeRecordReader } from './NativeRecordReader';
+import { SearchTuningSettings } from './SearchTuningSettings';
 import React from 'react';
 import { shallow } from 'zustand/shallow';
 import { useGameStore } from '../store/gameStore';
@@ -183,6 +185,8 @@ export const LocalEngineSettings: React.FC = () => {
                                     : t('localEngine.private')}
                 </p>
             </div>
+            <SearchTuningSettings />
+            {isLocal && <NativeRecordReader />}
         </div>
     );
 };

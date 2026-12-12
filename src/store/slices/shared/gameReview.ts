@@ -4,6 +4,7 @@
  * runs the review; the guided review and a freshly loaded game ask whether
  * there is any left to do.
  */
+import { analysisDetails } from '../../../utils/analysisDetails';
 import type { GameNode } from '../../../types';
 import type { KataGoAnalysisPayload } from '../../../engine/katago/types';
 import { computeGameReport } from '../../../utils/gameReport';
@@ -24,13 +25,13 @@ import {
 } from '../../gameTree';
 import type { GameStore } from '../types';
 
-/** Visits a node's stored analysis stands for: what was searched, or what was asked for. */
+/** Visits actually searched. A time limit can stop a request much earlier. */
 export const gameNodeSearchedVisits = (node: GameNode): number =>
-  Math.max(nodeAnalysisVisitCount(node), Math.floor(node.analysisVisitsRequested ?? 0) || 0);
+  nodeAnalysisVisitCount(node);
 
 /** Stores a game-analysis search on its node, unless something deeper landed meanwhile. */
 export const storeGameNodeAnalysis = (node: GameNode, analysis: KataGoAnalysisPayload, visitsRequested: number): void => {
-  if (node.analysis && isReportReadyAnalysis(node.analysis) && gameNodeSearchedVisits(node) >= Math.max(visitsRequested, analysis.rootVisits)) {
+  if (node.analysis && isReportReadyAnalysis(node.analysis) && gameNodeSearchedVisits(node) >= analysis.rootVisits) {
     return;
   }
   const boardSize = getBoardSizeFromBoard(node.gameState.board);
@@ -39,22 +40,15 @@ export const storeGameNodeAnalysis = (node: GameNode, analysis: KataGoAnalysisPa
     rootScoreLead: analysis.rootScoreLead,
     rootScoreSelfplay: analysis.rootScoreSelfplay,
     rootScoreStdev: analysis.rootScoreStdev,
+    ...analysisDetails(analysis),
     rootVisits: analysis.rootVisits,
-    rawWinRate: analysis.rawWinRate,
-    rawScoreLead: analysis.rawScoreLead,
-    rawScoreSelfplay: analysis.rawScoreSelfplay,
-    rawScoreSelfplayStdev: analysis.rawScoreSelfplayStdev,
-    rawNoResultProb: analysis.rawNoResultProb,
-    rawStWrError: analysis.rawStWrError,
-    rawStScoreError: analysis.rawStScoreError,
-    rawVarTimeLeft: analysis.rawVarTimeLeft,
     moves: analysis.moves,
     territory: analysis.ownership?.length
       ? ownershipToTerritoryGrid(analysis.ownership, boardSize)
       : createEmptyTerritory(boardSize),
     policy: undefined,
-    ownershipStdev: undefined,
-    ownershipMode: analysis.ownership?.length ? 'root' : 'none',
+    ownershipStdev: analysis.ownershipStdev?.length ? analysis.ownershipStdev : undefined,
+    ownershipMode: analysis.ownershipMode ?? (analysis.ownership?.length ? 'root' : 'none'),
   };
   node.analysisVisitsRequested = Math.max(node.analysisVisitsRequested ?? 0, visitsRequested);
 };

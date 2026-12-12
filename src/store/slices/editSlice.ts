@@ -230,7 +230,7 @@ export const createEditSlice: StateCreator<GameStore, [], [], EditSlice> = (set,
       const move = from.move;
       if (!move) break;
       if (!insertedMoves.has(moveKey(move))) {
-        const child = createChildForMove(to, move, isSuicideLegal(s.settings.gameRules), rulesOf(s.settings.gameRules).ko);
+        const child = createChildForMove(to, move, isSuicideLegal(s.settings.gameRules), rulesOf(s.settings.gameRules).ko, s.settings.gameRules);
         if (!child) break;
         // The copy carries the move's comment, markup and drawings, as
         // KaTrain's insert mode copies each node's properties; bare copies

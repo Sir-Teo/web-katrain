@@ -127,6 +127,25 @@ afterEach(() => {
 });
 
 describe('remote KataGo client', () => {
+  it('routes out-of-order multi-turn finals back to their requested positions', async () => {
+    const { client, socket } = setup();
+    const last = position19();
+    const first = { ...last, board: last.previousPreviousBoard, previousBoard: emptyBoard(19), moveHistory: last.moveHistory.slice(0, 1) };
+    const result = client.analyzeGroup({ entries: [last, first] });
+    socket().accept();
+    await flush();
+    expect(socket().queries()).toHaveLength(1);
+    const query = socket().queries()[0]!;
+    expect(query).toMatchObject({ analyzeTurns: [3, 1], priorities: [0, -1], moves: [['B', 'Q16'], ['W', 'D4'], ['B', 'Q4']] });
+    const send = (turnNumber: number, visits: number, isDuringSearch = false) => socket().receive({
+      id: query.id, turnNumber, isDuringSearch, rootInfo: { visits, utility: -0.1, weight: 22, thisHash: 'a' },
+    });
+    send(3, 2, true);
+    send(1, 24);
+    send(3, 18);
+    expect((await result).map((a) => [a.rootVisits, a.rootUtility, a.rootWeight, a.thisHash])).toEqual([[18, -0.1, 22, 'a'], [24, -0.1, 22, 'a']]);
+  });
+
   it('connects, reports progress and resolves with the converted analysis', async () => {
     const { client, socket } = setup();
     const progress = vi.fn();
@@ -218,8 +237,12 @@ describe('remote KataGo client', () => {
     expect(retry.id).not.toBe(first.id);
     expect(retry).toMatchObject({ moves: [], initialPlayer: 'W' });
     expect(retry.initialStones).toHaveLength(3);
+    socket().receive({ id: retry.id, field: 'rules', warning: 'Using adjusted rules' });
     socket().receive({ ...recordings.black.w19, id: retry.id });
-    await expect(pending).resolves.toMatchObject({ rootVisits: 24 });
+    const result = await pending;
+    expect(result.rootVisits).toBe(24);
+    expect(result.engineWarning).toContain('shorter move history');
+    expect(result.engineWarning).toContain('Using adjusted rules');
   });
 
   it('reports other KataGo errors as engine errors', async () => {

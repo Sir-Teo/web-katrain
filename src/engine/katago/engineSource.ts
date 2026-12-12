@@ -26,3 +26,23 @@ export function setKataGoEngineSource(kind: KataGoEngineSourceKind, url: string)
 export function getKataGoEngineSource(): KataGoEngineSource {
   return current;
 }
+
+// Older bridges, disconnected sockets and unverified custom URL models get
+// isolated session keys. A WebSocket URL may include a secret, never store it.
+export const pageSession: string = globalThis.crypto?.randomUUID?.() ?? String(Math.random());
+let localSession = { url: '', id: pageSession };
+let generation = 0;
+const disconnectedSessions = new Map<string, string>();
+export function setNativeSession(url: string, id?: string): void {
+  localSession = { url: url.trim(), id: id || pageSession + '-' + ++generation };
+}
+export function nativeSession(url: string): string {
+  const endpoint = url.trim();
+  if (localSession.url === endpoint) return localSession.id;
+  let id = disconnectedSessions.get(endpoint);
+  if (!id) {
+    id = pageSession + '-' + ++generation;
+    disconnectedSessions.set(endpoint, id);
+  }
+  return id;
+}

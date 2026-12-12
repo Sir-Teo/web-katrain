@@ -65,12 +65,11 @@ export function reviewPassBudget(
 export const REVIEW_PASS_GROUP_SIZE = 8;
 
 /**
- * The pass's group size for this engine: 1 (one position at a time) where it
- * is fast, since a GPU already batches each search's own leaves, and for Local
- * KataGo, which searches in parallel itself.
+ * WebGPU batches leaves within one search. Local KataGo can distribute
+ * turns to analysis threads, and browser CPU backends batch across searches.
  */
 export function reviewPassGroupSize(engine: ReviewEngineContext): number {
-  return isFastEngine(engine) ? 1 : REVIEW_PASS_GROUP_SIZE;
+  return engine.engineSource === 'browser' && engine.backend === 'webgpu' ? 1 : REVIEW_PASS_GROUP_SIZE;
 }
 
 /**

@@ -6,6 +6,9 @@
  * Stop and clearing the cache end every kind of search, so they also reach
  * the AI's, game analysis' and the drill's work through the shared run state.
  */
+import { getActiveChild } from '../../utils/branchNavigation';
+import { analysisDetails } from '../../utils/analysisDetails';
+import { territoryBalance } from '../../utils/territoryBalance';
 import type { StateCreator, StoreApi } from 'zustand';
 import type { Player, AnalysisResult, Move, RegionOfInterest } from '../../types';
 import { getKataGoEngineClient } from '../../engine/katago/client';
@@ -21,7 +24,7 @@ import { analysisQueue } from '../../utils/analysisQueue';
 import { komiWithHandicapBonus } from '../../utils/handicap';
 import { formatBoardMoveLabel, formatGtpMove } from '../../lib/gtp';
 import { currentTranslator } from '../../i18n/useT';
-import { engineHistoryBoards, koReferenceBoard } from '../../utils/positionHistory';
+import { engineSetupForNode, engineHistoryBoards, koReferenceBoard } from '../../utils/positionHistory';
 import { resolveModelUrlForFetch } from '../../utils/modelUrl';
 import { situationalKey } from '../../utils/superko';
 import { repetitionHistoryForNode } from '../../utils/treeSuperko';
@@ -108,10 +111,11 @@ export interface AnalysisSlice {
     reuseTree?: boolean;
     ownershipRefreshIntervalMs?: number;
     reportEveryMs?: number;
+    focus?: import('../../engine/katago/tuning').SearchFocus;
     /** Moves the search may not play at the root (KataGo avoidMoves). */
     avoidMoves?: Array<{ x: number; y: number }>;
   }) => Promise<void>;
-  analyzeExtra: (mode: 'extra' | 'equalize' | 'sweep' | 'alternative' | 'without-top' | 'stop') => void;
+  analyzeExtra: (mode: 'extra' | 'equalize' | 'sweep' | 'alternative' | 'without-top' | 'focus' | 'stop') => void;
   resetCurrentAnalysis: () => void;
   startSelectRegionOfInterest: () => void;
   cancelSelectRegionOfInterest: () => void;
@@ -299,6 +303,7 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
       board: state.board,
       currentPlayer: opponent,
       moveHistory,
+      territoryBalance: territoryBalance(node.gameState, rules),
       repetitionHistory,
       komi,
       rules,
@@ -329,7 +334,7 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
         group: 'tenuki',
         priority: ANALYSIS_QUEUE_PRIORITY.tenuki,
         staleKey: 'tenuki-analysis',
-        cacheKey: analysisCacheKey('tenuki', positionKey, modelUrl, state.settings.katagoBackend, visits),
+        cacheKey: analysisCacheKey('tenuki', positionKey, modelUrl, state.settings.katagoBackend, state.settings.katagoTuning, visits),
         run: (ctx) =>
           getKataGoEngineClient().analyze({
             signal: ctx.signal,
@@ -346,9 +351,12 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
             previousPreviousBoard: koReferenceBoard(node),
             currentPlayer: opponent,
             moveHistory,
+            setup: engineSetupForNode(node),
+            territoryBalance: territoryBalance(node.gameState, rules),
             repetitionHistory,
             komi,
             rules,
+            tuning: state.settings.katagoTuning,
             topK: Math.max(1, Math.min(state.settings.katagoTopK, 50)),
             analysisPvLen: state.settings.katagoAnalysisPvLen,
             visits,
@@ -440,6 +448,12 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
       runTokens.gameAnalysis++;
       discardPendingEvaluations();
       void clearPersistedEvaluations();
+      if (get().settings.engineSource === 'local') {
+        const client = getKataGoEngineClient();
+        void client.clearCache?.().catch((error: unknown) => {
+          set({ notification: { type: 'error', message: String(error) } });
+        });
+      }
       analysisQueue.cancelWhere(() => true, 'Cleared analysis cache');
       analysisQueue.clearCache();
       set((state) => {
@@ -552,6 +566,19 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
       return;
     }
 
+    if (mode === 'focus') {
+      const played = getActiveChild(s.currentNode, s.activeBranchChildIds)?.move;
+      if (!played || played.player !== s.currentPlayer) {
+        set({ notification: { message: t('store.extra.focusNeedsMove'), type: 'info' } });
+        return;
+      }
+      const move = formatGtpMove(played.x, played.y, s.board.length);
+      toast(t('store.extra.focus', { move }));
+      void s.runAnalysis({ force: true, reuseTree: false, maxTimeMs: longTimeMs,
+        focus: { moves: [played], probability: 0.5 } });
+      return;
+    }
+
     if (mode === 'without-top') {
       const candidates = s.currentNode.analysis?.moves ?? [];
       const top = candidates.find((m) => m.order === 0) ?? candidates[0] ?? null;
@@ -649,21 +676,14 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
               rootScoreLead: analysis.rootScoreLead,
               rootScoreSelfplay: analysis.rootScoreSelfplay,
               rootScoreStdev: analysis.rootScoreStdev,
+              ...analysisDetails(analysis),
               rootVisits: analysis.rootVisits,
-              rawWinRate: analysis.rawWinRate,
-              rawScoreLead: analysis.rawScoreLead,
-              rawScoreSelfplay: analysis.rawScoreSelfplay,
-              rawScoreSelfplayStdev: analysis.rawScoreSelfplayStdev,
-              rawNoResultProb: analysis.rawNoResultProb,
-              rawStWrError: analysis.rawStWrError,
-              rawStScoreError: analysis.rawStScoreError,
-              rawVarTimeLeft: analysis.rawVarTimeLeft,
               moves: analysis.moves,
               territory: opts.includeTerritory ? ownershipToTerritoryGrid(analysis.ownership, boardSize) : opts.fallbackTerritory,
               policy: analysis.policy,
               humanPolicy: analysis.humanPolicy,
               ownershipStdev: analysis.ownershipStdev,
-              ownershipMode: state.settings.katagoOwnershipMode,
+              ownershipMode: analysis.ownershipMode ?? state.settings.katagoOwnershipMode,
             };
 
             const roi = get().regionOfInterest;
@@ -704,10 +724,13 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
             // holds (a review's or a loaded file's result) leaves it alone:
             // its first progress report replaced 500 visits with 12, and
             // stepping on before it finished kept the 12.
-            const keepStored = !!node.analysis && analysis.rootVisits < nodeAnalysisVisitCount(node);
-            if (keepStored && !isFinal) return;
+            // Focus allocates visits to a specific move. Show it live without
+            // replacing the ordinary search used to grade this position.
+            const focused = !!opts?.focus;
+            const keepStored = focused || (!!node.analysis && analysis.rootVisits < nodeAnalysisVisitCount(node));
+            if (keepStored && !focused && !isFinal) return;
             if (!keepStored) node.analysis = analysisWithTerritory;
-            if (isFinal) node.analysisVisitsRequested = Math.max(node.analysisVisitsRequested ?? 0, visits);
+            if (isFinal && !focused) node.analysisVisitsRequested = Math.max(node.analysisVisitsRequested ?? 0, visits);
 
             const latest = get();
             const isCurrent = latest.currentNode.id === node.id;
@@ -732,7 +755,7 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
                 engineModelName: engineInfo.modelName,
                 engineBackendNote: engineInfo.backendNote,
               };
-              if (isCurrent) next.analysisData = node.analysis ?? analysisWithTerritory;
+              if (isCurrent) next.analysisData = focused ? analysisWithTerritory : node.analysis ?? analysisWithTerritory;
               if (shouldBumpTree) next.treeVersion = s.treeVersion + 1;
               if (isFinal) next.analysisCacheSize = getAnalysisCacheSize(s.rootNode);
               return next;
@@ -757,6 +780,8 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
       const requestPositionKey = nodeAnalysisPositionKey(node, rules);
       const interactiveContextKey = analysisCacheKey(
         'interactive',
+        opts?.focus,
+        state.settings.katagoTuning,
         node.id,
         requestPositionKey,
         modelUrl,
@@ -821,6 +846,8 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
 	          previousPreviousBoard: grandparentBoard,
 	          currentPlayer: state.currentPlayer,
 	          moveHistory: state.moveHistory,
+	          setup: engineSetupForNode(node),
+	          territoryBalance: territoryBalance(node.gameState, rules),
 	          repetitionHistory: repetitionHistoryForNode(node, rules),
 	          komi: komiWithHandicapBonus(state.rootNode.gameState.board, rules, state.komi),
             rules,
@@ -835,6 +862,8 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
             conservativePass,
             humanModelUrl: state.settings.humanSlEnabled ? state.settings.humanSlModelUrl : undefined,
             humanSlProfile: state.settings.humanSlEnabled ? state.settings.humanSlProfile : undefined,
+            focus: opts?.focus,
+            tuning: state.settings.katagoTuning,
             avoidMoves: avoidMoves?.map((m) => ({ x: m.x, y: m.y, player: state.currentPlayer })),
           visits,
           maxTimeMs,

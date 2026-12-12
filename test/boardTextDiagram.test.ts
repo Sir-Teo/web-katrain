@@ -69,7 +69,7 @@ describe('formatBoardTextDiagram', () => {
       const board: BoardState = createEmptyBoard(size);
       board[0]![0] = 'black';
       board[size - 1]![size - 1] = 'white';
-      board[2]![3] = 'white';
+      if (size >= 4) board[2]![3] = 'white';
       // A stone on a star point has to win over the star glyph. (6x6 has none.)
       const [starX, starY] = getHoshiPoints(size)[0] ?? [1, 1];
       board[starY]![starX] = 'black';
@@ -117,7 +117,7 @@ describe('formatBoardTextDiagram', () => {
 describe('parseBoardTextDiagram', () => {
   it('distinguishes drawn borders from genuine empty rows at every supported size', () => {
     for (const size of SIZES) {
-      const rows = Array.from({ length: size }, (_, y) => y === 2 ? `--X${'-'.repeat(size - 3)}` : '-'.repeat(size));
+      const rows = Array.from({ length: size }, (_, y) => y === 1 ? `-X${'-'.repeat(size - 2)}` : '-'.repeat(size));
       const bare = rows.join('\n');
       const bordered = ['-'.repeat(size), ...rows, '-'.repeat(size)].join('\n');
       expect(parseBoardTextDiagram(bordered), String(size)).toEqual(parseBoardTextDiagram(bare));
@@ -129,7 +129,7 @@ describe('parseBoardTextDiagram', () => {
       const board: BoardState = createEmptyBoard(size);
       board[0]![0] = 'black';
       board[size - 1]![size - 1] = 'white';
-      board[2]![3] = 'white';
+      if (size >= 4) board[2]![3] = 'white';
 
       const diagram = formatBoardTextDiagram({ board, toPlay: 'white', komi: 6.5 });
 
@@ -191,7 +191,7 @@ describe('parseBoardTextDiagram', () => {
     expect(parseBoardTextDiagram(Array(9).fill('.........').join('\n'))).toBe(null);
     // Ragged rows, and a row count no board has.
     expect(parseBoardTextDiagram(['..X......', '....'].join('\n'))).toBe(null);
-    expect(parseBoardTextDiagram(Array(4).fill('...X').join('\n'))).toBe(null);
+    expect(parseBoardTextDiagram(Array(1).fill('X').join('\n'))).toBe(null);
   });
 
   it('stops at the end of the first grid rather than merging two', () => {

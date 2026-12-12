@@ -93,7 +93,7 @@ interface CommandPaletteContext {
   bottomBarOpen: boolean;
   handleToggleBottomBar: () => void;
   toggleAnalysisMode: () => void;
-  analyzeExtra: (mode: 'extra' | 'equalize' | 'sweep' | 'alternative' | 'without-top' | 'stop') => void;
+  analyzeExtra: (mode: 'extra' | 'equalize' | 'sweep' | 'alternative' | 'without-top' | 'focus' | 'stop') => void;
   analyzeTenuki: () => void;
   isTeachMode: boolean;
   toggleTeachMode: () => void;
@@ -774,6 +774,13 @@ function buildCommands(ctx: CommandPaletteContext, t: Translator): CommandPalett
       shortcutId: 'toggle-analysis',
       run: toggleAnalysisMode,
       keywords: ['engine', 'ai'],
+    },
+    {
+      id: 'analysis-focus',
+      label: t('palette.cmd.focusPlayed'),
+      category: t('palette.category.analysis'),
+      run: () => { closeFloatingMenus(); analyzeExtra('focus'); },
+      keywords: ['focus', 'played', 'search'],
     },
     {
       id: 'analysis-without-top',

@@ -237,7 +237,7 @@ describe('building KataGo analysis queries', () => {
       includePVVisits: true,
       overrideSettings: { reportAnalysisWinratesAs: 'BLACK', conservativePass: true },
     });
-    expect(query).not.toHaveProperty('includeNoResultValue');
+    expect(query.includeNoResultValue).toBe(true);
     expect(query).not.toHaveProperty('reportDuringSearchEvery');
     expect(query).not.toHaveProperty('allowMoves');
     expect(query.overrideSettings).not.toHaveProperty('humanSLProfile');
@@ -314,7 +314,7 @@ describe('building KataGo analysis queries', () => {
         playoutDoublingAdvantage: 1.5,
         playoutDoublingAdvantagePla: 'white',
         rootPolicyTemperature: 1.2,
-        komi: 6.3,
+        komi: 6.5,
         rules: 'not-a-ruleset' as never,
       }),
       { id: 'q', humanModelAvailable: false, reportProgress: true },
@@ -392,13 +392,29 @@ describe('building KataGo analysis queries', () => {
         { moves: [{ x: 1, y: 0 }, { x: 2, y: 0 }] },
       ],
     });
-    expect(restrictions).toEqual({
-      avoidMoves: [
-        { player: 'W', moves: ['D16', 'Q4'], untilDepth: 1 },
-        { player: 'B', moves: ['K10'], untilDepth: 3 },
-      ],
-      allowMoves: [{ player: 'W', moves: ['B19'], untilDepth: 2 }],
+    expect(restrictions.allowMoves).toBeUndefined();
+    const banned = (vertex: string) => restrictions.avoidMoves?.find((g) => g.player === 'W' && g.moves.includes(vertex))?.untilDepth;
+    expect(banned('B19')).toBeUndefined();
+    expect(banned('A19')).toBe(1);
+    expect(banned('C19')).toBe(2);
+    expect(banned('pass')).toBe(2);
+    expect(banned('Q4')).toBe(2);
+    expect(restrictions.avoidMoves).toContainEqual({ player: 'B', moves: ['K10'], untilDepth: 3 });
+  });
+
+  it('retains the real setup after a capture and adjusts for earlier prisoners on an edited line', () => {
+    const setup = place(19, { W: ['A1'] });
+    const previousBoard = place(19, { B: ['A2'], W: ['A1', 'Q16'] });
+    const board = place(19, { B: ['A2', 'B1'], W: ['Q16'] });
+    const history = [move('black', 0, 17), move('white', 15, 3), move('black', 1, 18)];
+    const options = { id: 'q', humanModelAvailable: false, reportProgress: false };
+    const request = base({ board, previousBoard, moveHistory: history, setup: { board: setup, turn: 0 }, territoryBalance: 0 });
+    expect(buildKataGoAnalyzeQuery(request, options)).toMatchObject({
+      komi: 6.5, initialStones: [['W', 'A1']], moves: [['B', 'A2'], ['W', 'Q16'], ['B', 'B1']],
     });
+    expect(buildKataGoAnalyzeQuery({ ...request, setup: { board, turn: 3 } }, options)).toMatchObject({ komi: 5.5, moves: [] });
+    expect(buildKataGoAnalyzeQuery(base({ komi: -300.5 }), options).komi).toBe(-300.5);
+    expect(() => buildKataGoAnalyzeQuery(base({ komi: 6.3 }), options)).toThrow(/komi/);
   });
 
   it('builds a one-visit evaluation query', () => {

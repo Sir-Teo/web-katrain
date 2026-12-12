@@ -177,12 +177,12 @@ const ManualScorePanelView: React.FC<ManualScorePanelProps> = ({
   const pointsRow = (label: PlainMessageKey, key: keyof ManualScorePoints): ScoreBreakdownRow => ({
     label: t(label),
     cells: [
-      { value: formatScoreValue(score.points.black[key]), reader: blackReader },
-      { value: formatScoreValue(score.points.white[key]), reader: whiteReader },
+      { value: formatScoreValue(score.points.black[key] ?? 0), reader: blackReader },
+      { value: formatScoreValue(score.points.white[key] ?? 0), reader: whiteReader },
     ],
   });
   const whitePointsRow = (label: PlainMessageKey, key: keyof ManualScorePoints): ScoreBreakdownRow => ({
-    label: t(label), cells: [null, { value: formatScoreValue(score.points.white[key]), reader: whiteReader }],
+    label: t(label), cells: [null, { value: formatScoreValue(score.points.white[key] ?? 0), reader: whiteReader }],
   });
   const breakdownRows: ScoreBreakdownRow[] = [
     pointsRow('scoring.row.territory', 'territory'),
@@ -190,6 +190,7 @@ const ManualScorePanelView: React.FC<ManualScorePanelProps> = ({
       ? [pointsRow('scoring.row.livingStones', 'livingStones')]
       : [pointsRow('scoring.row.prisoners', 'prisoners'), pointsRow('scoring.row.deadStones', 'deadStones')]),
     ...(groupTaxPerRegion(score.rules) > 0 ? [pointsRow('scoring.row.groupTax', 'groupTax')] : []),
+    ...(score.rules === 'aga-button' ? [pointsRow('scoring.row.button', 'button')] : []),
     whitePointsRow('scoring.row.komi', 'komi'),
     ...(score.points.white.handicapBonus > 0 ? [whitePointsRow('scoring.row.handicapBonus', 'handicapBonus')] : []),
     // Neutral points belong to neither player, so the row label already reads

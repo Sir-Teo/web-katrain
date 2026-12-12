@@ -304,8 +304,9 @@ describe('the notes panel', () => {
     expect(infoFor('Japanese')).toBe('コミ：6.5\nルール：日本ルール\n');
     expect(infoFor('chinese')).not.toContain('chinese');
     expect(infoFor('Chinese')).toBe(infoFor('chinese'));
+    expect(infoFor('Ing')).toContain('応氏ルール');
     // A value the app does not write is the file's own.
-    expect(infoFor('Ing')).toBe('コミ：6.5\nルール：Ing\n');
+    expect(infoFor('House rules')).toBe('コミ：6.5\nルール：House rules\n');
   });
 });
 

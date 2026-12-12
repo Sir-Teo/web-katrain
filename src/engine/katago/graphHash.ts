@@ -76,7 +76,8 @@ export function computeStateHash(
   koPoint: number,
   playerToMove: StoneColor,
   consecutiveEndingPasses: number,
-  out: Int32Array
+  out: Int32Array,
+  territoryBalance = 0
 ): void {
   ensureZobrist();
   let h0 = 0;
@@ -99,8 +100,8 @@ export function computeStateHash(
   const passes = consecutiveEndingPasses | 0;
   h0 = (h0 + Math.imul(passes, 0x9e3779b1)) | 0;
   h1 = (h1 + Math.imul(passes, 0x85ebca77)) | 0;
-  out[0] = h0;
-  out[1] = h1;
+  out[0] = h0 ^ Math.imul(territoryBalance, 0x27d4eb2d);
+  out[1] = h1 ^ Math.imul(territoryBalance, 0x165667b1);
 }
 
 /**

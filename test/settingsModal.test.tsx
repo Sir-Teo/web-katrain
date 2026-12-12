@@ -388,7 +388,7 @@ describe('SettingsModal', () => {
     // The fast review field is named by its visible label, not a second name.
     expect(document.querySelector('[aria-label="Fast review visits"]')).toBeNull();
     expect(screen.getByLabelText('Fast review depth')).toBe(byId('settings-katago-fast-review-depth'));
-    expect(screen.getByText('Upload weights (.bin.gz)')).toBeTruthy();
+    expect(screen.getByText('Upload weights (.bin, .txt, .gz)')).toBeTruthy();
   });
 
   it('folds the model downloads and engine tuning, naming the region only while it is there', () => {

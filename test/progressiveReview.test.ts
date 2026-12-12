@@ -37,7 +37,7 @@ describe('the two passes of "Review game"', () => {
   it('searches the pass side by side on WASM, one by one where the engine is fast', () => {
     expect(reviewPassGroupSize(browserWasm)).toBe(8);
     expect(reviewPassGroupSize({ engineSource: 'browser', backend: 'webgpu' })).toBe(1);
-    expect(reviewPassGroupSize({ engineSource: 'local', backend: null })).toBe(1);
+    expect(reviewPassGroupSize({ engineSource: 'local', backend: null })).toBe(8);
   });
 
   it('gives each search of a group its own stretch of the line, walked in order', () => {
@@ -219,7 +219,19 @@ describe('"Review game" in the store', () => {
     expect(useGameStore.getState().engineError).toBeNull();
   });
 
+  it('retries key moves that timed out below the required depth', async () => {
+    const { useGameStore } = await import('../src/store/gameStore');
+    useGameStore.getState().startGameReview();
+    await waitFor(() => !useGameStore.getState().isGameAnalysisRunning, 'first review');
+    const count = analyzeMock.mock.calls.length;
+    expect(count).toBeGreaterThan(0);
+    useGameStore.getState().startGameReview();
+    await waitFor(() => !useGameStore.getState().isGameAnalysisRunning, 'second review');
+    expect(analyzeMock.mock.calls.length).toBeGreaterThan(count);
+  });
+
   it('opens the guided review once the key moves are in, and does not search twice', async () => {
+    analyzeMock.mockImplementation(async (args: SearchArgs) => ({ ...analysisFor(args), rootVisits: 100 }));
     const { useGameStore } = await import('../src/store/gameStore');
     useGameStore.getState().startGuidedReview();
     expect(useGameStore.getState().guidedReview?.phase).toBe('analyzing');

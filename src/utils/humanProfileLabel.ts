@@ -34,7 +34,10 @@ function readRank(rank: string, locale: AppLocaleId): string {
 export function humanProfileOptions(shipped: readonly string[], current: string): string[] {
   if (shipped.includes(current)) return [...shipped];
   const rank = /^rank_(\d{1,2})([kd])$/.exec(current);
-  if (!rank) return [...shipped];
+  if (!rank) {
+    const custom = /^(?:proyear_\d{4}|(?:rank|preaz)_\d{1,2}[kd]_\d{1,2}[kd])$/.test(current);
+    return custom ? [...shipped, current] : [...shipped];
+  }
   // Kyu ranks count down toward 1k and dan ranks up from 1d.
   const strength = (k: string, kd: string) => (kd === 'k' ? -Number(k) : Number(k) - 1);
   const target = strength(rank[1]!, rank[2]!);

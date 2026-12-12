@@ -25,6 +25,7 @@ export interface ManualScoreEstimate extends TerritoryScore {
 }
 
 export interface ManualScorePoints {
+  button?: number;
   territory: number;
   livingStones: number;
   prisoners: number;
@@ -444,6 +445,7 @@ export function computeManualScoreEstimate(args: {
   rules?: GameRules;
   /** Handicap stones Black took, for the rulesets that compensate White. */
   handicapStones?: number;
+  buttonOwner?: Player;
 }): ManualScoreEstimate {
   const territoryScore = calculateTerritoryScore(args.board, args.deadStones);
   const deadCounts = countDeadStones(args.board, args.deadStones);
@@ -459,19 +461,21 @@ export function computeManualScoreEstimate(args: {
     white.livingStones = whiteStones;
     white.handicapBonus = handicapBonusForWhite(rules, args.handicapStones ?? 0);
 
-    // Ancient Chinese "stone scoring" taxes every living group a couple of
-    // points, which is what makes it play differently from modern Chinese.
-    const tax = groupTaxPerRegion(rules);
-    if (tax > 0) {
-      const groups = countLivingGroups(args.board, args.deadStones);
-      black.groupTax -= tax * groups.blackGroups;
-      white.groupTax -= tax * groups.whiteGroups;
+    if (rules === 'aga-button') {
+      black.button = args.buttonOwner === 'black' ? 0.5 : 0;
+      white.button = args.buttonOwner === 'white' ? 0.5 : 0;
     }
   } else {
     black.prisoners = args.capturedWhite;
     white.prisoners = args.capturedBlack;
     black.deadStones = deadCounts.whiteDeadStones;
     white.deadStones = deadCounts.blackDeadStones;
+  }
+  const tax = groupTaxPerRegion(rules);
+  if (tax > 0) {
+    const groups = countLivingGroups(args.board, args.deadStones);
+    black.groupTax -= tax * groups.blackGroups;
+    white.groupTax -= tax * groups.whiteGroups;
   }
   const blackScore = Object.values(black).reduce((sum, points) => sum + points, 0);
   const whiteScore = Object.values(white).reduce((sum, points) => sum + points, 0);

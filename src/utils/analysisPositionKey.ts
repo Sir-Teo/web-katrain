@@ -1,3 +1,4 @@
+import { territoryBalance } from './territoryBalance';
 import type { BoardState, GameRules, GameState, Move, Player } from '../types';
 import { moveHistoryToArray, type MoveHistory } from './moveHistory';
 
@@ -13,6 +14,7 @@ export function makeAnalysisPositionKey(args: {
   board: BoardState;
   currentPlayer: Player;
   moveHistory: MoveHistory;
+  territoryBalance?: number;
   repetitionHistory?: readonly string[];
   komi: number;
   rules: GameRules;
@@ -23,6 +25,7 @@ export function makeAnalysisPositionKey(args: {
     `size=${args.board.length}`,
     `player=${args.currentPlayer}`,
     `komi=${args.komi}`,
+    `balance=${args.territoryBalance ?? 0}`,
     `rules=${args.rules}`,
     `board=${boardRows}`,
     `history=${history}`,
@@ -33,6 +36,7 @@ export function makeAnalysisPositionKey(args: {
 export function makeGameStateAnalysisPositionKey(gameState: GameState, rules: GameRules, repetitionHistory?: readonly string[]): string {
   return makeAnalysisPositionKey({
     board: gameState.board,
+    territoryBalance: territoryBalance(gameState, rules),
     currentPlayer: gameState.currentPlayer,
     moveHistory: gameState.moveHistory,
     repetitionHistory,

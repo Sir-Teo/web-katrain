@@ -14,6 +14,7 @@ export interface ScoredPosition {
   previousPreviousBoard?: BoardState;
   currentPlayer: Player;
   moveHistory: Move[];
+  territoryBalance?: number;
   repetitionHistory?: readonly string[];
   komi: number;
   /** The move played from this position. */
@@ -60,6 +61,7 @@ export async function humanMoveLogLikelihoods(
       previousPreviousBoard: pos.previousPreviousBoard,
       currentPlayer: pos.currentPlayer,
       moveHistory: pos.moveHistory,
+      territoryBalance: pos.territoryBalance,
       repetitionHistory: pos.repetitionHistory,
       komi: pos.komi,
       rules: args.rules,

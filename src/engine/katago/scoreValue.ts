@@ -1,4 +1,4 @@
-import { BOARD_AREA, BOARD_SIZE } from './fastBoard';
+import { BOARD_AREA } from './fastBoard';
 
 const TWO_OVER_PI = 2 / Math.PI;
 const EXTRA_SCORE_DISTR_RADIUS = 60;
@@ -16,7 +16,8 @@ function whiteScoreValueOfScoreSmoothNoDrawAdjust(finalWhiteMinusBlackScore: num
 }
 
 function initScoreValueTables(): void {
-  const boardSize = BOARD_SIZE;
+  // KataGo tabulates once at MAX_BOARD_LEN. The actual board scales the lookup.
+  const boardSize = 19;
   if (expectedSVTable && svTableBoardSize === boardSize) return;
 
   svTableBoardSize = boardSize;

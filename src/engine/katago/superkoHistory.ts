@@ -64,7 +64,17 @@ export class SuperkoHistory {
     return this.ko === 'situational' ? key : key.slice(2);
   }
 
+  private ignoreBase = false;
+
+  takeButton(): void {
+    this.ignoreBase = true;
+    this.path.clear();
+    this.occupied.fill(0);
+    this.hash0 = this.hash1 = 0;
+  }
+
   reset(): void {
+    this.ignoreBase = false;
     this.path.clear();
     this.occupied.set(this.baseOccupied);
     [this.hash0, this.hash1] = this.baseHash;
@@ -93,7 +103,7 @@ export class SuperkoHistory {
 
   push(stones: Uint8Array, playerToMove: StoneColor): void {
     const key = this.normalize(stonesRepetitionKey(stones, playerToMove));
-    if (!this.base.has(key) && !this.path.has(key)) {
+    if ((this.ignoreBase || !this.base.has(key)) && !this.path.has(key)) {
       this.path.add(key);
       const [h0, h1] = hashKey(key);
       this.hash0 ^= h0;
@@ -134,7 +144,7 @@ export class SuperkoHistory {
       const undo = playMove(pos, p, player, captures, suicideLegal);
       try {
         const key = this.normalize(stonesRepetitionKey(pos.stones, opponent));
-        if (this.base.has(key) || this.path.has(key)) banned[p] = 1;
+        if ((!this.ignoreBase && this.base.has(key)) || this.path.has(key)) banned[p] = 1;
       } finally {
         undoMove(pos, p, player, undo, captures);
       }

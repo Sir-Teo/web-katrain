@@ -669,7 +669,7 @@ export interface ParsedSgf {
 export const SGF_TRUNCATED_WARNING: string = en['store.sgf.truncated'];
 
 
-export const parseSgf = (sgfContent: string): ParsedSgf => {
+export const parseSgf = (sgfContent: string, options?: { rectangular?: boolean }): ParsedSgf => {
     assertSgfImportSize(sgfContent);
     const moves: { x: number, y: number, player: Player }[] = [];
     let boardSize: BoardSize = DEFAULT_BOARD_SIZE;
@@ -851,13 +851,15 @@ export const parseSgf = (sgfContent: string): ParsedSgf => {
 
     const rootSize = root.props['SZ']?.[0];
     if (rootSize) {
-        const sz = Number.parseInt(rootSize, 10);
+        const dimensions = rootSize.split(':').map(Number);
+        const sz = Math.max(...dimensions);
         // Read as 19x19, such a game failed on its first move past line 19
         // with "B move ... is outside the 19x19 board", which blamed the file.
         if (sz > MAX_BOARD_SIZE) {
             throw new Error(`Boards larger than ${MAX_BOARD_SIZE}×${MAX_BOARD_SIZE} are not supported; this game is ${sz}×${sz}.`);
         }
-        boardSize = normalizeBoardSize(sz, boardSize);
+        const nonSquare = dimensions.length === 2 && dimensions[0] !== dimensions[1];
+        boardSize = nonSquare && !options?.rectangular ? 19 : normalizeBoardSize(sz, boardSize);
         initialBoard = createEmptyBoard(boardSize);
     }
 

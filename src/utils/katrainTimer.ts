@@ -200,10 +200,10 @@ type ClockNode = {
  * so the clock went on counting for whoever was to move and ran a finished
  * game out of time.
  */
-export function isGameClockStopped(node: ClockNode, root: ClockNode): boolean {
+export function isGameClockStopped(node: ClockNode, root: ClockNode, endedByPasses?: boolean): boolean {
   if (node.endState) return true;
   const isPass = (n: ClockNode | null | undefined) => !!n?.move && n.move.x < 0 && n.move.y < 0;
-  if (isPass(node) && isPass(node.parent)) return true;
+  if (endedByPasses ?? (isPass(node) && isPass(node.parent))) return true;
   const recorded = root.properties?.RE?.[0]?.trim();
   return !!recorded && recorded !== '?';
 }

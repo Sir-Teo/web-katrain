@@ -1,9 +1,10 @@
+import { territoryBalance } from './territoryBalance';
 import type { BoardState, GameNode, GameSettings } from '../types';
 import type { getKataGoEngineClient } from '../engine/katago/client';
 import { getBoardSizeFromBoard, nodeAnalysisPositionKey, parentAnalysisPositionKey } from '../store/gameTree';
 import { komiWithHandicapBonus } from './handicap';
 import { resolveModelUrlForFetch } from './modelUrl';
-import { engineHistoryBoards } from './positionHistory';
+import { engineSetupForNode, engineHistoryBoards } from './positionHistory';
 import { repetitionHistoryForNode } from './treeSuperko';
 
 export type GameNodeAnalyzeArgs = Omit<Parameters<ReturnType<typeof getKataGoEngineClient>['analyze']>[0], 'signal'>;
@@ -40,12 +41,15 @@ export function gameNodeAnalyzeArgs(
     previousPreviousBoard,
     currentPlayer: node.gameState.currentPlayer,
     moveHistory: node.gameState.moveHistory,
+    setup: engineSetupForNode(node),
+    territoryBalance: territoryBalance(node.gameState, rules),
     repetitionHistory: repetitionHistoryForNode(node, rules),
     komi: komiWithHandicapBonus(rootBoard, rules, node.gameState.komi),
     rules,
     topK: Math.max(1, Math.min(settings.katagoTopK, 10)),
     analysisPvLen: Math.max(0, Math.min(settings.katagoAnalysisPvLen, 15)),
     includeMovesOwnership: false,
+    tuning: settings.katagoTuning,
     wideRootNoise: settings.katagoWideRootNoise,
     rootPolicyTemperature: settings.katagoRootPolicyTemperature,
     fillDameBeforePass: settings.katagoFillDameBeforePass,

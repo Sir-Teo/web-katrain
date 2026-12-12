@@ -4,13 +4,15 @@ A KataGo-style engine written in TypeScript on TensorFlow.js, running in a Web
 Worker. It is not a wrapper around the KataGo binary; optionally, the app can
 use a native KataGo instead ([Local KataGo](#local-katago)).
 
+See [KataGo comparison and verification](katago-parity.md) for reproducible checks and remaining differences.
+
 ## Key files
 
 | File | Role |
 | --- | --- |
 | `client.ts` | Main-thread worker client and request bookkeeping. |
 | `worker.ts` | Model loading, backend selection, request queue, responses. |
-| `binModelParser.ts`, `loadModelV8.ts` | Parse KataGo `.bin` models, versions 8–17. |
+| `binModelParser.ts`, `loadModelV8.ts` | Parse binary and text KataGo models, versions 8–17. |
 | `modelV8.ts`, `transformer.ts` | The TensorFlow.js graph; attention, feed-forward and RMS-norm blocks of version 17. |
 | `featuresV7Fast.ts`, `positionInputsV7.ts` | Board to v7 input planes: history, ko, liberties, ladders, area features. |
 | `fastBoard.ts` | Compact board: legality, ko, captures, ladders, board size. |
@@ -32,8 +34,7 @@ Files are under `src/engine/katago/` unless a path is given.
 
 The default is the bundled test network `models/katago-small.bin.gz`. Settings
 offers Balanced and Strong tiers served from the site (see
-[Deployment](deployment.md#model-tiers)), a URL, or an upload (`.bin`, `.gz`,
-`.bin.gz`, up to 128 MB).
+[Deployment](deployment.md#model-tiers)), a URL, or an upload (`.bin` or `.txt`, optionally compressed with gzip, up to 128 MiB).
 
 The worker fetches the model, gunzips it when needed (with the browser's
 `DecompressionStream`, or pako loaded on demand where that is missing or
@@ -137,7 +138,7 @@ Any open page can try 127.0.0.1, so the bridge:
 - listens on 127.0.0.1 only;
 - requires a `Host` of its own address, which defeats DNS rebinding;
 - accepts only allowlisted `Origin`s: the dev server (`localhost:5173`,
-  `127.0.0.1:5173`) and `https://teozeng.dev` by default, more with
+  `127.0.0.1:5173`), `https://sir-teo.github.io` and `https://teozeng.dev` by default, more with
   `--allow-origin`;
 - requires the random token in the URL, compared in constant time. Treat the
   URL as a password.
@@ -157,7 +158,8 @@ name, never its path.
   same payload.
 - **Position.** Moves go as GTP vertices, setup stones as `initialStones`. When
   replaying the game does not reproduce the board, the client sends shorter
-  histories, down to the bare position; longer superko cycles are then lost.
+  histories, down to the bare position. A warning accompanies the analysis
+  because earlier ko restrictions may be lost.
 - **Komi.** Already includes handicap compensation, so `whiteHandicapBonus` is
   `"0"`; rounded to the nearest half point.
 - **Search settings.** Visits, time, PV length, noise, pass handling, avoid and
@@ -206,8 +208,9 @@ It follows KataGo's own search, with the C++ each piece mirrors:
 - uncertainty weighting (`computeWeightFromNNOutput`), for networks from model
   version 10.
 
-After two passes under area scoring the position is counted exactly rather
-than asked of the network. `avoidMoves` and a region of interest restrict the
+Two ending passes trigger counting under area scoring. Under AGA button
+rules the first pass takes the button. Territory search continues into cleanup
+phases, with limitations described in the comparison. `avoidMoves` and a region of interest restrict the
 root without changing the policy shown; "Analyze without the top move" uses the
 first.
 
@@ -357,16 +360,17 @@ each step searches the next position of every stretch
 tree one move down, as one search walking the whole line does. The searches
 share their positions' time (eight times 300 ms). Each root averages as many
 symmetries as fit the 100 ms root budget per root in the group's batch, never
-fewer than it would alone (`groupRootViews`). WebGPU batches a search's own
-leaves well and Local KataGo searches in parallel itself, so they take one
-position at a time.
+fewer than it would alone (`groupRootViews`). WebGPU batches leaves within a single search. Local KataGo receives
+compatible turns together through `analyzeTurns`. The client restores the
+original turn order and handles different branches separately.
 
 What game analysis finds is also kept across sessions, in its own IndexedDB
 database, `web-katrain-analysis` (`src/utils/analysisPersistence.ts`). Each
 position gets one record: root values, candidate moves with their lines,
-visits, and root ownership at one byte a point. Records are keyed by the
-network and the analysis position key, so another network, rules or komi never
-read them. Reviewing the same game again, from the library, a file or a link,
+actual and requested visits, available diagnostics, and root ownership at
+one byte a point. The key includes the position, rules, komi, engine, model
+and search settings. Local KataGo entries expire with the bridge session.
+Custom browser models are scoped to a page session. Reviewing the same game again, from the library, a file or a link,
 starts from those records and searches only what they lack. The database keeps
 the newest 25,000 positions, about a hundred games, and "Clear analysis"
 empties it. It keeps no search trees and no raw network outputs; the worker's
