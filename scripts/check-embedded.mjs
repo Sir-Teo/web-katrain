@@ -1,0 +1,156 @@
+/** Run both compiled C++ protocols from the production worker under COOP/COEP. */
+import { spawn } from 'node:child_process';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { preview } from 'vite';
+import { chromePath, chromeTarget, connectDevtools, evaluate, freePort, navigate, waitForExpression, setViewport } from './lib/browser.mjs';
+
+const index = fs.readFileSync('dist/index.html', 'utf8');
+const workerUrl = /content="([^"]*\/assets\/katago-engine-native-[\w-]+\.js)"/.exec(index)?.[1];
+assert.ok(workerUrl, 'Build first with npm run build');
+const base = workerUrl.slice(0, workerUrl.lastIndexOf('/assets/') + 1);
+const server = await preview({ preview: { host: '127.0.0.1', port: await freePort(), strictPort: true } });
+const profile = fs.mkdtempSync(path.resolve('node_modules/.test-native-'));
+const port = await freePort();
+const chrome = spawn(chromePath, [
+  '--headless=new', '--no-first-run', '--no-default-browser-check', ...(process.env.CI ? ['--no-sandbox','--disable-dev-shm-usage'] : []),
+  '--user-data-dir='+profile, '--remote-debugging-port='+port, 'about:blank',
+], { stdio: 'ignore' });
+async function exercise({ workerUrl, base, command, mode }) {
+  if (!crossOriginIsolated) throw new Error('Page is not isolated');
+  const worker = new Worker(workerUrl, { type: 'module' });
+  try {
+    return await new Promise((resolve, reject) => {
+      const seen = [];
+      const send = (query) => worker.postMessage(JSON.stringify(query));
+      const position = {
+        boardXSize:9,boardYSize:9,initialStones:[],initialPlayer:'B',rules:'aga',komi:7.5,whiteHandicapBonus:'0',
+        moves:['E4','E6','G5','C6','C5','D6','G4'].map((move,i)=>[i%2?'W':'B',move]),
+        overrideSettings:{reportAnalysisWinratesAs:'BLACK',conservativePass:true,wideRootNoise:0},
+        includeOwnership:true, includePolicy:true, analysisPVLen:15,
+      };
+      const timer = setTimeout(() => reject(new Error('Timed out waiting for KataGo '+JSON.stringify(seen).slice(-250))), 60000);
+      worker.onerror = (e) => reject(new Error(e.message || 'worker failed'));
+      worker.onmessage = ({ data }) => {
+        if (data.error) return reject(new Error(data.error));
+        if (command === 'gtp') {
+          if (data.line.startsWith('?')) return reject(new Error(data.line));
+          if (data.line) seen.push(data.line);
+          if (data.line.startsWith('=7 ')) { clearTimeout(timer); resolve(seen); }
+          return;
+        }
+        if (!data.line) return;
+        const r = JSON.parse(data.line);
+        if (r.error || r.warning) return reject(new Error(r.error || r.warning));
+        if (r.id === 'long' && r.isDuringSearch && !seen.includes('interrupt')) {
+          seen.push('interrupt');
+          send({ action:'terminate', terminateId:'long', id:'stop' });
+          send({...position,id:'pos',maxVisits:128});
+        } else if (r.id === 'pos') {
+          clearTimeout(timer);
+          resolve({seen, root:r.rootInfo,move:r.moveInfos[0].move,own:r.ownership.length});
+        } else if (r.id === 'version') seen.push(r.git_hash);
+        else if (r.id === 'stop') seen.push('stopped');
+      };
+      worker.postMessage({command,options:{model:new URL(base+'models/katago-small.bin.gz',location.origin).href,
+        mode,threads:2,randomize:false,cleanup:false,overrides:''}});
+      if (command === 'gtp') {
+        ['name','boardsize 9','kata-set-rules japanese','komi 6.5','play B E5',
+         'kata-set-params {"maxVisits":16,"maxTime":2}', 'genmove W']
+          .forEach((s,i)=>worker.postMessage((i+1)+' '+s));
+      } else {
+        send({id:'version',action:'query_version'});
+        send({...position,id:'long',maxVisits:10000,reportDuringSearchEvery:0.15});
+      }
+    });
+  } finally { worker.terminate(); }
+}
+let cdp;
+try {
+  cdp = connectDevtools(await chromeTarget(port));
+  await cdp.ready;
+  await setViewport(cdp, {width:1280,height:800,mobile:false});
+  await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+    localStorage.setItem('web-katrain:settings:v3', JSON.stringify({
+      katagoVisits: 16, katagoFastVisits: 16, soundEnabled:false, loadSgfFastAnalysis:false,
+      aiStrategy:'default',katagoTuning:{aiGameTimeSeconds:120},embeddedMode:'reference'
+    }));
+    localStorage.setItem('web-katrain:library_open:v1','false');
+    window.engines = [];
+    window.replies = [];
+    window.Worker = class extends Worker {
+      constructor(...args) {
+        super(...args);
+        this.addEventListener('message', ({data})=>{
+          if (data?.line?.startsWith('{')) {
+            const r=JSON.parse(data.line);
+            if (r.rootInfo && !r.isDuringSearch) replies.push([r.id, r.turnNumber,r.rootInfo.visits]);
+          }
+        });
+      }
+      postMessage(data,...rest) {
+        if (data?.command) engines.push(data.command);
+        if (typeof data==='string' && !data.startsWith('{')) engines.push(data);
+        return super.postMessage(data,...rest);
+      }
+    };
+  ` });
+  await navigate(cdp, server.resolvedUrls.local[0]);
+  const wait = (expression) => waitForExpression(cdp, expression, {timeoutMs:30000,
+    diagnose: () => evaluate(cdp,'[engines,document.body.innerText.slice(0,600)]')});
+  const board = 'document.querySelector("[data-board-snapshot=true]")';
+  await wait('!!'+board);
+  for (const count of [1,2]) {
+    await evaluate(cdp, `document.querySelector('button[title="AI move"]').click()`);
+    await wait('Number('+board+'.dataset.boardMoveCount)==='+count);
+  }
+  const commands = await evaluate(cdp,'engines.slice()');
+  assert.equal(commands.filter(s=>s==='gtp').length,1);
+  assert.ok(commands.some(s=>s.endsWith('genmove B')));
+  assert.ok(commands.some(s=>s.endsWith('genmove W')));
+  assert.ok(commands.some(s=>s.includes('time_left')));
+  console.log('AI move button', commands);
+  await evaluate(cdp, 'document.querySelector("button.analyze-toggle").click()');
+  await wait('engines.includes("analysis")');
+  await wait('replies.some(r=>r[1]===2 && r[2]>=16)');
+  await evaluate(cdp, 'document.querySelector("button.analyze-toggle").click()');
+  for (const type of ['keyDown','keyUp']) {
+    await cdp.send('Input.dispatchKeyEvent',{type,key:'F8',code:'F8',windowsVirtualKeyCode:119});
+  }
+  await wait('!!document.querySelector("#tab-ai")');
+  await evaluate(cdp,'document.querySelector("#tab-ai").click()');
+  await wait(`!!document.querySelector('[data-engine-source-option="embedded"][aria-checked="true"]')`);
+  await evaluate(cdp,`(()=>{
+    const panel = document.querySelector('textarea[aria-label="KataGo JSON"]').closest('details');
+    panel.open=true;
+    window.consolePanel = panel;
+    panel.querySelector('button').click();
+  })()`);
+  await wait(`JSON.parse(consolePanel.querySelector('textarea').value).moves.length===2`);
+  await evaluate(cdp,'consolePanel.querySelectorAll("button")[1].click()');
+  await wait('replies.some(r=>r[0]==="board" && r[1]===2 && r[2]>=16)');
+  console.log('Position loaded from editor and analyzed through both UI paths',await evaluate(cdp,'replies'));
+  await evaluate(cdp,'consolePanel.open=false');
+  const run = (command,mode) => evaluate(cdp, '('+exercise.toString()+')('+JSON.stringify({ command, mode, base, workerUrl })+')');
+  for(const mode of ['reference','parallel']) {
+    const result = await run('analysis',mode);
+    console.log(mode, result);
+    assert.deepEqual(result.seen,['0dc9b4d84cb0f48deac406c6cd97acc532fb0185','interrupt','stopped']);
+    assert.equal(result.own,81);
+    assert.ok(result.root.visits>=128);
+    if (mode==='reference') {
+      assert.equal(result.move,'C3');
+      assert.ok(Math.abs(result.root.scoreLead+2.592504)<0.0001);
+    }
+  }
+  const replies = await run('gtp','reference');
+  console.log('GTP',replies);
+  assert.match(replies[0],/^=1 KataGo/);
+  assert.match(replies[6],/^=7 [A-HJ][1-9]/);
+} finally {
+  cdp?.close();
+  chrome.kill();
+  server.httpServer.close();
+  fs.rmSync(profile, { recursive:true,force:true,maxRetries:10,retryDelay:250 });
+}

@@ -1,5 +1,6 @@
 import { analysisDetails } from './analysisDetails';
 import type { AnalysisResult, CandidateMove, GameSettings } from '../types';
+import { EMBEDDED_REVISION } from '../engine/katago/embeddedConfig';
 import { nativeSession, pageSession } from '../engine/katago/engineSource';
 import { getIndexedDB } from './storage';
 import { KATAGO_SMALL_MODEL_PATH } from '../engine/katago/modelDefaults';
@@ -78,7 +79,9 @@ export function persistedEvaluationModelId(settings: Pick<GameSettings, 'engineS
     ? nativeSession(settings.localEngineUrl ?? '')
     : [resolveModelUrlForFetch(url), url === publicUrl(KATAGO_SMALL_MODEL_PATH) || url === KATAGO_SMALL_MODEL_PATH ? 'g170-b6c96-s175395328-d26788732' : pageSession];
   return JSON.stringify(['analysis-v3', settings.engineSource, model,
-    settings.katagoBackend, settings.katagoBatchSize, settings.humanSlEnabled ? settings.humanSlModelUrl : undefined,
+    settings.engineSource === 'embedded'
+      ? [EMBEDDED_REVISION, settings.embeddedMode, settings.embeddedCleanup, settings.embeddedThreads, settings.embeddedOverrides]
+      : settings.katagoBackend, settings.katagoBatchSize, settings.humanSlEnabled ? settings.humanSlModelUrl : undefined,
     settings.katagoTuning, settings.katagoConservativePass, settings.katagoFillDameBeforePass, settings.katagoRootPolicyTemperature,
     settings.katagoWideRootNoise, settings.katagoNnRandomize, settings.katagoMaxChildren,
     settings.humanSlEnabled, settings.humanSlProfile, settings.katagoTopK, settings.katagoAnalysisPvLen]);

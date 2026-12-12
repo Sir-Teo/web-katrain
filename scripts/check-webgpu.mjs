@@ -26,7 +26,7 @@ import { chromePath, chromeTarget, connectDevtools, evaluate, freePort, navigate
 
 const TIMEOUT_MS = 300_000;
 const CONTENT_TYPES = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript', '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.wasm': 'application/wasm', '.gz': 'application/gzip',
 };
 const PROBE_PAGE = '__webgpu-check.html';

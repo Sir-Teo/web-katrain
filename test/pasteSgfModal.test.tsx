@@ -8,7 +8,13 @@ import { getDirectGameImportText, getPasteSgfInputInfo } from '../src/utils/past
 import { computed, installAppStylesheets } from './helpers/installedStylesheets';
 import { pasteText, preloadLayout, renderLayout, settle } from './helpers/renderLayout';
 
-beforeAll(preloadLayout, 60_000);
+beforeAll(async () => {
+  await preloadLayout();
+  // happy-dom has no audio device. Keep startup audio errors out of the
+  // assertions about which SGF import path owns a notification.
+  const { useGameStore } = await import('../src/store/gameStore');
+  useGameStore.getState().updateSettings({ soundEnabled: false });
+}, 60_000);
 
 afterEach(() => {
   cleanup();

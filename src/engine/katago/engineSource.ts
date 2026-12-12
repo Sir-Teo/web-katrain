@@ -7,7 +7,9 @@
  * client.ts because many tests replace that module wholesale, and a store that
  * imported this from there would find it missing.
  */
-type KataGoEngineSourceKind = 'browser' | 'local';
+import type { GameSettings } from '../../types';
+import { embeddedConfig, type EmbeddedConfig } from './embeddedConfig';
+type KataGoEngineSourceKind = GameSettings['engineSource'];
 
 /** What getEngineInfo reports as the backend while the native engine is in use. */
 export const NATIVE_KATAGO_BACKEND = 'katago (native)';
@@ -15,12 +17,24 @@ export const NATIVE_KATAGO_BACKEND = 'katago (native)';
 export const isNativeKataGoBackend = (backend: string | null | undefined): boolean =>
   backend?.trim().toLowerCase() === NATIVE_KATAGO_BACKEND;
 
-type KataGoEngineSource = { kind: 'browser' } | { kind: 'local'; url: string };
+type KataGoEngineSource = { kind: 'embedded'; options: EmbeddedConfig } | { kind: 'browser' } | { kind: 'local'; url: string };
 
 let current: KataGoEngineSource = { kind: 'browser' };
 
-export function setKataGoEngineSource(kind: KataGoEngineSourceKind, url: string): void {
-  current = kind === 'local' ? { kind: 'local', url: url.trim() } : { kind: 'browser' };
+const embeddedListeners = new Set<() => void>();
+export function onEmbeddedEngineChange(dispose: () => void) {
+  embeddedListeners.add(dispose);
+}
+
+export function setKataGoEngineSource(kind: KataGoEngineSourceKind, url: string, settings?: GameSettings): void {
+  const previous = current;
+  if (kind === 'embedded') {
+    if (!settings) throw new Error('Missing embedded KataGo settings.');
+    current = { kind, options: embeddedConfig(settings) };
+  } else current = kind === 'local' ? { kind: 'local', url: url.trim() } : { kind: 'browser' };
+  if (previous.kind === 'embedded' && JSON.stringify(previous) !== JSON.stringify(current)) {
+    for (const dispose of embeddedListeners) dispose();
+  }
 }
 
 export function getKataGoEngineSource(): KataGoEngineSource {

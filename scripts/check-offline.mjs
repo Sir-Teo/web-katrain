@@ -27,7 +27,7 @@ import {
 const TIMEOUT_MS = 60_000;
 const OFFLINE = { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 };
 const CONTENT_TYPES = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.wasm': 'application/wasm', '.gz': 'application/gzip',
@@ -38,7 +38,7 @@ const CONTENT_TYPES = {
 const FIXTURE_SCRIPT = `
   if (!localStorage.getItem('web-katrain:settings:v3')) {
     localStorage.setItem('web-katrain:settings:v3', JSON.stringify({
-      katagoBackend: 'wasm', katagoVisits: 16, katagoMaxTimeMs: 1000,
+      engineSource: 'browser', katagoBackend: 'wasm', katagoVisits: 16, katagoMaxTimeMs: 1000,
       soundEnabled: false, timerMainTimeMinutes: 0, timerByoPeriods: 0,
       autoSaveRecovery: true, trainerSaveAnalysis: true, loadSgfFastAnalysis: false,
     }));
@@ -52,6 +52,12 @@ const FIXTURE_SCRIPT = `
       worker.addEventListener('error', () => offlineCheckTrace.errors.push(String(args[0])));
       const post = worker.postMessage.bind(worker);
       worker.postMessage = (message, ...rest) => {
+        if (typeof message === 'string' && message.startsWith('{')) {
+          const q = JSON.parse(message);
+          if (q.moves) offlineCheckTrace.requests.push({
+            id:q.id, stones:q.moves.length, player:q.moves.at(-1)?.[0]==='B'?'white':'black'
+          });
+        }
         if (message?.type === 'katago:analyze') offlineCheckTrace.requests.push({
           id: message.id, position: message.positionId,
           stones: message.board.flat().filter(Boolean).length, player: message.currentPlayer,
@@ -60,6 +66,11 @@ const FIXTURE_SCRIPT = `
       };
       worker.addEventListener('message', event => {
         const data = event.data;
+        if (data?.line?.startsWith('{')) {
+          const r=JSON.parse(data.line);
+          if (r.rootInfo) offlineCheckTrace.results.push({ id:r.id,ok:true,backend:'embedded',visits:r.rootInfo.visits });
+        }
+        if (data?.error) offlineCheckTrace.errors.push(data.error);
         if (data?.type === 'katago:analyze_result') offlineCheckTrace.results.push({
           id: data.id, ok: data.ok, canceled: data.canceled, backend: data.backend,
           visits: data.analysis?.rootVisits, error: data.error,
@@ -120,7 +131,7 @@ async function click(cdp, expression) {
   }
 }
 
-async function analyzePosition(cdp, stones) {
+async function analyzePosition(cdp, stones, backend = 'wasm') {
   if (await evaluate(cdp, 'document.querySelector("button.analyze-toggle")?.getAttribute("aria-pressed")!=="true"')) {
     await click(cdp, 'document.querySelector("button.analyze-toggle")');
   }
@@ -133,7 +144,7 @@ async function analyzePosition(cdp, stones) {
     return t.errors.length||t.results.some(r=>!r.ok&&!r.canceled)?{error:t}:false;
   })()`, `Fresh analysis of ${stones} stones`);
   assert.ok(!proof.error, JSON.stringify(proof));
-  assert.equal(proof.result.backend, 'wasm');
+  assert.equal(proof.result.backend, backend);
   return proof;
 }
 
@@ -233,7 +244,7 @@ async function stopChrome(chrome) {
   });
 }
 
-async function main({ coldStart }) {
+async function main({ coldStart, embedded = false }) {
   const root = path.resolve(import.meta.dirname, '../dist'), index = path.join(root, 'index.html');
   assert.ok(fs.existsSync(index), 'No production build. Run npm run build before test:offline.');
   const base = deploymentBase(fs.readFileSync(index, 'utf8'));
@@ -308,6 +319,8 @@ async function main({ coldStart }) {
       console.log(`Online control: ${online.result.visits} WASM visits`);
       await click(cdp, 'document.querySelector("button.analyze-toggle")');
     }
+    if (embedded) await evaluate(cdp, `localStorage.setItem('web-katrain:settings:v3',
+      JSON.stringify({...JSON.parse(localStorage.getItem('web-katrain:settings:v3')),engineSource:'embedded'}))`);
     network = await configureOffline(cdp, debugPort, `http://127.0.0.1:${controlServer.address().port}/network-control`);
     assert.equal(controlRequests, 1);
     // The warm run analysed an empty board online. Analysis is not unsaved
@@ -328,7 +341,7 @@ async function main({ coldStart }) {
       await command(cdp, 'Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
     }
     await wait(cdp, `document.querySelector('[data-board-snapshot]').dataset.boardStones!==${JSON.stringify(before)}`);
-    const offline = await analyzePosition(cdp, 1);
+    const offline = await analyzePosition(cdp, 1, embedded ? 'embedded' : 'wasm');
     assert.equal(offline.request.player, 'white');
     // Long after the launch's recovery check: still nothing offered.
     assert.equal(await evaluate(cdp, '!!document.querySelector("#auto-save-recovery-title")'), false, 'An analysed, unchanged board was offered for recovery');
@@ -336,7 +349,7 @@ async function main({ coldStart }) {
     assert.equal(controlRequests, 1, 'An offline fetch reached the control server');
     const failed = await evaluate(cdp, `performance.getEntriesByType('resource').filter(e=>e.responseStatus===0).map(e=>new URL(e.name).pathname)`);
     assert.deepEqual(failed, [], `Requests failed offline: ${JSON.stringify(failed)}`);
-    console.log(`Offline check passed: ${coldStart ? 'first-ever analysis' : 'reload after online analysis'}, cached board and a fresh ${offline.result.visits}-visit threaded WASM result for White on an isolated page`);
+    console.log(`Offline check passed: ${coldStart ? 'first-ever analysis' : 'reload after online analysis'}, cached board and a fresh ${offline.result.visits}-visit threaded ${offline.result.backend} result for White on an isolated page`);
   } catch (error) {
     if (cdp) console.error('Offline UI:', await evaluate(cdp, `(()=>({
       dialogs:[...document.querySelectorAll('[role=dialog]')].map(e=>e.getAttribute('aria-labelledby')),
@@ -363,3 +376,4 @@ async function main({ coldStart }) {
 
 await main({ coldStart: true });
 await main({ coldStart: false });
+await main({ coldStart: true, embedded: true });

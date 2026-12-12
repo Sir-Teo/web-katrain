@@ -64,6 +64,9 @@ jobs:
       - name: Verify
         run: npm run verify
 
+      - name: Built-in C++ engine and AI moves in Chrome
+        run: npm run test:embedded
+
       # A fresh cache reproduces first-use worker dependency reloads; never
       # depend on a developer's already-optimized Vite cache for this check.
       - name: Viewport and interaction checks

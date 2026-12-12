@@ -275,7 +275,12 @@ export interface GameSettings {
   katagoFillDameBeforePass: boolean; // KataGo fillDameBeforePass, territory scoring only
   // Which engine answers: KataGo in the browser, or a native KataGo on this
   // computer reached through scripts/katago-bridge.mjs at localEngineUrl.
-  engineSource: 'browser' | 'local';
+  engineSource: 'browser' | 'embedded' | 'local';
+  embeddedMode: 'reference' | 'parallel';
+  embeddedThreads: number;
+  embeddedCleanup: boolean;
+  embeddedOverrides: string;
+  embeddedPlay: boolean;
   localEngineUrl: string; // ws://127.0.0.1:<port>/?token=<token>, as the bridge prints it
   // KataGo human SL net: predicts how a human of a given rank would play.
   humanSlEnabled: boolean;

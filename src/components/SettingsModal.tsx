@@ -396,7 +396,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
     ];
     const activeBackendLabel = formatEngineBackendLabel(engineBackend ?? settings.katagoBackend);
     const requestedBackendLabel = formatEngineBackendLabel(settings.katagoBackend);
-    const isBackendFallback = !!engineBackend && engineBackend !== settings.katagoBackend && !isNativeKataGoBackend(engineBackend);
+    const isBackendFallback = settings.engineSource === 'browser' && !!engineBackend && engineBackend !== settings.katagoBackend && !isNativeKataGoBackend(engineBackend);
     const focusBackendOption = (value: GameSettings['katagoBackend']) => {
         window.setTimeout(() => {
             document.querySelector<HTMLElement>(`[data-katago-backend-option="${value}"]`)?.focus();

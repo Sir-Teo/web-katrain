@@ -42,6 +42,8 @@ const PRECACHE_URLS = [
   // fall back to the CPU backend: slower, still working. No browser new enough
   // to run this app asks for the non-SIMD build.
   './tfjs/tfjs-backend-wasm-threaded-simd.wasm',
+  './native/katago.mjs',
+  './native/katago.wasm',
   // The default Hikaru board loads before this worker controls a first visit.
   // Runtime caching cannot recover those requests after the network goes away.
   './themes/hikaru/board.svg',
@@ -82,7 +84,7 @@ const PRECACHE_REQUIRED = ['./', './index.html'];
  * used -- everything in it is cache-first, so one use still keeps it offline.
  * The shell and the board images stay: they are what the page already showed.
  */
-const ENGINE_PRECACHE_URLS = new Set(['./models/katago-small.bin.gz', './tfjs/tfjs-backend-wasm-threaded-simd.wasm']);
+const ENGINE_PRECACHE_URLS = new Set(['./native/katago.mjs', './native/katago.wasm', './models/katago-small.bin.gz', './tfjs/tfjs-backend-wasm-threaded-simd.wasm']);
 
 const isDataConstrained = () => {
   try {

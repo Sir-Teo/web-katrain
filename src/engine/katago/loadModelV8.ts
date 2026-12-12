@@ -52,7 +52,19 @@ export function parseKataGoModelV8(data: Uint8Array, onBinaryBlock?: BinaryBlock
 
   const metaEncoderVersion = modelVersion >= 15 ? p.readInt() : 0;
   if (modelVersion >= 15) {
-    for (let i = 0; i < 7; i++) p.readInt(); // Unused model-level params in KataGo v15+.
+    const passAlive = p.readInt();
+    const excludeAtari = p.readInt();
+    if (![0, 1].includes(passAlive) || ![0, 1].includes(excludeAtari)) {
+      throw new Error('Invalid KataGo pass-alive or territory model flag.');
+    }
+    for (let i = 0; i < 5; i++) {
+      if (p.readInt() !== 0) throw new Error('Unsupported KataGo model option.');
+    }
+    // Half conversion observes the binary blocks and preserves the original
+    // header. Only the C++ backend implements these input preferences.
+    if (!onBinaryBlock && (passAlive || excludeAtari)) {
+      throw new Error('This model requires Built-in KataGo or Local KataGo for its scoring features.');
+    }
   }
   // Version 1 is the SGF metadata encoder that the human SL nets use.
   if (metaEncoderVersion !== 0 && metaEncoderVersion !== 1) {

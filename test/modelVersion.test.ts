@@ -42,6 +42,14 @@ describe('KataGo model version support', () => {
     expect(() => parseKataGoModelV8(data)).toThrowError(/Unexpected EOF/);
   });
 
+  it('fails closed on unsupported scoring flags in the TypeScript evaluator', () => {
+    const header = (flags: string) => encoder.encode('model 17 22 19 20 20 20 20 40 0.25 150 0 '+flags+' 0 0 0 0 0');
+    expect(() => parseKataGoModelV8(header('1 0'))).toThrow('Built-in KataGo');
+    expect(() => parseKataGoModelV8(header('0 1'))).toThrow('Built-in KataGo');
+    expect(() => parseKataGoModelV8(header('2 0'))).toThrow('Invalid KataGo');
+    expect(() => parseKataGoModelV8(header('0 2'))).toThrow('Invalid KataGo');
+  });
+
   it('rejects modelVersion 18', () => {
     const data = makeMinimalModelBytes(18);
     expect(() => parseKataGoModelV8(data)).toThrowError(/Unsupported modelVersion 18/);

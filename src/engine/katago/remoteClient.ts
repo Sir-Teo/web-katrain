@@ -1,3 +1,4 @@
+import { EMBEDDED_BACKEND } from './embeddedConfig';
 import type { GameRules } from '../../types';
 import type { KataGoAnalysisPayload } from './types';
 import { KataGoCanceledError } from './canceled';
@@ -158,6 +159,7 @@ const modelNameFromPath = (path: string): string => {
 
 export class KataGoRemoteClient {
   readonly url: string;
+  private readonly embedded: boolean;
   private readonly createSocket: BridgeSocketFactory;
   private socket: BridgeSocket | null = null;
   private connecting: Promise<void> | null = null;
@@ -171,6 +173,7 @@ export class KataGoRemoteClient {
   private warnings = new Set<string>();
   private backendNote: string | null = null;
   private disposed = false;
+  private cancelConnect?: () => void;
   private focusSupport?: Promise<boolean>;
 
   /** The master build and stable release can have the same version string.
@@ -180,13 +183,14 @@ export class KataGoRemoteClient {
     if (!await this.focusSupport) throw new Error('This KataGo build lacks focus support. Use a compatible build or disable experimental search controls.');
   }
 
-  constructor(url: string, options: { createSocket?: BridgeSocketFactory } = {}) {
+  constructor(url: string, options: { createSocket?: BridgeSocketFactory; embedded?: boolean } = {}) {
+    this.embedded = options.embedded === true && !!options.createSocket;
     this.url = url.trim();
     this.createSocket = options.createSocket ?? defaultSocketFactory;
   }
 
   getEngineInfo(): { backend: string | null; modelName: string | null; backendNote: string | null } {
-    return { backend: NATIVE_KATAGO_BACKEND, modelName: this.modelName, backendNote: this.backendNote };
+    return { backend: this.embedded ? EMBEDDED_BACKEND : NATIVE_KATAGO_BACKEND, modelName: this.modelName, backendNote: this.backendNote };
   }
 
   /** Connect now rather than on the first request. The model is KataGo's own, so its arguments are ignored. */
@@ -196,6 +200,7 @@ export class KataGoRemoteClient {
 
   dispose(): void {
     this.disposed = true;
+    this.cancelConnect?.();
     if (shared === this) setNativeSession(this.url);
     this.failAll(new KataGoCanceledError('The local KataGo connection was closed'));
     const socket = this.socket;
@@ -241,7 +246,7 @@ export class KataGoRemoteClient {
     if (this.disposed) return Promise.reject(new KataGoCanceledError('The local KataGo connection was closed'));
     if (this.socket && this.hello && this.socket.readyState === OPEN) return Promise.resolve();
     if (this.connecting) return this.connecting;
-    const problem = validateBridgeUrl(this.url);
+    const problem = !this.embedded && validateBridgeUrl(this.url);
     if (problem) return Promise.reject(new Error(problem));
 
     this.connecting = new Promise<void>((resolve, reject) => {
@@ -252,6 +257,7 @@ export class KataGoRemoteClient {
       const settle = (error?: Error) => {
         if (settled) return;
         settled = true;
+        this.cancelConnect = undefined;
         clearTimeout(timer);
         if (error) reject(error);
         else resolve();
@@ -266,10 +272,11 @@ export class KataGoRemoteClient {
       this.hello = null;
       this.lastBridgeError = null;
       const timer = setTimeout(() => {
-        settle(new Error(`The KataGo bridge at ${describeBridgeUrl(this.url)} did not answer. Check that it is running and that the URL matches what it printed.`));
+        settle(new Error(this.embedded ? 'The embedded KataGo engine timed out while loading the model.' : `The KataGo bridge at ${describeBridgeUrl(this.url)} did not answer. Check that it is running and that the URL matches what it printed.`));
         this.dropSocket(socket);
-      }, CONNECT_TIMEOUT_MS);
+      }, this.embedded ? 180_000 : CONNECT_TIMEOUT_MS);
 
+      this.cancelConnect = () => settle(new KataGoCanceledError());
       socket.onmessage = (event) => {
         const message = this.parse(event.data);
         if (!message) return;
@@ -300,7 +307,7 @@ export class KataGoRemoteClient {
         if (shared === this) setNativeSession(this.url);
         const wasConnected = settled && this.hello !== null;
         const reason = this.lastBridgeError ?? event.reason;
-        const error = closeError(this.url, event.code, reason, wasConnected);
+        const error = this.embedded ? new Error(reason || 'The KataGo worker stopped.') : closeError(this.url, event.code, reason, wasConnected);
         if (this.socket === socket) {
           this.socket = null;
           this.hello = null;
@@ -354,7 +361,10 @@ export class KataGoRemoteClient {
         bare ? { ...args, previousBoard: undefined, moveHistory: [] } : args,
         { id, humanModelAvailable: this.hello?.humanModel === true, reportProgress: !!args.onProgress },
       );
-      if (query.moves.length < args.moveHistory.length) warn('shortened', SHORTENED_HISTORY);
+      if (query.moves.length < args.moveHistory.length - (args.setup?.turn ?? 0)) {
+        if (this.embedded) throw new Error('KataGo could not replay this position with its complete ko history.');
+        warn('shortened', SHORTENED_HISTORY);
+      }
       return query;
     };
 
@@ -369,7 +379,7 @@ export class KataGoRemoteClient {
             // A history KataGo will not replay (it judges legality itself) is
             // retried once as the bare position, which it always accepts.
             const field = message.field;
-            if (!retriedBare && (field === 'moves' || field === 'initialStones')) {
+            if (!this.embedded && !retriedBare && (field === 'moves' || field === 'initialStones')) {
               retriedBare = true;
               warn('shortened', SHORTENED_HISTORY);
               this.pending.delete(id);
@@ -447,6 +457,10 @@ export class KataGoRemoteClient {
     const indices = new Map<number, number>();
     for (const [i, query] of queries.entries()) {
       const turn = query.moves.length;
+      const entry = entries[i]!;
+      if (this.embedded && turn < entry.moveHistory.length - (entry.setup?.turn ?? 0)) {
+        throw new Error('KataGo could not replay this position with its complete ko history.');
+      }
       if (indices.has(turn) || JSON.stringify(query) !== JSON.stringify({ ...line, moves: line.moves.slice(0, turn) })) {
         return individual();
       }
@@ -488,7 +502,7 @@ export class KataGoRemoteClient {
         if (indices.size) return false;
         for (const [i, payload] of results.entries()) {
           const notes = [...warnings];
-          if (queries[i]!.moves.length < entries[i]!.moveHistory.length) notes.push(SHORTENED_HISTORY);
+          if (queries[i]!.moves.length < entries[i]!.moveHistory.length - (entries[i]!.setup?.turn ?? 0)) notes.push(SHORTENED_HISTORY);
           if (notes.length) payload.engineWarning = notes.join(' ');
         }
         resolve(results);

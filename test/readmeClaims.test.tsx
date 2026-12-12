@@ -31,12 +31,13 @@ describe('the README describes the app that exists', () => {
   });
 
   it('does not promise more offline caching than the service worker does', () => {
-    // One WASM build is precached, not "files"; the rest arrive at runtime.
+    // The native engine and the threaded TensorFlow.js backend are both precached.
     const precache = serviceWorker.slice(
       serviceWorker.indexOf('const PRECACHE_URLS'),
       serviceWorker.indexOf('];', serviceWorker.indexOf('const PRECACHE_URLS')),
     );
-    expect(precache.match(/\.wasm'/g) ?? []).toHaveLength(1);
+    expect(precache.match(/\.wasm'/g) ?? []).toHaveLength(2);
+    expect(precache).toContain('./native/katago.wasm');
 
     // Scoped to the sentence about the service worker: elsewhere the README
     // talks about the build copying all three builds into `public/tfjs/`,
@@ -44,6 +45,7 @@ describe('the README describes the app that exists', () => {
     const offline = readme.slice(readme.indexOf('The production service worker precaches'));
     // Markdown wraps the sentence across lines, so compare on one line.
     const bullet = offline.slice(0, offline.indexOf('\n\n')).replace(/\s+/g, ' ');
+    expect(bullet).toContain('KataGo C++ module');
     expect(bullet).toContain('the one TensorFlow.js WASM build this deployment can run');
     expect(bullet).not.toMatch(/WASM files|board assets are cached/);
   });

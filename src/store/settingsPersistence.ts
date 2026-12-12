@@ -3,6 +3,7 @@
  * localStorage, which holds input the app did not write (see
  * normalizeStoredSettings).
  */
+import { embeddedAvailable, parseEmbeddedOverrides } from '../engine/katago/embeddedConfig';
 import { normalizeTuning } from '../engine/katago/tuning';
 import { DEFAULT_BOARD_SIZE, type GameSettings, type BoardSize, type KataGoBackendPreference } from '../types';
 import { DEFAULT_EVAL_THRESHOLDS } from '../utils/nodeAnalysis';
@@ -194,7 +195,15 @@ export function normalizeStoredSettings(parsed: unknown): Partial<GameSettings> 
       ['analysisPolicyMetric', oneOf('policy', 'delta_score', 'delta_winrate')],
       ['analysisSwingCompare', oneOf('previous', 'best')],
       ['katagoOwnershipMode', oneOf('root', 'tree')],
-      ['engineSource', oneOf('browser', 'local')],
+      ['engineSource', oneOf('browser', 'embedded', 'local')],
+      ['embeddedMode', oneOf('reference', 'parallel')],
+      ['embeddedThreads', (v) => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 8],
+      ['embeddedCleanup', (v) => typeof v === 'boolean'],
+      ['embeddedPlay', (v) => typeof v === 'boolean'],
+      ['embeddedOverrides', (v) => {
+        if (typeof v !== 'string') return false;
+        try { parseEmbeddedOverrides(v); return true; } catch { return false; }
+      }],
       ['humanSlBotStyle', oneOf('imitate', 'search')],
       ['analysisPolicySource', oneOf('engine', 'human')],
       ['aiStrategy', oneOf(
@@ -324,7 +333,12 @@ export const defaultSettings: GameSettings = {
   katagoWideRootNoise: 0.04,
   katagoRootPolicyTemperature: 1.0,
   katagoFillDameBeforePass: true,
-  engineSource: 'browser',
+  engineSource: embeddedAvailable() ? 'embedded' : 'browser',
+  embeddedMode: 'parallel',
+  embeddedThreads: 2,
+  embeddedCleanup: false,
+  embeddedOverrides: '',
+  embeddedPlay: true,
   localEngineUrl: '',
   katagoAnalysisPvLen: 15,
   katagoNnRandomize: true,

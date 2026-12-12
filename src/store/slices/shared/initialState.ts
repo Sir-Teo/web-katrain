@@ -27,7 +27,7 @@ export const initialSettings: GameSettings = {
   appLocale: detectBrowserLocale(readBrowserLanguages()),
   ...(loadStoredSettings() ?? {}),
 };
-setKataGoEngineSource(initialSettings.engineSource, initialSettings.localEngineUrl);
+setKataGoEngineSource(initialSettings.engineSource, initialSettings.localEngineUrl, initialSettings);
 // Construct the startup position after loading preferences, as New Game does.
 // Building it before settings were read always opened an empty 19x19 board.
 const initialBoardSize = initialSettings.defaultBoardSize;

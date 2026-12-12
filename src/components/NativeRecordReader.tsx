@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { useT } from '../i18n/useT';
+import { embeddedConfig } from '../engine/katago/embeddedConfig';
+import { createEmbeddedClient } from '../engine/katago/embeddedEngine';
 import { KataGoRemoteClient } from '../engine/katago/remoteClient';
 import type { KataGoAnalysisPayload } from '../engine/katago/types';
 import { nativeRecord } from '../utils/nativeRecord';
@@ -35,7 +37,8 @@ export function NativeRecordReader() {
   };
   const run = async () => {
     if (!record) return;
-    const current = new KataGoRemoteClient(settings.localEngineUrl);
+    const current = settings.engineSource === 'embedded'
+      ? createEmbeddedClient(embeddedConfig(settings)) : new KataGoRemoteClient(settings.localEngineUrl);
     client.current = current;
     setBusy(true);
     setError('');

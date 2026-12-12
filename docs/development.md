@@ -22,6 +22,9 @@ small test network into `public/models/`.
 | `npm run test:typecheck` | Type-check `test/`, which `tsc -b` does not include. |
 | `npm run lint` | ESLint. |
 | `npm run build` | Typecheck and build `dist/`. |
+| `npm run build:native` | Rebuild the [built-in C++ module](../native/README.md) from pinned sources with Emscripten. |
+| `npm run test:embedded` | Run the production C++ workers and the AI move button in Chrome. Build first. |
+| `npm run test:parity` | Compare both protocols to a pinned Eigen binary supplied via `KATAGO_BINARY`. Append `-- --full` for the larger corpus. |
 | `npm run preview` | Serve `dist/` with the same headers. |
 | `npm run audit` | `npm audit --audit-level=moderate`; runs in CI and deploy, not in `verify`. |
 | `npm run test:viewport` | Layout and interaction checks in Chrome at 11 viewport sizes, with a fresh Vite cache and profile. Runs in CI. Several minutes. |
@@ -36,7 +39,7 @@ small test network into `public/models/`.
 | `npm run copy:tfjs-wasm` | Copy the TensorFlow.js WASM builds into `public/tfjs/`. |
 | `npm run models:tiers` | Fetch, verify and halve the Balanced and Strong networks into `public/` so dev offers them (`MODEL_TIERS=balanced` skips the 98 MB source). |
 
-Only `test:viewport` of the browser checks runs in CI. Run it after layout or
+CI runs `test:embedded` and `test:viewport`. Run it after layout or
 board-sizing changes; `test:responsiveness` after anything on a click path;
 `test:analysis` after search, worker or queue changes.
 

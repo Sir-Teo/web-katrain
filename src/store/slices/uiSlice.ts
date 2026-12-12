@@ -69,14 +69,21 @@ export const createUiSlice: StateCreator<GameStore, [], [], UiSlice> = (set) => 
         'humanSlProfile',
         'humanSlBotStyle',
         'engineSource',
+        'embeddedMode',
+        'embeddedThreads',
+        'embeddedCleanup',
+        'embeddedOverrides',
+        'embeddedPlay',
       ];
 
-      setKataGoEngineSource(nextSettings.engineSource, nextSettings.localEngineUrl);
+      setKataGoEngineSource(nextSettings.engineSource, nextSettings.localEngineUrl, nextSettings);
       // The bridge URL only decides anything while the native engine is selected,
       // so editing it with the browser engine in use keeps the analysis.
       const localEngineChanged = nextSettings.engineSource === 'local'
         && nextSettings.localEngineUrl.trim() !== state.settings.localEngineUrl.trim();
-      const engineChanged = localEngineChanged
+      const embeddedHumanChanged = nextSettings.engineSource === 'embedded'
+        && (nextSettings.aiStrategy === 'human') !== (state.settings.aiStrategy === 'human');
+      const engineChanged = localEngineChanged || embeddedHumanChanged
         || engineKeys.some((k) => newSettings[k] !== undefined && newSettings[k] !== state.settings[k]);
       if (!engineChanged) return { settings: nextSettings };
       runTokens.analysisRevision++;

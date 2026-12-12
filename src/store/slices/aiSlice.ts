@@ -29,7 +29,9 @@ import { describeHumanBotPick, pickHumanBotMove } from '../../utils/humanBotMove
 import { komiWithHandicapBonus } from '../../utils/handicap';
 import { humanBotPresets } from '../../engine/katago/chosenMove';
 import { countMoveTreeDescendants, isNodeDescendantOf } from '../../utils/moveTreeCollapse';
-import { formatGtpMove } from '../../lib/gtp';
+import { generateNativeMove, type GeneratedMove } from '../../engine/katago/embeddedGtp';
+import { EMBEDDED_BACKEND } from '../../engine/katago/embeddedConfig';
+import { formatGtpMove, parseGtpMove } from '../../lib/gtp';
 import { isSuicideLegal, rulesOf } from '../../utils/goRules';
 import { engineSetupForNode, engineHistoryBoards, koReferenceBoard } from '../../utils/positionHistory';
 import { resolveModelUrlForFetch } from '../../utils/modelUrl';
@@ -687,14 +689,16 @@ export const createAiSlice: StateCreator<GameStore, [], [], AiSlice> = (set, get
       // across that hand-off instead of flickering off for 100ms.
       let retryScheduled = false;
 
+      const genmove = state.settings.engineSource === 'embedded' && state.settings.embeddedPlay
+        && ['default', 'human', 'antimirror', 'handicap'].includes(state.settings.aiStrategy);
       void analysisQueue
-        .enqueue<KataGoAnalysisPayload>({
+        .enqueue<KataGoAnalysisPayload | GeneratedMove>({
           id: `ai-move:${nodeId}`,
           label: 'AI move',
           group: 'ai-move',
           priority: ANALYSIS_QUEUE_PRIORITY.aiMove,
           staleKey: `ai-move:${playerAtStart}`,
-          cacheKey: analysisCacheKey(
+          cacheKey: genmove ? undefined : analysisCacheKey(
             'ai-move',
             state.settings.katagoTuning,
             state.settings.aiStrategy,
@@ -721,6 +725,21 @@ export const createAiSlice: StateCreator<GameStore, [], [], AiSlice> = (set, get
           ),
           preempt: true,
           run: (ctx) => {
+            if (genmove) {
+              return generateNativeMove({
+                board: state.board, currentPlayer: playerAtStart, moveHistory: state.moveHistory,
+                setup: engineSetupForNode(node), previousBoard: parentBoard, previousPreviousBoard: grandparentBoard,
+                territoryBalance: territoryBalance(node.gameState, rules),
+                komi: komiWithHandicapBonus(state.rootNode.gameState.board, rules, state.komi),
+                rules, visits, maxTimeMs: budget.maxTimeMs, tuning: state.settings.katagoTuning,
+                conservativePass, fillDameBeforePass,
+                playoutDoublingAdvantage: handicapPda, playoutDoublingAdvantagePla: 'black',
+                humanModelUrl: aiWantsHumanPolicy ? state.settings.humanSlModelUrl : undefined,
+                humanSlProfile: aiWantsHumanPolicy ? state.settings.humanSlProfile : undefined,
+                humanSlRootExploreProb: aiWantsHumanPolicy
+                  ? humanBotPresets[state.settings.humanSlBotStyle].rootExploreProbWeightless : undefined,
+              }, node, state.settings, ctx.signal);
+            }
             startedAt = performance.now();
             return getKataGoEngineClient().analyze({
 	          signal: ctx.signal,
@@ -782,6 +801,25 @@ export const createAiSlice: StateCreator<GameStore, [], [], AiSlice> = (set, get
               if (ownsPosition()) get().makeAiMove(force ? { force: true } : undefined);
               else set({ isAiThinking: false });
             }, 100, () => set({ isAiThinking: false }));
+            return;
+          }
+          if ('kind' in analysis) {
+            set({ engineBackend: EMBEDDED_BACKEND, engineBackendNote: null, engineError: null });
+            if (analysis.vertex.toLowerCase() === 'resign') {
+              get().resign(playerAtStart);
+              return;
+            }
+            const move = parseGtpMove(analysis.vertex, getBoardSizeFromBoard(state.board));
+            if (!move) throw new Error('Unexpected KataGo genmove response: ' + analysis.vertex);
+            asEngineMove(() => {
+              if (move.kind === 'pass') get().passTurn();
+              else get().playMove(move.x, move.y);
+            });
+            const next = get().currentNode;
+            if (next.parent !== node) throw new Error('The board rejected the KataGo move ' + analysis.vertex);
+            next.aiTimeUsedMs = analysis.elapsedMs;
+            next.aiThoughts = 'KataGo genmove · ' + analysis.vertex;
+            set((s) => ({ treeVersion: s.treeVersion + 1 }));
             return;
           }
           const engineInfo = getKataGoEngineClient().getEngineInfo();
@@ -1482,7 +1520,11 @@ export const createAiSlice: StateCreator<GameStore, [], [], AiSlice> = (set, get
             }, 100, () => set({ isAiThinking: false }));
             return;
           }
-          if (revision === runTokens.analysisRevision) makeHeuristicMove(get());
+          if (revision === runTokens.analysisRevision && state.settings.engineSource === 'embedded') {
+            const message = err instanceof Error ? err.message : String(err);
+            set({ engineStatus: 'error', engineError: message, notification: { type: 'error', message },
+              isAiPlaying: false, aiColor: null });
+          } else if (revision === runTokens.analysisRevision) makeHeuristicMove(get());
           else {
             retryScheduled = true;
             scheduleAiMoveTask(get, () => {

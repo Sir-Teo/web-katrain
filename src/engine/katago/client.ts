@@ -6,6 +6,7 @@ import type { AnalysisQueueSignal } from '../../utils/analysisQueue';
 import { inputBalance } from '../../utils/territoryBalance';
 import { lastMoves, moveHistoryToArray, type MoveHistory } from '../../utils/moveHistory';
 import { KataGoCanceledError } from './canceled';
+import { disposeEmbeddedClient, getEmbeddedClient } from './embeddedEngine';
 import { getKataGoEngineSource } from './engineSource';
 import { disposeRemoteKataGoClient, getRemoteKataGoClient } from './remoteClient';
 
@@ -727,6 +728,11 @@ function formatWorkerError(err: unknown, prefix: string): Error {
  */
 export function getKataGoEngineClient(): KataGoEngine {
   const source = getKataGoEngineSource();
+  if (source.kind === 'embedded') {
+    disposeRemoteKataGoClient();
+    return getEmbeddedClient(source.options);
+  }
+  disposeEmbeddedClient();
   if (source.kind === 'local') return getRemoteKataGoClient(source.url);
   // Back on the browser engine: let the bridge's KataGo stop working for us.
   disposeRemoteKataGoClient();
@@ -746,6 +752,7 @@ export function getBrowserKataGoEngineClient(): KataGoEngineClient {
 }
 
 export function resetKataGoEngineClientForTests(): void {
+  disposeEmbeddedClient();
   singleton?.dispose();
   singleton = null;
   disposeRemoteKataGoClient();

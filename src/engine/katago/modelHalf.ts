@@ -1,4 +1,4 @@
-import type { BinaryBlock } from './binModelParser';
+import { KataGoBinModelParser, type BinaryBlock } from './binModelParser';
 import { parseKataGoModelV8 } from './loadModelV8';
 
 /**
@@ -120,4 +120,28 @@ export function convertKataGoModelToHalf(data: Uint8Array): HalfConversion {
     offset += part.length;
   }
   return { data: out, modelName: parsed.modelName, halvedArrays, keptArrays };
+}
+
+/** Align the app's downloadable half-weight networks with KataGo's file
+ * format. Recover the stored values exactly. The lost bits cannot be restored. */
+export function expandHalfModel(data: Uint8Array): Uint8Array {
+  const blocks: BinaryBlock[] = [];
+  parseKataGoModelV8(data, (b) => { if (b.half) blocks.push(b); });
+  if (!blocks.length) return data;
+  const out = new Uint8Array(data.length + blocks.reduce((size, b) => size + b.count * 2 - 1, 0));
+  const marker = encoder.encode('@BIN@');
+  let src = 0;
+  let dest = 0;
+  for (const b of blocks) {
+    out.set(data.subarray(src, b.markerStart), dest);
+    dest += b.markerStart - src;
+    out.set(marker, dest);
+    dest += marker.length;
+    const values = new KataGoBinModelParser(data.subarray(b.markerStart, b.dataEnd)).readBinaryFloats(b.count);
+    out.set(new Uint8Array(values.buffer, values.byteOffset, values.byteLength), dest);
+    dest += values.byteLength;
+    src = b.dataEnd;
+  }
+  out.set(data.subarray(src), dest);
+  return out;
 }

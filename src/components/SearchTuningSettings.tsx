@@ -37,7 +37,7 @@ export function SearchTuningSettings() {
       <p>{t('settings.tuning.help')}</p>
       <p>{t('settings.tuning.probabilities')}</p>
       {controls(false)}
-      {settings.engineSource === 'local' && <><p>{t('settings.tuning.native')}</p>{controls(true)}</>}
+      {settings.engineSource !== 'browser' && <><p>{t('settings.tuning.native')}</p>{controls(true)}</>}
       {era === 'proyear' && <label className="flex items-center gap-2">
         {t('humanProfile.pro', { year: '1800–2023' })}
         <input className={input} type="number" key={black} min={1800} max={2023} defaultValue={black}

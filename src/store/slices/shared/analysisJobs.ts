@@ -35,5 +35,6 @@ export const isAnalysisCanceled = (err: unknown): boolean =>
 
 export const analysisCacheKey = (...parts: unknown[]): string => {
   const source = getKataGoEngineSource();
+  if (source.kind === 'embedded') return JSON.stringify(['embedded', source.options, ...parts]);
   return JSON.stringify(source.kind === 'local' ? [nativeSession(source.url), ...parts] : parts);
 };

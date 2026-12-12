@@ -1,10 +1,15 @@
 # Engine
 
-A KataGo-style engine written in TypeScript on TensorFlow.js, running in a Web
-Worker. It is not a wrapper around the KataGo binary; optionally, the app can
-use a native KataGo instead ([Local KataGo](#local-katago)).
+**Built-in KataGo** runs the pinned C++ engine inside a browser worker.
+[Build, configuration and verification](../native/README.md) describes the
+CPU backend, JSON analysis, GTP move generation, console and comparison
+suite. New profiles on isolated browsers with WebAssembly threads select it
+by default. Saved engine choices take precedence.
 
-See [KataGo comparison and verification](katago-parity.md) for reproducible checks and remaining differences.
+The app also ships a TypeScript implementation using TensorFlow.js and
+can connect to [Local KataGo](#local-katago). The TensorFlow.js implementation
+is documented below. Its search behavior and model support differ from the
+built-in C++ engine. See [the earlier comparison](katago-parity.md).
 
 ## Key files
 

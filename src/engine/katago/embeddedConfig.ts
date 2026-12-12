@@ -1,0 +1,109 @@
+import type { GameSettings } from '../../types';
+import { resolveModelUrlForFetch } from '../../utils/modelUrl';
+
+// This revision is also checked by native/build.py and the live engine tests.
+export const EMBEDDED_REVISION = '0dc9b4d84cb0f48deac406c6cd97acc532fb0185';
+export const EMBEDDED_BACKEND = 'KataGo C++ · WASM';
+export type EmbeddedMode = 'reference' | 'parallel';
+export type NativeCommand = 'analysis' | 'gtp';
+export type EmbeddedConfig = {
+  model: string;
+  human?: string;
+  mode: EmbeddedMode;
+  cleanup: boolean;
+  threads: number;
+  randomize: boolean;
+  overrides: string;
+};
+
+export function embeddedAvailable(): boolean {
+  return globalThis.crossOriginIsolated === true && typeof SharedArrayBuffer !== 'undefined'
+    && typeof Worker !== 'undefined' && typeof WebAssembly !== 'undefined' && 'Exception' in WebAssembly;
+}
+
+export function embeddedConfig(s: GameSettings): EmbeddedConfig {
+  return {
+    model: resolveModelUrlForFetch(s.katagoModelUrl),
+    human: (s.humanSlEnabled || s.aiStrategy === 'human') && s.humanSlModelUrl
+      ? resolveModelUrlForFetch(s.humanSlModelUrl) : undefined,
+    mode: s.embeddedMode,
+    cleanup: s.embeddedCleanup,
+    threads: s.embeddedThreads,
+    randomize: s.katagoNnRandomize,
+    overrides: s.embeddedOverrides,
+  };
+}
+
+// Only numeric, boolean and player settings in the pinned SearchParams are
+// accepted. Never allow include, filesystem, logging or backend directives
+// in a setting that could come from a stored preferences file.
+const searchKeys = new Set(`
+winLossUtilityFactor staticScoreUtilityFactor dynamicScoreUtilityFactor dynamicScoreCenterZeroWeight dynamicScoreCenterScale
+noResultUtilityForWhite drawEquivalentWinsForWhite cpuctExploration cpuctExplorationLog cpuctExplorationBase
+cpuctUtilityStdevPrior cpuctUtilityStdevPriorWeight cpuctUtilityStdevScale fpuReductionMax fpuLossProp
+fpuParentWeightByVisitedPolicy fpuParentWeightByVisitedPolicyPow fpuParentWeight policyOptimism valueWeightExponent
+useNoisePruning noisePruneUtilityScale noisePruningCap useUncertainty uncertaintyCoeff
+uncertaintyExponent uncertaintyMaxWeight useGraphSearch graphSearchRepBound graphSearchCatchUpLeakProb
+rootNoiseEnabled rootDirichletNoiseTotalConcentration rootDirichletNoiseWeight rootPolicyTemperature rootPolicyTemperatureEarly
+rootFpuReductionMax rootFpuLossProp rootNumSymmetriesToSample rootSymmetryPruning rootDesiredPerChildVisitsCoeff
+rootPolicyOptimism chosenMoveTemperature chosenMoveTemperatureEarly chosenMoveTemperatureHalflife chosenMoveTemperatureOnlyBelowProb
+chosenMoveSubtract chosenMovePrune useLcbForSelection lcbStdevs minVisitPropForLCB
+useNonBuggyLcb rootEndingBonusPoints rootPruneUselessMoves conservativePass fillDameBeforePass
+wideRootNoise enablePassingHacks enableMorePassingHacks alwaysComputePassAliveUnderSuicideRules
+excludeTerritoryAdjacentToAtari playoutDoublingAdvantage playoutDoublingAdvantagePla visitCapContempt visitCapContemptPla
+avoidRepeatedPatternUtility nnPolicyTemperature antiMirror ignorePreRootHistory ignoreAllHistory
+subtreeValueBiasFactor subtreeValueBiasTableNumShards subtreeValueBiasFreeProp subtreeValueBiasWeightExponent useEvalCache
+evalCacheMinVisits nodeTableShardsPowerOfTwo numVirtualLossesPerThread numThreads minPlayoutsPerThread
+maxVisits maxPlayouts maxTime maxVisitsPondering maxPlayoutsPondering
+maxTimePondering lagBuffer searchFactorAfterOnePass searchFactorAfterTwoPass treeReuseCarryOverTimeFactor
+overallocateTimeFactor midgameTimeFactor midgameTurnPeakTime endgameTurnTimeDecay obviousMovesTimeFactor
+obviousMovesPolicyEntropyTolerance obviousMovesPolicySurpriseTolerance futileVisitsThreshold humanSLProfile humanSLCpuctExploration
+humanSLCpuctPermanent humanSLRootExploreProbWeightless humanSLRootExploreProbWeightful humanSLPlaExploreProbWeightless humanSLPlaExploreProbWeightful
+humanSLOppExploreProbWeightless humanSLOppExploreProbWeightful humanSLChosenMoveProp humanSLChosenMoveIgnorePass humanSLChosenMovePiklLambda
+`.trim().split(/\s+/));
+const gtpKeys = new Set([
+  'allowResignation', 'resignThreshold', 'resignConsecTurns', 'resignMinMovesPerBoardArea',
+  'resignMinScoreDifference', 'ponderingEnabled', 'genmoveAntiMirror', 'dynamicPlayoutDoublingAdvantageCapPerOppLead',
+  'maxTimePondering', 'maxVisitsPondering', 'maxPlayoutsPondering',
+]);
+const controlled = new Set([
+  'numThreads', 'maxTime', 'maxVisits', 'subtreeValueBiasTableNumShards',
+  'nodeTableShardsPowerOfTwo', 'humanSLProfile',
+]);
+
+export function parseEmbeddedOverrides(text: string): Record<string, string> {
+  if (text.length > 8192) throw new Error('KataGo settings exceed 8 KiB.');
+  const values: Record<string, string> = {};
+  for (const raw of text.split('\n')) {
+    const line = raw.split('#')[0]!.trim();
+    if (!line) continue;
+    const [key, value, extra] = line.split('=').map((s) => s.trim());
+    if (!key || (!searchKeys.has(key) && !gtpKeys.has(key)) || controlled.has(key) || extra !== undefined || !value ||
+        !/^(?:true|false|auto|B|W|BLACK|WHITE|[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)$/i.test(value)) {
+      throw new Error(`Unsupported KataGo setting: ${line}`);
+    }
+    if (Object.hasOwn(values, key)) throw new Error(`Duplicate KataGo setting: ${key}`);
+    values[key] = value;
+  }
+  return values;
+}
+
+export function nativeConfigFile(options: EmbeddedConfig, command: NativeCommand): string {
+  const reference = options.mode === 'reference';
+  const threads = reference ? 1 : Math.max(1, Math.min(8, Math.floor(options.threads) || 1));
+  const overrides = parseEmbeddedOverrides(options.overrides);
+  if (command === 'analysis') for (const key of gtpKeys) delete overrides[key];
+  const settings: Record<string, string | boolean | number> = {
+    logToStderr: true, reportAnalysisWinratesAs: 'BLACK',
+    numSearchThreads: threads, nnMaxBatchSize: threads, nnMutexPoolSizePowerOfTwo: 10,
+    nodeTableShardsPowerOfTwo: 11, nnCacheSizePowerOfTwo: reference ? -1 : 14,
+    nnRandomize: !reference && options.randomize,
+    ...(command === 'analysis'
+      ? { numAnalysisThreads: 1, preventCleanupPhase: !options.cleanup, ignorePreRootHistory: true }
+      : { rules: 'japanese', ponderingEnabled: false, allowResignation: true, logSearchInfo: false, logAllGTPCommunication: false, maxVisits: 500 }),
+    ...overrides,
+    ...(reference ? { nnForcedSymmetry: 0, rootNumSymmetriesToSample: 1, wideRootNoise: 0,
+      rootNoiseEnabled: false, useEvalCache: false, forDeterministicTesting: true } : {}),
+  };
+  return Object.entries(settings).map(([key, value]) => key + ' = ' + value + '\n').join('');
+}

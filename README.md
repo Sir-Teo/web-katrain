@@ -1,8 +1,9 @@
 # Web KaTrain
 
 A Go study app in the browser, after [KaTrain](https://github.com/sanderland/katrain).
-KataGo's networks run locally with TensorFlow.js in a Web Worker; there is no
-analysis server. It installs as an offline PWA.
+The [built-in KataGo engine](native/README.md) runs the upstream C++ code on
+your device using WebAssembly. The app also offers a TensorFlow.js engine
+and a connection to desktop KataGo. It installs as an offline PWA.
 
 **Live app:** https://sir-teo.github.io/web-katrain/
 
@@ -60,9 +61,9 @@ analysis server. It installs as an offline PWA.
   shortcuts, command palette, gamepad and haptics.
 - English, with draft Chinese, Japanese and Korean for the main screens
   ([Translations](docs/translations.md)).
-- The production service worker precaches the app shell, the analysis worker,
-  the default model, the one TensorFlow.js WASM build this deployment can run,
-  and the default board's images; everything else is cached on first use
+- The production service worker precaches the app shell, both engine workers,
+  the KataGo C++ module, the default model, the default board's images and
+  the one TensorFlow.js WASM build this deployment can run offline
   ([Deployment](docs/deployment.md#service-worker-and-offline-cache)).
 
 ## Quick start
@@ -97,7 +98,10 @@ by URL or upload, up to 128 MB.
 For native speed, [Local KataGo](docs/engine.md#local-katago) connects the app
 to KataGo installed on your computer through `scripts/katago-bridge.mjs`.
 
-The engine prefers WebGPU, then WASM, then CPU. Threaded WASM needs
+Under **Settings → AI/Engine**, choose **Built-in KataGo** for upstream search
+and **Reference search** for single-threaded, visit-limited analysis. Existing
+engine choices are preserved. The TensorFlow.js option prefers WebGPU, then
+WASM, then CPU. Built-in KataGo and threaded WASM need
 cross-origin isolation; the service worker provides it on hosts such as GitHub
 Pages that cannot send the headers.
 

@@ -448,7 +448,7 @@ export const createAnalysisSlice: StateCreator<GameStore, [], [], AnalysisSlice>
       runTokens.gameAnalysis++;
       discardPendingEvaluations();
       void clearPersistedEvaluations();
-      if (get().settings.engineSource === 'local') {
+      if (get().settings.engineSource !== 'browser') {
         const client = getKataGoEngineClient();
         void client.clearCache?.().catch((error: unknown) => {
           set({ notification: { type: 'error', message: String(error) } });

@@ -1,3 +1,4 @@
+import { EMBEDDED_BACKEND } from '../engine/katago/embeddedConfig';
 import type { AppLocaleId, KataGoBackendPreference } from '../types';
 import { en } from '../i18n/messages/en';
 import { translate } from '../i18n/translate';
@@ -194,6 +195,7 @@ function getEngineBackendReason(args: {
   }
 
   const normalized = args.activeBackend?.trim().toLowerCase();
+  if (args.activeBackend === EMBEDDED_BACKEND) return translate(locale, 'embedded.help');
   if (isNativeKataGoBackend(normalized)) {
     return translate(locale, 'engine.reason.native');
   }
@@ -231,7 +233,7 @@ export function getEngineStatusSummary(args: EngineStatusSummaryArgs): EngineSta
   // The native engine is a choice, not a fallback from the browser backend that
   // is still selected underneath it.
   const isNative = isNativeKataGoBackend(args.activeBackend);
-  const isFallback = !isNative && !!args.activeBackend && args.activeBackend !== args.requestedBackend;
+  const isFallback = !isNative && args.activeBackend !== EMBEDDED_BACKEND && !!args.activeBackend && args.activeBackend !== args.requestedBackend;
   const stateText = translate(locale, `engine.state.${state}`);
   const stateDisplay = isFallback ? translate(locale, 'engine.state.fallback', { state: stateText }) : stateText;
   // Model names are long developer detail (often a training-run hash); the

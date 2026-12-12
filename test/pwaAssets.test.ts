@@ -110,7 +110,7 @@ describe('PWA assets', () => {
     expect(precache).toContain('./models/katago-small.bin.gz');
 
     /**
-     * One wasm build, not three. TFJS asks for exactly one of them, chosen at
+     * One TFJS wasm build. TFJS asks for exactly one of them, chosen at
      * runtime, and offline it is always the threaded one: an offline launch is
      * a page the service worker served, and the worker makes every page it
      * serves cross-origin isolated, which is TFJS's test for threads. The SIMD
@@ -118,7 +118,9 @@ describe('PWA assets', () => {
      * browser new enough to run this app asks for the non-SIMD one. All three
      * precached was 746KB of a 1.17MB wasm precache spent on every first visit.
      */
-    expect(precache.match(/\.wasm'/g) ?? []).toHaveLength(1);
+    expect(precache.match(/\.wasm'/g) ?? []).toHaveLength(2);
+    expect(precache).toContain('./native/katago.wasm');
+    expect(precache).toContain('./native/katago.mjs');
     expect(precache).toContain('./tfjs/tfjs-backend-wasm-threaded-simd.wasm');
     expect(sw).toContain("'Cross-Origin-Embedder-Policy', 'require-corp'");
     // Dropped from the precache, not from the app: the first visit's SIMD

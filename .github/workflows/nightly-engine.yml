@@ -70,3 +70,40 @@ jobs:
           path: bench/nightly.json
           if-no-files-found: ignore
           retention-days: 30
+
+  native-comparison:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Fetch the pinned KataGo reference
+        uses: actions/checkout@v6
+        with:
+          repository: lightvector/KataGo
+          ref: 0dc9b4d84cb0f48deac406c6cd97acc532fb0185
+          path: .external/native/KataGo
+      - name: Compile the desktop Eigen engine
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libeigen3-dev zlib1g-dev
+          cmake -S .external/native/KataGo/cpp -B .external/desktop -DUSE_BACKEND=EIGEN -DCMAKE_BUILD_TYPE=Release
+          cmake --build .external/desktop --parallel 2
+      - name: Compare desktop and WebAssembly
+        env:
+          KATAGO_BINARY: .external/desktop/katago
+          PARITY_OUTPUT: .external/results
+        run: |
+          npm ci
+          npm run fetch:model
+          npm run test:parity -- --full
+      - name: Keep both engines' outputs for diagnosis
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-comparison
+          path: .external/results
+          retention-days: 14

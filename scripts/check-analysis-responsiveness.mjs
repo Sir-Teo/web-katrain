@@ -75,7 +75,7 @@ async function main() {
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `
       localStorage.setItem('web-katrain:settings:v3', JSON.stringify({
         katagoVisits: 50000, katagoFastVisits: 50000, katagoMaxTimeMs: 8000,
-        katagoBackend: 'wasm', soundEnabled: false, loadSgfFastAnalysis: false,
+        engineSource: 'browser', katagoBackend: 'wasm', soundEnabled: false, loadSgfFastAnalysis: false,
         aiStrategy: 'default',
         gameRules: ${JSON.stringify(gameRules)},
       }));

@@ -1,0 +1,144 @@
+# Built-in KataGo
+
+Open **Settings → AI/Engine → Engine → Built-in KataGo**. This runs the
+[upstream C++ engine](https://github.com/lightvector/KataGo/tree/0dc9b4d84cb0f48deac406c6cd97acc532fb0185)
+locally with Eigen on the CPU. The model selector controls the network.
+The bundled b6 is small enough for an offline installation. Playing strength
+and speed depend on weights, hardware and the search budget.
+
+## Which settings to use
+
+| Goal | Setting | Behavior |
+| --- | --- | --- |
+| Compare a position to a desktop reference | Reference search | One search thread, one analysis worker, fixed seed and symmetry, one view, no root noise, NN cache or evaluation cache. Analysis runs to the visit cap. Stop still cancels a search. |
+| Interactive analysis | Parallel search | Two search threads by default, configurable from one to eight. NN cache enabled. Honors time and visit limits. Thread scheduling and symmetry choices can change results. |
+| Replay Japanese cleanup | Allow territory cleanup phases | Lets the analysis engine enter encore during replay. Off matches the default KataGo JSON protocol. |
+| Let KataGo choose moves | Use KataGo genmove | Full strength, human, handicap and anti-mirror strategies use GTP. The AI move time cap still applies in reference mode. A per-side game budget sends absolute time and remaining clock. |
+| Special rules, clocks or reports | KataGo console | Sends raw JSON lines or GTP commands to an independent engine instance. Load current position copies the game into the input. Edit and run it to inspect rules, scores, search or clock behavior. The commands never change the displayed game. |
+| TensorFlow.js and browser GPU | Browser | Uses the separate TypeScript implementation. This path retains its own approximations and rejects unsupported pass-alive and atari model options. |
+| Desktop backends and hardware | Local KataGo | Connect to an installed engine and use its own models and backend. See [bridge instructions](../docs/engine.md#local-katago). |
+
+New isolated browser profiles use parallel search. Existing choices stay
+saved. The built-in engine requires a secure context, cross-origin isolation,
+WebAssembly SIMD, exception handling and shared memory. On a static host
+without COOP/COEP headers, reload once after the service worker activates.
+An unsupported first visit uses the Browser option. A failed C++ model load
+or GTP move reports an error. Pick another engine explicitly to change paths.
+
+## What is native
+
+The Emscripten worker starts KataGo's own analysis or GTP command loop on
+a pthread. The board, history, rules, graph, neural features, model parser,
+Eigen inference, search, time management and reporting come from that build.
+The TypeScript adapter translates records, budgets and results. The app
+retains the game tree, square editor, interactive scoring UI, teaching
+strategies and grading. Rectangular positions are available in the record
+reader and the console, up to the upstream build maximum of 19 per side.
+
+The web worker can send new requests and cancellation while search is
+running. An edit starts a new setup segment. Within a segment the app rejects
+a truncated move replay for built-in analysis or move generation. A
+continuing GTP line can reuse its subtree. Undo or a different branch causes
+a reset and replay. A canceled genmove discards the session. Idle GTP
+sessions release memory after five minutes. Analyses and GTP use separate
+workers. Large networks in both workers, a human network, or an additional
+console can consume substantial memory. Each module has a 2 GiB heap limit.
+
+KataGo networks in binary and text format, with or without gzip, use the
+native loader. The app's mixed half-precision tiers are expanded to regular
+binary arrays before loading. This preserves the stored half values, so
+compare with the **same expanded weights**. A full-precision download has
+more information. Remote URLs require the host to allow cross-origin reads.
+Upload a local file if a remote service blocks browser fetches.
+
+Extra search options accept one numeric, boolean or player setting per line.
+The [allowlist](../src/engine/katago/embeddedConfig.ts) excludes includes,
+filesystem directives, thread pool sizes and internal parameters. The
+engine validates values. The selected mode and per-query controls take
+precedence over startup options. GTP-only options include pondering and
+resignation. Human exploration settings require the human model. The
+console accepts the unmodified [analysis protocol](https://github.com/lightvector/KataGo/blob/0dc9b4d84cb0f48deac406c6cd97acc532fb0185/docs/Analysis_Engine.md)
+and [GTP extensions](https://github.com/lightvector/KataGo/blob/0dc9b4d84cb0f48deac406c6cd97acc532fb0185/docs/GTP_Extensions.md).
+File commands see only the worker's virtual filesystem. Closing the panel
+stops its worker. For example, load a position in GTP mode, then append
+
+```text
+kata-get-rules
+kata-time_settings byoyomi 300 30 5
+time_left B 250 0
+kata-set-params {"maxVisits":128}
+genmove B
+final_score
+```
+
+Use the side to play for that position. GTP also supports Canadian and
+Fischer clocks, analysis, undo and stopping. The regular AI clock UI sends
+absolute time. Read all output through the console for fields beyond those
+displayed in the review.
+
+## Build
+
+The checked-in loader and module under `public/native/` are sufficient for
+`npm run build`. To rebuild them, use Python 3.10+, Git, Emscripten 4.0.21
+with its zlib port, and Eigen 3.4.0. The reference build used the Debian
+`libeigen3-dev` 3.4.0-4 headers. Activate the Emscripten SDK, then run
+
+```sh
+export EIGEN_INCLUDE=/usr/include/eigen3
+npm run build:native
+npm run build
+npm run test:embedded
+npm run test:offline
+```
+
+The builder fetches a pinned checkout in `.external/native/KataGo` if absent.
+Set `KATAGO_SRC` to reuse a clean local checkout. `JOBS` controls concurrent
+compilers. The build compiles the dependencies of both commands and supplies
+a browser stdin queue and the original version functions. It disables an
+x86 inline-assembly workaround in a private copy of Eigen. It also makes
+the order of the two search seed draws in analysis.cpp explicit to match
+the GCC x86-64 desktop build. The expression has unspecified operand order
+in C++. This matters for human-policy sampling even with fixed seeds.
+The build also compiles a private copy of the Emscripten 4.0.21 proxy
+runtime. It signals completion and cancellation while holding the synchronous
+context lock. Otherwise a caller can reclaim the context before notification,
+causing an intermittent unaligned atomic access on startup. Pass `--stress`
+to the comparison script for 32 additional cold launches of both protocols.
+Upstream and SDK checkout files stay untouched. [Licenses and sources](../public/native/NOTICE.txt).
+
+## Reproduce the comparison
+
+Build a separate desktop GCC Eigen binary at the same revision. Use the
+unmodified upstream source and the normal Release configuration, without
+native architecture or floating-point optimizations beyond the defaults.
+
+```sh
+export KATAGO_SRC="$PWD/.external/native/KataGo"
+cmake -S "$KATAGO_SRC/cpp" -B .external/desktop -DUSE_BACKEND=EIGEN -DCMAKE_BUILD_TYPE=Release
+cmake --build .external/desktop --parallel 2
+export KATAGO_BINARY="$PWD/.external/desktop/katago"
+export PARITY_OUTPUT="$PWD/.external/comparison"
+npm run test:parity -- --full
+```
+
+The short run compares 15 searches and an 18-command GTP game. The full
+run compares 611 searches including both cache settings on a 232-position
+line, deep searches through 5,000 visits, endgames, passes, cleanup, b10,
+transformer inputs and a modified v17 scoring flag. These are repeated
+conditions on overlapping positions. The script generates each query from
+[test fixtures](../test/fixtures/embedded.jsonl), records the effective
+configuration and raw replies, and fails on any first move, first-move visit
+count, top PV or legal-policy mask mismatch. Lead tolerance is 0.0001 points.
+Win probability and ownership tolerances are 0.00001. The GTP transcript
+must be identical. The browser check independently exercises real workers
+and the AI button on the built site. It does not replay all 611 queries.
+
+Optional `KATAGO_B18` and `KATAGO_HUMAN` paths add one two-network JSON
+search, human policy comparison and a second GTP game. Use the b18 and
+Human SL networks from [modelDefaults.ts](../src/engine/katago/modelDefaults.ts).
+No optional weights are packaged in this repository.
+
+The comparison tests CPU search at a fixed budget. It does not measure Elo,
+physical mobile performance, equal-clock strength, desktop GPU throughput,
+or every legal Go history. CUDA, OpenCL, TensorRT, ONNX, training and
+distributed contribution tools are outside this WebAssembly build.

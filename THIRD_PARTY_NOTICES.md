@@ -36,3 +36,10 @@ SOFTWARE.
 ## Inter
 
 The bundled Latin variable font is [Inter](https://rsms.me/inter/), distributed by Fontsource under the [SIL Open Font License 1.1](public/Inter-OFL.txt).
+
+## Built-in KataGo
+
+The files under `public/native/` include the KataGo C++ analysis and GTP
+commands with Eigen inference, built with Emscripten. [Licenses and source
+information](public/native/NOTICE.txt) ship with the app. See
+[the build and verification instructions](native/README.md).

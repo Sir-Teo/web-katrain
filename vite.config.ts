@@ -208,7 +208,8 @@ export default defineConfig({
       output: {
         entryFileNames: (chunk) => chunk.facadeModuleId?.replace(/\\/g, '/').endsWith('/src/engine/katago/worker.ts')
           ? 'assets/katago-worker-[hash].js'
-          : 'assets/[name]-[hash].js',
+          : chunk.facadeModuleId?.replace(/\\/g, '/').endsWith('/src/engine/katago/embeddedWorker.ts')
+            ? 'assets/katago-engine-native-[hash].js' : 'assets/[name]-[hash].js',
         // Only the engine worker splits; the move-tree layout worker is one file.
         chunkFileNames: engineChunkFileName,
       },

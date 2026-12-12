@@ -8,7 +8,7 @@ import '@tensorflow/tfjs-backend-cpu';
 import { MODEL_PATH, hasModel } from './helpers/engineHarness';
 import { KataGoBinModelParser } from '../src/engine/katago/binModelParser';
 import { parseKataGoModelV8 } from '../src/engine/katago/loadModelV8';
-import { MIN_HALF_BLOCK_LENGTH, convertKataGoModelToHalf, float32ToHalfBits } from '../src/engine/katago/modelHalf';
+import { MIN_HALF_BLOCK_LENGTH, convertKataGoModelToHalf, expandHalfModel, float32ToHalfBits } from '../src/engine/katago/modelHalf';
 import { KataGoModelV8Tf } from '../src/engine/katago/modelV8';
 import { BOARD_AREA, setBoardSize } from '../src/engine/katago/fastBoard';
 
@@ -75,6 +75,15 @@ describe('half-precision encoding', () => {
 describe.skipIf(!hasModel())('a half-precision network', () => {
   const raw = new Uint8Array(zlib.gunzipSync(fs.readFileSync(MODEL_PATH)));
   const converted = convertKataGoModelToHalf(raw);
+
+  it('expands mixed blocks to upstream binary format without changing stored weights', () => {
+    const expanded = expandHalfModel(converted.data);
+    expect(expanded.length).toBe(raw.length);
+    let blocks = 0;
+    parseKataGoModelV8(expanded, b => { expect(b.half).toBe(false); blocks++; });
+    expect(blocks).toBe(converted.halvedArrays + converted.keptArrays);
+    expect(Buffer.from(convertKataGoModelToHalf(expanded).data).equals(converted.data)).toBe(true);
+  });
 
   it('is about half the size, compressed or not', () => {
     expect(converted.modelName).toBe('g170-b6c96-s175395328-d26788732');

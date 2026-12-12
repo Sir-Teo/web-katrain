@@ -1,5 +1,8 @@
 # Comparing web-katrain with KataGo
 
+This report covers the **TypeScript engine**. See [Built-in KataGo](../native/README.md)
+for the newer C++ backend and its independent desktop comparison.
+
 The browser engine agreed with native KataGo on the top move for all 232 positions of Gu Li versus Lee Sedol and assigned the same point-loss band to every move **under controlled, cache-disabled settings**. The browser and native engines can give different answers in ordinary use. With the native neural cache enabled and fresh browser searches, 20 moves changed bands.
 
 This comparison uses [web-katrain b4a558e](https://github.com/Sir-Teo/web-katrain/tree/b4a558e013ba3fd43aec75dc2e59209750fbf871) as the baseline and [KataGo 0dc9b4d](https://github.com/lightvector/KataGo/tree/0dc9b4d84cb0f48deac406c6cd97acc532fb0185) as the reference. The reference reports v1.18.2 and includes changes after the v1.18.2 release. The app probes for newer analysis features because a version string alone cannot distinguish these builds.
