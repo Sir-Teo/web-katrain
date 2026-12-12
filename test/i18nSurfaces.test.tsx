@@ -290,7 +290,7 @@ describe('translated surfaces', () => {
     const html = renderToStaticMarkup(<FirstRunChooserView onChoose={noop} onSkip={noop} />);
 
     expect(html).toContain('欢迎使用 Web KaTrain');
-    expect(html).toContain('你对围棋了解多少？');
+    expect(html).toContain('你对围棋有多熟悉？');
     expect(html).toContain('围棋新手');
     expect(html).toContain('段位棋手');
     expect(html).toContain('aria-label="跳过欢迎问题"');

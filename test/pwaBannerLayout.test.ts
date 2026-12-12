@@ -98,6 +98,14 @@ afterEach(() => {
 });
 
 describe('the card floats over the board instead of taking room from it', () => {
+  it('offers just one dismissal for offline readiness and preserves a separate reload action for updates', () => {
+    const offline = bringUp('offline-ready');
+    expect(offline.querySelectorAll('button')).toHaveLength(1);
+    expect(offline.querySelector('button')!.textContent).toBe('Dismiss');
+    act(() => window.dispatchEvent(new Event(PWA_UPDATE_READY_EVENT)));
+    expect(offline.querySelectorAll('button')).toHaveLength(2);
+  });
+
   it('publishes no height for the board to reserve, whichever card is up', () => {
     // It used to publish --pwa-banner-height, which the phone board column and
     // the desktop board stage both reserved: a Pixel 7's 19x19 board went from

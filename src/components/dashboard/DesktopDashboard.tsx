@@ -728,7 +728,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
       {/* ============ Header ============ */}
       <header className="header">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true" />
+          <span className="goban-mark" aria-hidden="true" />
           {/* The app name is the page's only top-level heading; as a span there was
               no h1 at all, so heading-based navigation had nothing to land on.
               .brand-name sets font-size/weight explicitly and Preflight zeroes

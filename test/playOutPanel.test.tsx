@@ -46,6 +46,15 @@ describe('two decisions on the study board', () => {
     expect(await screen.findAllByText('Found')).toHaveLength(2);
     fireEvent.click(screen.getByText('After the reply'));
     expect(screen.getByText(/3 \/ 3 · G7/)).toBeTruthy();
+    const continuation = screen.getByText('After the reply');
+    fireEvent.keyDown(continuation, { key: 'ArrowLeft' });
+    expect(screen.getByText(/2 \/ 3 · C3/)).toBeTruthy();
+    fireEvent.keyDown(continuation, { key: 'Home' });
+    expect(screen.getByText(/0 \/ 3/)).toBeTruthy();
+    fireEvent.keyDown(continuation, { key: 'ArrowRight' });
+    expect(screen.getByText(/1 \/ 3 · E5/)).toBeTruthy();
+    fireEvent.keyDown(continuation, { key: 'End' });
+    expect(screen.getByText(/3 \/ 3 · G7/)).toBeTruthy();
     fireEvent.click(screen.getByText('In the game'));
     expect(screen.getByText('Example reply after the move played')).toBeTruthy();
     fireEvent.click(screen.getByText('Practice tomorrow'));

@@ -255,7 +255,7 @@ export const PwaInstallBanner: React.FC = () => {
       }}
     >
       <div className="pwa-install-icon">{icon}</div>
-      <div className="min-w-0">
+      <div className="pwa-install-message min-w-0" title={banner.type === 'offline-ready' ? displayedDetail : undefined}>
         <div className="pwa-install-title">{title}</div>
         <div className="pwa-install-detail">{displayedDetail}</div>
       </div>
@@ -263,17 +263,19 @@ export const PwaInstallBanner: React.FC = () => {
         <button type="button" className="pwa-install-secondary" onClick={dismissBanner} disabled={isWorking}>
           {t('start.dismiss')}
         </button>
-        <button type="button" className="pwa-install-primary" onClick={() => void primaryAction()} disabled={isWorking}>
-          {isWorking
-            ? t('pwa.working')
-            : isInstall
-              ? t('pwa.install')
-              : isIosInstall || isInstallHelp
-                ? t('pwa.gotIt')
-                : isUpdate
-                  ? t('pwa.reload')
-                  : t('pwa.ok')}
-        </button>
+        {banner.type !== 'offline-ready' && (
+          <button type="button" className="pwa-install-primary" onClick={() => void primaryAction()} disabled={isWorking}>
+            {isWorking
+              ? t('pwa.working')
+              : isInstall
+                ? t('pwa.install')
+                : isIosInstall || isInstallHelp
+                  ? t('pwa.gotIt')
+                  : isUpdate
+                    ? t('pwa.reload')
+                    : t('pwa.ok')}
+          </button>
+        )}
       </div>
     </div>
   );

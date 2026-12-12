@@ -300,6 +300,7 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
       <div className="space-y-3 p-4" data-practice-phase={evaluating ? 'evaluating' : session.phase}>
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <p className="text-sm font-semibold text-[var(--ui-text)]" data-practice-prompt="true">
+            <span className="lesson-stone" data-side={card.position.toPlay} aria-hidden="true" />
             {t(black ? 'practice.prompt.black' : 'practice.prompt.white')}
           </p>
           <p className="text-xs text-[var(--ui-text-muted)]">
@@ -309,6 +310,9 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
               box: describePracticeBox(card.schedule.box, t.locale),
             })}
           </p>
+        </div>
+        <div className="practice-position" aria-hidden="true">
+          <span style={{ width: `${Math.min(100, (session.index + 1) * 100 / Math.max(1, session.queue.length))}%` }} />
         </div>
         <p className="text-xs break-words text-[var(--ui-text-muted)]" title={describeSource(t, card)}>
           {describeOrigin(t, card)} · {describeSource(t, card)}
@@ -445,7 +449,7 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
         </details>
         <div className="flex flex-wrap gap-2">
           {asking && !evaluating && onPlayOut && (
-            <button type="button" className={primaryButton} onClick={onPlayOut}>{t('playOut.title')}</button>
+            <button type="button" className={primaryButton} onClick={onPlayOut} data-practice-lesson="true">{t('playOut.title')}</button>
           )}
           {asking && (
             <button type="button" onClick={onReveal} className={secondaryButton} data-practice-reveal="true">

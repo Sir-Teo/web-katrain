@@ -28,6 +28,7 @@
     "models:tiers": "node scripts/fetch-model-tiers.mjs public"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
     "@tensorflow/tfjs-backend-cpu": "^4.22.0",
     "@tensorflow/tfjs-backend-wasm": "^4.22.0",
     "@tensorflow/tfjs-backend-webgpu": "^4.22.0",

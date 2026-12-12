@@ -312,7 +312,7 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
         </p>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="guided-summary-footer flex flex-wrap items-center justify-end gap-2">
         {session.moments.length > 0 ? (
           <button type="button" className={PRIMARY_CLASS} onClick={actions.begin} data-guided-review-start="true">
             {t('review.start')}

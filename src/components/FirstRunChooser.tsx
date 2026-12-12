@@ -1,17 +1,31 @@
 import React from 'react';
-import { FaChartLine, FaPlayCircle, FaSeedling, FaStar, FaTimes } from 'react-icons/fa';
+import { FaTimes } from 'react-icons/fa';
 import { useBackGestureToClose } from '../hooks/useEscapeToClose';
 import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
 import { isComposingKeyEvent } from '../utils/keyboardComposition';
 import { FIRST_RUN_OPTIONS, getFirstRunOptionText, type FirstRunChoice } from '../utils/firstRun';
 import { useT } from '../i18n/useT';
 
-const CHOICE_ICONS: Record<FirstRunChoice, React.ReactNode> = {
-  new: <FaSeedling size={16} />,
-  rules: <FaPlayCircle size={16} />,
-  kyu: <FaChartLine size={16} />,
-  dan: <FaStar size={16} />,
-};
+// A position develops from a single stone to a contact fight. The tiles
+// are decorative, so the choice label remains the accessible button name.
+const CHOICE_MOVES: Record<FirstRunChoice, number> = { new: 1, rules: 2, kyu: 4, dan: 7 };
+const moves = [[14, 14], [26, 26], [38, 26], [26, 14], [38, 14], [14, 38], [14, 26]];
+
+function LevelTile({ choice }: { choice: FirstRunChoice }) {
+  return (
+    <svg width="52" height="52" viewBox="0 0 52 52" className="level-tile" aria-hidden="true">
+      <rect width="52" height="52" rx="11" fill="#f1ce94" />
+      <path d="M14 3v46M26 3v46M38 3v46M3 14h46M3 26h46M3 38h46" stroke="#86511f" opacity=".55" />
+      {moves.slice(0, CHOICE_MOVES[choice]).map(([x, y], i) => (
+        <g key={i}>
+          <circle cx={x} cy={y + 1} r="5.9" fill="#704215" opacity=".44" />
+          <circle cx={x} cy={y} r="5.75" fill={i % 2 ? '#fffdf8' : '#202a32'} />
+          <circle cx={x - 1.7} cy={y - 1.85} r="1.55" fill="#fff" opacity=".22" />
+        </g>
+      ))}
+    </svg>
+  );
+}
 
 interface FirstRunChooserProps {
   onChoose: (choice: FirstRunChoice) => void;
@@ -36,7 +50,7 @@ export const FirstRunChooserView: React.FC<FirstRunChooserViewProps> = ({ onChoo
       data-first-run-chooser={reopened ? 'reopened' : 'first-run'}
     >
       <div
-        className="ui-panel flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-lg border shadow-xl"
+        className="ui-panel flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border shadow-xl"
         ref={dialogRef}
         tabIndex={-1}
         role="dialog"
@@ -44,8 +58,9 @@ export const FirstRunChooserView: React.FC<FirstRunChooserViewProps> = ({ onChoo
         aria-labelledby="first-run-title"
         aria-describedby="first-run-description"
       >
-        <div className="ui-bar flex items-center justify-between border-b border-[var(--ui-border)] px-4 py-3">
-          <h2 id="first-run-title" className="text-lg font-semibold text-[var(--ui-text)]">
+        <div className="flex items-center gap-3 px-5 pt-5">
+          <span className="goban-mark" aria-hidden="true" />
+          <h2 id="first-run-title" className="flex-1 text-xl font-semibold text-[var(--ui-text)]">
             {t(reopened ? 'firstRun.title.reopened' : 'firstRun.title.welcome')}
           </h2>
           <button
@@ -58,11 +73,11 @@ export const FirstRunChooserView: React.FC<FirstRunChooserViewProps> = ({ onChoo
           </button>
         </div>
 
-        <div className="flex-1 space-y-3 overflow-y-auto p-4">
+        <div className="flex-1 space-y-4 overflow-y-auto px-5 pt-2 pb-5">
           <p id="first-run-description" className="text-sm leading-6 text-[var(--ui-text-muted)]">
             {t('firstRun.description')}
           </p>
-          <ul className="grid gap-2 sm:grid-cols-2">
+          <ul className="grid gap-3 sm:grid-cols-2">
             {FIRST_RUN_OPTIONS.map((option) => {
               const text = getFirstRunOptionText(option.choice, t.locale);
               return (
@@ -71,14 +86,14 @@ export const FirstRunChooserView: React.FC<FirstRunChooserViewProps> = ({ onChoo
                     type="button"
                     onClick={() => onChoose(option.choice)}
                     data-first-run-choice={option.choice}
-                    className="flex h-full min-h-14 w-full items-start gap-3 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-3 text-left hover:bg-[var(--ui-surface-2)]"
+                    className="flex h-full min-h-14 w-full items-center gap-3 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-3 text-left hover:bg-[var(--ui-surface-2)]"
                   >
-                    <span className="mt-0.5 shrink-0 text-[var(--ui-accent)]" aria-hidden="true">
-                      {CHOICE_ICONS[option.choice]}
+                    <span className="shrink-0" aria-hidden="true">
+                      <LevelTile choice={option.choice} />
                     </span>
                     <span className="min-w-0">
                       <span className="block text-sm font-semibold text-[var(--ui-text)]">{text.title}</span>
-                      <span className="mt-0.5 block text-xs leading-5 text-[var(--ui-text-muted)]">{text.detail}</span>
+                      <span className="mt-1 block text-[0.8125rem] leading-5 text-[var(--ui-text-muted)]">{text.detail}</span>
                     </span>
                   </button>
                 </li>
@@ -87,7 +102,7 @@ export const FirstRunChooserView: React.FC<FirstRunChooserViewProps> = ({ onChoo
           </ul>
         </div>
 
-        <div className="ui-bar flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ui-border)] px-4 py-3">
+        <div className="ui-bar flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ui-border)] px-5 py-3">
           <p className="min-w-0 flex-1 text-xs text-[var(--ui-text-muted)]">
             {t(reopened ? 'firstRun.footer.reopened' : 'firstRun.footer.welcome')}
           </p>

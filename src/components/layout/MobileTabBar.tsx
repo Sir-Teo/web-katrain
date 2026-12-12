@@ -127,7 +127,7 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
                 onTabChange(tab.id);
               }}
               className={[
-                'py-2.5 sm:py-3 px-2 flex flex-col items-center justify-center gap-1 sm:gap-1.5 text-[0.6875rem] sm:text-xs font-medium leading-tight transition-all touch-manipulation',
+                'py-2.5 sm:py-3 px-2 flex flex-col items-center justify-center gap-1 sm:gap-1.5 text-[0.6875rem] sm:text-xs font-medium leading-tight transition-colors touch-manipulation',
                 isActive
                   ? 'text-[var(--ui-accent)] border-t-2 border-[var(--ui-accent)]'
                   : 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)] border-t-2 border-transparent',

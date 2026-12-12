@@ -39,7 +39,7 @@
   --line-strong: var(--ui-border-strong);
   --line-faint: color-mix(in srgb, var(--ui-border) 50%, var(--ui-panel));
 
-  /* The single accent — only the live/running engine indicator */
+  /* Accented controls and the live engine indicator */
   --live: var(--ui-accent);
   --live-soft: var(--ui-accent-soft);
 
@@ -136,8 +136,7 @@
   gap: 10px;
   padding: 0 12px;
   border-bottom: 1px solid var(--line);
-  background: color-mix(in srgb, var(--ui-bar) 96%, transparent);
-  backdrop-filter: blur(8px);
+  background: var(--panel);
   z-index: 20;
 }
 .wk-dashboard .brand {
@@ -146,22 +145,10 @@
   gap: 9px;
   padding-right: 4px;
 }
-.wk-dashboard .brand-mark {
-  width: 26px; height: 26px;
-  border-radius: 7px;
-  background: var(--ink);
-  display: grid; place-items: center;
-  position: relative;
-}
-.wk-dashboard .brand-mark::before {
-  content: '';
-  width: 11px; height: 11px; border-radius: 50%;
-  background: radial-gradient(circle at 34% 30%, #fff 0%, #e6e6e6 45%, #c9c9c9 100%);
-}
 .wk-dashboard .brand-name {
   font-weight: 600;
-  font-size: 14px;
-  letter-spacing: -0.01em;
+  font-size: 15px;
+  letter-spacing: -0.025em;
   white-space: nowrap;
 }
 .wk-dashboard .brand-name b { font-weight: 700; }
@@ -228,11 +215,12 @@
 .wk-dashboard .iconcluster {
   display: flex;
   align-items: center;
-  gap: 0;
-  padding: 1px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--panel);
+  gap: 1px;
+  padding: 2px 0;
+}
+.wk-dashboard .iconcluster + .iconcluster {
+  box-shadow: -1px 0 var(--line);
+  padding-inline-start: 6px;
 }
 /* text button */
 .wk-dashboard .tbtn {
@@ -254,7 +242,7 @@
    this, aria-pressed was the only trace of the engine being on -- true for a
    screen reader and invisible to everyone else. */
 .wk-dashboard .tbtn.on { color: var(--ink); border-color: var(--ink); background: var(--panel-soft); font-weight: 600; }
-.wk-dashboard .tbtn.primary { background: var(--ink); border-color: var(--ink); color: var(--canvas); }
+.wk-dashboard .tbtn.primary { background: var(--ui-accent); border-color: var(--ui-accent); color: var(--ui-accent-contrast); font-weight: 650; }
 /* The destructive action on this rail, in the same shape .pbtn.danger uses.
    Resign carried its own `borderColor: '#f0c4c4'` inline instead: a pale pink
    picked against a light mock, which on the three dark themes is far brighter
@@ -266,7 +254,7 @@
   .wk-dashboard .tbtn.danger:hover:where(:not(:disabled)) { background: var(--red-bg); }
 }
 @media (hover: hover) {
-  .wk-dashboard .tbtn.primary:hover:where(:not(:disabled)) { background: var(--ink-strong); }
+  .wk-dashboard .tbtn.primary:hover:where(:not(:disabled)) { background: color-mix(in srgb, var(--ui-accent) 88%, var(--ink)); }
 }
 .wk-dashboard .tbtn:focus-visible { outline: 2px solid color-mix(in srgb, var(--ui-accent) 55%, var(--ui-panel)); outline-offset: 2px; }
 .wk-dashboard .tbtn:disabled { opacity: .45; cursor: not-allowed; }
@@ -367,7 +355,7 @@
 .wk-dashboard .board-col {
   display: flex; flex-direction: column;
   min-width: 0; min-height: 0;
-  background: var(--canvas);
+  background: radial-gradient(ellipse at center, var(--panel), var(--canvas) 80%);
   grid-column: 2 / 3;
   /* Size container so the nav bar can densify based on the column's actual
      width — the sidebar and library squeeze it independently of the viewport. */
@@ -378,6 +366,7 @@
 .wk-dashboard .gamestrip {
   display: flex; align-items: center; gap: 10px;
   padding: 7px 16px;
+  background: var(--panel-soft);
   border-bottom: 1px solid var(--line);
   font-size: 12.5px;
   flex-wrap: nowrap;
@@ -415,6 +404,10 @@
    the strip 608, which left "From photo" alone on a second row and took 38px
    from the board. Slightly tighter buttons keep it one row. */
 .wk-dashboard .compact-start-actions .tbtn { padding: 0 8px; }
+@container boardcol (max-width: 690px) {
+  .wk-dashboard .compact-start-actions { gap: 4px; }
+  .wk-dashboard .compact-start-actions .tbtn { padding-inline: 6px; gap: 4px; }
+}
 .wk-dashboard .compact-start-close {
   flex: none;
   width: 32px;
@@ -552,7 +545,7 @@
   max-width: 100%;
   min-height: 46px;
   padding: 6px 42px 6px 10px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid transparent;
   background: transparent;
   text-align: left;
 }
@@ -855,6 +848,8 @@
 .wk-dashboard .navbar {
   display: flex; align-items: center; gap: 8px;
   padding: 6px 16px 10px;
+  background: var(--panel);
+  box-shadow: 0 -1px var(--line);
   flex-wrap: wrap; row-gap: 6px;
 }
 .wk-dashboard .navbar .navgroup { display: flex; align-items: center; gap: 2px; }
@@ -1080,7 +1075,11 @@
 @media (hover: hover) {
   .wk-dashboard .mode-tab:hover { color: var(--ink-soft); }
 }
-.wk-dashboard .mode-tab.active { color: var(--ink); border-bottom-color: var(--ui-accent); }
+.wk-dashboard .mode-tab.active {
+  color: var(--ui-accent);
+  border-bottom-color: currentColor;
+  background: color-mix(in srgb, var(--ui-accent-soft) 55%, transparent);
+}
 
 /* The gutter is reserved whether or not it is needed. This column's content
    changes size constantly -- analysis fills the candidate list, sections open
@@ -1114,7 +1113,9 @@
   .wk-dashboard .section-head-toggle:hover { background: var(--panel-soft); }
 }
 .wk-dashboard .section-head .chev { color: var(--faint); transition: transform .15s ease; display: inline-flex; }
-.wk-dashboard .section.open .section-head .chev { transform: rotate(90deg); }
+.wk-dashboard .section.open .section-head .chev { transform: rotate(90deg); color: var(--ui-accent); }
+.wk-dashboard .section.open .section-head-toggle { color: var(--ink); }
+.wk-dashboard .section.open .section-head-toggle > svg { color: var(--ui-accent); }
 .wk-dashboard .section-head .stitle { flex: 1; text-align: left; }
 .wk-dashboard .section-head .seyebrow {
   /* Sentence-case section titles: uppercase micro-labels are reserved for
@@ -1138,7 +1139,7 @@
 @media (hover: hover) {
   .wk-dashboard .pbtn:hover:where(:not(:disabled)) { color: var(--ink); background: var(--panel-soft); }
 }
-.wk-dashboard .pbtn.on { color: var(--ink); border-color: var(--ink); background: var(--panel); }
+.wk-dashboard .pbtn.on { color: var(--ui-accent); border-color: var(--ui-accent); background: var(--ui-accent-soft); }
 .wk-dashboard .pbtn svg { width: 12px; height: 12px; }
 .wk-dashboard .pbtn.danger { color: var(--red); border-color: color-mix(in srgb, var(--red) 35%, var(--panel)); }
 @media (hover: hover) {
@@ -1191,7 +1192,7 @@
 
 /* Winrate graph */
 .wk-dashboard .graph-wrap { padding: 10px 14px 4px; }
-.wk-dashboard .graph-legend { display: flex; align-items: center; gap: 14px; padding: 4px 14px 0; font-size: 11px; color: var(--muted); }
+.wk-dashboard .graph-legend { display: flex; align-items: center; gap: 10px; padding: 4px 14px 12px; font-size: 11px; color: var(--muted); }
 /* The rail ran four heights for one tier of small actions - 23px (Learn more),
    24px (legend toggles, Add to note), 26px (Analyze game) and 28px (the tree and
    legend controls). They all sit at 28px now, the height four of the nine

@@ -3,7 +3,7 @@ import { MAX_SEARCH_QUERY_LENGTH } from '../utils/searchTerms';
 import { AnalysisModelNotice } from './AnalysisModelNotice';
 import { shallow } from 'zustand/shallow';
 import { useGameStore } from '../store/gameStore';
-import { FaBolt, FaCheck, FaChevronDown, FaGlobe, FaMicrochip, FaTimes } from 'react-icons/fa';
+import { FaBolt, FaCheck, FaChevronDown, FaGlobe, FaMicrochip, FaSearch, FaTimes } from 'react-icons/fa';
 import type { GameSettings } from '../types';
 import { ENGINE_MAX_TIME_MS, ENGINE_MAX_VISITS } from '../engine/katago/limits';
 import {
@@ -618,6 +618,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                         should have to hunt through by eye; typing a word jumps
                         straight to the control, switching tabs on the way. */}
                     <div className="settings-search relative mb-4">
+                        <FaSearch className="settings-search-icon" size={14} aria-hidden="true" />
                         <input
                             type="search"
                             role="combobox"

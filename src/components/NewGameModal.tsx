@@ -12,7 +12,7 @@ import { AI_STRATEGY_IDS, describeAiStrength, estimateAiRank } from '../utils/ai
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { DraftNumberInput } from './DraftNumberInput';
 import { BotPersonaPicker } from './BotPersonaPicker';
-import { botPersonaAiPatch, type BotPersona } from '../data/botPersonas';
+import { BOT_PERSONAS, botPersonaAiPatch, type BotPersona } from '../data/botPersonas';
 import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
 import { KATAGO_HUMAN_PROFILES } from '../engine/katago/searchParams';
 import { describeHumanProfile, humanProfileOptions } from '../utils/humanProfileLabel';
@@ -120,6 +120,8 @@ interface NewGameModalProps {
 
 const AI_DEFAULT_NAME = 'KataGo';
 
+const BOARD_PRESETS: BoardSize[] = [9, 13, 19];
+
 export const NewGameModal: React.FC<NewGameModalProps> = ({
   onClose,
   onStart,
@@ -156,6 +158,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   // cheaper than memoising it.
   const aiStrength = estimateAiRank(aiConfig.aiStrategy, aiConfig as unknown as GameSettings);
   const [personaId, setPersonaId] = React.useState<string | null>(() => defaultPersonaId);
+  const selectedBot = showAiOptions && BOT_PERSONAS.find(p => p.id === personaId);
   const [showAdvancedAi, setShowAdvancedAi] = React.useState(false);
   const t = useT();
   const colorName = (player: Player) => t(player === 'black' ? 'common.black' : 'common.white');
@@ -376,16 +379,33 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
               <label htmlFor="new-game-board-size" className="text-[var(--ui-text-muted)] text-sm">{t('newGame.boardSize')}</label>
-              <select
-                id="new-game-board-size"
-                value={boardSize}
-                onChange={(e) => setBoardSize(Number(e.target.value) as BoardSize)}
-                className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
-              >
-                {BOARD_SIZES.map((size) => (
-                  <option key={size} value={size}>{size}×{size}</option>
+              <div className="board-size-options" role="group" aria-label={t('newGame.boardSize')}>
+                {BOARD_PRESETS.map(size => (
+                  <button
+                    type="button"
+                    key={size}
+                    aria-pressed={boardSize === size}
+                    onClick={() => setBoardSize(size)}
+                  >
+                    {size}×{size}
+                  </button>
                 ))}
-              </select>
+                <div className="relative min-w-0">
+                  <select
+                    id="new-game-board-size"
+                    value={boardSize}
+                    onChange={(e) => setBoardSize(Number(e.target.value) as BoardSize)}
+                    className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
+                  >
+                    {BOARD_SIZES.map((size) => (
+                      <option key={size} value={size}>{size}×{size}</option>
+                    ))}
+                  </select>
+                  {BOARD_PRESETS.includes(boardSize) && (
+                    <span aria-hidden="true" className="board-size-more">{t('newGame.moreSizes')}</span>
+                  )}
+                </div>
+              </div>
             </div>
             <div className="space-y-1">
               <label htmlFor="new-game-rules" className="text-[var(--ui-text-muted)] text-sm">{t('newGame.rules')}</label>
@@ -1164,7 +1184,10 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
             )}
           </div>
         </div>
-        <div className="new-game-modal-footer px-4 py-3 border-t border-[var(--ui-border)] flex justify-end gap-2 ui-bar">
+        <div className="new-game-modal-footer px-4 py-3 border-t border-[var(--ui-border)] flex items-center justify-end gap-2 ui-bar">
+          <span className="mr-auto min-w-0 truncate text-sm font-semibold tabular-nums" aria-hidden="true">
+            {boardSize}×{boardSize}{selectedBot && ` · ${selectedBot.name}`}
+          </span>
           <button type="button"
             className="px-3 py-2 rounded bg-[var(--ui-surface-2)] text-[var(--ui-text)] hover:brightness-110"
             onClick={onClose}

@@ -84,8 +84,8 @@ describe('the report print stylesheet reaches what it describes', () => {
   });
 
   it('names a font that will actually render', () => {
-    // This app ships no web font and loads none; a name that cannot resolve
-    // described a fallback as though it were a choice.
+    // The report keeps its print-safe fallback stack, even if the UI's
+    // bundled Latin font is unavailable.
     renderReport();
     expect(screen.getAllByText('Critical Swings').length).toBeGreaterThan(0);
     const families = printFontFamilies();
@@ -96,16 +96,19 @@ describe('the report print stylesheet reaches what it describes', () => {
     }
   });
 
-  it('code rule: no web font is fetched, by the stylesheets or the report', () => {
-    // The reason the name above could never resolve, held where the print
-    // rule can see it.
+  it('keeps print free of web fonts and only loads the bundled UI face', () => {
     renderReport();
     const reportSheet = [...document.head.querySelectorAll('style')].map((style) => style.textContent ?? '').join('\n');
     expect(reportSheet).toContain('@media print');
-    for (const sheet of [readFileSync('src/index.css', 'utf8'), readFileSync('src/components/dashboard/dashboard.css', 'utf8'), reportSheet]) {
-      expect(sheet).not.toContain('fonts.googleapis.com');
-      expect(sheet).not.toContain('fonts.gstatic.com');
-      expect(sheet).not.toContain('@font-face');
-    }
+    const app = readFileSync('src/index.css', 'utf8');
+    const shared = readFileSync('src/styles/interface.css', 'utf8');
+    const dashboard = readFileSync('src/components/dashboard/dashboard.css', 'utf8');
+    expect([app, shared, dashboard, reportSheet].join('\n')).not.toMatch(/fonts\.(?:googleapis|gstatic)\.com/);
+    for (const sheet of [shared, dashboard, reportSheet]) expect(sheet).not.toContain('@font-face');
+    const faces = app.match(/@font-face\s*\{[^}]+\}/g) ?? [];
+    expect(faces).toHaveLength(1);
+    expect(faces[0]!.match(/url\([^)]+\)/g)).toEqual([
+      "url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2')",
+    ]);
   });
 });

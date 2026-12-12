@@ -765,7 +765,9 @@ const GoBoardView: React.FC<GoBoardProps> = ({
   // stone's edge -- "13" under the stone on A13 at every board size -- and the
   // bottom letters grazed row 1. A stone reaches 0.5 of a cell out.
   const coordGap = cellSize * 0.56;
-  const coordFontSize = cellSize > 20 ? cellSize / 1.5 : cellSize * 0.7;
+  // Keep two-digit ranks clear of the rim. On small boards, labels
+  // should stop growing long before they compete with the stones.
+  const coordFontSize = Math.min(16, cellSize * 0.65, Math.max(11, cellSize * 0.49));
 
   const setupOverlayCanvas = useCallback(
     (canvas: HTMLCanvasElement): CanvasRenderingContext2D | null => {
@@ -3578,7 +3580,7 @@ const GoBoardView: React.FC<GoBoardProps> = ({
                 /* No opacity here: each board theme's coordColor carries its own
                    alpha, and multiplying the two dropped coordinate contrast as
                    low as 1.8:1 against the wood. */
-                className="absolute font-bold tracking-tight"
+                className="absolute font-semibold tabular-nums tracking-tight"
                 style={{
                   left: originX + i * cellSize,
                   top: originY + (boardSize - 1) * cellSize + coordGap,
@@ -3602,7 +3604,7 @@ const GoBoardView: React.FC<GoBoardProps> = ({
                 /* No opacity here: each board theme's coordColor carries its own
                    alpha, and multiplying the two dropped coordinate contrast as
                    low as 1.8:1 against the wood. */
-                className="absolute font-bold tracking-tight"
+                className="absolute font-semibold tabular-nums tracking-tight"
                 style={{
                   left: originX - coordGap,
                   top: originY + i * cellSize,

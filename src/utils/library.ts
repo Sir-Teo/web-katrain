@@ -1603,3 +1603,11 @@ export const parseLibraryBackup = (raw: string): LibraryItem[] => {
   return normalizeLibraryItems(items);
 };
 
+
+/** The file row already shows the date in its metadata. Keep the complete
+ * name in the tooltip, screen-reader label, searches, and exports. */
+export function libraryDisplayName(name: string, date?: string | null): string {
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return name;
+  const suffix = ` (${date})`;
+  return name.length > suffix.length && name.endsWith(suffix) ? name.slice(0, -suffix.length) : name;
+}

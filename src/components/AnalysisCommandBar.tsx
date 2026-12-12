@@ -14,6 +14,8 @@ import {
   FaTimes,
   FaCopy,
   FaChevronDown,
+  FaChevronLeft,
+  FaChevronRight,
   FaChevronUp,
 } from 'react-icons/fa';
 import type { AnalysisControlsState, UiMode } from './layout/types';
@@ -738,193 +740,214 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
         )}
       </div>
 
-      <div
-        ref={actionsRef}
-        className={[
-          'analysis-command-bar__actions',
-          actionScrollEdges.overflow ? 'is-scrollable' : '',
-          actionScrollEdges.overflow && !actionScrollEdges.atStart ? 'has-overflow-left' : '',
-          actionScrollEdges.overflow && !actionScrollEdges.atEnd ? 'has-overflow-right' : '',
-        ].join(' ')}
-        aria-label={t('analysisBar.controlsRegion')}
-        data-analysis-actions-overflow={horizontalOverflowLabel(actionScrollEdges)}
-      >
-        {onToggleCompact && (
-          <button
-            type="button"
-            className="analysis-command-bar__button analysis-command-bar__button--collapse"
-            onClick={onToggleCompact}
-            aria-expanded={true}
-            aria-label={t('analysisBar.hideDetails')}
-            title={t('analysisBar.hideDetails')}
-            data-analysis-expand="true"
-          >
-            <FaChevronUp size={12} aria-hidden="true" />
-          </button>
-        )}
-        {showLiveToggle && (
-          <button
-            type="button"
-            className={['analysis-command-bar__button', isAnalysisMode ? 'active' : ''].join(' ')}
-            onClick={toggleAnalysisMode}
-            aria-pressed={isAnalysisMode}
-            title={liveAnalysisLabel}
-            aria-label={liveAnalysisLabel}
-          >
-            <FaPlay size={12} aria-hidden="true" />
-            <span>{liveButtonLabel}</span>
-          </button>
-        )}
-        <button
-          type="button"
+      <div className="analysis-action-rail">
+        <div
+          ref={actionsRef}
           className={[
-            'analysis-command-bar__button',
-            fastReviewButton.state === 'running' ? 'danger active' : '',
-            fastReviewButton.state === 'complete' ? 'active' : '',
+            'analysis-command-bar__actions',
+            actionScrollEdges.overflow ? 'is-scrollable' : '',
+            actionScrollEdges.overflow && !actionScrollEdges.atStart ? 'has-overflow-left' : '',
+            actionScrollEdges.overflow && !actionScrollEdges.atEnd ? 'has-overflow-right' : '',
           ].join(' ')}
-          onClick={() => {
-            if (isGameAnalysisRunning) stopGameAnalysis();
-            else startFastGameAnalysis();
-          }}
-          disabled={fastReviewButton.disabled}
-          title={fastReviewButton.title}
-          aria-label={fastReviewButton.ariaLabel}
-          data-analysis-fast-review-state={fastReviewButton.state}
+          aria-label={t('analysisBar.controlsRegion')}
+          data-analysis-actions-overflow={horizontalOverflowLabel(actionScrollEdges)}
         >
-          {isGameAnalysisRunning ? <FaSquare size={12} aria-hidden="true" /> : <FaRobot size={12} aria-hidden="true" />}
-          <span className="analysis-command-bar__label-full">{fastReviewButton.label}</span>
-          <span className="analysis-command-bar__label-compact">{fastReviewCompactLabel}</span>
-        </button>
-        <button
-          ref={depthButtonRef}
-          type="button"
-          className={['analysis-command-bar__button', liveVisits > ANALYSIS_MIN_VISITS ? 'active' : ''].join(' ')}
-          onClick={toggleDepthPopover}
-          disabled={isGameAnalysisRunning}
-          data-analysis-live-depth="true"
-          aria-haspopup="dialog"
-          aria-expanded={depthPopoverOpen}
-          aria-controls={depthPopoverOpen && !isGameAnalysisRunning ? depthPopoverId : undefined}
-          title={
-            isGameAnalysisRunning
-              ? t('analysisBar.depth.locked')
-              : depthTitle
-          }
-          aria-label={depthLabel}
-        >
-          <FaSearch size={12} aria-hidden="true" />
-          <span>{depthChip}</span>
-          {isPro && (
-          <span
-            className="analysis-command-bar__depth-meter"
-            aria-hidden="true"
-            data-analysis-live-depth-meter="true"
-          >
-            {liveVisitDepthSegments.map((segment) => (
-              <span
-                key={segment.preset}
-                className={[
-                  'analysis-command-bar__depth-meter-segment',
-                  segment.active ? 'active' : '',
-                ].join(' ')}
-                data-analysis-live-depth-segment={segment.preset}
-              />
-            ))}
-          </span>
+          {onToggleCompact && (
+            <button
+              type="button"
+              className="analysis-command-bar__button analysis-command-bar__button--collapse"
+              onClick={onToggleCompact}
+              aria-expanded={true}
+              aria-label={t('analysisBar.hideDetails')}
+              title={t('analysisBar.hideDetails')}
+              data-analysis-expand="true"
+            >
+              <FaChevronUp size={12} aria-hidden="true" />
+            </button>
           )}
-        </button>
-        <button
-          type="button"
-          className={['analysis-command-bar__button', analysisControls.analysisShowHints && !topMovesHiddenByPolicy ? 'active' : ''].join(' ')}
-          onClick={() => toggleOverlay('analysisShowHints')}
-          aria-pressed={analysisControls.analysisShowHints}
-          disabled={topMovesHiddenByPolicy}
-          title={topMovesToggleTitle}
-        >
-          <FaLayerGroup size={12} aria-hidden="true" />
-          <span>{t('overlay.topMoves')}</span>
-        </button>
-        {isPro && (
-        <button
-          type="button"
-          className={['analysis-command-bar__button', analysisControls.analysisShowHints && !topMovesHiddenByPolicy ? 'active' : ''].join(' ')}
-          onClick={cycleTopMoveMetric}
-          data-analysis-hint-metric="true"
-          title={t('analysisBar.hintTitle')}
-          aria-label={topMoveMetricAriaLabel}
-        >
-          <FaChartBar size={12} aria-hidden="true" />
-          <span>{t('analysisBar.hintChip', { label: topMoveMetricLabel })}</span>
-        </button>
+          {showLiveToggle && (
+            <button
+              type="button"
+              className={['analysis-command-bar__button', isAnalysisMode ? 'active' : ''].join(' ')}
+              onClick={toggleAnalysisMode}
+              aria-pressed={isAnalysisMode}
+              title={liveAnalysisLabel}
+              aria-label={liveAnalysisLabel}
+            >
+              <FaPlay size={12} aria-hidden="true" />
+              <span>{liveButtonLabel}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className={[
+              'analysis-command-bar__button',
+              fastReviewButton.state === 'running' ? 'danger active' : '',
+              fastReviewButton.state === 'complete' ? 'active' : '',
+            ].join(' ')}
+            onClick={() => {
+              if (isGameAnalysisRunning) stopGameAnalysis();
+              else startFastGameAnalysis();
+            }}
+            disabled={fastReviewButton.disabled}
+            title={fastReviewButton.title}
+            aria-label={fastReviewButton.ariaLabel}
+            data-analysis-fast-review-state={fastReviewButton.state}
+          >
+            {isGameAnalysisRunning ? <FaSquare size={12} aria-hidden="true" /> : <FaRobot size={12} aria-hidden="true" />}
+            <span className="analysis-command-bar__label-full">{fastReviewButton.label}</span>
+            <span className="analysis-command-bar__label-compact">{fastReviewCompactLabel}</span>
+          </button>
+          <button
+            ref={depthButtonRef}
+            type="button"
+            className={['analysis-command-bar__button', liveVisits > ANALYSIS_MIN_VISITS ? 'active' : ''].join(' ')}
+            onClick={toggleDepthPopover}
+            disabled={isGameAnalysisRunning}
+            data-analysis-live-depth="true"
+            aria-haspopup="dialog"
+            aria-expanded={depthPopoverOpen}
+            aria-controls={depthPopoverOpen && !isGameAnalysisRunning ? depthPopoverId : undefined}
+            title={
+              isGameAnalysisRunning
+                ? t('analysisBar.depth.locked')
+                : depthTitle
+            }
+            aria-label={depthLabel}
+          >
+            <FaSearch size={12} aria-hidden="true" />
+            <span>{depthChip}</span>
+            {isPro && (
+            <span
+              className="analysis-command-bar__depth-meter"
+              aria-hidden="true"
+              data-analysis-live-depth-meter="true"
+            >
+              {liveVisitDepthSegments.map((segment) => (
+                <span
+                  key={segment.preset}
+                  className={[
+                    'analysis-command-bar__depth-meter-segment',
+                    segment.active ? 'active' : '',
+                  ].join(' ')}
+                  data-analysis-live-depth-segment={segment.preset}
+                />
+              ))}
+            </span>
+            )}
+          </button>
+          <button
+            type="button"
+            className={['analysis-command-bar__button', analysisControls.analysisShowHints && !topMovesHiddenByPolicy ? 'active' : ''].join(' ')}
+            onClick={() => toggleOverlay('analysisShowHints')}
+            aria-pressed={analysisControls.analysisShowHints}
+            disabled={topMovesHiddenByPolicy}
+            title={topMovesToggleTitle}
+          >
+            <FaLayerGroup size={12} aria-hidden="true" />
+            <span>{t('overlay.topMoves')}</span>
+          </button>
+          {isPro && (
+          <button
+            type="button"
+            className={['analysis-command-bar__button', analysisControls.analysisShowHints && !topMovesHiddenByPolicy ? 'active' : ''].join(' ')}
+            onClick={cycleTopMoveMetric}
+            data-analysis-hint-metric="true"
+            title={t('analysisBar.hintTitle')}
+            aria-label={topMoveMetricAriaLabel}
+          >
+            <FaChartBar size={12} aria-hidden="true" />
+            <span>{t('analysisBar.hintChip', { label: topMoveMetricLabel })}</span>
+          </button>
+          )}
+          <button
+            type="button"
+            className={['analysis-command-bar__button', analysisControls.analysisShowPolicy ? 'active' : ''].join(' ')}
+            onClick={() => toggleOverlay('analysisShowPolicy')}
+            aria-pressed={analysisControls.analysisShowPolicy}
+            title={heatmapToggleLabel}
+          >
+            <FaThLarge size={12} aria-hidden="true" />
+            <span>{t('overlay.heatmap')}</span>
+          </button>
+          {isPro && (
+          <button
+            type="button"
+            className={[
+              'analysis-command-bar__button',
+              analysisControls.analysisShowPolicy && policyHeatmapMetric !== 'policy' ? 'active' : '',
+            ].join(' ')}
+            onClick={cyclePolicyHeatmapMetric}
+            data-analysis-policy-metric="true"
+            title={t('analysisBar.mapTitle')}
+            aria-label={policyHeatmapMetricAriaLabel}
+          >
+            <FaChartBar size={12} aria-hidden="true" />
+            <span>{t('analysisBar.mapChip', { label: policyHeatmapMetricLabel })}</span>
+          </button>
+          )}
+          <button
+            type="button"
+            className={['analysis-command-bar__button', analysisControls.analysisShowOwnership ? 'active' : ''].join(' ')}
+            onClick={() => toggleOverlay('analysisShowOwnership')}
+            aria-pressed={analysisControls.analysisShowOwnership}
+            title={territoryToggleLabel}
+          >
+            <FaMap size={12} aria-hidden="true" />
+            <span>{t('overlay.territory')}</span>
+          </button>
+          <button
+            type="button"
+            className={['analysis-command-bar__button', analysisControls.analysisShowSwing ? 'active' : ''].join(' ')}
+            onClick={() => toggleOverlay('analysisShowSwing')}
+            aria-pressed={analysisControls.analysisShowSwing}
+            title={swingToggleLabel}
+            data-analysis-swing-toggle="true"
+          >
+            <FaExchangeAlt size={12} aria-hidden="true" />
+            <span>{t('overlay.swing')}</span>
+          </button>
+          <button
+            type="button"
+            className="analysis-command-bar__button"
+            onClick={onOpenGameReport}
+            title={gameReportLabel}
+            aria-label={gameReportLabel}
+          >
+            <FaFileAlt size={12} aria-hidden="true" />
+            <span>{t('home.action.report.short')}</span>
+          </button>
+          <button
+            type="button"
+            className="analysis-command-bar__button analysis-command-bar__button--dismiss"
+            onClick={() => updateSettings({ showAnalysisBar: false })}
+            // Named by its whole tooltip: a voice-control user says the words
+            // they read on it, and the old shorter name left half of them out.
+            title={t('analysisBar.dismiss')}
+            aria-label={t('analysisBar.dismiss')}
+          >
+            <FaTimes size={12} aria-hidden="true" />
+          </button>
+        </div>
+        {actionScrollEdges.overflow && (
+          <button
+            type="button"
+            className="analysis-action-page"
+            aria-label={t(actionScrollEdges.atEnd ? 'analysisBar.firstControls' : 'analysisBar.moreControls')}
+            onClick={() => {
+              const row = actionsRef.current;
+              if (!row) return;
+              // Align the next page to the first clipped action so its label
+              // is fully readable, even with large type and localized labels.
+              const right = row.getBoundingClientRect().right - 20;
+              const clipped = Array.from(row.children).find(child => child.getBoundingClientRect().right > right);
+              const delta = clipped ? clipped.getBoundingClientRect().left - row.getBoundingClientRect().left : 0;
+              row.scrollLeft = actionScrollEdges.atEnd ? 0 : row.scrollLeft + (delta > 20 ? delta - 16 : row.clientWidth - 20);
+            }}
+          >
+            {actionScrollEdges.atEnd ? <FaChevronLeft aria-hidden="true" /> : <FaChevronRight aria-hidden="true" />}
+          </button>
         )}
-        <button
-          type="button"
-          className={['analysis-command-bar__button', analysisControls.analysisShowPolicy ? 'active' : ''].join(' ')}
-          onClick={() => toggleOverlay('analysisShowPolicy')}
-          aria-pressed={analysisControls.analysisShowPolicy}
-          title={heatmapToggleLabel}
-        >
-          <FaThLarge size={12} aria-hidden="true" />
-          <span>{t('overlay.heatmap')}</span>
-        </button>
-        {isPro && (
-        <button
-          type="button"
-          className={[
-            'analysis-command-bar__button',
-            analysisControls.analysisShowPolicy && policyHeatmapMetric !== 'policy' ? 'active' : '',
-          ].join(' ')}
-          onClick={cyclePolicyHeatmapMetric}
-          data-analysis-policy-metric="true"
-          title={t('analysisBar.mapTitle')}
-          aria-label={policyHeatmapMetricAriaLabel}
-        >
-          <FaChartBar size={12} aria-hidden="true" />
-          <span>{t('analysisBar.mapChip', { label: policyHeatmapMetricLabel })}</span>
-        </button>
-        )}
-        <button
-          type="button"
-          className={['analysis-command-bar__button', analysisControls.analysisShowOwnership ? 'active' : ''].join(' ')}
-          onClick={() => toggleOverlay('analysisShowOwnership')}
-          aria-pressed={analysisControls.analysisShowOwnership}
-          title={territoryToggleLabel}
-        >
-          <FaMap size={12} aria-hidden="true" />
-          <span>{t('overlay.territory')}</span>
-        </button>
-        <button
-          type="button"
-          className={['analysis-command-bar__button', analysisControls.analysisShowSwing ? 'active' : ''].join(' ')}
-          onClick={() => toggleOverlay('analysisShowSwing')}
-          aria-pressed={analysisControls.analysisShowSwing}
-          title={swingToggleLabel}
-          data-analysis-swing-toggle="true"
-        >
-          <FaExchangeAlt size={12} aria-hidden="true" />
-          <span>{t('overlay.swing')}</span>
-        </button>
-        <button
-          type="button"
-          className="analysis-command-bar__button"
-          onClick={onOpenGameReport}
-          title={gameReportLabel}
-          aria-label={gameReportLabel}
-        >
-          <FaFileAlt size={12} aria-hidden="true" />
-          <span>{t('home.action.report.short')}</span>
-        </button>
-        <button
-          type="button"
-          className="analysis-command-bar__button analysis-command-bar__button--dismiss"
-          onClick={() => updateSettings({ showAnalysisBar: false })}
-          // Named by its whole tooltip: a voice-control user says the words
-          // they read on it, and the old shorter name left half of them out.
-          title={t('analysisBar.dismiss')}
-          aria-label={t('analysisBar.dismiss')}
-        >
-          <FaTimes size={12} aria-hidden="true" />
-        </button>
       </div>
 
       {depthPopover}

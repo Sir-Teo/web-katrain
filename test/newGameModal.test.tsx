@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openDialog, useDialogStore } from '../src/store/dialogStore';
+import { appStylesheet, DESKTOP } from './helpers/appStylesheet';
 import { applyAppStylesheets } from './helpers/happyDomStylesheets';
 import { flushFrames, renderLayout, resetViewport, setViewport } from './helpers/layoutDom';
 import { NewGameModal, type AiConfigValues, type GameInfoValues, type SetupPositionValues, type TimerConfigValues } from '../src/components/NewGameModal';
@@ -126,6 +127,47 @@ function expectLabelPair(html: string, id: string, label: string): void {
 }
 
 describe('NewGameModal', () => {
+  it('leaves the native size selector uncovered in forced colors', async () => {
+    const sheet = await appStylesheet();
+    const { container } = render(modalElement());
+    const more = container.querySelector('.board-size-more')!;
+    expect(sheet.value(more, 'display', DESKTOP)).toBe('flex');
+    expect(sheet.value(more, 'display', { ...DESKTOP, forcedColors: true })).toBe('none');
+  });
+
+  it('keeps size shortcuts and all sizes in sync, including custom sizes', () => {
+    const { container, getByRole } = render(modalElement({ boardSize: 11 }));
+    const sizes = container.querySelector<HTMLSelectElement>('#new-game-board-size')!;
+    const preset = (n: number) => getByRole('button', { name: `${n}×${n}` });
+    expect(sizes.value).toBe('11');
+    for (const n of [9, 13, 19]) {
+      fireEvent.click(preset(n));
+      expect(sizes.value).toBe(String(n));
+      expect(preset(n).getAttribute('aria-pressed')).toBe('true');
+    }
+    fireEvent.change(sizes, { target: { value: '7' } });
+    expect(sizes.value).toBe('7');
+    expect(preset(19).getAttribute('aria-pressed')).toBe('false');
+    expect(container.querySelector('.board-size-more')).toBeNull();
+  });
+
+  it('keeps one tab stop and lets the keyboard choose an opponent', () => {
+    const { getAllByRole } = render(modalElement({ ai: aiConfig({ opponent: 'white' }) }));
+    const robots = getAllByRole('radio');
+    expect(robots.filter(r => r.tabIndex === 0)).toEqual([robots[0]]);
+    const move = (index: number, key: string, expected: number) => {
+      fireEvent.keyDown(robots[index]!, { key });
+      expect(document.activeElement).toBe(robots[expected]);
+      expect(robots[expected]!.getAttribute('aria-checked')).toBe('true');
+      expect(robots.filter(r => r.tabIndex === 0)).toEqual([robots[expected]]);
+    };
+    move(0, 'ArrowRight', 1);
+    move(1, 'Home', 0);
+    move(0, 'ArrowUp', robots.length - 1);
+    move(robots.length - 1, 'ArrowDown', 0);
+    move(0, 'End', robots.length - 1);
+  });
+
   it('uses full touch targets for mobile game setup controls', () => {
     const minHeights = (width: number, height: number) => {
       const { container } = renderDom(width, height);

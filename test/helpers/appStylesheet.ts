@@ -28,6 +28,7 @@ export interface Media {
   hover?: 'hover' | 'none';
   pointer?: 'fine' | 'coarse' | 'none';
   reducedMotion?: boolean;
+  forcedColors?: boolean;
 }
 
 export const DESKTOP: Media = { width: 1440, height: 900, hover: 'hover', pointer: 'fine' };
@@ -145,6 +146,7 @@ const feature = (text: string, size: { width: number; height: number }, query: S
     case 'pointer':
     case 'any-pointer': return raw === undefined ? query.pointer !== 'none' : (query.pointer ?? 'fine') === raw;
     case 'prefers-reduced-motion': return raw === 'reduce' ? Boolean(query.reducedMotion) : !query.reducedMotion;
+    case 'forced-colors': return raw === 'active' ? Boolean(query.forcedColors) : !query.forcedColors;
     case 'prefers-color-scheme': return raw === 'dark';
     case 'display-mode': return raw === 'browser';
     default: throw new Error(`no answer for the media feature "${inner}"`);

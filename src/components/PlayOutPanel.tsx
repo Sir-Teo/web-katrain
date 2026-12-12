@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FaTimes } from 'react-icons/fa';
+import { FaCheck, FaChevronLeft, FaChevronRight, FaRedoAlt, FaTimes } from 'react-icons/fa';
 import { useT } from '../i18n/useT';
 import { useGameStore } from '../store/gameStore';
 import { usePracticeStore } from '../store/practiceStore';
@@ -96,6 +96,22 @@ export function PlayOutPanel({ card, onClose, onRate, assisted: seen = false }: 
   const lines = { original, attempt: played, example, continuation };
   const frames = replayLine(start, line ? lines[line] : []);
   const index = Math.min(step, frames.length - 1);
+  const navigateLine = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!line || event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey ||
+        event.shiftKey || event.nativeEvent.isComposing) return;
+    const end = frames.length - 1;
+    let next: number;
+    switch (event.key) {
+      case 'ArrowLeft': next = Math.max(0, index - 1); break;
+      case 'ArrowRight': next = Math.min(end, index + 1); break;
+      case 'Home': next = 0; break;
+      case 'End': next = end; break;
+      default: return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    setStep(next);
+  };
   const current = frames[index]!;
   const pendingFrame = !line && pending && played.length ? replayLine(start, played).at(-1) : undefined;
   const visible = line ? current.position : pendingFrame?.position ?? follow?.position ?? start;
@@ -192,14 +208,34 @@ export function PlayOutPanel({ card, onClose, onRate, assisted: seen = false }: 
     : line ? t('playOut.compare') : follow ? t('playOut.second', { reply: follow.reply })
       : t('playOut.first', { side: t(start.currentPlayer === 'black' ? 'common.black' : 'common.white') });
 
+  const resultTag = (name: string, solved: boolean, improved = false) => (
+    <span className="lesson-result" data-found={solved}>
+      {name}
+      <b>
+        {solved ? <FaCheck aria-hidden="true" /> : <FaRedoAlt aria-hidden="true" />}
+        {t(solved ? 'playOut.found' : improved ? 'playOut.improved' : 'playOut.review')}
+      </b>
+    </span>
+  );
   return (
-    <div className="space-y-3 overflow-y-auto p-4 text-[var(--ui-text)]" data-play-out={line ? 'compare' : pending ? 'checking' : follow ? 'second' : 'first'}>
+    <div className="space-y-3 overflow-y-auto p-4 text-[var(--ui-text)]"
+      onKeyDown={navigateLine}
+      data-play-out={line ? 'compare' : pending ? 'checking' : follow ? 'second' : 'first'}>
       <div className="flex items-baseline justify-between gap-2 text-xs text-[var(--ui-text-muted)]">
-        <span className="truncate">{source.source.title}</span>
+        <span className="truncate" title={source.source.title}>{source.source.title}</span>
         <span className="shrink-0">{t('practice.source.move', { move: source.source.moveNumber })}</span>
       </div>
-      <p role="status" className="text-sm font-semibold">{notice || prompt}</p>
-      <div className="mx-auto w-full max-w-[min(46dvh,420px)]">
+      <div className="lesson-prompt">
+        {!line && <span className="lesson-stone" data-side={start.currentPlayer} aria-hidden="true" />}
+        <p role="status" className="text-sm font-semibold">{notice || prompt}</p>
+        {!line && (
+          <span className="lesson-steps" aria-hidden="true">
+            <span className="active" />
+            <span className={follow ? 'active' : ''} />
+          </span>
+        )}
+      </div>
+      <div className="lesson-board mx-auto w-full max-w-[min(46dvh,420px)]">
         <StaticBoard board={visible.board} lastMove={last} showCoordinates ariaLabel={prompt}
           markers={highlight ? [{ ...highlight, kind: 'circle', color: '#e16820' }] : []}
           onPointClick={line || pending ? undefined : guess} />
@@ -207,24 +243,24 @@ export function PlayOutPanel({ card, onClose, onRate, assisted: seen = false }: 
       {line ? (
         <>
           {attempt && (
-            <div className="flex flex-wrap justify-between gap-1 text-sm" data-lesson-result="true">
-              <span>{t('playOut.start')} · <b>{t(attempt.first ? 'playOut.found' : follow?.improved ? 'playOut.improved' : 'playOut.review')}</b></span>
-              <span>{t('playOut.follow')} · <b>{t(attempt.follow ? 'playOut.found' : 'playOut.review')}</b></span>
+            <div className="grid grid-cols-2 gap-2" role="status" data-lesson-result="true">
+              {resultTag(t('playOut.start'), attempt.first, follow?.improved)}
+              {resultTag(t('playOut.follow'), attempt.follow)}
             </div>
           )}
-          <div className="flex flex-wrap justify-center gap-1">
+          <div className="lesson-lines" role="group" aria-label={t('playOut.compare')}>
             {(['original', 'attempt', 'example', 'continuation'] as const).filter(id => lines[id].length).map(id =>
               <button type="button" key={id} className={line === id ? primary : button} aria-pressed={line === id}
                 onClick={() => compare(id)}>{t(`playOut.${id}`)}</button>)}
           </div>
-          <div className="flex items-center justify-center gap-4">
+          <div className="lesson-navigation flex items-center justify-center gap-4">
             <button type="button" className={button} aria-label={t('playOut.prev')} disabled={!index}
-              onClick={() => setStep(index - 1)}>←</button>
-            <span className="font-mono text-sm">{index} / {frames.length - 1} · {last ? label(last) : '—'}</span>
+              onClick={() => setStep(index - 1)}><FaChevronLeft aria-hidden="true" /></button>
+            <span className="font-mono text-sm" aria-live="polite" aria-atomic="true">{index} / {frames.length - 1} · {last ? label(last) : '—'}</span>
             <button type="button" className={button} aria-label={t('playOut.next')} disabled={index === frames.length - 1}
-              onClick={() => setStep(index + 1)}>→</button>
+              onClick={() => setStep(index + 1)}><FaChevronRight aria-hidden="true" /></button>
           </div>
-          <div className="text-center text-sm" aria-live="polite">
+          <div className="lesson-note text-center text-sm" aria-live="polite">
             {line === 'original' && index >= 2 && <p className="text-xs">{t('playOut.exampleReply')}</p>}
             {event?.kind === 'capture' ? t('playOut.capture', { move: event.move, count: event.stones })
               : event ? t('playOut.atari', { move: event.move, at: event.at }) : null}
@@ -232,7 +268,7 @@ export function PlayOutPanel({ card, onClose, onRate, assisted: seen = false }: 
           {verified?.evidence && <div className="text-center text-xs text-[var(--ui-text-muted)]">
             {t('playOut.sample', { count: verified.evidence.before })}
           </div>}
-          <div className="flex flex-wrap justify-end gap-2">
+          <div className="lesson-actions flex flex-wrap justify-end gap-2">
             <button type="button" className={button} onClick={() => {
               setStep(1); setLine(null); setAssisted(true); setUngraded(false); setAttempt(null);
               setFollow(null); setPlayed([]); setPending(true); setRetry(n => n + 1);

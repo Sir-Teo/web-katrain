@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { libraryNameRepeatsPlayers, type LibraryFile, type LibraryFolder } from '../src/utils/library';
+import { libraryDisplayName, libraryNameRepeatsPlayers, type LibraryFile, type LibraryFolder } from '../src/utils/library';
 import { tagsFromResult } from '../src/utils/narrativeTags';
 import { applyAppStylesheets } from './helpers/happyDomStylesheets';
 import { renderLibraryPanel } from './helpers/libraryDom';
@@ -52,6 +52,20 @@ describe('libraryNameRepeatsPlayers', () => {
 });
 
 describe('library file row layout', () => {
+  it('only hides an exact trailing date repeated in the metadata, preserving the original title', async () => {
+    const title = 'Friday game (2025-12-12)';
+    expect(libraryDisplayName(title)).toBe(title);
+    expect(libraryDisplayName(title, '2025-12-13')).toBe(title);
+    expect(libraryDisplayName('Friday (2025)', '2025')).toBe('Friday (2025)');
+    const file = game('dated', title);
+    file.sgf = file.sgf.replace('SZ[9]', 'SZ[9]DT[2025-12-12]');
+    const { container } = await renderLibraryPanel([file]);
+    const node = container.querySelector('.library-tree-node-name')!;
+    expect(node.textContent).toBe('Friday game');
+    expect(node.getAttribute('title')).toBe(title);
+    expect(metaOf(container, title)).toContain('2025-12-12');
+  });
+
   it('stacks the name above the meta line so the name is never squeezed out', async () => {
     // Side by side, the meta line refused to shrink (flex-shrink: 0) and the
     // name collapsed to between 0 and 29px in a 320px desktop panel, which is

@@ -795,7 +795,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
   );
 
   return (
-    <div className="ui-bar ui-bar-height ui-bar-pad border-b flex flex-nowrap items-center gap-1 sm:gap-2 select-none overflow-visible min-w-0 w-full max-w-full">
+    <div className="mobile-board-header ui-bar ui-bar-height ui-bar-pad border-b flex flex-nowrap items-center gap-1 sm:gap-2 select-none overflow-visible min-w-0 w-full max-w-full">
       {/* Mobile menu */}
       {/* This component only renders inside the mobile shell, which also runs
           on wide-but-short windows. Gating on Tailwind's width-only `lg:` hid
@@ -824,6 +824,10 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
         <div className="mobile-top-timer shrink-0" data-mobile-top-timer="true">
           <Timer variant="status" />
         </div>
+      )}
+
+      {isMobile && (
+        <span className="mobile-wordmark" aria-hidden="true"><span>Web KaTrain</span></span>
       )}
 
       {/* Desktop file actions */}

@@ -562,7 +562,14 @@ const ScoreWinrateGraphView: React.FC<{
         >
           <div className={graphTheme.emptyBadgeClass}>
             {count <= 1 ? (
-              <span>{t('graph.panel.emptyNoMoves')}</span>
+              <>
+                <svg className="empty-graph-icon" aria-hidden="true" viewBox="0 0 32 24" width="32" height="24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M2 2v19h28" opacity=".5" />
+                  <path d="m6 15 6-7 6 4 8-8" />
+                  <circle cx="26" cy="4" r="2" fill="currentColor" />
+                </svg>
+                <span>{t('graph.panel.emptyNoMoves')}</span>
+              </>
             ) : isGameAnalysisRunning ? (
               <span>{t('graph.panel.analyzing', { done: gameAnalysisDone, total: gameAnalysisTotal })}</span>
             ) : (

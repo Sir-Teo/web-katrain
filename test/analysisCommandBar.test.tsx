@@ -119,6 +119,27 @@ describe('AnalysisCommandBar', () => {
     expect(html).toContain('data-analysis-actions-overflow="none"');
   });
 
+  it('pages the analysis controls from the next clipped label and back to the start', () => {
+    const { container, getByRole } = render(<AnalysisCommandBar {...baseProps} />);
+    const actions = container.querySelector<HTMLElement>('.analysis-command-bar__actions')!;
+    Object.defineProperties(actions, {
+      scrollWidth: { configurable: true, value: 750 },
+      clientWidth: { configurable: true, value: 300 },
+      scrollLeft: { configurable: true, writable: true, value: 0 },
+    });
+    actions.getBoundingClientRect = () => new DOMRect(10, 0, 300, 44);
+    actions.children[0]!.getBoundingClientRect = () => new DOMRect(10, 0, 245, 44);
+    actions.children[1]!.getBoundingClientRect = () => new DOMRect(261, 0, 80, 44);
+    fireEvent.scroll(actions);
+    fireEvent.click(getByRole('button', { name: 'Show more analysis controls' }));
+    expect(actions.scrollLeft).toBeGreaterThan(200);
+    expect(actions.scrollLeft).toBeLessThanOrEqual(251);
+    actions.scrollLeft = 450;
+    fireEvent.scroll(actions);
+    fireEvent.click(getByRole('button', { name: 'Back to the first analysis controls' }));
+    expect(actions.scrollLeft).toBe(0);
+  });
+
   it('marks the action and metric rows by which way they still scroll', () => {
     const { container } = render(<AnalysisCommandBar {...baseProps} />);
     const actions = container.querySelector<HTMLElement>('.analysis-command-bar__actions')!;

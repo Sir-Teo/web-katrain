@@ -40,6 +40,7 @@ import {
   formatLibrarySize,
   formatLibraryFolderOptionLabel,
   libraryNameRepeatsPlayers,
+  libraryDisplayName,
   getLibraryFileMoveSortCount,
   getLibraryFileMoveSummary,
   getLibraryFolderOptions,
@@ -1952,7 +1953,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
             The row's aria-label already carries the whole thing; this is the
             same for a mouse, the way the game strip and the match strip label
             their own truncating names. */}
-        <div className="library-tree-node-name" title={item.name}>{item.name}</div>
+        <div className="library-tree-node-name" title={item.name}>{libraryDisplayName(item.name, item.metadata.date)}</div>
         {/* Built once and used twice. It clips by 10-23px on every row at the
             panel's docked width -- enough to take the file size with it -- and
             the row's aria-label names the game, not this line, so there was

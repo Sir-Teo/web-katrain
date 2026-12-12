@@ -117,7 +117,10 @@ describe('light theme shell tokens', () => {
     removeStyles = applyAppStylesheets();
     const root = getComputedStyle(document.documentElement);
     const sans = root.getPropertyValue('--ui-font').trim();
-    expect(sans).toMatch(/^ui-sans-serif,/);
+    expect(sans).toMatch(/^Inter, ui-sans-serif,/);
+    const css = readFileSync('src/index.css', 'utf8');
+    expect(css).toContain("url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2')");
+    expect(css).toContain('font-display: swap');
     expect(root.getPropertyValue('--ui-font-mono').trim()).toMatch(/^ui-monospace,/);
     // The dashboard aliases its font tokens onto the shared --ui-* stacks so
     // there is a single, offline-safe definition.

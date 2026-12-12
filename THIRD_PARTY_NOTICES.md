@@ -32,3 +32,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Inter
+
+The bundled Latin variable font is [Inter](https://rsms.me/inter/), distributed by Fontsource under the [SIL Open Font License 1.1](public/Inter-OFL.txt).
