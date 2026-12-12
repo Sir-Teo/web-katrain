@@ -137,7 +137,11 @@ const SETTINGS_SEARCH_SOURCE: ReadonlyArray<Omit<SettingsSearchEntry, 'label'>> 
   { id: 'settings-katago-backend', tab: 'ai', labelKey: 'settings.backend', keywords: ['webgpu', 'gpu', 'wasm', 'cpu', 'engine'] },
   // The native engine is a different program, so it answers to the words people
   // use for running KataGo outside the browser.
-  { id: 'settings-engine-source', tab: 'ai', labelKey: 'localEngine.heading', keywords: ['native', 'bridge', 'websocket', 'desktop', 'engine source', 'gpu'] },
+  { id: 'settings-engine-source', tab: 'ai', labelKey: 'localEngine.source', keywords: ['engine source', 'browser', 'gpu'] },
+  { id: 'settings-local-bridge', tab: 'ai', labelKey: 'localEngine.heading', keywords: ['native', 'bridge', 'websocket', 'desktop'] },
+  { id: 'settings-local-engine-url', tab: 'ai', labelKey: 'localEngine.url', keywords: ['url', 'websocket', 'localhost'] },
+  { id: 'settings-embedded', tab: 'ai', labelKey: 'embedded.title', keywords: ['native', 'wasm', 'offline', 'reference', 'parallel', 'threads', 'genmove'] },
+  { id: 'settings-tuning', tab: 'ai', labelKey: 'settings.tuning.title', keywords: ['search', 'exploration', 'cpuct', 'humanSL', 'ai game time'] },
   { id: 'settings-katago-visits', tab: 'ai', labelKey: 'settings.visits' },
   { id: 'settings-katago-fast-review-depth', tab: 'ai', labelKey: 'settings.fastReviewDepth' },
   { id: 'settings-katago-max-time', tab: 'ai', labelKey: 'settings.engine.maxTime' },
@@ -157,6 +161,19 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = SETTINGS_SE
   ...entry,
   label: translate('en', entry.labelKey),
 }));
+
+/** Expose direct links only for the tools the chosen engine can open. */
+export function engineSettingsIndex(source: GameSettings['engineSource']): readonly SettingsSearchEntry[] {
+  if (source === 'browser') return SETTINGS_SEARCH_INDEX;
+  const tools: Omit<SettingsSearchEntry, 'label'>[] = [
+    { id: 'settings-study', tab: 'ai', labelKey: 'nativeRecord.title', keywords: ['study', 'sgf', 'rectangle'] },
+  ];
+  if (source === 'embedded') tools.push(
+    { id: 'settings-console', tab: 'ai', labelKey: 'embedded.console', keywords: ['gtp', 'json', 'commands'] },
+    { id: 'settings-overrides', tab: 'ai', labelKey: 'embedded.extra', keywords: ['config', 'overrides'] },
+  );
+  return [...SETTINGS_SEARCH_INDEX, ...tools.map(entry => ({ ...entry, label: translate('en', entry.labelKey) }))];
+}
 
 /** Human-readable tab names, for labelling a result with where it will take you. */
 export const SETTINGS_TAB_LABELS: Record<SettingsTabId, string> = {
@@ -217,8 +234,14 @@ export function searchSettings(
     // Chinese UI can still type "komi" or "webgpu" and find the setting.
     const shown = translate(locale, entry.labelKey);
     const tabShown = translate(locale, `settings.tab.${entry.tab}`);
+    const nativeTools: string[] = [];
+    if (entry.id === 'settings-embedded') {
+      nativeTools.push(translate(locale, 'embedded.reference'), translate(locale, 'embedded.threads'));
+      if (!index.some(item => item.id === 'settings-study')) nativeTools.push('rectangular board', translate(locale, 'nativeRecord.title'));
+      if (!index.some(item => item.id === 'settings-console')) nativeTools.push('gtp json console', translate(locale, 'embedded.console'));
+    }
     const haystack = normalize(
-      `${entry.label} ${shown} ${SETTINGS_TAB_LABELS[entry.tab]} ${tabShown} ${(entry.keywords ?? []).join(' ')}`
+      `${entry.label} ${shown} ${SETTINGS_TAB_LABELS[entry.tab]} ${tabShown} ${nativeTools.join(' ')} ${(entry.keywords ?? []).join(' ')}`
     );
     if (!terms.every((term) => haystack.includes(term))) continue;
     const first = terms[0]!;

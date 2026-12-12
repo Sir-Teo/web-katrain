@@ -38,11 +38,17 @@ retains the game tree, square editor, interactive scoring UI, teaching
 strategies and grading. For rectangular positions, open **Rectangular board** under
 Built-in KataGo or Local KataGo. Pick two dimensions from 2 through 19,
 or open an SGF with setup at the root. Play stones, pass, move along the
-timeline, analyze any turn or click a suggestion to play it. Playing from
-an earlier turn replaces the remainder of the study line. The main game
-stays open and unchanged.
+timeline or analyze any turn. Each numbered point on the grid matches a
+move in the results. Select either to play the move. With a keyboard, Tab
+to the board, move with the arrows and play with Enter or Space. Use the
+expand button for larger touch targets on a phone.
 
-Download the study line before leaving the panel. The SGF contains the
+Playing from an earlier turn replaces the rest of the line. **Restore
+previous line** recovers the last line you replaced, including after opening
+a different SGF or starting a new board. The main game stays unchanged.
+
+The study survives closing Settings in the same tab. Choose **Download SGF**
+before reloading or closing the page. The SGF contains the
 initial stones, player, rules, komi, handicap and moves through the current
 turn. Annotations, variations and analysis are omitted. The editor checks
 ordinary captures, suicide and ko. Use the console for territory encore
@@ -72,8 +78,10 @@ precedence over startup options. GTP-only options include pondering and
 resignation. Human exploration settings require the human model. The
 console accepts the unmodified [analysis protocol](https://github.com/lightvector/KataGo/blob/0dc9b4d84cb0f48deac406c6cd97acc532fb0185/docs/Analysis_Engine.md)
 and [GTP extensions](https://github.com/lightvector/KataGo/blob/0dc9b4d84cb0f48deac406c6cd97acc532fb0185/docs/GTP_Extensions.md).
-File commands see only the worker's virtual filesystem. Closing the panel
-stops its worker. For example, load a position in GTP mode, then append
+File commands see only the worker's virtual filesystem. Press **Ctrl+Enter**
+or **⌘+Enter** to run the input. Switching between GTP and JSON keeps each
+draft while the console is mounted and starts a fresh session. Closing the
+panel stops its worker. For example, load a position in GTP mode, then append
 
 ```text
 kata-get-rules

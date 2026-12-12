@@ -34,7 +34,8 @@ import { useT } from '../i18n/useT';
 import { loadLocaleCatalog, resolveRenderedLocale, type PlainMessageKey } from '../i18n/translate';
 import { BOARD_SIZES, getMaxHandicap } from '../utils/boardSize';
 import { useShortcutLabels } from '../hooks/useShortcutLabels';
-import { searchAvailableSettings, type SettingsSearchEntry } from '../utils/settingsSearch';
+import { embeddedAvailable } from '../engine/katago/embeddedConfig';
+import { engineSettingsIndex, searchAvailableSettings, type SettingsSearchEntry } from '../utils/settingsSearch';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
 import { isComposingKeyEvent } from '../utils/keyboardComposition';
@@ -268,8 +269,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
     }, [activeTab]);
     const [settingsQuery, setSettingsQuery] = React.useState('');
     const settingsResults = React.useMemo(
-        () => searchAvailableSettings(settingsQuery, settings.aiStrategy, undefined, undefined, t.locale),
-        [settingsQuery, settings.aiStrategy, t.locale]
+        () => searchAvailableSettings(settingsQuery, settings.aiStrategy, engineSettingsIndex(
+            settings.engineSource === 'embedded' && !embeddedAvailable() ? 'browser' : settings.engineSource
+        ), undefined, t.locale),
+        [settingsQuery, settings.aiStrategy, settings.engineSource, t.locale]
     );
     const [activeSettingsResult, setActiveSettingsResult] = React.useState(-1);
     const [officialModelsOpen, setOfficialModelsOpen] = React.useState(false);
@@ -304,6 +307,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
         const control = document.getElementById(pendingReveal);
         if (!label && !control) return;
         setPendingReveal(null);
+        const disclosure = control?.closest('details');
+        if (disclosure) disclosure.open = true;
 
         (label ?? control)?.scrollIntoView({ block: 'center', behavior: preferredScrollBehavior() });
         // Focused, not just scrolled to, so keyboard users land on the control
@@ -311,7 +316,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
         const focusTarget = control?.getAttribute('role') === 'radiogroup'
             ? control.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')
             : control;
-        focusTarget?.focus({ preventScroll: true });
+        const target = focusTarget?.matches(':disabled')
+            ? focusTarget.closest('[role="radiogroup"]')?.querySelector<HTMLElement>('[role="radio"][tabindex="0"]:enabled')
+            : focusTarget;
+        target?.focus({ preventScroll: true });
         const row = label?.closest<HTMLElement>('div') ?? control;
         if (!row) return;
         // A brief marker: in a panel this long, scrolling alone leaves it
@@ -1733,6 +1741,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                 aria-labelledby="tab-ai"
                                 tabIndex={0}
                             > 
+                                <LocalEngineSettings />
                                 {/* AI Section */}  
                                 <div className={sectionClass}>  
                                     <h3 className={sectionTitleClass}>{t('settings.section.ai')}</h3>
@@ -3037,9 +3046,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                     ) : null}
                                 </div>  
 
-                                <div id="settings-engine-source" data-settings-search-id="settings-engine-source">
-                                    <LocalEngineSettings />
-                                </div>
                             </div>  
                         )}  
 

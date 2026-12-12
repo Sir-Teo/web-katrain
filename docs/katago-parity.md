@@ -63,7 +63,7 @@ Open **Settings → AI/Engine → Advanced KataGo search**. Leave fields blank f
 
 ### 5. Boards and model formats
 
-The square editor supports 2×2 through 19×19. Standard handicap placement starts at 5×5. In Local KataGo settings, **Analyze a rectangular SGF** reads the main line without replacing the editor's game. Both dimensions must be between 2 and 19. The reader accepts root setup and lets you step to a turn, run analysis and inspect candidate lines. It rejects later setup edits and player overrides.
+The square editor supports 2×2 through 19×19. Standard handicap placement starts at 5×5. Under Built-in KataGo or Local KataGo, **Rectangular board** opens a separate study line without replacing the editor's game. Both dimensions must be between 2 and 19. You can import root setup, step to a turn, analyze it, play a suggestion and export the line. It rejects later setup edits and player overrides.
 
 Browser uploads accept binary or decimal text weights, with optional gzip, for supported model versions 8–17 with version 7 inputs. The 128 MiB upload limit remains. The general file picker checks a text file's header before treating it as weights. Use an appropriate native build for older networks, larger files or supported ONNX workflows.
 
@@ -97,6 +97,6 @@ The cache-on comparison sets `nnCacheSizePowerOfTwo=14` and feeds the game in or
 
 - Production searches can reuse trees and network outputs, vary symmetries and stop on time. Cache behavior, parallel native search, subtree bias across re-rooting and time management still differ. The browser retains its visit, time, candidate and variation limits.
 - The browser does not implement every phase-specific ko recapture and repetition rule for disputed territory. The editor still uses manual adjudication. Use native KataGo for disputed endgames and specialized rule configurations.
-- Rectangular support is a native main-line reader. Full rectangular editing, larger custom boards, older browser inputs, browser ONNX inference, arbitrary config editing, a full GTP match controller and native GPU management remain outside this implementation.
+- Rectangular study uses a single line. Full variation trees for rectangular boards, larger custom boards, older browser inputs, browser ONNX inference, arbitrary config editing, a full GTP match controller and native GPU management remain outside this implementation.
 - The playing-level estimator uses the browser model. Deeper human exploration depends on Local KataGo. Device-specific WebGPU behavior, strength across networks and human-bot calibration need separate measurements.
 - KataGo's training, self-play contribution, opening-book generation, data mining and match infrastructure remain upstream.

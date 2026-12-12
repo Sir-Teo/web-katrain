@@ -121,21 +121,25 @@ try {
   await wait('!!document.querySelector("#tab-ai")');
   await evaluate(cdp,'document.querySelector("#tab-ai").click()');
   await wait(`!!document.querySelector('[data-engine-source-option="embedded"][aria-checked="true"]')`);
+  await evaluate(cdp, 'document.querySelector("#settings-search-input").focus()');
+  await cdp.send('Input.insertText', { text: 'GTP' });
+  await wait('!!document.querySelector("#settings-search-result-0")');
+  await evaluate(cdp, 'document.querySelector("#settings-search-result-0").click()');
+  await wait('document.querySelector("#settings-console").closest("details").open');
   await evaluate(cdp,`(()=>{
     const panel = document.querySelector('textarea[aria-label="KataGo JSON"]').closest('details');
-    panel.open=true;
     window.consolePanel = panel;
-    panel.querySelector('button').click();
+    panel.querySelector('[data-console-load]').click();
   })()`);
   await wait(`JSON.parse(consolePanel.querySelector('textarea').value).moves.length===2`);
-  await evaluate(cdp,'consolePanel.querySelectorAll("button")[1].click()');
+  await evaluate(cdp,'consolePanel.querySelector("[data-console-run]").click()');
   await wait('replies.some(r=>r[0]==="board" && r[1]===2 && r[2]>=16)');
   console.log('Position loaded from editor and analyzed through both UI paths',await evaluate(cdp,'replies'));
   await evaluate(cdp,`(()=>{
     consolePanel.open=false;
     window.study = document.querySelector('[data-native-record]');
     study.open = true;
-    study.querySelector('button').click();
+    study.querySelector('[data-native-new]').click();
   })()`);
   await wait('!!study.querySelector("rect[aria-label=J1]")');
   await evaluate(cdp, 'study.querySelector("rect[aria-label=J1]").dispatchEvent(new MouseEvent("click",{bubbles:true}))');
@@ -145,9 +149,32 @@ try {
   assert.equal(await evaluate(cdp,'study.querySelector("[role=alert]")?.innerText ?? ""'), '');
   await evaluate(cdp, 'study.querySelector("[aria-live] button").click()');
   await wait('study.querySelector("input[type=range]").max==="2"');
-  assert.equal(await evaluate(cdp,'study.querySelectorAll("rect").length'),52);
+  assert.equal(await evaluate(cdp,'study.querySelectorAll("rect[aria-disabled=false]").length'),52);
+  assert.equal(await evaluate(cdp, `study.querySelectorAll('[role="gridcell"][tabindex="0"]').length`), 1);
+  const nextPoint = await evaluate(cdp, `(() => {
+    const cells = [...study.querySelectorAll('[role=gridcell]')];
+    const first = cells.find((cell,i) => i % 9 < 8 && cells[i+1].getAttribute('aria-disabled') === 'false');
+    first.focus();
+    return String(Number(first.dataset.point) + 1);
+  })()`);
+  for (const [key, code] of [['ArrowRight',39], ['Enter',13]]) {
+    for (const type of ['keyDown','keyUp']) {
+      await cdp.send('Input.dispatchKeyEvent', {type, key, code:key, windowsVirtualKeyCode:code});
+    }
+    if (key === 'ArrowRight') assert.equal(await evaluate(cdp,'document.activeElement.dataset.point'),nextPoint);
+  }
+  await wait('study.querySelector("input[type=range]").max==="3"');
+  await evaluate(cdp, 'study.querySelector(".study-timeline button").click()');
+  await wait('study.querySelector("input[type=range]").value==="2"');
+  await evaluate(cdp, 'study.querySelector("[data-native-pass]").click()');
+  await wait('!!study.querySelector("[data-native-restore]")');
+  assert.equal(await evaluate(cdp,'study.querySelectorAll("rect[aria-disabled=true]").length'),2);
+  await evaluate(cdp, 'study.querySelector("[data-native-restore]").click()');
+  await wait('study.querySelector("input[type=range]").value==="2"');
+  await evaluate(cdp, 'study.querySelector(".study-timeline button:last-child").click()');
+  await wait('study.querySelectorAll("rect[aria-disabled=true]").length===3');
   assert.equal(await evaluate(cdp,board+'.dataset.boardMoveCount'),'2');
-  console.log('Played on the 9 × 6 study board and applied a native suggestion independently');
+  console.log('Played on the 9 × 6 board, applied a suggestion, branched and restored without changing the game');
   const run = (command,mode) => evaluate(cdp, '('+exercise.toString()+')('+JSON.stringify({ command, mode, base, workerUrl })+')');
   for(const mode of ['reference','parallel']) {
     const result = await run('analysis',mode);

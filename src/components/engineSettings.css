@@ -1,0 +1,238 @@
+/* Engine tools share the active app palette and size to the settings pane. */
+.engine-settings {
+  container: engines / inline-size;
+  min-width: 0;
+  margin-block-end: 1rem;
+  font-size: .875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  color: var(--ui-text);
+}
+.engine-settings :is(button, summary, select, input[type=checkbox]) {cursor: pointer;}
+.engine-settings button:disabled {opacity: .6; cursor: default;}
+.engine-settings :is(button, select, textarea, summary, input):focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+.engine-settings :is(select, input[type=number], .engine-code, .engine-btn) {
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border-strong);
+  color: var(--ui-text);
+  background: var(--ui-surface);
+  min-height: 44px;
+  padding: .5rem .7rem;
+}
+.engine-settings .engine-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  font-size: .8125rem;
+  font-weight: 600;
+}
+.engine-btn svg, .engine-notice > svg {flex: none; width: 1rem; height: 1rem;}
+.engine-settings .engine-btn.primary, .engine-source[aria-checked=true] .engine-radio {
+  background: var(--ui-accent);
+  border-color: var(--ui-accent);
+  color: var(--ui-accent-contrast);
+}
+.engine-sources {
+  margin-block: .75rem 1rem;
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: .625rem;
+}
+.engine-source {
+  display: grid;
+  grid-template-columns: 1.2rem 1fr 1.125rem;
+  padding: .75rem;
+  gap: .5rem;
+  text-align: left;
+  border-radius: 10px;
+  border: 1px solid var(--ui-border-strong);
+  align-items: start;
+}
+.engine-source > svg, .engine-radio {margin-top: 2px;}
+.engine-source strong {font-weight: 600;}
+.engine-source small {display: block; margin-top: .2rem; font-size: .75rem; color: var(--ui-text-muted);}
+.engine-source[aria-checked=true] {
+  border-color: var(--ui-accent);
+  box-shadow: inset 0 0 0 .5px var(--ui-accent);
+  background: var(--ui-accent-soft);
+}
+.engine-source[aria-checked=true] > svg {color: var(--ui-accent);}
+.engine-radio {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: 50%;
+  width: 18px;
+  height: 18px;
+}
+.engine-radio svg {stroke-width: 3;}
+.engine-mode, .engine-mode label, .engine-check, .engine-actions, .engine-notice {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+}
+.engine-mode, .engine-actions {flex-wrap: wrap;}
+.engine-mode {justify-content: space-between;}
+.engine-mode label {font-size: .8125rem; font-weight: 500;}
+.engine-mode select {min-width: 4rem;}
+.engine-segments {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-border);
+}
+.engine-segments button {
+  padding: .4rem .875rem;
+  min-height: 44px;
+  font-size: .8125rem;
+  border-radius: 7px;
+  color: var(--ui-text-muted);
+  font-weight: 600;
+}
+.engine-segments button[aria-pressed=true] {
+  color: var(--ui-text);
+  background: var(--ui-surface);
+  box-shadow: 0 1px 3px #0002, 0 0 0 1px var(--ui-border-strong);
+}
+.engine-check {margin: 0; min-height: 44px; padding-block: .35rem; cursor: pointer;}
+.engine-check input {accent-color: var(--ui-accent); width: 1.1rem; height: 1.1rem; flex-shrink: 0;}
+.engine-native {margin-top: .875rem;}
+.engine-native .engine-tool {margin-top: .5rem;}
+.engine-hint, .engine-notice {color: var(--ui-text-muted); font-size: .8125rem; line-height: 1.5;}
+.engine-hint {margin: .4rem 0 .65rem;}
+.engine-notice {
+  align-items: flex-start;
+  padding: .75rem;
+  border-radius: 8px;
+  background: var(--ui-bg);
+  margin-bottom: .75rem;
+}
+.engine-notice > svg {margin-top: .1rem;}
+.engine-notice button.engine-btn {display: flex;}
+.engine-tool {border-block-start: 1px solid var(--ui-border); min-width: 0;}
+.engine-tool > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  gap: .65rem;
+  padding-block: .6rem;
+  font-weight: 600;
+}
+.engine-tool > summary::-webkit-details-marker {display: none;}
+.engine-tool > summary svg {flex: none; font-size: 1.05rem; color: var(--ui-text-muted);}
+.engine-tool > summary svg:last-child {margin-left: auto;}
+.engine-tool[open] {padding-bottom: 1rem;}
+.engine-tool[open] > summary svg:first-child, .engine-tool > summary:hover {color: var(--ui-accent);}
+.engine-tool[open] > summary svg:last-child {transform: rotate(180deg);}
+.engine-settings .engine-code {
+  display: block;
+  width: 100%;
+  padding: .75rem;
+  font: .8125rem/1.55 ui-monospace, monospace;
+  background: var(--ui-bg);
+  resize: vertical;
+  margin-block: .5rem .75rem;
+}
+.engine-tools-row {display: flex; flex-wrap: wrap; gap: .5rem; justify-content: space-between; align-items: center;}
+.engine-tools-row .engine-segments {min-width: min(100%, 14rem);}
+.engine-tools-row strong {font-size: .8125rem;}
+.engine-alert {padding: .6rem; background: var(--ui-bg); border-left: 3px solid var(--ui-danger); margin-block: .5rem; font-size: .8125rem; white-space: pre-wrap;}
+.engine-field-grid {display: grid; gap: .75rem; grid-template-columns: repeat(2,minmax(0,1fr)); margin-block: .6rem 1rem;}
+.engine-field-grid > div {min-width: 0;}
+.engine-field-grid label {display: grid; align-content: end; min-width: 0; font-size: .8125rem; gap: .25rem;}
+.engine-field-grid input {width: 100%; font-variant-numeric: tabular-nums;}
+.engine-field-grid input[aria-invalid=true], .engine-settings textarea[aria-invalid=true] {border-color: var(--ui-danger);}
+.engine-busy {display: inline-flex; align-items: center; gap: .5rem; color: var(--ui-text-muted); font-size: .8125rem;}
+@media (prefers-reduced-motion:no-preference) {
+  .engine-busy svg {animation: engine-spin 1.4s linear infinite;}
+  @keyframes engine-spin {to {transform: rotate(360deg);}}
+}
+@media (hover:hover) {
+  .engine-settings .engine-btn:not(:disabled):hover, .engine-source:not(:disabled):hover {border-color: var(--ui-accent); box-shadow: inset 0 0 0 1px var(--ui-accent);}
+  .engine-settings .engine-btn.primary:not(:disabled):hover {filter: brightness(1.1);}
+}
+@container engines (max-width: 40rem) {
+  .engine-sources, .engine-field-grid {grid-template-columns: 1fr;}
+  .engine-source {padding: .6rem;}
+  .engine-source small {margin-top: .1rem;}
+  .engine-mode, .engine-mode label {width: 100%;}
+  .engine-mode label {justify-content: space-between;}
+  .engine-mode .engine-segments {width: 100%;}
+  .engine-segments button {padding-inline: .3rem;}
+  .engine-actions {gap: .4rem;}
+  .engine-actions .engine-btn {flex: 1 1 auto;}
+  .engine-settings :is(select, input[type=number], .engine-code) {font-size: 1rem;}
+}
+
+.study-setup {margin-block: .875rem .45rem;}
+.study-setup label {display: flex; align-items: center; gap: .375rem; color: var(--ui-text-muted); font-size: .8125rem;}
+.study-setup select {min-width: 4rem;}
+.study-layout {display: grid; grid-template-columns: minmax(0,1.05fr) minmax(0,1fr); gap: 1.15rem;}
+.engine-settings .study-layout .engine-btn {min-width: 44px;}
+.study-layout [data-native-analyze] {flex: 1 1 auto;}
+.study-turn {display: flex; gap: .45rem; align-items: center;}
+.study-turn span {
+  width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--ui-border-strong);
+  background: radial-gradient(circle at 30% 25%,#565f6a,#070b10 80%);
+}
+.study-turn .white {background: radial-gradient(circle at 30% 25%,white,#d7dde6);}
+.study-scroll {overflow: auto; max-height: min(54vh, 480px); margin-block: .5rem; border-radius: 8px;}
+.study-grid {
+  display: block; margin: auto; border-radius: 8px;
+  background: linear-gradient(118deg,#f3cd8f,#e8b36e);
+  user-select: none;
+}
+.study-grid line {stroke: #674628; stroke-width: .025;}
+.study-grid text {
+  text-anchor: middle; dominant-baseline: central;
+  font: 500 .38px system-ui,sans-serif;
+  fill: #573218;
+}
+.study-grid .rank, .study-grid .top {font-weight: 700; font-size: .44px; fill: #006b62;}
+.study-grid .top {fill: white;}
+.study-grid rect[aria-disabled=false] {cursor: pointer; touch-action: manipulation;}
+.study-grid rect[aria-disabled=false]:hover {fill: #006b6222;}
+.study-grid rect:focus-visible {outline: none; stroke-width: .07; stroke: #004640;}
+.study-timeline {display: flex; align-items: center; gap: .45rem; margin-bottom: .5rem;}
+.study-timeline input {min-width: 0; width: 100%; height: 44px; cursor: pointer; accent-color: var(--ui-accent);}
+.study-timeline output {font-size: .8125rem; font-variant-numeric: tabular-nums; white-space: nowrap;}
+.study-results dl {display: flex; gap: .5rem; flex-wrap: wrap; margin-block: 1rem; padding: .75rem; background: var(--ui-bg); border-radius: 8px;}
+.study-results dl div {flex: 1 1 auto;}
+.study-results dt, .study-results small {font-size: .75rem; color: var(--ui-text-muted);}
+.study-results dd {font-weight: 600; font-size: .9375rem; font-variant-numeric: tabular-nums;}
+.study-results button {
+  display: flex; align-items: center; gap: .6rem; text-align: left;
+  width: 100%; min-height: 44px; padding: .4rem; border-block-start: 1px solid var(--ui-border);
+}
+.study-results button strong {min-width: 2.25rem;}
+.study-results button span {
+  flex: none; display: grid; place-items: center; width: 1.4rem; height: 1.4rem;
+  font-size: .75rem; font-weight: 700; border-radius: 50%; background: #fffaf2; color: #006b62; border: 1px solid #006b62;
+}
+.study-results button:first-of-type span {background: #006b62; color: white;}
+.study-results button:hover {background: var(--ui-accent-soft);}
+@container engines (max-width: 43rem) {
+  .study-layout {grid-template-columns: minmax(0,1fr); gap: 0;}
+  .study-setup {display: grid; grid-template-columns: repeat(2,minmax(0,1fr));}
+  .study-setup label {flex-wrap: wrap; justify-content: space-between;}
+  .study-setup > span {display: none;}
+  .study-setup select {flex: 1 1 auto;}
+}
+
+/* Keep the timeline in reach on short phones, even with the search bar open. */
+@media (max-width: 640px) and (orientation: portrait) {
+  .settings-modal:has(#panel-ai) :is(.settings-modal-header, .settings-modal-footer) {padding-block: .35rem;}
+  .settings-modal:has(#panel-ai) .settings-modal-body {padding-block: .5rem;}
+  .settings-modal:has(#panel-ai) :is(.settings-search, .settings-tabs) {margin-block-end: .5rem;}
+  .settings-modal .engine-settings {border: 0; padding: 0 3px; background: transparent;}
+  .study-scroll {max-height: min(48dvh, 420px);}
+}

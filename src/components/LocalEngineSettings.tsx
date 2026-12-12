@@ -1,3 +1,5 @@
+import { FiCpu, FiGlobe, FiServer, FiChevronDown, FiSliders, FiCheck, FiRefreshCw, FiAlertCircle } from 'react-icons/fi';
+import './engineSettings.css';
 import { NativeConsole } from './NativeConsole';
 import { getServiceWorkerContainer } from '../utils/pwa';
 import { embeddedAvailable, embeddedInstructionsAvailable, parseEmbeddedOverrides } from '../engine/katago/embeddedConfig';
@@ -27,14 +29,6 @@ const inputClass =
 const subtextClass = 'text-xs ui-text-faint leading-relaxed';
 const buttonClass =
     'min-h-11 px-3 py-2 rounded-lg ui-surface-2 text-sm text-[var(--ui-text)] border transition-colors not-disabled:hover:brightness-110 disabled:opacity-60';
-
-const optionClass = (active: boolean) =>
-    [
-        'min-h-11 flex-1 rounded-lg border px-3 py-2 text-left transition-colors',
-        active
-            ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-text)]'
-            : 'border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]',
-    ].join(' ');
 
 function describeStatus(status: KataGoBridgeStatus, t: Translator): string {
     if (!status.ready) return t('localEngine.loading');
@@ -97,64 +91,77 @@ export const LocalEngineSettings: React.FC = () => {
         }
     };
 
-    const chooseLocal = () => {
+    const chooseLocal = (event: React.MouseEvent<HTMLButtonElement>) => {
         const url = draftUrl.trim();
         const problem = validateBridgeUrl(url);
         if (problem) {
+            const input = event.currentTarget.closest('.engine-settings')?.querySelector<HTMLInputElement>('#settings-local-engine-url');
+            const setup = input?.closest('details');
+            if (setup) setup.open = true;
+            input?.focus();
             setTest({ kind: 'error', message: problem });
             return;
         }
         updateSettings({ engineSource: 'local', localEngineUrl: url });
     };
 
+    const moveSource = (event: React.KeyboardEvent<HTMLDivElement>) => {
+        const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+        const index = buttons.indexOf(event.target as HTMLButtonElement);
+        if (index < 0) return;
+        const key = event.key;
+        const next = key === 'Home' ? 0 : key === 'End' ? buttons.length - 1
+            : key === 'ArrowRight' || key === 'ArrowDown' ? (index + 1) % buttons.length
+            : key === 'ArrowLeft' || key === 'ArrowUp' ? (index + buttons.length - 1) % buttons.length : -1;
+        if (next < 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        buttons[next]?.focus();
+        buttons[next]?.click();
+    };
+
     const chooseBrowser = () => updateSettings({ engineSource: 'browser' });
     const t = useT();
 
-    return (
-        <div className={sectionClass}>
-            <h3 className={sectionTitleClass}>{t('localEngine.source')}</h3>
-            <div className="mt-4 flex flex-col gap-2 sm:flex-row" role="radiogroup" aria-label={t('localEngine.source')}>
-                <button
-                    type="button"
-                    role="radio"
-                    aria-checked={engineSource === 'browser'}
-                    className={optionClass(engineSource === 'browser')}
-                    data-engine-source-option="browser"
-                    onClick={chooseBrowser}
-                >
-                    <span className="block text-sm font-semibold">{t('localEngine.browser')}</span>
-                    <span className="block text-xs ui-text-muted">{t('localEngine.browser.description')}</span>
-                </button>
-                <button
-                    type="button"
-                    role="radio"
-                    aria-checked={isEmbedded}
-                    disabled={!available}
-                    className={optionClass(isEmbedded)}
-                    data-engine-source-option="embedded"
-                    onClick={() => updateSettings({ engineSource: 'embedded' })}
-                >
-                    <span className="block text-sm font-semibold">{t('embedded.title')}</span>
-                    <span className="block text-xs ui-text-muted">{t(available ? 'embedded.help' : 'embedded.unavailable')}</span>
-                </button>
-                <button
-                    type="button"
-                    role="radio"
-                    aria-checked={isLocal}
-                    className={optionClass(isLocal)}
-                    data-engine-source-option="local"
-                    onClick={chooseLocal}
-                >
-                    <span className="block text-sm font-semibold">{t('localEngine.heading')}</span>
-                    <span className="block text-xs ui-text-muted">{t('localEngine.local.description')}</span>
-                </button>
-            </div>
+    const sources = [
+        { id: 'embedded', name: t('embedded.title'), hint: t('embedded.help'), Icon: FiCpu, choose: () => updateSettings({ engineSource: 'embedded' }) },
+        { id: 'browser', name: t('localEngine.browser'), hint: t('localEngine.browser.description'), Icon: FiGlobe, choose: chooseBrowser },
+        { id: 'local', name: t('localEngine.heading'), hint: t('localEngine.local.description'), Icon: FiServer, choose: chooseLocal },
+    ] as const;
 
-            {canReload && <button type="button" className={buttonClass} data-engine-reload
-                onClick={() => window.location.reload()}>{t('embedded.reload')}</button>}
-            {isEmbedded && <EmbeddedSettings />}
-            <details className="mt-4 text-sm" open={isLocal || test.kind === 'error'}>
-                <summary className="cursor-pointer">{t('localEngine.heading')} · {t('localEngine.setupGuide')}</summary>
+    return (
+        <div className={sectionClass + ' engine-settings'}>
+            <h3 className={sectionTitleClass}>{t('localEngine.source')}</h3>
+            <div id="settings-engine-source" data-settings-search-id="settings-engine-source" className="engine-sources"
+                role="radiogroup" aria-label={t('localEngine.source')} onKeyDown={moveSource}>
+                {sources.map(({id, name, hint, Icon, choose}) => {
+                    const searchId = id === 'embedded' ? 'settings-embedded' : undefined;
+                    return <button key={id} type="button" role="radio" aria-checked={engineSource === id}
+                        id={searchId} data-settings-search-id={searchId}
+                        disabled={id === 'embedded' && !available}
+                        tabIndex={engineSource === id || (isEmbedded && !available && id === 'browser') ? 0 : -1}
+                        className="engine-source" data-engine-source-option={id} onClick={choose}>
+                        <Icon aria-hidden="true" size={18} />
+                        <span><strong>{name}</strong><small>{hint}</small></span>
+                        <span aria-hidden="true" className="engine-radio">{engineSource === id && <FiCheck size={13} />}</span>
+                    </button>;
+                })}
+            </div>
+            {!available && <div className="engine-notice">
+                <FiAlertCircle aria-hidden="true" />
+                <div>{t('embedded.unavailable')}
+                    {canReload && <button type="button" className="engine-btn mt-2" data-engine-reload
+                        onClick={() => window.location.reload()}><FiRefreshCw aria-hidden="true" />{t('embedded.reload')}</button>}
+                </div>
+            </div>}
+            {isEmbedded && available && <EmbeddedSettings />}
+            {(isLocal || (isEmbedded && available)) && <NativeRecordReader key={engineSource} />}
+            {isEmbedded && available && <NativeConsole />}
+            <SearchTuningSettings />
+            <details className="engine-tool" open={isLocal}>
+                <summary id="settings-local-bridge" data-settings-search-id="settings-local-bridge">
+                    <FiServer aria-hidden="true" />{t('localEngine.heading')} · {t('localEngine.setupGuide')}<FiChevronDown aria-hidden="true" />
+                </summary>
                 <p className={`${subtextClass} mt-2`}>
                     {t('localEngine.help')}
                     {t.sentenceGap}
@@ -175,13 +182,18 @@ export const LocalEngineSettings: React.FC = () => {
                     <label htmlFor="settings-local-engine-url" className="text-[var(--ui-text-muted)] block text-sm">{t('localEngine.url')}</label>
                     <input
                         id="settings-local-engine-url"
+                        aria-describedby="local-engine-status"
                         type="text"
                         inputMode="url"
                         autoComplete="off"
                         spellCheck={false}
                         placeholder="ws://127.0.0.1:41950/?token=…"
                         value={draftUrl}
-                        onChange={(e) => setDraftUrl(e.target.value)}
+                        onChange={(e) => {
+                            testRun.current++;
+                            setTest({ kind: 'idle' });
+                            setDraftUrl(e.target.value);
+                        }}
                         onBlur={() => commitUrl()}
                         onKeyDown={(e) => {
                             if (e.key === 'Enter') {
@@ -199,9 +211,14 @@ export const LocalEngineSettings: React.FC = () => {
                             <button type="button" className={buttonClass} onClick={chooseBrowser}>
                                 {t('localEngine.useBrowser')}
                             </button>
-                        ) : null}
+                        ) : (
+                            <button type="button" className="engine-btn primary" onClick={chooseLocal} disabled={!draftUrl.trim()}>
+                                {t('localEngine.useLocal')}
+                            </button>
+                        )}
                     </div>
                     <p
+                        id="local-engine-status"
                         className={test.kind === 'error' ? 'text-xs text-[var(--ui-danger,#ef4444)]' : subtextClass}
                         aria-live="polite"
                         data-local-engine-status={test.kind}
@@ -218,8 +235,6 @@ export const LocalEngineSettings: React.FC = () => {
                     </p>
                 </div>
             </details>
-            <SearchTuningSettings />
-            {(isLocal || isEmbedded) && <NativeRecordReader key={engineSource} />}
         </div>
     );
 };
@@ -230,40 +245,43 @@ function EmbeddedSettings() {
     const [draft, setDraft] = React.useState(s.embeddedOverrides);
     const [error, setError] = React.useState('');
     const t = useT();
+    const [applied, setApplied] = React.useState(false);
     const reference = s.embeddedMode === 'reference';
-    return <div className="mt-4 space-y-3 border-t border-[var(--ui-border)] pt-4 text-sm">
-        <div className="flex flex-wrap gap-2">
-            {(['parallel', 'reference'] as const).map((mode) => <button key={mode} type="button"
-                className={optionClass(s.embeddedMode === mode)}
-                aria-pressed={s.embeddedMode === mode} onClick={() => update({ embeddedMode: mode })}>
-                {t(mode === 'parallel' ? 'embedded.parallel' : 'embedded.reference')}
-            </button>)}
+    return <div className="engine-native">
+        <div className="engine-mode">
+            <div role="group" className="engine-segments" aria-label={t('embedded.search')}>
+                {(['parallel', 'reference'] as const).map(mode => <button key={mode} type="button"
+                    aria-pressed={s.embeddedMode === mode} onClick={() => update({ embeddedMode: mode })}>
+                    {t(mode === 'parallel' ? 'embedded.parallel' : 'embedded.reference')}
+                </button>)}
+            </div>
+            {!reference && <label>{t('embedded.threads')}
+                <select value={s.embeddedThreads} onChange={e => update({ embeddedThreads: Number(e.target.value) })}>
+                    {[1,2,3,4,5,6,7,8].map(n => <option key={n}>{n}</option>)}
+                </select>
+            </label>}
         </div>
-        {reference ? <p className={subtextClass}>{t('embedded.warning')}</p> : <label className="flex items-center gap-3">
-            {t('embedded.threads')}
-            <select className="ui-input rounded border p-2" value={s.embeddedThreads}
-                onChange={(e) => update({ embeddedThreads: Number(e.target.value) })}>
-                {[1,2,3,4,5,6,7,8].map((n) => <option key={n}>{n}</option>)}
-            </select>
-        </label>}
-        <label className="flex min-h-11 cursor-pointer items-center gap-2"><input type="checkbox" checked={s.embeddedCleanup}
-            onChange={(e) => update({ embeddedCleanup: e.target.checked })} />{t('embedded.cleanup')}</label>
-        <label className="flex min-h-11 cursor-pointer items-center gap-2"><input type="checkbox" checked={s.embeddedPlay}
-            onChange={(e) => update({ embeddedPlay: e.target.checked })} />{t('embedded.play')}</label>
-        <details><summary className="cursor-pointer">{t('embedded.extra')}</summary>
-            <textarea spellCheck={false} aria-label={t('embedded.extra')} rows={4}
-                className={inputClass + ' mt-2'} value={draft} maxLength={8192}
-                onChange={(e) => setDraft(e.target.value)} placeholder="cpuctExplorationLog = 0.45"/>
-            {error && <p role="alert">{error}</p>}
-            <button type="button" className={buttonClass} disabled={draft === s.embeddedOverrides}
+        <p className="engine-hint" role="status">{t(reference ? 'embedded.warning' : 'embedded.parallelHint')}</p>
+        <label className="engine-check"><input type="checkbox" checked={s.embeddedPlay}
+            onChange={e => update({ embeddedPlay: e.target.checked })} />{t('embedded.play')}</label>
+        <label className="engine-check"><input type="checkbox" checked={s.embeddedCleanup}
+            onChange={e => update({ embeddedCleanup: e.target.checked })} />{t('embedded.cleanup')}</label>
+        <details className="engine-tool"><summary id="settings-overrides" data-settings-search-id="settings-overrides"><FiSliders aria-hidden="true" />{t('embedded.extra')}<FiChevronDown aria-hidden="true" /></summary>
+            <p className="engine-hint">{t('embedded.extraHelp')}</p>
+            <textarea spellCheck={false} aria-label={t('embedded.extra')} aria-invalid={!!error} rows={4}
+                className="engine-code" value={draft} maxLength={8192}
+                onChange={e => { setDraft(e.target.value); setError(''); setApplied(false); }} placeholder="cpuctExplorationLog = 0.45"/>
+            {error && <p className="engine-alert" role="alert">{error}</p>}
+            <button type="button" className="engine-btn primary" disabled={draft === s.embeddedOverrides}
                 onClick={() => {
                     try {
                         parseEmbeddedOverrides(draft);
                         update({ embeddedOverrides: draft });
                         setError('');
-                    } catch (e) { setError(String(e)); }
+                        setApplied(true);
+                    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
                 }}>{t('embedded.apply')}</button>
+            {applied && <span role="status" className="ml-2">{t('embedded.saved')}</span>}
         </details>
-        <NativeConsole />
     </div>;
 }
