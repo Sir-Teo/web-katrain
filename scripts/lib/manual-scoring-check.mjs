@@ -22,9 +22,14 @@ export async function assertManualScoring(cdp, appUrl, runDir, screenshotDir) {
     { id: 'aga', ru: 'AGA', result: 'B+14.0', totals: ['51', '37'] },
     { id: 'new-zealand', ru: 'New Zealand', result: 'B+14.0', totals: ['51', '37'] },
     { id: 'tromp-taylor', ru: 'Tromp-Taylor', result: 'B+14.0', totals: ['51', '37'] },
-    { id: 'stone-scoring', ru: 'Stone Scoring', result: 'B+16.0', totals: ['49', '33'] },
+    { id: 'stone-scoring', ru: 'Stone Scoring', label: 'Ancient Chinese', result: 'B+16.0', totals: ['49', '33'] },
     { id: 'japanese', ru: 'Japanese', result: 'W+9.0', totals: ['2', '11'] },
     { id: 'korean', ru: 'Korean', result: 'W+9.0', totals: ['2', '11'] },
+    { id: 'chinese-ogs', ru: 'Chinese-OGS', label: 'Chinese (OGS / KGS)', result: 'B+14.0', totals: ['51', '37'] },
+    { id: 'ancient-territory', ru: 'Ancient-Territory', label: 'Ancient territory', result: 'W+7.0', totals: ['0', '7'] },
+    // White takes the button with the first pass. Two further passes end play.
+    { id: 'aga-button', ru: 'AGA-Button', label: 'AGA button', result: 'B+13.5', totals: ['51', '37.5'], position: position + ';W[]' },
+    { id: 'ing', ru: 'Ing', label: 'Ing / GOE', result: 'B+14.0', totals: ['51', '37'] },
     ...[
       ['chinese', 'Chinese', 'W+1.5', '5.5', '4'],
       ['aga', 'AGA', 'W+0.5', '4.5', '3'],
@@ -126,7 +131,7 @@ export async function assertManualScoring(cdp, appUrl, runDir, screenshotDir) {
             const e=${ruleSelect};return {value:e.value,options:[...e.options].map(o=>o.value),name:e.getAttribute('aria-label'),description:document.getElementById(e.getAttribute('aria-describedby'))?.textContent};
           })()`);
           assert.equal(editor.value, fixture.rules ?? fixture.id, `${stem}: editor rule`);
-          assert.deepEqual(editor.options, ['japanese', 'chinese', 'korean', 'aga', 'new-zealand', 'tromp-taylor', 'stone-scoring']);
+          assert.deepEqual(editor.options, ['japanese', 'chinese', 'korean', 'aga', 'new-zealand', 'tromp-taylor', 'stone-scoring', 'chinese-ogs', 'ancient-territory', 'aga-button', 'ing']);
           assert.equal(editor.name, 'Rules');
           assert.ok(editor.description?.length > 10, `${stem}: missing rules explanation`);
           if (fixture.id === 'chinese') {
@@ -175,12 +180,12 @@ export async function assertManualScoring(cdp, appUrl, runDir, screenshotDir) {
             const d=document.querySelector('.manual-score-breakdown');
             return {rules:d.querySelector('.manual-score-rules')?.textContent,rows:[...d.querySelectorAll(':scope>div')].map(e=>e.textContent)};
           })()`);
-          assert.ok(details.rules?.includes(fixture.ru === 'Stone Scoring' ? 'Ancient Chinese' : fixture.ru), JSON.stringify(details));
-          const area = !['japanese', 'korean'].includes(fixture.id);
+          assert.ok(details.rules?.includes(fixture.label ?? fixture.ru), JSON.stringify(details));
+          const area = !['japanese', 'korean', 'ancient-territory'].includes(fixture.id);
           assert.equal(details.rows.some(row => row.startsWith('Living stones')), area);
           assert.equal(details.rows.some(row => row.startsWith('Prisoners')), !area);
           if (fixture.bonus) assert.ok(details.rows.includes(`Handicap bonus-White ${fixture.bonus}`), JSON.stringify(details));
-          if (fixture.id === 'stone-scoring') assert.ok(details.rows.includes('Group taxBlack -2White -4'), JSON.stringify(details));
+          if (['stone-scoring', 'ancient-territory'].includes(fixture.id)) assert.ok(details.rows.includes('Group taxBlack -2White -4'), JSON.stringify(details));
           // Each row must be recoverable in the compact panel's scroller.
           for (const row of ['.manual-score-rules', '.manual-score-breakdown>div:last-child']) {
             await evaluate(cdp, `document.querySelector(${JSON.stringify(row)}).scrollIntoView({block:'nearest'})`);
@@ -251,7 +256,7 @@ export async function assertManualScoring(cdp, appUrl, runDir, screenshotDir) {
           throw error;
         }
       }
-      console.log(`Manual scoring at ${width}x${height}: seven rules, handicap, dead marks, and SGF results passed.`);
+      console.log(`Manual scoring at ${width}x${height}: eleven rules, handicap, dead marks, and SGF results passed.`);
     }
     assert.deepEqual(errors, []);
     fs.writeFileSync(path.join(screenshotDir, 'manual-scoring-results.json'), JSON.stringify(reports, null, 2));

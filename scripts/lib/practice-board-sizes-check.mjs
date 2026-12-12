@@ -10,9 +10,9 @@ export async function assertPracticeBoardSizes(devtoolsPort, appUrl, runDir, scr
   const browser = connectDevtools(version.webSocketDebuggerUrl);
   await browser.ready;
   const reports = [];
-  // Odd and even sizes both: 6x6 through 18x18 were added alongside the odd
-  // ones. The last one is the live game when a default is changed below.
-  const sizes = [5, 6, 11, 15, 18];
+  // Check all three tiny boards and sample odd and even larger boards.
+  // The last one remains live when a default is changed below.
+  const sizes = [2, 3, 4, 5, 6, 11, 15, 18];
   try {
     for (const [width, height] of [[1280, 800], [390, 844], [320, 568]]) {
       const context = (await browser.send('Target.createBrowserContext')).result.browserContextId;
@@ -65,7 +65,7 @@ export async function assertPracticeBoardSizes(devtoolsPort, appUrl, runDir, scr
           await key('n', 78, 2);
           await wait('!!document.querySelector("#new-game-board-size")');
           const options = await evaluate(cdp, '[...document.querySelector("#new-game-board-size").options].map(o=>Number(o.value))');
-          assert.deepEqual(options, [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+          assert.deepEqual(options, [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
           await evaluate(cdp, `(()=>{const s=document.querySelector('#new-game-board-size');s.value='${size}';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
           // New Game starts against the AI by default. These boards are played
           // by hand: a reply landing after the save below would mark the game

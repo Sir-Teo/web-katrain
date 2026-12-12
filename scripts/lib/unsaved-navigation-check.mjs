@@ -59,6 +59,7 @@ export async function assertUnsavedNavigation(cdp, appUrl, outputDir, { width, h
     const sgfRule = {
       japanese: 'Japanese', korean: 'Korean', chinese: 'Chinese', aga: 'AGA',
       'new-zealand': 'New Zealand', 'tromp-taylor': 'Tromp-Taylor', 'stone-scoring': 'Stone Scoring',
+      'chinese-ogs': 'Chinese-OGS', 'ancient-territory': 'Ancient-Territory', 'aga-button': 'AGA-Button', ing: 'Ing',
     }[gameRules];
     assert.ok(sgfRule, 'Recovery QA requires a known rules preset');
     assert.ok(saved.sgf.includes(`RU[${sgfRule}]`), 'Autosaved SGF must describe the rules used to play');

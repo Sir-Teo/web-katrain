@@ -15,7 +15,7 @@ import { assertAiMoveCancellation } from './lib/ai-move-check.mjs';
 // real inference and trusted input against dist/, without replacing responses.
 const freshPositionBudgetMs = 2500;
 const gameRules = process.env.ANALYSIS_GAME_RULES ?? 'japanese';
-assert.ok(['japanese', 'chinese', 'korean', 'aga', 'new-zealand', 'tromp-taylor', 'stone-scoring'].includes(gameRules), 'Unknown ANALYSIS_GAME_RULES');
+assert.ok(['japanese', 'chinese', 'korean', 'aga', 'new-zealand', 'tromp-taylor', 'stone-scoring', 'chinese-ogs', 'ancient-territory', 'aga-button', 'ing'].includes(gameRules), 'Unknown ANALYSIS_GAME_RULES');
 const root = path.resolve(import.meta.dirname, '..');
 const outputDir = process.env.ANALYSIS_SCREENSHOT_DIR
   ?? path.join(os.tmpdir(), 'web-katrain-analysis-check');
