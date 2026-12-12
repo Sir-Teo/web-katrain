@@ -102,8 +102,7 @@
   background: var(--ui-surface);
   box-shadow: 0 1px 3px #0002, 0 0 0 1px var(--ui-border-strong);
 }
-.engine-check {margin: 0; min-height: 44px; padding-block: .35rem; cursor: pointer;}
-.engine-check input {accent-color: var(--ui-accent); width: 1.1rem; height: 1.1rem; flex-shrink: 0;}
+.engine-check {margin: 0; min-height: 44px; justify-content: space-between; cursor: pointer;}
 .engine-native {margin-top: .875rem;}
 .engine-native .engine-tool {margin-top: .5rem;}
 .engine-hint, .engine-notice {color: var(--ui-text-muted); font-size: .8125rem; line-height: 1.5;}

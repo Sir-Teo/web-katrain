@@ -262,10 +262,14 @@ function EmbeddedSettings() {
             </label>}
         </div>
         <p className="engine-hint" role="status">{t(reference ? 'embedded.warning' : 'embedded.parallelHint')}</p>
-        <label className="engine-check"><input type="checkbox" checked={s.embeddedPlay}
-            onChange={e => update({ embeddedPlay: e.target.checked })} />{t('embedded.play')}</label>
-        <label className="engine-check"><input type="checkbox" checked={s.embeddedCleanup}
-            onChange={e => update({ embeddedCleanup: e.target.checked })} />{t('embedded.cleanup')}</label>
+        <label className="engine-check">{t('embedded.play')}
+            <input className="toggle" type="checkbox" checked={s.embeddedPlay}
+                onChange={e => update({ embeddedPlay: e.target.checked })} />
+        </label>
+        <label className="engine-check">{t('embedded.cleanup')}
+            <input className="toggle" type="checkbox" checked={s.embeddedCleanup}
+                onChange={e => update({ embeddedCleanup: e.target.checked })} />
+        </label>
         <details className="engine-tool"><summary id="settings-overrides" data-settings-search-id="settings-overrides"><FiSliders aria-hidden="true" />{t('embedded.extra')}<FiChevronDown aria-hidden="true" /></summary>
             <p className="engine-hint">{t('embedded.extraHelp')}</p>
             <textarea spellCheck={false} aria-label={t('embedded.extra')} aria-invalid={!!error} rows={4}
