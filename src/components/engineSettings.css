@@ -184,7 +184,17 @@
   background: radial-gradient(circle at 30% 25%,#565f6a,#070b10 80%);
 }
 .study-turn .white {background: radial-gradient(circle at 30% 25%,white,#d7dde6);}
-.study-scroll {overflow: auto; max-height: min(54vh, 480px); margin-block: .5rem; border-radius: 8px;}
+/* The available block size comes from the actual scroller, after the
+   search bar, tabs, system keyboard and safe areas have taken their share. */
+.settings-modal:has([data-native-record][open]) {height: 92dvh;}
+.settings-modal-content:has([data-native-record][open]) {container-type: size;}
+.study-scroll {
+  --fit-height: min(390px, max(100px, 100cqh - 58px));
+  overflow: auto;
+  max-height: min(480px, max(100px, 100cqh - 56px));
+  margin-block: .5rem;
+  border-radius: 8px;
+}
 .study-grid {
   display: block; margin: auto; border-radius: 8px;
   background: linear-gradient(118deg,#f3cd8f,#e8b36e);
@@ -228,10 +238,16 @@
 }
 
 /* Keep the timeline in reach on short phones, even with the search bar open. */
-@media (max-width: 640px) and (orientation: portrait) {
-  .settings-modal:has(#panel-ai) :is(.settings-modal-header, .settings-modal-footer) {padding-block: .35rem;}
-  .settings-modal:has(#panel-ai) .settings-modal-body {padding-block: .5rem;}
-  .settings-modal:has(#panel-ai) :is(.settings-search, .settings-tabs) {margin-block-end: .5rem;}
+@media (max-width: 640px) and (min-height: 631px) and (orientation: portrait) {
+  .settings-modal :is(.settings-modal-header, .settings-modal-footer) {padding-block: .35rem;}
+  .settings-modal .settings-modal-body {padding-block: .5rem;}
+  .settings-modal :is(.settings-search, .settings-tabs) {margin-block-end: .5rem;}
   .settings-modal .engine-settings {border: 0; padding: 0 3px; background: transparent;}
-  .study-scroll {max-height: min(48dvh, 420px);}
+}
+
+@container engines (min-width: 29rem) and (max-width: 43rem) {
+  @media (orientation: landscape) {
+    .study-layout {grid-template-columns: minmax(0,1.05fr) minmax(0,1fr); gap: .75rem;}
+    .study-setup {display: flex;}
+  }
 }

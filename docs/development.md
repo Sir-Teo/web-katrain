@@ -23,7 +23,7 @@ small test network into `public/models/`.
 | `npm run lint` | ESLint. |
 | `npm run build` | Typecheck and build `dist/`. |
 | `npm run build:native` | Rebuild the [built-in C++ module](../native/README.md) from pinned sources with Emscripten. |
-| `npm run test:embedded` | Run the production C++ workers and the AI move button in Chrome. Build first. |
+| `npm run test:embedded` | Exercise production C++ workers, AI moves, study worker reuse, board reflow and simulated keyboard occlusion in Chrome. Build first. |
 | `npm run test:parity` | Compare both protocols to a pinned Eigen binary supplied via `KATAGO_BINARY`. Append `-- --full` for the larger corpus. |
 | `npm run preview` | Serve `dist/` with the same headers. |
 | `npm run audit` | `npm audit --audit-level=moderate`; runs in CI and deploy, not in `verify`. |

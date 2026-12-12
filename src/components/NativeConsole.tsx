@@ -1,6 +1,7 @@
 import { FiChevronDown, FiCopy, FiLoader, FiPlay, FiSquare, FiTerminal, FiUpload } from 'react-icons/fi';
 import { copyTextToClipboard } from '../utils/clipboard';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createFrameThrottle } from '../utils/animationFrame';
 import { embeddedConfig, type NativeCommand } from '../engine/katago/embeddedConfig';
 import { startNativeWorker } from '../engine/katago/embeddedEngine';
 import { buildKataGoAnalyzeQuery } from '../engine/katago/remoteProtocol';
@@ -31,14 +32,28 @@ export function NativeConsole() {
   const [error, setError] = useState('');
   const [output, setOutput] = useState('');
   const t = useT();
+  // Worker events can arrive faster than the display refreshes, especially
+  // when GTP prints a board or JSON streams multiple search reports.
+  const pending = useRef('');
+  const flush = useCallback(() => {
+    const chunk = pending.current;
+    if (!chunk) return;
+    pending.current = '';
+    setWaiting(false);
+    setCopyResult(undefined);
+    setOutput(prev => (prev + chunk).slice(-512_000));
+  }, []);
+  const outputFrame = useMemo(() => createFrameThrottle(flush), [flush]);
 
-  function stop() {
+  const stop = useCallback(() => {
+    outputFrame.cancel();
+    flush();
     instance.current?.terminate();
     instance.current = null;
     setWaiting(false);
-  }
+  }, [flush, outputFrame]);
   const key = JSON.stringify(options);
-  useEffect(() => stop, [key]);
+  useEffect(() => stop, [key, stop]);
   function loadPosition() {
     setError('');
     const { board, moveHistory, currentPlayer, rootNode, currentNode, komi } = useGameStore.getState();
@@ -82,9 +97,8 @@ export function NativeConsole() {
         const worker = startNativeWorker(command, options,
           line => {
             if (instance.current !== worker) return;
-            setWaiting(false);
-            setCopyResult(undefined);
-            setOutput(prev => (prev + line + '\n').slice(-512_000));
+            pending.current = (pending.current + line + '\n').slice(-512_000);
+            outputFrame.schedule();
           },
           reason => {
             if (instance.current !== worker) return;

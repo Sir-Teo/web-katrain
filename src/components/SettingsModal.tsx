@@ -224,7 +224,6 @@ const ADVANCED_ENGINE_SETTING_IDS = new Set([
 export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusModel = false, onChooseLevel }) => {
     useEscapeToClose(onClose);
     const dialogRef = useInitialDialogFocus<HTMLDivElement>();
-    // Only the language row is translated so far; the rest of Settings is English.
     const t = useT();
     const { settings, updateSettings, engineBackend, engineModelName, komi, handicapStoneCount } = useGameStore(
         (state) => ({
@@ -267,14 +266,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
         }
         saveSettingsActiveTab(activeTab);
     }, [activeTab]);
-    const [settingsQuery, setSettingsQuery] = React.useState('');
-    const settingsResults = React.useMemo(
-        () => searchAvailableSettings(settingsQuery, settings.aiStrategy, engineSettingsIndex(
-            settings.engineSource === 'embedded' && !embeddedAvailable() ? 'browser' : settings.engineSource
-        ), undefined, t.locale),
-        [settingsQuery, settings.aiStrategy, settings.engineSource, t.locale]
-    );
-    const [activeSettingsResult, setActiveSettingsResult] = React.useState(-1);
     const [officialModelsOpen, setOfficialModelsOpen] = React.useState(false);
     const [advancedEngineOpen, setAdvancedEngineOpen] = React.useState(false);
 
@@ -297,7 +288,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
             setAdvancedEngineOpen(true);
         }
         setActiveTab(entry.tab);
-        setSettingsQuery('');
         setPendingReveal(entry.id);
     };
 
@@ -601,7 +591,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-3 sm:p-6 mobile-safe-inset mobile-safe-area-bottom">
+        <div className="settings-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-3 sm:p-6 mobile-safe-inset mobile-safe-area-bottom">
             <div
                 ref={dialogRef}
                 tabIndex={-1}
@@ -622,78 +612,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                     </button>
                 </div>
                 <div className="settings-modal-body min-h-0 px-4 sm:px-6 py-5 flex flex-col flex-1 overflow-hidden">
-                    {/* Search. Four tabs and 80-odd controls is more than anyone
-                        should have to hunt through by eye; typing a word jumps
-                        straight to the control, switching tabs on the way. */}
-                    <div className="settings-search relative mb-4">
-                        <FaSearch className="settings-search-icon" size={14} aria-hidden="true" />
-                        <input
-                            type="search"
-                            role="combobox"
-                            id="settings-search-input"
-                            className="settings-search-input w-full rounded-lg border px-3 py-2 text-sm"
-                            placeholder={t('settings.search')}
-                            aria-label={t('settings.search')}
-                            aria-autocomplete="list"
-                            aria-controls={settingsQuery.trim() ? 'settings-search-results' : undefined}
-                            aria-expanded={settingsQuery.trim() !== ''}
-                            aria-activedescendant={activeSettingsResult >= 0 ? `settings-search-result-${activeSettingsResult}` : undefined}
-                            autoComplete="off"
-                            autoCapitalize="none"
-                            autoCorrect="off"
-                            spellCheck={false}
-                            value={settingsQuery}
-                            maxLength={MAX_SEARCH_QUERY_LENGTH}
-                            onChange={(e) => {
-                                setSettingsQuery(e.target.value);
-                                setActiveSettingsResult(-1);
-                            }}
-                            onKeyDown={(e) => {
-                                if (isComposingKeyEvent(e.nativeEvent)) return;
-                                if (e.key === 'Escape' && settingsQuery) {
-                                    // Clear the query first; a second Escape closes the modal.
-                                    e.stopPropagation();
-                                    setSettingsQuery('');
-                                    setActiveSettingsResult(-1);
-                                } else if (e.key === 'ArrowDown' && settingsResults.length > 0) {
-                                    e.preventDefault();
-                                    setActiveSettingsResult((current) => (current + 1) % settingsResults.length);
-                                } else if (e.key === 'ArrowUp' && settingsResults.length > 0) {
-                                    e.preventDefault();
-                                    setActiveSettingsResult((current) => current <= 0 ? settingsResults.length - 1 : current - 1);
-                                } else if (e.key === 'Enter' && settingsResults[activeSettingsResult >= 0 ? activeSettingsResult : 0]) {
-                                    e.preventDefault();
-                                    goToSetting(settingsResults[activeSettingsResult >= 0 ? activeSettingsResult : 0]);
-                                }
-                            }}
-                        />
-                        {settingsQuery.trim() !== '' && (
-                            <ul id="settings-search-results" className="settings-search-results" role="listbox" aria-label={t('settings.searchResults')}>
-                                {settingsResults.length === 0 ? (
-                                    <li className="settings-search-empty wrap-anywhere" data-search-empty="true">{t('settings.noMatch', { query: settingsQuery.trim() })}</li>
-                                ) : (
-                                    settingsResults.map((entry, index) => (
-                                        <li key={entry.id}>
-                                            <button
-                                                id={`settings-search-result-${index}`}
-                                                type="button"
-                                                role="option"
-                                                aria-selected={index === activeSettingsResult}
-                                                className="settings-search-result"
-                                                onPointerMove={(event) => {
-                                                    if (event.pointerType !== 'touch') setActiveSettingsResult(index);
-                                                }}
-                                                onClick={() => goToSetting(entry)}
-                                            >
-                                                <span className="settings-search-result-label">{t(entry.labelKey)}</span>
-                                                <span className="settings-search-result-tab">{t(`settings.tab.${entry.tab}`)}</span>
-                                            </button>
-                                        </li>
-                                    ))
-                                )}
-                            </ul>
-                        )}
-                    </div>
+                    <SettingsSearch settings={settings} onSelect={goToSetting} />
 
                     {/* Tab Navigation */}
                     <div className="settings-tabs flex w-full min-w-0 border-b mb-5"
@@ -3073,3 +2992,108 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
         </div>
     );
 };
+
+// Keep typing and result navigation local. The rest of the panel can
+// contain hundreds of form controls and an active study board.
+function SettingsSearch({ settings, onSelect }: {
+    settings: GameSettings;
+    onSelect: (entry: SettingsSearchEntry) => void;
+}) {
+    const t = useT();
+    const [settingsQuery, setSettingsQuery] = React.useState('');
+    const settingsResults = React.useMemo(
+        () => searchAvailableSettings(settingsQuery, settings.aiStrategy, engineSettingsIndex(
+            settings.engineSource === 'embedded' && !embeddedAvailable() ? 'browser' : settings.engineSource
+        ), undefined, t.locale),
+        [settingsQuery, settings.aiStrategy, settings.engineSource, t.locale]
+    );
+    const [activeSettingsResult, setActiveSettingsResult] = React.useState(-1);
+    const goToSetting = (entry: SettingsSearchEntry) => {
+        setSettingsQuery('');
+        setActiveSettingsResult(-1);
+        onSelect(entry);
+    };
+    const keyboardNavigation = React.useRef(false);
+    React.useLayoutEffect(() => {
+        if (keyboardNavigation.current && activeSettingsResult >= 0) {
+            document.getElementById('settings-search-result-' + activeSettingsResult)?.scrollIntoView?.({ block: 'nearest' });
+        }
+    }, [activeSettingsResult]);
+
+    return (
+        <div className="settings-search relative mb-4">
+            <FaSearch className="settings-search-icon" size={14} aria-hidden="true" />
+            <input
+                type="search"
+                role="combobox"
+                id="settings-search-input"
+                className="settings-search-input w-full rounded-lg border px-3 py-2 text-sm"
+                placeholder={t('settings.search')}
+                aria-label={t('settings.search')}
+                aria-autocomplete="list"
+                aria-controls={settingsQuery.trim() ? 'settings-search-results' : undefined}
+                aria-expanded={settingsQuery.trim() !== ''}
+                aria-activedescendant={activeSettingsResult >= 0 ? `settings-search-result-${activeSettingsResult}` : undefined}
+                autoComplete="off"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                value={settingsQuery}
+                maxLength={MAX_SEARCH_QUERY_LENGTH}
+                onChange={(e) => {
+                    setSettingsQuery(e.target.value);
+                    setActiveSettingsResult(-1);
+                }}
+                onKeyDown={(e) => {
+                    if (isComposingKeyEvent(e.nativeEvent)) return;
+                    if (e.key === 'Escape' && settingsQuery) {
+                        // Clear the query first; a second Escape closes the modal.
+                        e.stopPropagation();
+                        setSettingsQuery('');
+                        setActiveSettingsResult(-1);
+                    } else if (e.key === 'ArrowDown' && settingsResults.length > 0) {
+                        e.preventDefault();
+                        keyboardNavigation.current = true;
+                        setActiveSettingsResult((current) => (current + 1) % settingsResults.length);
+                    } else if (e.key === 'ArrowUp' && settingsResults.length > 0) {
+                        e.preventDefault();
+                        keyboardNavigation.current = true;
+                        setActiveSettingsResult((current) => current <= 0 ? settingsResults.length - 1 : current - 1);
+                    } else if (e.key === 'Enter' && settingsResults[activeSettingsResult >= 0 ? activeSettingsResult : 0]) {
+                        e.preventDefault();
+                        goToSetting(settingsResults[activeSettingsResult >= 0 ? activeSettingsResult : 0]);
+                    }
+                }}
+            />
+            {settingsQuery.trim() !== '' && (
+                <ul id="settings-search-results" className="settings-search-results" role="listbox" aria-label={t('settings.searchResults')}>
+                    {settingsResults.length === 0 ? (
+                        <li className="settings-search-empty wrap-anywhere" data-search-empty="true">{t('settings.noMatch', { query: settingsQuery.trim() })}</li>
+                    ) : (
+                        settingsResults.map((entry, index) => (
+                            <li key={entry.id}>
+                                <button
+                                    id={`settings-search-result-${index}`}
+                                    type="button"
+                                    role="option"
+                                    aria-selected={index === activeSettingsResult}
+                                    className="settings-search-result"
+                                    onPointerMove={(event) => {
+                                        if (event.pointerType !== 'touch') {
+                                            keyboardNavigation.current = false;
+                                            setActiveSettingsResult(index);
+                                        }
+                                    }}
+                                    onClick={() => goToSetting(entry)}
+                                >
+                                    <span className="settings-search-result-label">{t(entry.labelKey)}</span>
+                                    <span className="settings-search-result-tab">{t(`settings.tab.${entry.tab}`)}</span>
+                                </button>
+                            </li>
+                        ))
+                    )}
+                </ul>
+            )}
+        </div>
+    );
+}

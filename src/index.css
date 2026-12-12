@@ -5809,25 +5809,27 @@
       gap: 8px;
     }
 
+    /* Fallback for webviews without container queries. The compact grid
+       in interface.css also responds to the virtual keyboard. */
     .settings-modal .settings-modal-header,
     .settings-modal .settings-modal-footer {
-      padding-top: 8px !important;
-      padding-bottom: 8px !important;
+      padding-top: 8px;
+      padding-bottom: 8px;
     }
 
     .settings-modal .settings-modal-body {
-      display: grid !important;
+      display: grid;
       grid-template-columns: minmax(9rem, 0.42fr) minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr);
       column-gap: 8px;
       row-gap: 8px;
-      padding-top: 8px !important;
-      padding-bottom: 8px !important;
+      padding-top: 8px;
+      padding-bottom: 8px;
     }
 
     .settings-modal .settings-search,
     .settings-modal .settings-tabs {
-      margin-bottom: 0 !important;
+      margin-bottom: 0;
     }
 
     .settings-modal .settings-search {

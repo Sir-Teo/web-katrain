@@ -2,7 +2,7 @@ import { FiChevronDown, FiChevronLeft, FiChevronRight, FiDownload, FiFolder, FiG
   FiMaximize2, FiMinimize2, FiPlus, FiRotateCcw, FiSkipForward, FiSquare, FiZap } from 'react-icons/fi';
 import { lastMoves } from '../utils/moveHistory';
 import { NativeStudyGrid } from './NativeStudyGrid';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { useT } from '../i18n/useT';
 import { embeddedConfig } from '../engine/katago/embeddedConfig';
@@ -30,6 +30,7 @@ export function NativeRecordReader() {
   const {record, turn} = line;
   const [width, setWidth] = useState(record.width);
   const [height, setHeight] = useState(record.height);
+  const [gridMounted, setGridMounted] = useState(false);
   const [enlarged, setEnlarged] = useState(false);
   const layout = useRef<HTMLDivElement>(null);
   const filePicker = useRef<HTMLInputElement>(null);
@@ -37,19 +38,24 @@ export function NativeRecordReader() {
   const [analysis, setAnalysis] = useState<KataGoAnalysisPayload>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [visits, setVisits] = useState(0);
   const client = useRef<KataGoRemoteClient | null>(null);
-  useEffect(() => () => {
-    loadId.current++;
+  const idle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const release = useCallback(() => {
+    if (idle.current !== null) clearTimeout(idle.current);
+    idle.current = null;
     const active = client.current;
     client.current = null;
     active?.dispose();
   }, []);
-  const stop = () => {
-    const active = client.current;
-    client.current = null;
-    active?.dispose();
+  useEffect(() => () => {
+    loadId.current++;
+    release();
+  }, [release]);
+  const stop = useCallback(() => {
+    release();
     setBusy(false);
-  };
+  }, [release]);
   const engineKey = JSON.stringify([
     settings.engineSource === 'embedded' ? embeddedConfig(settings) : settings.localEngineUrl,
     settings.katagoVisits, settings.katagoMaxTimeMs, settings.katagoTuning,
@@ -58,15 +64,17 @@ export function NativeRecordReader() {
     stop();
     setAnalysis(undefined);
     setError('');
-  }, [engineKey]);
-  const show = (next: NativeRecord, index: number, replaced: Line | undefined = previous) => {
+  }, [engineKey, stop]);
+  const show = useCallback((next: NativeRecord, index: number, replaced: Line | undefined = previous) => {
     loadId.current++;
-    stop();
+    // A different turn invalidates a running search. Keep an idle model
+    // available for the next turn without sharing the main game's worker.
+    if (idle.current === null) stop();
     setAnalysis(undefined);
     setError('');
     session = { line: {record: next, turn: index}, previous: replaced };
     setStudy(session);
-  };
+  }, [previous, stop]);
   const replace = (next: NativeRecord, index = next.turns) => {
     setWidth(next.width);
     setHeight(next.height);
@@ -84,27 +92,39 @@ export function NativeRecordReader() {
       replace(next);
     } catch (err) { if (id === loadId.current) setError(err instanceof Error ? err.message : String(err)); }
   };
-  const play = (x: number, y: number) => {
+  const play = useCallback((x: number, y: number) => {
     try { show(record.play(turn, x, y), turn + 1, turn < record.turns ? line : previous); }
     catch { setError(t('nativeRecord.invalid')); }
-  };
+  }, [line, previous, record, show, t, turn]);
   const run = async () => {
-    const current = settings.engineSource === 'embedded'
-      ? createEmbeddedClient(embeddedConfig(settings)) : new KataGoRemoteClient(settings.localEngineUrl);
+    if (idle.current !== null) clearTimeout(idle.current);
+    idle.current = null;
+    const current = client.current ?? (settings.engineSource === 'embedded'
+      ? createEmbeddedClient(embeddedConfig(settings)) : new KataGoRemoteClient(settings.localEngineUrl));
     client.current = current;
+    setVisits(0);
     setBusy(true);
     setAnalysis(undefined);
     setError('');
     try {
       const result = await current.analyze({
         ...position, visits: settings.katagoVisits, maxTimeMs: settings.katagoMaxTimeMs,
-        tuning: settings.katagoTuning, ownershipMode: 'tree', topK: 5,
+        tuning: settings.katagoTuning, ownershipMode: 'none', topK: 5,
+        reportDuringSearchEveryMs: 300,
+        onProgress: partial => {
+          if (current === client.current) setVisits(partial.rootVisits);
+        },
       });
-      if (current === client.current) setAnalysis(result);
+      if (current !== client.current) return;
+      setAnalysis(result);
+      setBusy(false);
+      // Large native networks occupy their own WASM heap. Release it even
+      // when the study is left open but unused.
+      idle.current = setTimeout(release, 30_000);
     } catch (err) {
-      if (current === client.current) setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      if (current === client.current) stop();
+      if (current !== client.current) return;
+      stop();
+      setError(err instanceof Error ? err.message : String(err));
     }
   };
   const position = useMemo(() => record.at(turn), [record, turn]);
@@ -118,7 +138,10 @@ export function NativeRecordReader() {
   const rules = position.rules ?? settings.gameRules;
   const expand = t(enlarged ? 'nativeRecord.fit' : 'nativeRecord.enlarge');
   const coordinate = (x: number, y: number) => x < 0 ? t('nav.pass') : formatGtpMove(x, y, record.height);
-  return <details className="engine-tool" data-native-record onToggle={e => { if (!e.currentTarget.open) stop(); }}>
+  return <details className="engine-tool" data-native-record onToggle={e => {
+    if (e.currentTarget.open) setGridMounted(true);
+    else stop();
+  }}>
     <summary id="settings-study" data-settings-search-id="settings-study"><FiGrid aria-hidden="true" />{t('nativeRecord.title')}<FiChevronDown aria-hidden="true" /></summary>
     <p className="engine-hint">{t('nativeRecord.help')}</p>
     <div className="engine-actions study-setup">
@@ -154,8 +177,8 @@ export function NativeRecordReader() {
           <button type="button" className="engine-btn" title={expand} aria-label={expand} aria-pressed={enlarged}
             onClick={() => setEnlarged(!enlarged)}>{enlarged ? <FiMinimize2 /> : <FiMaximize2 />}</button>
         </div>
-        <NativeStudyGrid key={record.width + 'x' + record.height} board={position.board}
-          play={play} last={last} suggestions={analysis?.moves} enlarged={enlarged} />
+        {gridMounted && <NativeStudyGrid key={record.width + 'x' + record.height} board={position.board}
+          play={play} last={last} suggestions={analysis?.moves} enlarged={enlarged} />}
         <div className="study-timeline">
           <button type="button" className="engine-btn" disabled={!turn} aria-label={t('review.action.previous')}
             onClick={() => show(record, turn - 1)}><FiChevronLeft /></button>
@@ -181,7 +204,9 @@ export function NativeRecordReader() {
           <button type="button" className="engine-btn" data-native-pass onClick={() => play(-1, -1)}><FiSkipForward aria-hidden="true" />{t('nav.pass')}</button>
           <button type="button" className="engine-btn" onClick={save}><FiDownload aria-hidden="true" />{t('library.menu.downloadSgf')}</button>
         </div>
-        {busy && <span className="engine-busy mt-3" role="status"><FiLoader aria-hidden="true" />{t('engine.activity.analyzing')}</span>}
+        {busy && <span className="engine-busy mt-3" role="status"><FiLoader aria-hidden="true" />{t('engine.activity.analyzing')}
+          {visits > 0 && <span aria-live="off">{t('candidates.col.visits')} {visits} / {settings.katagoVisits}</span>}
+        </span>}
         {error && <p className="engine-alert" role="alert">{error}</p>}
         {analysis && <div aria-live="polite" className="study-results">
           {analysis.engineWarning && <p className="engine-alert">{analysis.engineWarning}</p>}

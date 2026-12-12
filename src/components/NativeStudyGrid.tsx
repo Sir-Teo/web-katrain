@@ -1,4 +1,4 @@
-import { useId, useState, type KeyboardEvent } from 'react';
+import { memo, useId, type KeyboardEvent } from 'react';
 import type { BoardState, Move } from '../types';
 import type { KataGoAnalysisPayload } from '../engine/katago/types';
 import { useT } from '../i18n/useT';
@@ -12,12 +12,18 @@ type GridProps = {
   play: (x: number, y: number) => void;
 };
 
-export function NativeStudyGrid({ board, last, suggestions, enlarged, play }: GridProps) {
+export const NativeStudyGrid = memo(function NativeStudyGrid({ board, last, suggestions, enlarged, play }: GridProps) {
   const t = useT();
   const id = useId();
   const height = board.length;
   const width = board[0]!.length;
-  const [cursor, setCursor] = useState(0);
+  // Focus changes need only update two tab stops, even on a 361-point grid.
+  const moveTabStop = (cell: SVGRectElement) => {
+    if (cell.tabIndex === 0) return;
+    const previous = cell.ownerSVGElement?.querySelector<SVGRectElement>('[tabindex="0"]');
+    if (previous) previous.tabIndex = -1;
+    cell.tabIndex = 0;
+  };
   const step = (e: KeyboardEvent<SVGRectElement>, x: number, y: number) => {
     switch (e.key) {
       case 'ArrowLeft': x--; break;
@@ -42,7 +48,8 @@ export function NativeStudyGrid({ board, last, suggestions, enlarged, play }: Gr
   return <div className="study-scroll">
     <span className="sr-only" id={id}>{t('nativeRecord.keys')}</span>
     <svg className="study-grid" role="grid" aria-label={width + ' × ' + height} aria-describedby={id}
-      style={{ width: enlarged ? (width + 1) * 44 : '100%', maxWidth: enlarged ? 'none' : 390 * (width + 1) / (height + 1) }}
+      style={{ width: enlarged ? (width + 1) * 46
+        : `min(100%, var(--fit-height) * ${(width + 1) / (height + 1)})` }}
       viewBox={[-1.25, -0.75, width + 1, height + 1].join(' ')}>
       <defs>
         {(['black', 'white'] as const).map(color =>
@@ -76,13 +83,13 @@ export function NativeStudyGrid({ board, last, suggestions, enlarged, play }: Gr
               <text x={x} y={y} className={rank === 0 ? 'top' : 'rank'}>{rank + 1}</text>
             </g>}
             <rect x={x - .48} y={y - .48} width={.96} height={.96} rx={.14}
-              fill="transparent" tabIndex={cursor === point ? 0 : -1} role="gridcell"
+              fill="transparent" tabIndex={point === 0 ? 0 : -1} role="gridcell"
               data-point={point} aria-disabled={!!stone} aria-label={[move, description].filter(Boolean).join(' ')}
-              onFocus={() => setCursor(point)} onKeyDown={e => step(e, x, y)}
-              onClick={() => { if (!stone) { setCursor(point); play(x, y); } }} />
+              onFocus={e => moveTabStop(e.currentTarget)} onKeyDown={e => step(e, x, y)}
+              onClick={e => { if (!stone) { moveTabStop(e.currentTarget); play(x, y); } }} />
           </g>;
         })}
       </g>)}
     </svg>
   </div>;
-}
+});

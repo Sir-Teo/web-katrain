@@ -1,5 +1,5 @@
 type VisualViewportLike = Pick<VisualViewport, 'addEventListener' | 'removeEventListener'> &
-  Partial<Pick<VisualViewport, 'height' | 'offsetTop'>>;
+  Partial<Pick<VisualViewport, 'height' | 'offsetTop' | 'scale'>>;
 
 type VisualViewportSource = {
   innerHeight?: number;

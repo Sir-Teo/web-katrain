@@ -175,6 +175,54 @@ try {
   await wait('study.querySelectorAll("rect[aria-disabled=true]").length===3');
   assert.equal(await evaluate(cdp,board+'.dataset.boardMoveCount'),'2');
   console.log('Played on the 9 × 6 board, applied a suggestion, branched and restored without changing the game');
+  // Analyzing a second position should keep the same loaded model.
+  const workers = await evaluate(cdp, 'engines.filter(command => command === "analysis").length');
+  await evaluate(cdp, 'study.querySelector("[data-native-analyze]").click()');
+  await wait('!!study.querySelector(".study-results button") || !!study.querySelector("[role=alert]")');
+  assert.equal(await evaluate(cdp, 'study.querySelector("[role=alert]")?.innerText ?? ""'), '');
+  assert.equal(await evaluate(cdp, 'engines.filter(command => command === "analysis").length'), workers);
+  console.log('Reused the study worker on the next turn');
+
+  // Rotate and resize an open, full-size study. Only explicit zoom may
+  // introduce an inner scroll region. The outer settings page still scrolls.
+  await evaluate(cdp, `study.querySelectorAll('select').forEach(select => {
+    select.value='19';
+    select.dispatchEvent(new Event('change',{bubbles:true}));
+  })`);
+  await evaluate(cdp, 'study.querySelector("[data-native-new]").click()');
+  await wait('study.querySelectorAll("[role=gridcell]").length===361');
+  for (const [width,height] of [[1024,500],[844,390],[568,320],[320,480],[390,844]]) {
+    await setViewport(cdp, {width,height,mobile:width < 1024});
+    await wait('innerWidth===' + width + ' && innerHeight===' + height);
+    await evaluate(cdp, 'study.querySelector(".study-layout").scrollIntoView({block:"start",behavior:"instant"})');
+    await wait(`(() => {
+      const pane = document.querySelector('.settings-modal-content');
+      const view = study.querySelector('.study-scroll');
+      const grid = view.querySelector('svg').getBoundingClientRect();
+      return view.scrollHeight <= view.clientHeight + 1 && view.scrollWidth <= view.clientWidth + 1
+        && pane.scrollWidth <= pane.clientWidth + 1 && grid.width > 100
+        && grid.bottom <= pane.getBoundingClientRect().bottom + 1;
+    })()`);
+  }
+  // Simulate a keyboard that pans and shrinks only the visual viewport.
+  await evaluate(cdp, `(() => {
+    consolePanel.open=true;
+    consolePanel.querySelector('textarea').focus();
+    Object.defineProperties(visualViewport, {
+      height:{configurable:true,value:364}, offsetTop:{configurable:true,value:32}
+    });
+    visualViewport.dispatchEvent(new Event('resize'));
+  })()`);
+  await wait(`(() => {
+    const dialog = document.querySelector('.settings-modal').getBoundingClientRect();
+    const field = consolePanel.querySelector('textarea').getBoundingClientRect();
+    const pane = document.querySelector('.settings-modal-content').getBoundingClientRect();
+    return dialog.top >= 32 && dialog.bottom <= 396 && field.top >= pane.top-1 && field.bottom <= pane.bottom+1;
+  })()`);
+  await evaluate(cdp, `delete visualViewport.height; delete visualViewport.offsetTop;
+    visualViewport.dispatchEvent(new Event('resize')); study.open=false; consolePanel.open=false;`);
+  await wait('!document.querySelector("[data-dialog-keyboard]")');
+  console.log('Study fit, rotation, short screens and keyboard visibility passed');
   const run = (command,mode) => evaluate(cdp, '('+exercise.toString()+')('+JSON.stringify({ command, mode, base, workerUrl })+')');
   for(const mode of ['reference','parallel']) {
     const result = await run('analysis',mode);

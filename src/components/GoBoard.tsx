@@ -613,7 +613,6 @@ const GoBoardView: React.FC<GoBoardProps> = ({
   // next-move ghost) or where the engine would play (the policy map). A punish
   // quiz is about the reply to a move already on the board, so it keeps them.
   const boardWithholdsAnswer = drillAsking || readFirstHides;
-  const [containerSize, setContainerSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
   const resolvedUiTheme = useResolvedUiTheme(settings.uiTheme);
   const [canvasThemeVersion, setCanvasThemeVersion] = useState(0);
 
@@ -668,21 +667,6 @@ const GoBoardView: React.FC<GoBoardProps> = ({
     },
     [clearPendingTap]
   );
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const update = () => {
-      const rect = el.getBoundingClientRect();
-      setContainerSize({ width: rect.width, height: rect.height });
-    };
-    update();
-    const ResizeObserverConstructor = getResizeObserverConstructor();
-    if (!ResizeObserverConstructor) return;
-    const obs = new ResizeObserverConstructor(() => update());
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, []);
 
   useEffect(() => {
     const img = new Image();
@@ -746,14 +730,33 @@ const GoBoardView: React.FC<GoBoardProps> = ({
   const xGridSpaces = (boardSize - 1) + gridSpacesMarginX.left + gridSpacesMarginX.right;
   const yGridSpaces = (boardSize - 1) + gridSpacesMarginY.bottom + gridSpacesMarginY.top;
 
-  const cellSize = useMemo(() => {
-    const fallbackWidth = typeof window !== 'undefined' ? Math.max(260, window.innerWidth - 16) : 640;
-    const fallbackHeight = typeof window !== 'undefined' ? Math.max(260, window.innerHeight - 160) : 640;
-    const w = containerSize.width > 0 ? containerSize.width : fallbackWidth;
-    const h = containerSize.height > 0 ? containerSize.height : fallbackHeight;
-    const grid = Math.floor(Math.min(w / xGridSpaces, h / yGridSpaces) + 0.1);
+  // A resize can fire for every pixel of a panel drag. The board only
+  // needs to redraw when a whole intersection changes size.
+  const measureCell = useCallback((width: number, height: number) => {
+    const grid = Math.floor(Math.min(width / xGridSpaces, height / yGridSpaces) + 0.1);
     return Math.max(10, Math.min(80, grid));
-  }, [containerSize.height, containerSize.width, xGridSpaces, yGridSpaces]);
+  }, [xGridSpaces, yGridSpaces]);
+  const [cellSize, setCellSize] = useState(() => measureCell(
+    typeof window === 'undefined' ? 640 : Math.max(260, window.innerWidth - 16),
+    typeof window === 'undefined' ? 640 : Math.max(260, window.innerHeight - 160),
+  ));
+  React.useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const update = ({ width, height }: DOMRectReadOnly) => {
+      if (width > 0 && height > 0) setCellSize(measureCell(width, height));
+    };
+    const measure = () => update(el.getBoundingClientRect());
+    measure();
+    const Observer = getResizeObserverConstructor();
+    if (!Observer) {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const observer = new Observer(([entry]) => update(entry?.contentRect ?? el.getBoundingClientRect()));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [measureCell]);
 
   const boardWidth = cellSize * xGridSpaces;
   const boardHeight = cellSize * yGridSpaces;

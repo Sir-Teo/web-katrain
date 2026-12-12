@@ -42,3 +42,18 @@ describe('rectangular study board', () => {
     else expect(() => afterPasses.play(3,1,1)).toThrow(/ko/);
   });
 });
+
+describe('study timeline checkpoints', () => {
+  it('preserves both previous boards and the player across jumps, pass runs and branches', () => {
+    const passes = ';W[];B[]'.repeat(230);
+    const game = nativeRecord('(;SZ[9:6]AB[cc]PL[W];W[aa];B[ba]' + passes + ';W[ff];B[da])', 'japanese');
+    for (const turn of [464, 463, 462, 4, 3, 2, 1, 0, 201, 411, 464]) {
+      const fresh = nativeRecord(game.exportLine(turn), 'japanese');
+      expect(game.at(turn)).toEqual(fresh.at(turn));
+    }
+    const branch = game.play(462, 7, 0);
+    expect(branch.at(463).board[0]![7]).toBe('white');
+    expect(game.at(463).board[0]![7]).toBeNull();
+    expect(game.at(463).board[5]![5]).toBe('white');
+  });
+});

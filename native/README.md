@@ -41,7 +41,14 @@ or open an SGF with setup at the root. Play stones, pass, move along the
 timeline or analyze any turn. Each numbered point on the grid matches a
 move in the results. Select either to play the move. With a keyboard, Tab
 to the board, move with the arrows and play with Enter or Space. Use the
-expand button for larger touch targets on a phone.
+expand button for larger touch targets on a phone. Fit mode adjusts to the
+available space as you resize or rotate the screen.
+
+The study shows live visit counts during a long search. It keeps its own
+engine ready for 30 seconds after a result, so you can analyze the next
+turn without reloading the network. Closing the study or changing engines
+releases it immediately. Playing or reviewing another move during a search
+cancels that search.
 
 Playing from an earlier turn replaces the rest of the line. **Restore
 previous line** recovers the last line you replaced, including after opening

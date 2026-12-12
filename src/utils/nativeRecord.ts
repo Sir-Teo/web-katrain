@@ -54,35 +54,44 @@ export function nativeRecord(text: string, fallback: GameRules): NativeRecord {
     + (Number.isInteger(handicap) && handicap > 0 ? `HA[${handicap}]` : '') + setup + `PL[${color(first)}]`;
 
   function line(moves: typeof record.moves, validate = false): NativeRecord {
+    // Keep a bounded set of replay checkpoints, including the two boards
+    // needed for ko and engine history. No checkpoint retains a move prefix.
+    type Frame = { board: BoardState; previousBoard?: BoardState; previousPreviousBoard?: BoardState; currentPlayer: Player };
+    const stride = Math.max(1, Math.ceil(moves.length / 384));
+    const frames: Frame[] = [{ board: start, currentPlayer: first }];
+
     function replay(turn: number, editing = false): KataGoAnalyzeInput {
       if (!Number.isInteger(turn) || turn < 0 || turn > moves.length) throw new Error('Invalid turn.');
       const moveHistory = moves.slice(0, turn);
-      let board = start;
-      let previousBoard: BoardState | undefined;
-      let previousPreviousBoard: BoardState | undefined;
-      let currentPlayer = first;
+      // An edit still checks every relevant position, including those
+      // between checkpoints. Imported moves retain the original SGF rules.
+      const checkpoint = editing ? 0 : Math.min(Math.floor(turn / stride), frames.length - 1);
+      let { board, previousBoard, previousPreviousBoard, currentPlayer } = frames[checkpoint]!;
       const history: BoardState[] = [];
-      for (const { x, y, player } of moveHistory) {
-        if (editing && ko !== 'simple' && (ko === 'positional' || currentPlayer === getOpponent(moveHistory[turn - 1]!.player))) {
+      for (let i = checkpoint * stride; i < turn; i++) {
+        const { x, y, player } = moves[i]!;
+        if (editing && ko !== 'simple' && (ko === 'positional' || currentPlayer === getOpponent(moves[turn - 1]!.player))) {
           history.push(board);
         }
         previousPreviousBoard = previousBoard;
         previousBoard = board;
         currentPlayer = getOpponent(player);
-        if (x < 0) continue;
-        if (board[y]?.[x] !== null) throw new Error('Move outside the board or on an occupied point.');
-        board = board.map((row) => [...row]);
-        board[y]![x] = player;
-        applyCapturesInPlace(board, x, y, player);
-        const group = getLiberties(board, x, y);
-        if (!group.liberties) {
-          if (!isSuicideLegal(rules!) || group.group.length < 2) throw new Error('Illegal suicide.');
-          applySelfCaptureInPlace(board, x, y);
+        if (x >= 0) {
+          if (board[y]?.[x] !== null) throw new Error('Move outside the board or on an occupied point.');
+          board = board.map((row) => [...row]);
+          board[y]![x] = player;
+          applyCapturesInPlace(board, x, y, player);
+          const group = getLiberties(board, x, y);
+          if (!group.liberties) {
+            if (!isSuicideLegal(rules!) || group.group.length < 2) throw new Error('Illegal suicide.');
+            applySelfCaptureInPlace(board, x, y);
+          }
+        }
+        if ((i + 1) % stride === 0) {
+          frames[(i + 1) / stride] = { board, previousBoard, previousPreviousBoard, currentPlayer };
         }
       }
-      // Check only a newly played stone. Imported records may contain
-      // territory cleanup passes or edits that require KataGo's own replay.
-      if (editing && moveHistory[turn - 1]!.x >= 0) {
+      if (editing && moves[turn - 1]!.x >= 0) {
         const forbidden = ko === 'simple' ? previousPreviousBoard && boardsEqual(board, previousPreviousBoard)
           : history.some(past => boardsEqual(board, past));
         if (forbidden) throw new Error('Illegal ko repetition.');

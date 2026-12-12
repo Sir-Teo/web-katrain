@@ -1,3 +1,4 @@
+import { trackDialogViewport } from '../utils/dialogViewport';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
 /** Elements that can take focus, ordered as they appear in the DOM. */
@@ -75,6 +76,7 @@ export function useInitialDialogFocus<T extends HTMLElement>(
         : document.activeElement;
     const previouslyFocused = opener as HTMLElement | null;
     const node = ref.current;
+    const stopTracking = node && trackDialogViewport(node);
     // A closing menu or popover can restore focus to its own trigger after this
     // dialog mounts. Defer explicit control focus by one frame so the dialog's
     // chosen safe action wins that race reliably.
@@ -107,6 +109,7 @@ export function useInitialDialogFocus<T extends HTMLElement>(
 
     node?.addEventListener('keydown', handleKeyDown);
     return () => {
+      stopTracking?.();
       if (initialFocusFrame !== null) window.cancelAnimationFrame(initialFocusFrame);
       node?.removeEventListener('keydown', handleKeyDown);
       // isConnected guards the case where the dialog's own action removed the
