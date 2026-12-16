@@ -968,6 +968,13 @@ export const Layout: React.FC = () => {
     setScoringMode((prev) => !prev);
   }, [isEditMode, isInsertMode, isSelectingRegionOfInterest, scoringMode, t, toast]);
 
+  useEffect(() => {
+    const blockingEdit = isEditMode || isInsertMode || isSelectingRegionOfInterest;
+    if (!blockingEdit && notification?.message === t('toast.finishEditingBeforeScoring')) {
+      clearNotification();
+    }
+  }, [clearNotification, isEditMode, isInsertMode, isSelectingRegionOfInterest, notification?.message, rootNode.id, t]);
+
   // On-demand "AI move" button: play one engine move for the side to move, even
   // when not in a game vs AI or when it's the human's turn. It follows the
   // configured AI strategy, which is the point -- it is the bot moving.
@@ -1173,6 +1180,17 @@ export const Layout: React.FC = () => {
     setLoadedLibraryFileName(id ? (name?.trim() || t('toast.name.libraryGame')) : null);
     setLoadedExternalFile(null);
   }, [t]);
+
+  const handleLibraryLoadedFileChange = useCallback((id: string | null, name?: string | null) => {
+    const wasLinked = loadedLibraryFileId !== null;
+    setLoadedLibraryFile(id, name);
+    if (id === null && wasLinked) {
+      // Backing Library record was deleted or cleared while open: mark unlinked
+      // work dirty so the gamestrip no longer reports a green "Saved" badge.
+      cleanGameSgfRef.current = '';
+      setCurrentGameDirty(true);
+    }
+  }, [loadedLibraryFileId, setLoadedLibraryFile]);
 
   const saveLoadedLibraryFile = useCallback(async (sgf: string): Promise<boolean> => {
     if (!loadedLibraryFileId) return false;
@@ -1524,11 +1542,8 @@ export const Layout: React.FC = () => {
     }
   }, [loadGame, navigateEnd, setLoadedLibraryFile, t, toast]);
 
-  /** Whether the game is now saved. `false` means the game is still only here. */
-  const handleSaveCurrentSgf = useCallback(async (): Promise<boolean> => {
+  const handleDownloadSgf = useCallback((): boolean => {
     commitPendingGameDrafts();
-    const sgf = generateCurrentSgf();
-    if (await saveLoadedLibraryFile(sgf)) return true;
     try {
       const saved = downloadSgfFromTree(useGameStore.getState().rootNode, sgfExportOptions);
       markCurrentGameCleanAndClearAutoSave(saved);
@@ -1538,7 +1553,15 @@ export const Layout: React.FC = () => {
       toast(error instanceof Error ? error.message : t('toast.downloadFailed'), 'error');
       return false;
     }
-  }, [generateCurrentSgf, markCurrentGameCleanAndClearAutoSave, saveLoadedLibraryFile, sgfExportOptions, t, toast]);
+  }, [markCurrentGameCleanAndClearAutoSave, sgfExportOptions, t, toast]);
+
+  /** Whether the game is now saved. `false` means the game is still only here. */
+  const handleSaveCurrentSgf = useCallback(async (): Promise<boolean> => {
+    commitPendingGameDrafts();
+    const sgf = generateCurrentSgf();
+    if (await saveLoadedLibraryFile(sgf)) return true;
+    return handleDownloadSgf();
+  }, [generateCurrentSgf, handleDownloadSgf, saveLoadedLibraryFile]);
 
   const openSaveToLibraryDialog = useCallback(async (returnFocus?: HTMLElement | null) => {
     commitPendingGameDrafts();
@@ -2033,9 +2056,9 @@ export const Layout: React.FC = () => {
     return rgba(col, GHOST_ALPHA);
   }, [boardAnalysisOverlaysActive, boardSize, evalColors, settings.analysisShowPolicy]));
 
-  const setMode = (next: UiMode) => {
+  const setMode = useCallback((next: UiMode) => {
     setUiState((prev) => ({ ...prev, mode: next }));
-  };
+  }, []);
 
   const updateControls = (partial: Partial<AnalysisControlsState>) => {
     updateSettings(partial);
@@ -3034,21 +3057,34 @@ export const Layout: React.FC = () => {
    * that was open. Skipping both replaced unsaved work without a word, and
    * the next Save then wrote the fresh 9x9 over the library game.
    */
-  const replaceWithRankedGame = useCallback(async (options: { komi: number; boardSize: BoardSize; handicap: number }): Promise<boolean> => {
+  const replaceWithRankedGame = useCallback(async (options: {
+    komi: number;
+    boardSize: BoardSize;
+    handicap: number;
+    opponent?: Player;
+    opponentRankKyu?: number;
+  }): Promise<boolean> => {
     if (!(await prepareForGameReplacement())) return false;
     startNewGame({ komi: options.komi, rules: settings.gameRules, boardSize: options.boardSize, handicap: options.handicap });
+    setMode('play');
+    if (options.opponent && typeof options.opponentRankKyu === 'number') {
+      const rounded = Math.round(options.opponentRankKyu);
+      const rankTag = rounded >= 1 ? `${rounded}k` : `${1 - rounded}d`;
+      setRootProperty(options.opponent === 'white' ? 'PW' : 'PB', 'KataGo');
+      setRootProperty(options.opponent === 'white' ? 'WR' : 'BR', rankTag);
+    }
     setLoadedLibraryFile(null);
     setScoringMode(false);
     setManualDeadStones(new Set());
     markCurrentGameCleanAndClearAutoSave();
     return true;
-  }, [markCurrentGameCleanAndClearAutoSave, prepareForGameReplacement, setLoadedLibraryFile, settings.gameRules, startNewGame]);
+  }, [markCurrentGameCleanAndClearAutoSave, prepareForGameReplacement, setLoadedLibraryFile, setMode, setRootProperty, settings.gameRules, startNewGame]);
 
   const handlePlayTournamentGame = useCallback(async (ladder: LadderState) => {
     setIsTournamentOpen(false);
-    if (!(await replaceWithRankedGame(ladder))) return;
-    updateSettings({ aiStrategy: 'rank', aiRankKyu: ladder.currentKyu });
     const opponent = ladder.userColor === 'black' ? 'white' : 'black';
+    if (!(await replaceWithRankedGame({ ...ladder, opponent, opponentRankKyu: ladder.currentKyu }))) return;
+    updateSettings({ aiStrategy: 'rank', aiRankKyu: ladder.currentKyu });
     // Start a fresh game first, then hand the opponent color to the rank bot.
     window.setTimeout(() => {
       useGameStore.getState().toggleAi(opponent);
@@ -3060,9 +3096,9 @@ export const Layout: React.FC = () => {
   const handlePlayGauntletGame = useCallback(async (gauntlet: GauntletState) => {
     setIsTournamentOpen(false);
     const opponentKyu = currentGauntletOpponentKyu(gauntlet);
-    if (!(await replaceWithRankedGame(gauntlet))) return;
-    updateSettings({ aiStrategy: 'rank', aiRankKyu: opponentKyu });
     const opponent = gauntlet.userColor === 'black' ? 'white' : 'black';
+    if (!(await replaceWithRankedGame({ ...gauntlet, opponent, opponentRankKyu: opponentKyu }))) return;
+    updateSettings({ aiStrategy: 'rank', aiRankKyu: opponentKyu });
     window.setTimeout(() => {
       useGameStore.getState().toggleAi(opponent);
       useTournamentStore.getState().beginGauntletGame();
@@ -3198,17 +3234,19 @@ export const Layout: React.FC = () => {
   const titleFileName = loadedLibraryFileName ?? loadedExternalFile?.name ?? null;
   const titleBlackName = getRootProp('PB');
   const titleWhiteName = getRootProp('PW');
+  const titleGameName = getRootProp('GN');
   useEffect(() => {
     if (typeof document === 'undefined') return;
     document.title = buildDocumentTitle({
       fileName: titleFileName,
       blackName: titleBlackName,
       whiteName: titleWhiteName,
+      gameName: titleGameName,
       dirty: currentGameDirty,
     });
     // Read off as strings rather than through getRootProp, which is rebuilt
     // every render and would re-run this on all of them.
-  }, [currentGameDirty, titleBlackName, titleFileName, titleWhiteName]);
+  }, [currentGameDirty, titleBlackName, titleFileName, titleGameName, titleWhiteName]);
   const hasMoveTimes = useGameStore(selectHasMoveTimes);
   const desktopBottomControlsHeight =
     !isMobile && settings.showBoardControls && bottomBarOpen ? 'var(--ui-bar-height)' : '0px';
@@ -3642,7 +3680,7 @@ export const Layout: React.FC = () => {
             moveCount={currentMoveNumber}
             totalMoves={totalMovesInCurrentLine}
             loadedFileName={loadedLibraryFileName ?? loadedExternalFile?.name ?? null}
-            gameTitle={gameSubject({ fileName: titleFileName, blackName: titleBlackName, whiteName: titleWhiteName })}
+            gameTitle={gameSubject({ fileName: titleFileName, blackName: titleBlackName, whiteName: titleWhiteName, gameName: titleGameName })}
             dirty={currentGameDirty}
             drillHidesAnswer={drillHidesAnswer}
             hoveredCandidateKey={activeReportHoverMove ? `${activeReportHoverMove.x},${activeReportHoverMove.y}` : null}
@@ -3687,7 +3725,7 @@ export const Layout: React.FC = () => {
                   onCurrentSaved={markCurrentGameCleanAndClearAutoSave}
                   loadedFileId={loadedLibraryFileId}
                   loadedFileDirty={currentGameDirty}
-                  onLoadedFileChange={setLoadedLibraryFile}
+                  onLoadedFileChange={handleLibraryLoadedFileChange}
                   externalFileUpdate={externalLibraryFileUpdate}
                   externalItemCreate={externalLibraryItemCreate}
                   showCloseButtonOnDesktop
@@ -3746,6 +3784,8 @@ export const Layout: React.FC = () => {
             onBatchReview={openBatchReview}
             onProgress={openProgress}
             onSaveSgf={handleSaveCurrentSgf}
+            saveLabel={loadedLibraryFileId ? t('palette.cmd.saveToLibrary') : t('dashboard.saveSgf')}
+            onDownloadSgf={handleDownloadSgf}
             onCopySgf={handleCopySgf}
             onCopyBoardText={() => { void handleCopyBoardText(); }}
             onCopyShareLink={() => { void handleCopyShareLink(); }}
@@ -3809,7 +3849,7 @@ export const Layout: React.FC = () => {
               onCurrentSaved={markCurrentGameCleanAndClearAutoSave}
               loadedFileId={loadedLibraryFileId}
               loadedFileDirty={currentGameDirty}
-              onLoadedFileChange={setLoadedLibraryFile}
+              onLoadedFileChange={handleLibraryLoadedFileChange}
               externalFileUpdate={externalLibraryFileUpdate}
               externalItemCreate={externalLibraryItemCreate}
             />

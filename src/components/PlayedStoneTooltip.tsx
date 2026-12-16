@@ -5,7 +5,7 @@ import { getBoardTooltipPlacement } from '../utils/boardTooltipPlacement';
 
 type Outside = { target: HTMLElement; left: number; top: number; width: number };
 
-const TOOLTIP_CLASS = 'absolute z-20 bg-[var(--ui-panel)] text-[var(--ui-text)] text-xs px-2 py-1 rounded-lg shadow-xl pointer-events-none border border-[var(--ui-border-strong)] w-max';
+const TOOLTIP_CLASS = 'absolute z-[38] bg-[var(--ui-panel)] text-[var(--ui-text)] text-xs px-2 py-1 rounded-lg shadow-xl pointer-events-none border border-[var(--ui-border-strong)] w-max';
 
 /**
  * "Move 12 · −1.2 pts · Alt-click to jump" for a stone under the pointer.

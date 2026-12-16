@@ -15,11 +15,12 @@ type GameNaming = {
   fileName?: string | null;
   blackName?: string | null;
   whiteName?: string | null;
+  gameName?: string | null;
 };
 
 /**
- * What to call the game: its players, or the file it came from when nobody
- * is named.
+ * What to call the game: its players, its SGF game name when nobody is named,
+ * or the file it came from.
  *
  * The file came first, and files from game databases are named for the
  * database, not the reader: Gu Li against Lee Sedol arrived as
@@ -31,8 +32,9 @@ export function gameSubject(game: GameNaming): string {
   const fileName = clean(game.fileName);
   const black = clean(game.blackName);
   const white = clean(game.whiteName);
+  const gameName = clean(game.gameName);
   const players = black || white ? `${black || 'Black'} vs ${white || 'White'}` : '';
-  return players || fileName;
+  return players || gameName || fileName;
 }
 
 /**

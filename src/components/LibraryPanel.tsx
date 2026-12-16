@@ -2802,36 +2802,39 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 {/* The trail sat in a band of its own under a toolbar row that
                     was empty between the root button and the item count. It
                     reads as the same thing, so it shares the row. */}
-                <div
-                  ref={breadcrumbTrailRef}
-                  role="navigation"
+                <nav
                   aria-label={t('library.path')}
-                  className="library-breadcrumbs flex min-w-0 max-w-full flex-nowrap items-center gap-1 overflow-x-auto overscroll-x-contain whitespace-nowrap text-[0.6875rem] ui-text-faint"
+                  className="library-breadcrumbs flex min-w-0 max-w-full flex-nowrap items-center gap-1 whitespace-nowrap text-[0.6875rem] ui-text-faint"
                 >
-                  {/* The trail already ends at the current folder, so naming it
-                      in the label too printed it twice ("Folder: X  X"). */}
+                  {/* Keep the static "Folder:" prefix anchored outside the scroll
+                      container so scrolling deep paths to the right never clips it. */}
                   <span className="shrink-0">{t('library.folderLabel')}</span>
-                  {isSearching || breadcrumbs.length === 0 ? (
-                    <span>{currentFolderName}</span>
-                  ) : (
-                    breadcrumbs.map((crumb, index) => (
-                      <button
-                        key={crumb.id}
-                        type="button"
-                        className={[
-                          'library-breadcrumb-button shrink-0 px-1.5 py-0.5 rounded hover:bg-[var(--ui-surface-2)]',
-                          index === breadcrumbs.length - 1 ? 'font-semibold text-[var(--ui-text)]' : 'ui-text-faint',
-                        ].join(' ')}
-                        onClick={() => setCurrentFolderId(crumb.id)}
-                        aria-label={t('library.openFolder', { name: crumb.name })}
-                        aria-current={index === breadcrumbs.length - 1 ? 'location' : undefined}
-                        title={crumb.name}
-                      >
-                        {index === 0 ? crumb.name : `/${crumb.name}`}
-                      </button>
-                    ))
-                  )}
-                </div>
+                  <div
+                    ref={breadcrumbTrailRef}
+                    className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-x-auto overscroll-x-contain"
+                  >
+                    {isSearching || breadcrumbs.length === 0 ? (
+                      <span>{currentFolderName}</span>
+                    ) : (
+                      breadcrumbs.map((crumb, index) => (
+                        <button
+                          key={crumb.id}
+                          type="button"
+                          className={[
+                            'library-breadcrumb-button shrink-0 px-1.5 py-0.5 rounded hover:bg-[var(--ui-surface-2)]',
+                            index === breadcrumbs.length - 1 ? 'font-semibold text-[var(--ui-text)]' : 'ui-text-faint',
+                          ].join(' ')}
+                          onClick={() => setCurrentFolderId(crumb.id)}
+                          aria-label={t('library.openFolder', { name: crumb.name })}
+                          aria-current={index === breadcrumbs.length - 1 ? 'location' : undefined}
+                          title={crumb.name}
+                        >
+                          {index === 0 ? crumb.name : `/${crumb.name}`}
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </nav>
                 {isDragging && (
                   <span className="ui-accent-soft border rounded px-2 py-0.5">
                     {t('library.dropHint')}

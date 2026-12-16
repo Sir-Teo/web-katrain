@@ -45,20 +45,20 @@ export const AboutDialog: React.FC<AboutDialogProps> = ({ onClose, returnFocus }
   return (
     <div
       className="fixed inset-0 z-[70] flex items-center justify-center bg-black/65 p-3 mobile-safe-inset mobile-safe-area-bottom"
-      ref={dialogRef}
-      tabIndex={-1}
-      role="dialog"
-      aria-modal="true"
-      // The visible heading is the product name, which is right for the panel
-      // but announces this dialog as "Web KaTrain" — indistinguishable from the
-      // app itself, where every sibling dialog says what it is. Name it after
-      // the command that opens it; the heading still reads as before, and the
-      // accessible name contains it.
-      aria-label={t('about.label')}
-      aria-labelledby="about-title"
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        // The visible heading is the product name, which is right for the panel
+        // but announces this dialog as "Web KaTrain" — indistinguishable from the
+        // app itself, where every sibling dialog says what it is. Name it after
+        // the command that opens it; the heading still reads as before, and the
+        // accessible name contains it.
+        aria-label={t('about.label')}
+        aria-labelledby="about-title"
         className="about-dialog-panel ui-panel relative flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-xl border shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >

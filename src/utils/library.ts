@@ -8,6 +8,7 @@ import { expandSgfPointList } from './sgf';
 import { getIndexedDB, getLocalStorage, readLocalStorage, removeLocalStorage, writeLocalStorage } from './storage';
 import { toSearchTerms } from './searchTerms';
 import { translate, translatePlural } from '../i18n/translate';
+import { getAppLocaleHtmlLang } from './locales';
 import type { AppLocaleId } from '../types';
 
 type LibraryBase = {
@@ -321,10 +322,11 @@ export const formatLibrarySize = (bytes: number): string => {
  * scans a "Recent" list to the second, and the extra digits wrapped the line.
  * Matches the minute precision already used for save status and game reports.
  */
-export const formatLibraryTimestamp = (updatedAt: number): string => {
+export const formatLibraryTimestamp = (updatedAt: number, locale?: AppLocaleId): string => {
   const date = new Date(updatedAt);
   if (!Number.isFinite(date.getTime())) return '';
-  return date.toLocaleString([], {
+  const targetLocale = locale && locale !== 'en' ? getAppLocaleHtmlLang(locale) : [];
+  return date.toLocaleString(targetLocale, {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -383,7 +385,7 @@ export const formatRecentLibraryFileDetail = (
     if (file.metadata.date && !file.name.includes(file.metadata.date)) parts.push(file.metadata.date);
     if (file.metadata.result) parts.push(file.metadata.result);
   } else {
-    parts.push(formatLibrarySize(file.size), formatLibraryTimestamp(file.updatedAt));
+    parts.push(formatLibrarySize(file.size), formatLibraryTimestamp(file.updatedAt, locale));
   }
   return parts.filter(Boolean).join(' · ');
 };

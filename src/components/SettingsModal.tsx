@@ -1573,10 +1573,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                         </label>
                                                         <DraftNumberInput
                                                             id={`settings-teach-threshold-${i}`}
+                                                            min={0}
                                                             step={0.1}
                                                             value={thr}
                                                             onChange={(e) => {
-                                                                const v = parseFloat(e.target.value || '0');
+                                                                const v = Math.max(0, parseFloat(e.target.value || '0'));
                                                                 const next = [...(settings.trainerEvalThresholds ?? DEFAULT_EVAL_THRESHOLDS)];
                                                                 next[i] = v;
                                                                 updateSettings({ trainerEvalThresholds: next });
@@ -2975,7 +2976,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                 aria-labelledby="tab-shortcuts"
                                 tabIndex={0}
                             >
-                                <ShortcutSettingsPanel />
+                                <div id="settings-shortcuts-list" data-settings-search-id="settings-shortcuts-list" tabIndex={-1}>
+                                    <ShortcutSettingsPanel />
+                                </div>
                             </div>
                         )}
                     </div>  
@@ -3000,6 +3003,7 @@ function SettingsSearch({ settings, onSelect }: {
     onSelect: (entry: SettingsSearchEntry) => void;
 }) {
     const t = useT();
+    const inputRef = React.useRef<HTMLInputElement>(null);
     const [settingsQuery, setSettingsQuery] = React.useState('');
     const settingsResults = React.useMemo(
         () => searchAvailableSettings(settingsQuery, settings.aiStrategy, engineSettingsIndex(
@@ -3024,10 +3028,12 @@ function SettingsSearch({ settings, onSelect }: {
         <div className="settings-search relative mb-4">
             <FaSearch className="settings-search-icon" size={14} aria-hidden="true" />
             <input
+                ref={inputRef}
                 type="search"
                 role="combobox"
                 id="settings-search-input"
-                className="settings-search-input w-full rounded-lg border px-3 py-2 text-sm"
+                data-settings-search="true"
+                className={['settings-search-input w-full rounded-lg border px-3 py-2 text-sm', settingsQuery ? 'pr-9' : ''].join(' ')}
                 placeholder={t('settings.search')}
                 aria-label={t('settings.search')}
                 aria-autocomplete="list"
@@ -3065,6 +3071,21 @@ function SettingsSearch({ settings, onSelect }: {
                     }
                 }}
             />
+            {settingsQuery !== '' && (
+                <button
+                    type="button"
+                    aria-label={t('settings.search.clear')}
+                    title={t('settings.search.clear')}
+                    onClick={() => {
+                        setSettingsQuery('');
+                        setActiveSettingsResult(-1);
+                        inputRef.current?.focus();
+                    }}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
+                >
+                    <FaTimes size={11} aria-hidden="true" />
+                </button>
+            )}
             {settingsQuery.trim() !== '' && (
                 <ul id="settings-search-results" className="settings-search-results" role="listbox" aria-label={t('settings.searchResults')}>
                     {settingsResults.length === 0 ? (

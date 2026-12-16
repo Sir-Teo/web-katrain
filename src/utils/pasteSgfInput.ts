@@ -72,9 +72,10 @@ export const getPasteSgfInputInfo = (text: string, locale: AppLocaleId = 'en'): 
   }
 
   if (looksLikeUrl(trimmed)) {
+    const isOgsUrl = /^(?:https?:\/\/)?(?:www\.|beta\.)?online-go\.com(?:\/|\?|#|$)/i.test(trimmed);
     return {
       kind: 'url',
-      helper: translate(locale, 'pasteInfo.url.helper'),
+      helper: translate(locale, isOgsUrl ? 'pasteInfo.ogsInvalid.helper' : 'pasteInfo.url.helper'),
       submitStatus: translate(locale, 'pasteInfo.text.submit'),
       errorStatus: translate(locale, 'pasteInfo.text.error'),
     };

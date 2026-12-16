@@ -82,6 +82,10 @@ export const TsumegoFrameModal: React.FC<TsumegoFrameModalProps> = ({
                 max={TSUMEGO_FRAME_MAX_MARGIN}
                 step={1}
                 value={marginDraft}
+                aria-invalid={(() => {
+                  const parsed = Number.parseInt(marginDraft, 10);
+                  return !Number.isFinite(parsed) || parsed < TSUMEGO_FRAME_MIN_MARGIN || parsed > TSUMEGO_FRAME_MAX_MARGIN;
+                })()}
                 onChange={(e) => setMarginDraft(e.target.value)}
                 onBlur={commitMargin}
                 className="w-full rounded border ui-input px-2 py-2 text-sm text-[var(--ui-text)]"

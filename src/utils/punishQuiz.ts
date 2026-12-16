@@ -76,7 +76,7 @@ export function punishQuizPromptText(prompt: PunishQuizPrompt, locale: AppLocale
 export function punishQuizVerdictText(verdict: PunishQuizVerdict, locale: AppLocaleId = 'en'): string {
   if (verdict.verdict === 'best') return translate(locale, 'punish.best', { best: verdict.bestLabel });
   if (verdict.verdict === 'close') {
-    const lost = verdict.guessPointsLost ?? 0;
+    const lost = Math.max(0, verdict.guessPointsLost ?? 0);
     return translate(locale, 'punish.close', { guess: verdict.guessLabel, lost: lost.toFixed(1), best: verdict.bestLabel });
   }
   return translate(locale, 'punish.miss', { best: verdict.bestLabel });

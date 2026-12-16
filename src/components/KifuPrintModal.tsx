@@ -118,14 +118,16 @@ export const KifuPrintModal: React.FC<KifuPrintModalProps> = ({ onClose }) => {
 
   const dialog = (
     <div
-      ref={dialogRef}
-      tabIndex={-1}
       className="kifu-print-overlay fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-3 sm:p-6"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="kifu-print-title"
     >
-      <div className="kifu-print ui-panel flex max-h-[92dvh] w-[92vw] max-w-3xl flex-col overflow-hidden rounded-2xl border shadow-2xl">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="kifu-print-title"
+        className="kifu-print ui-panel flex max-h-[92dvh] w-[92vw] max-w-3xl flex-col overflow-hidden rounded-2xl border shadow-2xl"
+      >
         <div className="kifu-controls relative flex flex-col items-stretch gap-3 border-b border-[var(--ui-border)] px-3 py-3 ui-bar sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
           <div className="min-w-0 pr-12 sm:pr-0">
             <div className="text-xs uppercase tracking-[0.2em] ui-text-faint">{t('kifu.eyebrow')}</div>

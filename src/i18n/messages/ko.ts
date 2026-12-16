@@ -718,6 +718,7 @@ const ko: Catalog = {
 
   'settings.close': '설정 닫기',
   'settings.search': '설정 검색',
+  'settings.search.clear': '설정 검색 지우기',
   'settings.tab.general': '일반',
   'settings.tab.analysis': '분석',
   'settings.tab.ai': 'AI/엔진',
@@ -1416,6 +1417,7 @@ const ko: Catalog = {
   'pasteInfo.diagram.submit': '붙여넣은 국면 여는 중…',
   'pasteInfo.diagram.error': '이 바둑판 그림을 읽을 수 없습니다. 한 줄에 한 행씩, 모든 행의 길이가 같아야 합니다.',
   'pasteInfo.url.helper': 'URL로 보입니다. Online-Go 대국 링크만 내려받습니다. 다른 사이트는 SGF 원문을 붙여넣으세요.',
+  'pasteInfo.ogsInvalid.helper': '이 Online-Go 링크에 숫자 대국 ID가 없습니다. online-go.com/game/12345 같은 링크나 SGF 원문을 붙여넣으세요.',
   'pasteInfo.text.helper': 'SGF 텍스트로 해석합니다. SGF는 보통 (;GM[1]로 시작합니다.',
   'pasteInfo.text.submit': 'SGF 텍스트 여는 중…',
   'pasteInfo.text.error': 'SGF로 해석할 수 없습니다. SGF 원문이나 Online-Go 대국 URL을 붙여넣으세요.',
@@ -2981,6 +2983,7 @@ const ko: Catalog = {
   'graph.panel.emptyNoMoves': '수를 두거나 SGF를 열면 승률과 집 차이 그래프가 그려집니다',
   'graph.panel.analyzing': '대국 분석 중… {done}/{total}',
   'graph.panel.noAnalysis': '아직 분석한 수가 없습니다',
+  'graph.panel.allHidden': '모든 그래프 항목이 숨겨져 있습니다 — 아래에서 켜세요',
   'graph.panel.analyzeGame': '대국 분석',
   'graph.panel.reviewGame': '대국 복기',
   'graph.jigo': '무승부',

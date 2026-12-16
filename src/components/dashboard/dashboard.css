@@ -486,6 +486,11 @@
   position: relative;
   overflow: hidden;
 }
+/* Reserve clearance for the bottom Metrics handle just like the top handle,
+   so the 24px tab does not overlap the bottom edge of the Go board. */
+.wk-dashboard:not([data-commandbar="reserved"]):not([data-focus="on"]) .board-stage:has(.edge-toggle.bottom) {
+  padding-bottom: max(var(--stage-pad), var(--edge-toggle-reserve));
+}
 /* Analysis toggles constantly (Tab), and .board-stage is flex:1, so every
    toggle resized the board mid-game and slid the stones out from under the
    cursor. When the metrics bar is hidden only because analysis is off, hold its
@@ -648,6 +653,14 @@
   left: 16px;
 }
 
+/* The docked edit palette sits at left: 16px over the 30px collapsed Library
+   edge handle; hide the occluded handle while editing so the "LIBRARY" label
+   is never sliced in half underneath the palette. */
+.wk-dashboard[data-library="closed"]:has(.edit-toolbar-docked--active) .edge-toggle.left,
+.wk-dashboard[data-layout="compact"]:has(.edit-toolbar-docked--active) .edge-toggle.left {
+  display: none;
+}
+
 .wk-dashboard .edit-toolbar-panel--docked > :last-child {
   display: flex;
   flex: 1 1 auto;
@@ -658,6 +671,7 @@
   max-height: none;
   overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   padding: 4px 6px;
 }
 
@@ -673,8 +687,8 @@
 .wk-dashboard .edit-toolbar-panel--docked > :last-child > div {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-  padding: 6px 0;
+  gap: 3px;
+  padding: 4px 0;
   border-right: 0;
   border-bottom: 1px solid var(--ui-border);
 }
@@ -691,6 +705,7 @@
 
 .wk-dashboard .edit-toolbar-panel--docked > :last-child button {
   min-width: 44px;
+  min-height: 36px;
   padding-inline: 4px;
 }
 
@@ -829,6 +844,9 @@
   align-items: center;
   gap: 5px;
 }
+.wk-dashboard .cb-metric:nth-child(2) { flex: 0.68; }
+.wk-dashboard .cb-metric:nth-child(3) { flex: 1.42; }
+.wk-dashboard .cb-metric:nth-child(4) { flex: 1.05; }
 .wk-dashboard .cb-metric:first-child { border-left: none; }
 .wk-dashboard .cb-metric .k { font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); }
 .wk-dashboard .cb-metric .v { font-family: var(--mono); font-size: 17px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

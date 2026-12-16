@@ -56,6 +56,32 @@ export function getScoreWinrateGraphTheme(uiTheme: ResolvedUiThemeId): ScoreWinr
     };
   }
 
+  if (uiTheme === 'kaya') {
+    return {
+      boxStyle: {
+        backgroundColor: 'rgb(41, 31, 24)',
+        backgroundImage: [
+          'linear-gradient(to right, rgba(214, 170, 92, 0.12) 1px, transparent 1px)',
+          'linear-gradient(to bottom, rgba(214, 170, 92, 0.12) 1px, transparent 1px)',
+        ].join(', '),
+        backgroundSize: '20px 20px, 20px 20px',
+        backgroundRepeat: 'repeat',
+      },
+      scoreColor: 'rgb(245, 184, 76)',
+      winrateColor: 'rgb(74, 214, 128)',
+      timeColor: 'rgba(214, 170, 92, 0.45)',
+      dotColor: 'rgb(239, 96, 84)',
+      scoreMarkerColor: 'rgb(252, 211, 125)',
+      winrateMarkerColor: 'rgb(110, 231, 158)',
+      hoverLineColor: 'rgba(214, 170, 92, 0.55)',
+      qualityMarkerStroke: 'rgba(255, 245, 230, 0.72)',
+      emptyOverlayClass: 'pointer-events-none absolute inset-0 z-10 grid place-items-center bg-[var(--ui-surface)] px-3 text-center',
+      emptyBadgeClass: 'flex flex-col items-center gap-2 text-[0.6875rem] font-medium text-[var(--ui-text-muted)]',
+      emptyActionClass: 'pointer-events-auto inline-flex items-center rounded border border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] px-2.5 min-h-7 text-[0.6875rem] font-semibold text-[var(--ui-accent)] hover:brightness-110',
+      tooltipClass: 'absolute border border-[var(--ui-border-strong)] bg-[var(--ui-panel)] text-[var(--ui-text)] text-[0.625rem] px-2 py-1 rounded shadow-md pointer-events-none',
+    };
+  }
+
   return {
     boxStyle: {
       backgroundColor: KATRAN_BOX_BG,

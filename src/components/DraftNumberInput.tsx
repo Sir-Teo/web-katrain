@@ -15,13 +15,24 @@ type DraftNumberInputProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, '
  * typed while it has focus, the owner hears each complete number (it still
  * clamps them), and on blur the field shows the owner's value again.
  */
-export const DraftNumberInput: React.FC<DraftNumberInputProps> = ({ value, onChange, onBlur, ...rest }) => {
+export const DraftNumberInput: React.FC<DraftNumberInputProps> = ({ value, onChange, onBlur, 'aria-invalid': ariaInvalidProp, ...rest }) => {
   const [draft, setDraft] = React.useState<string | null>(null);
+  const draftOutOfRange = (() => {
+    if (draft === null) return false;
+    const trimmed = draft.trim();
+    if (trimmed === '') return false;
+    const n = Number(trimmed);
+    if (!Number.isFinite(n)) return true;
+    if (rest.min !== undefined && Number.isFinite(Number(rest.min)) && n < Number(rest.min)) return true;
+    if (rest.max !== undefined && Number.isFinite(Number(rest.max)) && n > Number(rest.max)) return true;
+    return false;
+  })();
   return (
     <input
       {...rest}
       type="number"
       value={draft ?? value}
+      aria-invalid={ariaInvalidProp ?? (draftOutOfRange ? true : undefined)}
       onChange={(event) => {
         const raw = event.target.value;
         setDraft(raw);

@@ -143,7 +143,7 @@ export function useKeyboardShortcuts({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (isComposingKeyEvent(e) || shouldIgnoreShortcutForKey(e.key, e.target, document.activeElement)) return;
+      if (e.defaultPrevented || isComposingKeyEvent(e) || shouldIgnoreShortcutForKey(e.key, e.target, document.activeElement)) return;
 
       const shift = e.shiftKey;
       const overrides = loadShortcutOverrides();

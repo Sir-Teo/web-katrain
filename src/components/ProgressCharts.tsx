@@ -204,7 +204,7 @@ export const LineChart: React.FC<{
         {points.length > 0 && (
           <>
             <text x={left} y={height - 6} fontSize={10} fill={TEXT}>{day(minAt)}</text>
-            {maxAt > minAt && (
+            {maxAt > minAt && day(maxAt) !== day(minAt) && (
               <text x={WIDTH - right} y={height - 6} textAnchor="end" fontSize={10} fill={TEXT}>{day(maxAt)}</text>
             )}
           </>

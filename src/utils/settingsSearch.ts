@@ -67,7 +67,7 @@ const SETTINGS_SEARCH_SOURCE: ReadonlyArray<Omit<SettingsSearchEntry, 'label'>> 
   { id: 'settings-load-sgf-fast-analysis', tab: 'general', labelKey: 'settings.loadFastAnalysis' },
   { id: 'settings-pv-animation-time', tab: 'general', labelKey: 'settings.pvAnimTime' },
   { id: 'settings-pv-animation-moves', tab: 'general', labelKey: 'settings.pvAnimMoves' },
-  { id: 'settings-game-rules', tab: 'general', labelKey: 'settings.rules' },
+  { id: 'settings-game-rules', tab: 'general', labelKey: 'settings.rules', keywords: ['komi', 'scoring', 'japanese', 'chinese', 'aga', 'korean', 'tromp-taylor'] },
   { id: 'settings-analysis-show-children', tab: 'analysis', labelKey: 'settings.overlay.children' },
   { id: 'settings-analysis-evaluation-dots', tab: 'analysis', labelKey: 'settings.overlay.evalDots' },
   { id: 'settings-analysis-top-moves', tab: 'analysis', labelKey: 'settings.overlay.topMoves' },
@@ -155,6 +155,7 @@ const SETTINGS_SEARCH_SOURCE: ReadonlyArray<Omit<SettingsSearchEntry, 'label'>> 
   { id: 'settings-katago-randomize-symmetry', tab: 'ai', labelKey: 'settings.engine.randomizeSymmetry' },
   { id: 'settings-katago-conservative-pass', tab: 'ai', labelKey: 'settings.engine.conservativePass' },
   { id: 'settings-katago-fill-dame-before-pass', tab: 'ai', labelKey: 'settings.engine.fillDame' },
+  { id: 'settings-shortcuts-list', tab: 'shortcuts', labelKey: 'settings.tab.shortcuts', keywords: ['shortcut', 'shortcuts', 'hotkey', 'hotkeys', 'keybind', 'keybinding', 'keyboard'] },
 ];
 
 export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = SETTINGS_SEARCH_SOURCE.map((entry) => ({

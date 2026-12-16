@@ -202,6 +202,14 @@ const ScoreWinrateGraphView: React.FC<{
     showTime,
     timeValues,
   });
+  const hasAnySeriesData = hasGraphData || hasVisibleGraphData({
+    showScore: true,
+    showWinrate: true,
+    scoreValues: smoothedScoreValues,
+    winrateValues: smoothedWinrateValues,
+    showTime: true,
+    timeValues,
+  });
   const emptyStateId = React.useId();
 
   const scoreScale = useMemo(() => computeSymmetricScale(smoothedScoreValues, SCORE_GRANULARITY), [smoothedScoreValues]);
@@ -572,6 +580,8 @@ const ScoreWinrateGraphView: React.FC<{
               </>
             ) : isGameAnalysisRunning ? (
               <span>{t('graph.panel.analyzing', { done: gameAnalysisDone, total: gameAnalysisTotal })}</span>
+            ) : hasAnySeriesData ? (
+              <span>{t('graph.panel.allHidden')}</span>
             ) : (
               <>
                 <span>{t('graph.panel.noAnalysis')}</span>
@@ -635,21 +645,24 @@ const ScoreWinrateGraphView: React.FC<{
       )}
 
       {/* Hover tooltip */}
-      {hoverIndex !== null && (
-        <div
-          className={graphTheme.tooltipClass}
-          aria-live="polite"
-          data-analysis-graph-tooltip="true"
-          style={{
-            // Where the point is drawn, which spans at least 15 intervals.
-            left: `${Math.min(Math.max(0, (hoverIndex * xScale * 100) / width), 88)}%`,
-            top: '50%',
-            transform: 'translate(-50%, -50%)',
-          }}
-        >
-          {hoverTooltip}
-        </div>
-      )}
+      {hoverIndex !== null && (() => {
+        const pct = Math.min(Math.max(0, (hoverIndex * xScale * 100) / width), 100);
+        const tooltipStyle: React.CSSProperties = pct <= 22
+          ? { left: '4px', top: '50%', transform: 'translateY(-50%)' }
+          : pct >= 78
+            ? { right: '4px', top: '50%', transform: 'translateY(-50%)' }
+            : { left: `${pct}%`, top: '50%', transform: 'translate(-50%, -50%)' };
+        return (
+          <div
+            className={`${graphTheme.tooltipClass} whitespace-nowrap max-w-[calc(100%-8px)] truncate`}
+            aria-live="polite"
+            data-analysis-graph-tooltip="true"
+            style={tooltipStyle}
+          >
+            {hoverTooltip}
+          </div>
+        );
+      })()}
     </div>
   );
 };

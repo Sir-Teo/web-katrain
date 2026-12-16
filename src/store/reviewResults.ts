@@ -28,6 +28,9 @@ export async function changeReviewRole(key: string, role: ReviewRole, state: Gam
   const previous = await loadReviewSummary(key);
   if (!previous || savedReviewRole(key) !== role) return;
   if (state && reviewGameKey(state.rootNode) === key && !state.isGameAnalysisRunning && state.rootNode.children[0]?.analysis) {
+    // Persist the chosen side immediately so Progress ("Yours, where known") reflects
+    // it right away instead of showing an empty state while puzzle verification runs.
+    await saveReviewSummary({ ...previous, studentSide: side });
     await keepReviewResults({
       root: state.rootNode, settings: state.settings, rules: state.settings.gameRules,
       engine: { engineSource: state.settings.engineSource, backend: state.engineBackend },

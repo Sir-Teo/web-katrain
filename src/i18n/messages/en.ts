@@ -846,6 +846,7 @@ export const en = {
   // Deeper engine, AI, overlay and input settings are still English.
   'settings.close': 'Close settings',
   'settings.search': 'Search settings',
+  'settings.search.clear': 'Clear settings search',
   'settings.tab.general': 'General',
   'settings.tab.analysis': 'Analysis',
   'settings.tab.ai': 'AI/Engine',
@@ -1631,6 +1632,8 @@ export const en = {
   'pasteInfo.diagram.error': 'Could not read this board diagram. Rows must all be the same length, one row per line.',
   'pasteInfo.url.helper':
     'This looks like a URL. Only Online-Go game links are downloaded; paste raw SGF for other sites.',
+  'pasteInfo.ogsInvalid.helper':
+    'This Online-Go link does not contain a numeric game ID. Paste a link like online-go.com/game/12345 or raw SGF.',
   'pasteInfo.text.helper': 'This will be parsed as SGF text. SGF usually starts with (;GM[1].',
   'pasteInfo.text.submit': 'Opening SGF text...',
   'pasteInfo.text.error': 'Could not parse this as SGF. Paste raw SGF text or an Online-Go game URL.',
@@ -3172,6 +3175,7 @@ export const en = {
   'graph.panel.emptyNoMoves': 'Play a move or open an SGF to chart win rate and score',
   'graph.panel.analyzing': 'Analyzing game… {done}/{total}',
   'graph.panel.noAnalysis': 'No analyzed moves yet',
+  'graph.panel.allHidden': 'All graph series are hidden — toggle one below',
   'graph.panel.analyzeGame': 'Analyze game',
   'graph.panel.reviewGame': 'Review game',
   'graph.jigo': 'Jigo',

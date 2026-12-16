@@ -43,6 +43,9 @@ import { classifyNodeMoveQuality, describeMoveQuality } from '../utils/moveQuali
 import { GameReviewOffer, GuidedReviewOverlay } from './GuidedReviewCard';
 import { MoveQualityIcon } from './MoveQualityIcon';
 import { isReadFirstHiding } from '../utils/readFirst';
+import { isValidMove } from '../utils/gameLogic';
+import { koReferenceBoard } from '../utils/positionHistory';
+import { isSuicideLegal } from '../utils/goRules';
 import { getEffectiveEvalThresholds, getEffectiveMistakeThreshold } from '../utils/studentLevel';
 
 /** Shared look for the drill chip's actions, which match the punish quiz's. */
@@ -1685,7 +1688,14 @@ const GoBoardView: React.FC<GoBoardProps> = ({
 
     if (cursorPt && !board[cursorPt.y]?.[cursorPt.x]) {
       const isPendingPoint = pendingTap && pendingTap.x === cursorPt.x && pendingTap.y === cursorPt.y;
-      if (!isPendingPoint) drawGhost(cursorPt.x, cursorPt.y, currentPlayer, 0.6);
+      if (
+        !isPendingPoint &&
+        isValidMove(board, cursorPt.x, cursorPt.y, currentPlayer, koReferenceBoard(currentNode), {
+          multiStoneSuicideLegal: isSuicideLegal(settings.gameRules),
+        })
+      ) {
+        drawGhost(cursorPt.x, cursorPt.y, currentPlayer, 0.6);
+      }
     }
 
     if (pvOverlayEnabled && hoveredMove && (!hoveredMove.pv || hoveredMove.pv.length === 0)) {
@@ -1722,6 +1732,7 @@ const GoBoardView: React.FC<GoBoardProps> = ({
     boardTheme,
     currentNode,
     activeBranchChildIds,
+    settings.gameRules,
     settings.showNextMovePreview,
     scoringMode,
   ]);
@@ -1996,6 +2007,7 @@ const GoBoardView: React.FC<GoBoardProps> = ({
       boardPointerFocusRef.current = false;
       event.preventDefault();
       event.stopPropagation();
+      event.nativeEvent.stopPropagation();
       clearPendingTap();
       setIsKeyboardCursorActive(true);
       setCursorPt((prev) => stepBoardKeyboardCursorOnScreen(prev, boardSize, delta[0], delta[1], toDisplay, toInternal));
@@ -2006,6 +2018,7 @@ const GoBoardView: React.FC<GoBoardProps> = ({
       if (regionResult || punishQuiz) {
         event.preventDefault();
         event.stopPropagation();
+        event.nativeEvent.stopPropagation();
         setRegionResultRaw(null);
         if (punishQuiz) dismissPunishQuiz();
         return;
@@ -2013,6 +2026,7 @@ const GoBoardView: React.FC<GoBoardProps> = ({
       if (!isKeyboardCursorActive && !cursorPt) return;
       event.preventDefault();
       event.stopPropagation();
+      event.nativeEvent.stopPropagation();
       clearPendingTap();
       setIsKeyboardCursorActive(false);
       setCursorPt(null);
@@ -2028,6 +2042,7 @@ const GoBoardView: React.FC<GoBoardProps> = ({
     boardPointerFocusRef.current = false;
     event.preventDefault();
     event.stopPropagation();
+    event.nativeEvent.stopPropagation();
     clearPendingTap();
     const pt = getInitialBoardKeyboardCursor(cursorPt, boardSize);
     setIsKeyboardCursorActive(true);
@@ -3332,6 +3347,7 @@ const GoBoardView: React.FC<GoBoardProps> = ({
                 key={mark.key}
                 className="drill-mark"
                 data-drill-mark={mark.tone}
+                data-drill-label-below={d.y === 0 ? 'true' : undefined}
                 style={{
                   left: originX + d.x * cellSize,
                   top: originY + d.y * cellSize,
@@ -3352,6 +3368,7 @@ const GoBoardView: React.FC<GoBoardProps> = ({
             <div
               className="drill-mark"
               data-drill-mark="pending"
+              data-drill-label-below={d.y === 0 ? 'true' : undefined}
               style={{
                 left: originX + d.x * cellSize,
                 top: originY + d.y * cellSize,
@@ -3387,6 +3404,7 @@ const GoBoardView: React.FC<GoBoardProps> = ({
                 className="drill-mark"
                 data-drill-mark={mark.tone}
                 data-guided-review-mark={mark.tone}
+                data-drill-label-below={d.y === 0 ? 'true' : undefined}
                 style={{
                   left: originX + d.x * cellSize,
                   top: originY + d.y * cellSize,
@@ -3891,11 +3909,15 @@ const GoBoardView: React.FC<GoBoardProps> = ({
                       : t('board.stoneTip.noLoss')}
                   </span>
                 )}
-                {' '}
-                <span className="ui-text-faint whitespace-nowrap">
-                  {'· '}
-                  {t('board.stoneTip.jump')}
-                </span>
+                {hoverFromHoveringPointer && (
+                  <>
+                    {' '}
+                    <span className="ui-text-faint whitespace-nowrap">
+                      {'· '}
+                      {t('board.stoneTip.jump')}
+                    </span>
+                  </>
+                )}
               </PlayedStoneTooltip>
             );
           })()

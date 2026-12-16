@@ -123,15 +123,17 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onCaptur
 
   return (
     <div
-      ref={dialogRef}
-      tabIndex={-1}
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-3 mobile-safe-inset mobile-safe-area-bottom"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="camera-capture-title"
-      data-camera-capture-modal="true"
     >
-      <div className="ui-panel flex h-full max-h-[720px] w-full max-w-2xl flex-col overflow-hidden rounded-lg border shadow-xl">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="camera-capture-title"
+        data-camera-capture-modal="true"
+        className="ui-panel flex h-full max-h-[720px] w-full max-w-2xl flex-col overflow-hidden rounded-lg border shadow-xl"
+      >
         <div className="ui-bar flex items-center justify-between border-b border-[var(--ui-border)] px-3 py-2">
           <h3 id="camera-capture-title" className="flex items-center gap-2 text-base font-semibold text-[var(--ui-text)]">
             <FaCamera aria-hidden="true" />

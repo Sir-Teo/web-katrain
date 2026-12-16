@@ -20,6 +20,7 @@ import { formatBoardNoteBlock } from '../utils/boardTextDiagram';
 import { getCurrentLineMoveNumber, isGameNodeStep } from '../utils/branchNavigation';
 import { describeHumanProfile } from '../utils/humanProfileLabel';
 import { formatBoardMoveLabel } from '../lib/gtp';
+import { areEngineHintsHidden } from '../utils/readFirst';
 import { useT } from '../i18n/useT';
 import type { Translator } from '../i18n/translate';
 
@@ -283,6 +284,7 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
     noteFontScale,
     humanSlProfile,
     analysisExperience,
+    drillHidesAnswer,
     updateSettings,
   } = useGameStore(
     (state) => ({
@@ -301,6 +303,10 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
       noteFontScale: state.settings.noteFontScale,
       humanSlProfile: state.settings.humanSlProfile,
       analysisExperience: state.settings.analysisExperience,
+      drillHidesAnswer: areEngineHintsHidden(
+        { mistakeDrill: state.mistakeDrill, punishQuizArmedNodeId: state.punishQuizArmedNodeId, readFirst: state.readFirst },
+        state.currentNode.id
+      ),
       updateSettings: state.updateSettings,
     }),
     shallow
@@ -317,7 +323,7 @@ const NotesPanelView: React.FC<NotesPanelProps> = ({ showInfo, detailed, showNot
   const parentBoard = currentNode.parent?.gameState.board ?? null;
   const moveInsight = useMemo(() => getMoveInsight(move, boardSize, parentBoard), [boardSize, move, parentBoard]);
   const moveInsightCoach = useMemo(() => (moveInsight ? getMoveInsightCoach(moveInsight) : null), [moveInsight]);
-  const showProDetails = detailed && analysisExperience === 'pro';
+  const showProDetails = detailed && analysisExperience === 'pro' && !drillHidesAnswer;
   const shapeCoachNoteBlock = useMemo(
     () => (moveInsight && moveInsightCoach ? formatShapeCoachNoteBlock(moveInsight, moveInsightCoach) : ''),
     [moveInsight, moveInsightCoach]

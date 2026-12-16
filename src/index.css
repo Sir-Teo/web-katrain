@@ -769,6 +769,11 @@
     appearance: none;
   }
 
+  [data-settings-search='true']::-webkit-search-cancel-button {
+    display: none;
+    appearance: none;
+  }
+
   /* Floats over the panel rather than pushing the tabs down, so the content
      below does not jump with every keystroke. */
   .settings-modal .settings-search-results {
@@ -3475,6 +3480,28 @@
     transition: opacity 0.1s ease;
   }
 
+  .library-tree-node[data-library-row='folder'] {
+    position: relative;
+  }
+
+  .library-tree-node[data-library-row='folder'] .library-tree-node-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .library-tree-node[data-library-row='folder'] .library-tree-node-actions {
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 2;
+    border-radius: 6px;
+    background: var(--ui-surface-2);
+    box-shadow: -10px 0 10px var(--ui-surface-2);
+    padding-inline: 2px;
+  }
+
   .library-tree-node:focus-within .library-tree-node-actions {
     width: auto;
     opacity: 1;
@@ -4224,9 +4251,14 @@
     .mobile-home-actions > button {
       min-height: 48px;
       justify-content: center;
-      gap: 0 !important;
+      flex-wrap: wrap;
+      gap: 4px !important;
       padding: 6px 8px !important;
       text-align: center;
+    }
+
+    .mobile-home-actions > button .mobile-home-action-copy {
+      flex: 0 1 auto;
     }
 
     .mobile-home-action-icon,
@@ -5280,7 +5312,7 @@
     }
   }
 
-  @media (max-width: 480px) and (min-height: 700px) and (orientation: portrait) {
+  @media (max-width: 480px) and (min-height: 580px) and (orientation: portrait) {
     .notification-toast-region,
     .notification-toast-region--below-command-bar {
       top: auto;
@@ -6960,7 +6992,7 @@
   --candidate-min-width: 13rem;
 }
 .candidate-list[data-candidate-detail='true'] {
-  --candidate-min-width: 22.5rem;
+  --candidate-min-width: 24.5rem;
 }
 
 .candidate-list-head,
@@ -6982,12 +7014,18 @@
   grid-template-columns: 1.25rem minmax(4rem, 1fr) 5rem;
 }
 
-/* Pro with the prior and spread columns open: six figures, tighter gap. */
+/* Pro with the prior and spread columns open: six figures with breathing room
+   so LOST and VISITS never collide and STD stays reachable via horizontal scroll. */
+.candidate-list[data-candidate-detail='true'] .candidate-list-head,
+.candidate-list[data-candidate-detail='true'] .candidate-list-rows {
+  min-width: max(100%, var(--candidate-min-width));
+}
+
 .candidate-list[data-candidate-detail='true'] .candidate-list-head,
 .candidate-list[data-candidate-detail='true'] .candidate-row-group,
 .candidate-list[data-candidate-detail='true'] .candidate-row {
-  grid-template-columns: 1rem minmax(3.5rem, 1fr) 2.75rem 2.5rem 2.25rem 2.25rem 2.25rem 2.25rem;
-  gap: 0.25rem;
+  grid-template-columns: 1rem minmax(3.5rem, 1fr) 2.75rem 2.6rem 2.45rem 2.65rem 2.6rem 2.6rem;
+  gap: 0.35rem;
   font-size: 0.625rem;
 }
 
@@ -7346,6 +7384,11 @@
   letter-spacing: 0.02em;
   white-space: nowrap;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.drill-mark[data-drill-label-below='true'] .drill-mark-label {
+  bottom: auto;
+  top: calc(100% + 3px);
 }
 
 .drill-mark[data-drill-mark='best'] .drill-mark-label {

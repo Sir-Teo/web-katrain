@@ -13,7 +13,6 @@ import {
   applySelfCaptureInPlace,
   boardsEqual,
   getLiberties,
-  isValidMove,
 } from '../../utils/gameLogic';
 import { playStoneSound, playCaptureSound, playPassSound } from '../../utils/sound';
 import { getEffectiveMistakeThreshold } from '../../utils/studentLevel';
@@ -197,13 +196,10 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
     }
 
     // New Move Logic
-    // Validate against the same simple-ko/no-suicide rules used by the engine presets exposed in the UI.
-    if (
-      !isValidMove(state.board, x, y, state.currentPlayer, koReferenceBoard(state.currentNode), {
-        multiStoneSuicideLegal: isSuicideLegal(state.settings.gameRules),
-      })
-    )
+    const boardSize = state.board.length;
+    if (x < 0 || y < 0 || x >= boardSize || y >= boardSize || state.board[y]?.[x] !== null) {
       return;
+    }
 
 	    const tentativeBoard = state.board.map((row) => [...row]);
 	    tentativeBoard[y][x] = state.currentPlayer;
@@ -218,7 +214,12 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
     if (captured.length === 0) {
       const { liberties, group } = getLiberties(newBoard, x, y);
       if (liberties === 0) {
-        if (!isSuicideLegal(state.settings.gameRules) || group.length <= 1) return;
+        if (!isSuicideLegal(state.settings.gameRules) || group.length <= 1) {
+          if (!isLoad) {
+            set({ notification: { message: currentTranslator()('store.guess.suicide'), type: 'info' } });
+          }
+          return;
+        }
         selfCaptured = applySelfCaptureInPlace(newBoard, x, y).length;
       }
     }
@@ -226,7 +227,10 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
     // Simple ko: the position before the last move must not come straight back.
     const koBoard = koReferenceBoard(state.currentNode);
     if (koBoard && boardsEqual(newBoard, koBoard)) {
-        return;
+      if (!isLoad) {
+        set({ notification: { message: currentTranslator()('store.guess.ko'), type: 'info' } });
+      }
+      return;
     }
 
     // Superko, where the ruleset asks for it: walk this line's history and

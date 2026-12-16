@@ -101,9 +101,21 @@ export const GameAnalysisModal: React.FC<GameAnalysisModalProps> = ({ onClose })
     return n;
   };
 
+  const parsedVisitsDraft = visitsDraft === null ? visits : Number.parseInt(visitsDraft, 10);
+  const visitsInvalid = visitsDraft !== null && (!Number.isFinite(parsedVisitsDraft) || parsedVisitsDraft < ANALYSIS_MIN_VISITS || parsedVisitsDraft > ENGINE_MAX_VISITS);
+  const parsedStartMove = Number.parseInt(startMoveDraft, 10);
+  const parsedEndMove = Number.parseInt(endMoveDraft, 10);
+  const rangeInverted = useMoveRange && Number.isFinite(parsedStartMove) && Number.isFinite(parsedEndMove) && parsedStartMove > parsedEndMove;
+
   const onStart = () => {
     const v = commitVisits();
-    const range = useMoveRange ? ([commitStartMove(), commitEndMove()] as [number, number]) : null;
+    const range = useMoveRange
+      ? (() => {
+          const from = commitStartMove();
+          const to = commitEndMove();
+          return (from <= to ? [from, to] : [to, from]) as [number, number];
+        })()
+      : null;
     startFullGameAnalysis({ visits: v, moveRange: range, mistakesOnly });
     onClose();
   };
@@ -142,9 +154,13 @@ export const GameAnalysisModal: React.FC<GameAnalysisModalProps> = ({ onClose })
                 min={ANALYSIS_MIN_VISITS}
                 max={ENGINE_MAX_VISITS}
                 value={visitsDraft ?? visits}
+                aria-invalid={visitsInvalid}
                 onChange={(e) => setVisitsDraft(e.target.value)}
                 onBlur={commitVisits}
-                className="w-full ui-input rounded p-2 border focus:border-[var(--ui-accent)] outline-none text-sm font-mono"
+                className={[
+                  'w-full ui-input rounded p-2 border focus:border-[var(--ui-accent)] outline-none text-sm font-mono',
+                  visitsInvalid ? 'border-[var(--ui-danger)]' : '',
+                ].join(' ')}
               />
               <p className="text-xs ui-text-faint">{t('gameAnalysis.defaultVisits', { count: defaultMaxVisits })}</p>
             </div>
@@ -260,9 +276,13 @@ export const GameAnalysisModal: React.FC<GameAnalysisModalProps> = ({ onClose })
                   step={1}
                   disabled={!useMoveRange}
                   value={startMoveDraft}
+                  aria-invalid={rangeInverted || (useMoveRange && Number.isFinite(parsedStartMove) && parsedStartMove < 0)}
                   onChange={(e) => setStartMoveDraft(e.target.value)}
                   onBlur={commitStartMove}
-                  className="w-full ui-input rounded p-2 border focus:border-[var(--ui-accent)] outline-none text-sm font-mono disabled:opacity-60"
+                  className={[
+                    'w-full ui-input rounded p-2 border focus:border-[var(--ui-accent)] outline-none text-sm font-mono disabled:opacity-60',
+                    rangeInverted ? 'border-[var(--ui-danger)]' : '',
+                  ].join(' ')}
                 />
               </div>
               <div className="space-y-1">
@@ -274,9 +294,13 @@ export const GameAnalysisModal: React.FC<GameAnalysisModalProps> = ({ onClose })
                   step={1}
                   disabled={!useMoveRange}
                   value={endMoveDraft}
+                  aria-invalid={rangeInverted || (useMoveRange && Number.isFinite(parsedEndMove) && parsedEndMove < 0)}
                   onChange={(e) => setEndMoveDraft(e.target.value)}
                   onBlur={commitEndMove}
-                  className="w-full ui-input rounded p-2 border focus:border-[var(--ui-accent)] outline-none text-sm font-mono disabled:opacity-60"
+                  className={[
+                    'w-full ui-input rounded p-2 border focus:border-[var(--ui-accent)] outline-none text-sm font-mono disabled:opacity-60',
+                    rangeInverted ? 'border-[var(--ui-danger)]' : '',
+                  ].join(' ')}
                 />
               </div>
             </div>

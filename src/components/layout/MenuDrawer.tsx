@@ -607,10 +607,10 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 }}
                 aria-label={t('menu.openAbout')}
               >
-                <span className="flex items-center gap-2">
-                  <FaInfoCircle aria-hidden="true" /> {t('topBar.about')}
+                <span className="flex min-w-0 items-center gap-2">
+                  <FaInfoCircle className="shrink-0" aria-hidden="true" /> <span className="min-w-0">{t('topBar.about')}</span>
                 </span>
-                <span className="text-xs ui-text-faint">{t('topBar.build')}</span>
+                <span className="shrink-0 whitespace-nowrap text-xs ui-text-faint">{t('topBar.build')}</span>
               </button>
               {/* The install card leaves on its own after a few seconds; this
                   keeps it reachable. Dispatched inside the click, so the

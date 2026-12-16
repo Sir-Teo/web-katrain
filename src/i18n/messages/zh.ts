@@ -710,6 +710,7 @@ const zh: Catalog = {
 
   'settings.close': '关闭设置',
   'settings.search': '搜索设置',
+  'settings.search.clear': '清除设置搜索',
   'settings.tab.general': '常规',
   'settings.tab.analysis': '分析',
   'settings.tab.ai': 'AI/引擎',
@@ -1405,6 +1406,7 @@ const zh: Catalog = {
   'pasteInfo.diagram.submit': '正在打开粘贴的局面…',
   'pasteInfo.diagram.error': '无法读取这张棋盘图。每行写一排，且各行长度必须相同。',
   'pasteInfo.url.helper': '这看起来是网址。只会下载 Online-Go 对局链接；其他网站请粘贴原始 SGF。',
+  'pasteInfo.ogsInvalid.helper': '此 Online-Go 链接缺少数字对局 ID。请粘贴类似 online-go.com/game/12345 的链接或原始 SGF。',
   'pasteInfo.text.helper': '这将作为 SGF 文本解析。SGF 通常以 (;GM[1] 开头。',
   'pasteInfo.text.submit': '正在打开 SGF 文本…',
   'pasteInfo.text.error': '无法将其解析为 SGF。请粘贴原始 SGF 文本或 Online-Go 对局网址。',
@@ -2966,6 +2968,7 @@ const zh: Catalog = {
   'graph.panel.emptyNoMoves': '下一手或打开 SGF，即可绘制胜率和目差图',
   'graph.panel.analyzing': '正在分析对局… {done}/{total}',
   'graph.panel.noAnalysis': '还没有已分析的着法',
+  'graph.panel.allHidden': '所有曲线均已隐藏 — 请在下方重新开启',
   'graph.panel.analyzeGame': '分析本局',
   'graph.panel.reviewGame': '复盘本局',
   'graph.jigo': '和棋',

@@ -18,7 +18,7 @@ export const AutoSaveRecoveryModal: React.FC<AutoSaveRecoveryModalProps> = ({
   // Shared minute-precision format: a recovery prompt needs the date, but not
   // the seconds a bare toLocaleString() was printing.
   const t = useT();
-  const savedAtLabel = formatLibraryTimestamp(snapshot.savedAt);
+  const savedAtLabel = formatLibraryTimestamp(snapshot.savedAt, t.locale);
   const restoreButtonRef = React.useRef<HTMLButtonElement>(null);
   const dialogRef = useInitialDialogFocus<HTMLDivElement>(true, {
     focusContainer: false,

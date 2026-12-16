@@ -713,6 +713,7 @@ const ja: Catalog = {
 
   'settings.close': '設定を閉じる',
   'settings.search': '設定を検索',
+  'settings.search.clear': '設定の検索をクリア',
   'settings.tab.general': '一般',
   'settings.tab.analysis': '解析',
   'settings.tab.ai': 'AI/エンジン',
@@ -1410,6 +1411,7 @@ const ja: Catalog = {
   'pasteInfo.diagram.submit': '貼り付けた局面を開いています…',
   'pasteInfo.diagram.error': 'この盤面図を読み取れませんでした。1 行に 1 列ずつ、すべて同じ長さにしてください。',
   'pasteInfo.url.helper': 'URL のようです。ダウンロードできるのは Online-Go の対局リンクだけです。ほかのサイトは生の SGF を貼り付けてください。',
+  'pasteInfo.ogsInvalid.helper': 'この Online-Go リンクに対局 ID（数字）が含まれていません。online-go.com/game/12345 のようなリンクか生の SGF を貼り付けてください。',
   'pasteInfo.text.helper': 'SGF テキストとして解析します。SGF はふつう (;GM[1] で始まります。',
   'pasteInfo.text.submit': 'SGF テキストを開いています…',
   'pasteInfo.text.error': 'SGF として解析できませんでした。生の SGF テキストか Online-Go 対局の URL を貼り付けてください。',
@@ -2976,6 +2978,7 @@ const ja: Catalog = {
   'graph.panel.emptyNoMoves': '石を打つか SGF を開くと、勝率と目差のグラフが表示されます',
   'graph.panel.analyzing': '対局を解析中… {done}/{total}',
   'graph.panel.noAnalysis': '解析した手はまだありません',
+  'graph.panel.allHidden': 'すべてのグラフ系列が非表示です — 下のボタンで表示してください',
   'graph.panel.analyzeGame': '対局を解析',
   'graph.panel.reviewGame': '対局を検討',
   'graph.jigo': '持碁',

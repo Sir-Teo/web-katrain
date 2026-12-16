@@ -42,6 +42,7 @@ import { readLocalStorage, writeLocalStorage } from '../../utils/storage';
 import { getResizeObserverConstructor } from '../../utils/resizeObserver';
 import { createFrameThrottle } from '../../utils/animationFrame';
 import { useDocumentFlag } from '../../hooks/useDocumentFlag';
+import { useShortcutLabels } from '../../hooks/useShortcutLabels';
 import { getLayoutSurfaces } from '../../utils/layoutPreset';
 
 type EngineState = 'ready' | 'running' | 'loading' | 'error';
@@ -180,6 +181,8 @@ interface DesktopDashboardProps {
   /** All cards; the start surface offers Practice only once there are some. */
   practiceCardCount?: number;
   onSaveSgf: () => void;
+  saveLabel?: string;
+  onDownloadSgf?: () => void;
   onCopySgf: () => void;
   onCopyBoardText: () => void;
   onCopyShareLink: () => void;
@@ -374,12 +377,14 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     passTurn, onUndo, onAiMove, onResign, onPlayBest, engineOpponent, onPlayFromHere,
     isTeachMode, onToggleTeachMode,
     onNewGame, onLessons, onPractice, practiceDueCount = 0, practiceCardCount = 0,
-    onDrillMistakes, onGuessMove, onProblem, onScoreQuiz, onRankLadder, onProGames, onBatchReview, onProgress, onSaveSgf, onCopySgf, onCopyBoardText, onCopyShareLink, onCopyBoardImage,
+    onDrillMistakes, onGuessMove, onProblem, onScoreQuiz, onRankLadder, onProGames, onBatchReview, onProgress, onSaveSgf, saveLabel, onDownloadSgf, onCopySgf, onCopyBoardText, onCopyShareLink, onCopyBoardImage,
     onExportBoardImage, onPrintKifu, onSaveToLibrary, onLoadSgf, onPasteSgf, onScanBoard,
     onSettings, onCommandPalette, onKeyboardHelp, onFindNotes, onAbout,
     toast, headerNotification,
   } = props;
   const t = useT();
+  const hasRegionOfInterest = useGameStore((state) => state.regionOfInterest !== null);
+  const setRegionOfInterest = useGameStore((state) => state.setRegionOfInterest);
   const rulesLabel = t(`rules.label.${rulesOf(rules).id}`);
 
   // Game info starts closed: the gamestrip already carries the summary, so this
@@ -437,6 +442,8 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
   const layoutModeRef = useRef<DashboardLayoutMode>(layoutMode);
   const libraryOpenRef = useRef(libraryOpen);
   const wideLibraryOpenRef = useRef(initialWideLibraryOpen);
+  const sidebarOpenRef = useRef(sidebarOpen);
+  const nonNarrowSidebarOpenRef = useRef(sidebarOpen);
   const [pop, setPop] = useState<{ id: PopoverId; rect: DOMRect; inputMode: PopoverInputMode } | null>(null);
   const popTriggerRef = useRef<HTMLElement | null>(null);
   const [moveInputDraft, setMoveInputDraft] = useState<string | null>(null);
@@ -460,6 +467,13 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     }
   }, [layoutMode, libraryOpen]);
 
+  useEffect(() => {
+    sidebarOpenRef.current = sidebarOpen;
+    if (layoutMode !== 'narrow') {
+      nonNarrowSidebarOpenRef.current = sidebarOpen;
+    }
+  }, [layoutMode, sidebarOpen]);
+
   // ---- responsive mode ----
   useEffect(() => {
     const apply = () => {
@@ -471,6 +485,12 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
       if (previousMode === 'wide') {
         wideLibraryOpenRef.current = libraryOpenRef.current;
       }
+      if (previousMode !== 'narrow' && nextMode === 'narrow') {
+        nonNarrowSidebarOpenRef.current = sidebarOpenRef.current;
+        setSidebarOpen(false);
+      } else if (previousMode === 'narrow' && nextMode !== 'narrow') {
+        setSidebarOpen(nonNarrowSidebarOpenRef.current);
+      }
       setLibraryOpen(nextMode === 'wide' ? wideLibraryOpenRef.current : false);
     };
     // Once a frame: a window drag fires resize faster than that.
@@ -480,7 +500,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
       window.removeEventListener('resize', throttle.schedule);
       throttle.cancel();
     };
-  }, [setLibraryOpen]);
+  }, [setLibraryOpen, setSidebarOpen]);
 
   const libDrawer = layoutMode !== 'wide';
   const sideDrawer = layoutMode === 'narrow';
@@ -528,20 +548,61 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
   }, []);
   useEffect(() => {
     if (!pop) return;
+    const focusableSelector =
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const getPopoverControls = () => {
+      const popover = document.querySelector<HTMLElement>('[data-dashboard-popover="true"]');
+      if (!popover) return { popover: null, controls: [] as HTMLElement[] };
+      const controls = Array.from(popover.querySelectorAll<HTMLElement>(focusableSelector)).filter(
+        (el) => el.getClientRects().length > 0
+      );
+      return { popover, controls };
+    };
     const focusPopover = pop.inputMode === 'keyboard'
       ? window.requestAnimationFrame(() => {
-          const popover = document.querySelector<HTMLElement>('[data-dashboard-popover="true"]');
-          const firstControl = popover?.querySelector<HTMLElement>(
-            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-          );
-          (firstControl ?? popover)?.focus({ preventScroll: true });
+          const { popover, controls } = getPopoverControls();
+          (controls[0] ?? popover)?.focus({ preventScroll: true });
         })
       : 0;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopPropagation();
-      closePopWithFocus();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closePopWithFocus();
+        return;
+      }
+      if (e.key === 'Tab') {
+        const { popover, controls } = getPopoverControls();
+        if (!popover) return;
+        e.preventDefault();
+        if (controls.length === 0) {
+          popover.focus({ preventScroll: true });
+          return;
+        }
+        const active = document.activeElement as HTMLElement | null;
+        const idx = active ? controls.indexOf(active) : -1;
+        if (idx < 0) {
+          (e.shiftKey ? controls[controls.length - 1] : controls[0])?.focus({ preventScroll: true });
+        } else {
+          const nextIdx = (idx + (e.shiftKey ? -1 : 1) + controls.length) % controls.length;
+          controls[nextIdx]?.focus({ preventScroll: true });
+        }
+        return;
+      }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const { popover, controls } = getPopoverControls();
+        if (!popover || controls.length === 0) return;
+        const active = document.activeElement as HTMLElement | null;
+        if (active && (active.tagName === 'INPUT' || active.tagName === 'SELECT' || active.tagName === 'TEXTAREA')) return;
+        e.preventDefault();
+        const idx = active ? controls.indexOf(active) : -1;
+        if (idx < 0) {
+          (e.key === 'ArrowUp' ? controls[controls.length - 1] : controls[0])?.focus({ preventScroll: true });
+        } else {
+          const nextIdx = (idx + (e.key === 'ArrowUp' ? -1 : 1) + controls.length) % controls.length;
+          controls[nextIdx]?.focus({ preventScroll: true });
+        }
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => {
@@ -739,7 +800,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
         <div className="iconcluster" id="wk-file-actions">
           <button type="button" className="iconbtn" title={t('home.action.newGame')} aria-label={t('home.action.newGame')} onClick={onNewGame}><Icon name="plus" /></button>
           <button type="button" className="iconbtn" title={t('dashboard.openGame')} aria-label={t('dashboard.openGame')} onClick={onLoadSgf}><Icon name="folder" /></button>
-          <button type="button" className="iconbtn" title={t('dashboard.saveSgf')} aria-label={t('dashboard.saveSgf')} onClick={onSaveSgf}><Icon name="save" /></button>
+          <button type="button" className="iconbtn" title={saveLabel ?? t('dashboard.saveSgf')} aria-label={saveLabel ?? t('dashboard.saveSgf')} onClick={onSaveSgf}><Icon name="save" /></button>
           <button
             type="button"
             className={`iconbtn${pop?.id === 'file' ? ' active' : ''}`}
@@ -1064,11 +1125,15 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                 onChange={(e) => setMoveInputDraft(e.target.value)}
                 onKeyDown={(e) => {
                   e.stopPropagation();
+                  if (e.key === 'e' || e.key === 'E' || e.key === '+' || e.key === '.') {
+                    e.preventDefault();
+                    return;
+                  }
                   if (e.key === 'Enter') {
                     e.preventDefault();
                     const trimmedMove = moveInputValue.trim();
                     const n = Number(trimmedMove);
-                    if (trimmedMove && Number.isInteger(n) && n >= 0) navigateToMove(n);
+                    if (trimmedMove && Number.isInteger(n)) navigateToMove(Math.max(0, n));
                     setMoveInputDraft(null);
                     e.currentTarget.blur();
                   } else if (e.key === 'Escape') {
@@ -1100,19 +1165,31 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
               {/* Simple leaves these two out until one is on -- a shortcut or
                   the palette can still start either, and a mode with no chip
                   showing it would have no visible way back out. */}
-              {(surfaces.boardToolChips || isSelectingRegionOfInterest) && <button
+              {(surfaces.boardToolChips || isSelectingRegionOfInterest || hasRegionOfInterest) && <button
                 type="button"
-                className={`board-chip${isSelectingRegionOfInterest ? ' on' : ''}`}
+                className={`board-chip${isSelectingRegionOfInterest || hasRegionOfInterest ? ' on' : ''}`}
                 // Both of these switch the board into a different interaction
                 // mode and said so only with a CSS class. Every other toggle
                 // here — the overlay chips, the legend, the depth presets —
                 // carries its state; these two were the outliers.
                 aria-pressed={isSelectingRegionOfInterest}
+                data-roi-active={hasRegionOfInterest ? 'true' : undefined}
                 title={t('boardTool.regionTitle')}
                 onClick={startSelectRegionOfInterest}
               >
                 <Icon name="target" size={13} /><span className="bc-label">{t('boardTool.region')}</span>
               </button>}
+              {hasRegionOfInterest && !isSelectingRegionOfInterest && (
+                <button
+                  type="button"
+                  className="board-chip on"
+                  title={t('tools.clearRegion')}
+                  aria-label={t('tools.clearRegion')}
+                  onClick={() => setRegionOfInterest(null)}
+                >
+                  <Icon name="x" size={12} /><span className="bc-label">{t('tools.clearRegion')}</span>
+                </button>
+              )}
               {/* While inserting, this carries the count and warns on an odd
                   one: the continuation can only follow an even number of
                   inserted moves, and the store only said so on the way out,
@@ -1179,7 +1256,11 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                     type="button"
                     className="tbtn primary"
                     disabled={!bestMove}
-                    title={bestMove ? t('play.playBestTitle', { move: bestMove }) : t('play.playBestNone')}
+                    title={bestMove
+                      ? t('play.playBestTitle', { move: bestMove })
+                      : drillHidesAnswer
+                        ? t('candidates.empty.drill')
+                        : t('play.playBestNone')}
                     onClick={onPlayBest}
                   >
                     <Icon name="play" size={14} /><span className="tbtn-label">{t('play.playBest')}</span>
@@ -1534,6 +1615,11 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
               can hand out a position; the other four were reachable only from
               the command palette, which is not where someone looks for them. */}
           <div className="menu-section-label">{t('dashboard.file.export')}</div>
+          {onDownloadSgf && (
+            <button type="button" className="menu-item" onClick={() => { closePop(); onDownloadSgf(); }}>
+              <Icon name="download" size={14} /><span className="mi-label">{t('library.menu.downloadSgf')}</span>
+            </button>
+          )}
           <button type="button" className="menu-item" onClick={() => { closePop(); onCopySgf(); }}>
             <Icon name="copy" size={14} /><span className="mi-label">{t('home.action.copySgf')}</span>
           </button>
@@ -1727,6 +1813,7 @@ const EnginePopover: React.FC<{
           <button
             type="button"
             className="pbtn"
+            disabled={cacheSize === 0}
             onClick={onClearCache}
             aria-label={t.plural('dashboard.engine.clearCache', cacheSize, { count: cacheSize })}
             title={t('dashboard.engine.clearCacheTitle')}
@@ -1736,6 +1823,8 @@ const EnginePopover: React.FC<{
     </div>
   );
 };
+
+const VIEW_MENU_SHORTCUT_IDS = ['toggle-coordinates', 'toggle-library', 'toggle-sidebar'] as const;
 
 const ViewMenu: React.FC<{
   rect: DOMRect;
@@ -1747,6 +1836,11 @@ const ViewMenu: React.FC<{
   onToggleSidebar: () => void;
 }> = ({ rect, showCoords, onToggleCoords, libraryOpen, sidebarOpen, onToggleLibrary, onToggleSidebar }) => {
   const t = useT();
+  const shortcutLabels = useShortcutLabels(VIEW_MENU_SHORTCUT_IDS);
+  const shortcutText = (id: (typeof VIEW_MENU_SHORTCUT_IDS)[number]) => {
+    const label = shortcutLabels[id];
+    return label && label !== 'Disabled' ? label : '';
+  };
   const item = (label: string, on: boolean | null, kbd: string, onClick: () => void, iconName?: IconName) => (
     <button
       type="button"
@@ -1772,11 +1866,11 @@ const ViewMenu: React.FC<{
       data-dashboard-popover="true"
     >
       <div className="menu-section-label">{t('dashboard.view.display')}</div>
-      {item(t('dashboard.view.coordinates'), showCoords, 'C', onToggleCoords)}
+      {item(t('dashboard.view.coordinates'), showCoords, shortcutText('toggle-coordinates'), onToggleCoords)}
       <div className="menu-divider" />
       <div className="menu-section-label">{t('dashboard.view.layout')}</div>
-      {item(t('dashboard.view.library'), libraryOpen, '[', onToggleLibrary, 'book')}
-      {item(t('dashboard.view.analysis'), sidebarOpen, ']', onToggleSidebar, 'chart')}
+      {item(t('dashboard.view.library'), libraryOpen, shortcutText('toggle-library'), onToggleLibrary, 'book')}
+      {item(t('dashboard.view.analysis'), sidebarOpen, shortcutText('toggle-sidebar'), onToggleSidebar, 'chart')}
       <div className="menu-divider" />
       {/* The only place build metadata lives now that the header chip is gone. */}
       {APP_COMMIT_URL ? (

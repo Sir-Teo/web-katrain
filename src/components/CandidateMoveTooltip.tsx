@@ -140,7 +140,7 @@ export function CandidateMoveTooltip({ boardRef, anchorX, anchorY, cellSize, boa
       data-tooltip-compact={placement.compact}
       data-tooltip-columns={placement.columns}
       data-tooltip-covered-stones={placement.ready ? placement.covered : undefined}
-      className={`pointer-events-none absolute z-20 rounded-lg border border-[var(--ui-border-strong)] bg-[var(--ui-panel)] text-[var(--ui-text)] shadow-xl ${placement.compact ? 'p-1.5 text-[0.6875rem] leading-[0.875rem]' : 'p-2 text-xs leading-4'}`}
+      className={`pointer-events-none absolute z-[38] rounded-lg border border-[var(--ui-border-strong)] bg-[var(--ui-panel)] text-[var(--ui-text)] shadow-xl ${placement.compact ? 'p-1.5 text-[0.6875rem] leading-[0.875rem]' : 'p-2 text-xs leading-4'}`}
       style={{ left: placement.left, top: placement.top, width: placement.width, visibility: placement.ready ? 'visible' : 'hidden' }}
     >
       <div className="mb-1 flex items-center justify-between gap-1 whitespace-nowrap font-bold" role={pvScrollHint ? 'status' : undefined} data-pv-scroll-hint={pvScrollHint ? 'true' : undefined}>

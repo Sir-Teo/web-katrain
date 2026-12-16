@@ -96,8 +96,8 @@ export const ProGamesModal: React.FC<ProGamesModalProps> = ({ onClose, onLoadGam
           <div className="pro-games-list flex min-h-0 flex-1 flex-col border-b border-[var(--ui-border)] md:max-w-[55%] md:border-b-0 md:border-r">
             <div className="pro-games-filters space-y-2 border-b border-[var(--ui-border)] p-3">
               <div className="flex items-center gap-2">
-                <div className="relative flex-1">
-                  <FaSearch aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ui-text-muted)]" />
+                <div className="relative min-w-0 flex-1">
+                  <FaSearch aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--ui-text-muted)]" />
                   <input
                     type="search"
                     value={query}
@@ -109,14 +109,14 @@ export const ProGamesModal: React.FC<ProGamesModalProps> = ({ onClose, onLoadGam
                     onChange={(e) => setQuery(e.target.value)}
                     aria-label={t('proGames.search')}
                     placeholder={t('proGames.searchPlaceholder')}
-                    className="min-h-11 w-full rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] py-2 pl-9 pr-3 text-sm text-[var(--ui-text)] desktop-shell:min-h-0"
+                    className="min-h-11 w-full rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] py-2 pl-8 pr-2 text-xs sm:text-sm text-[var(--ui-text)] desktop-shell:min-h-0"
                     autoFocus
                   />
                 </div>
                 <button
                   type="button"
                   onClick={surpriseMe}
-                  className="inline-flex min-h-11 min-w-11 shrink-0 items-center gap-2 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)] desktop-shell:min-h-0 desktop-shell:min-w-0"
+                  className="inline-flex min-h-11 min-w-11 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-2 text-xs font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)] desktop-shell:min-h-0 desktop-shell:min-w-0"
                   title={t('proGames.random')}
                 >
                   <FaDice aria-hidden="true" /> <span className="hidden sm:inline">{t('proGames.surprise')}</span>

@@ -999,6 +999,12 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
     return `${sliced.join(' ')}${pv.length > max ? ' ...' : ''}`;
   };
 
+  const jumpAndClose = (node: GameNode) => {
+    jumpToNode(node);
+    setReportHoverMove(null);
+    onClose();
+  };
+
   const renderMistakeRows = (entries: MoveReportEntry[], showJump: boolean) => {
     return entries.map((entry) => {
       const previewMove = entry.topCandidate ?? null;
@@ -1045,7 +1051,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
                 <button
                   type="button"
                   className={`px-2 py-1 ${secondaryButtonClass}`}
-                  onClick={() => jumpToNode(entry.node)}
+                  onClick={() => jumpAndClose(entry.node)}
                 >
                   {t('report.action.jump')}
                 </button>
@@ -1519,7 +1525,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
                   <div className="ml-auto flex flex-wrap gap-2 print-hide">
                     <button
                       type="button"
-                      onClick={() => jumpToNode(studyFocus.topEntry!.node)}
+                      onClick={() => jumpAndClose(studyFocus.topEntry!.node)}
                       className={`px-2 py-1 ${secondaryButtonClass}`}
                     >
                       {t('report.action.jump')}
@@ -1895,7 +1901,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
                     )}
                     <button
                       type="button"
-                      onClick={() => jumpToNode(entry.node)}
+                      onClick={() => jumpAndClose(entry.node)}
                       className={`ml-auto px-2 py-1 print-hide ${secondaryButtonClass}`}
                     >
                       {t('report.action.jump')}
@@ -1945,7 +1951,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
                     )}
                     <button
                       type="button"
-                      onClick={() => jumpToNode(entry.node)}
+                      onClick={() => jumpAndClose(entry.node)}
                       className={`ml-auto px-2 py-1 print-hide ${secondaryButtonClass}`}
                     >
                       {t('report.action.jump')}

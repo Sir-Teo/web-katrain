@@ -19,6 +19,24 @@ export const Tooltip: React.FC<{
   visible: boolean;
   position?: 'top' | 'bottom';
 }> = ({ label, shortcut, visible, position = 'bottom' }) => {
+  const tipRef = React.useRef<HTMLDivElement>(null);
+  const [shiftX, setShiftX] = useState(0);
+
+  React.useLayoutEffect(() => {
+    if (!visible) {
+      setShiftX(0);
+      return;
+    }
+    const el = tipRef.current;
+    if (!el || typeof window === 'undefined') return;
+    const rect = el.getBoundingClientRect();
+    const margin = 8;
+    let delta = 0;
+    if (rect.left < margin) delta = margin - rect.left;
+    else if (rect.right > window.innerWidth - margin) delta = window.innerWidth - margin - rect.right;
+    if (delta !== 0) setShiftX((prev) => prev + delta);
+  }, [visible, label, shortcut]);
+
   if (!visible) return null;
 
   const positionClasses = position === 'top'
@@ -27,11 +45,13 @@ export const Tooltip: React.FC<{
 
   return (
     <div
-      className={`absolute left-1/2 -translate-x-1/2 ${positionClasses} z-50 pointer-events-none`}
+      ref={tipRef}
+      className={`absolute left-1/2 ${positionClasses} z-50 pointer-events-none`}
+      style={{ transform: `translateX(calc(-50% + ${shiftX}px))` }}
       role="tooltip"
     >
-      <div className="ui-panel border ui-border-strong rounded-lg px-3 py-2 shadow-xl whitespace-nowrap">
-        <div className="text-sm text-[var(--ui-text)]">{label}</div>
+      <div className="ui-panel border ui-border-strong rounded-lg px-3 py-2 shadow-xl whitespace-nowrap max-w-[calc(100vw-16px)]">
+        <div className="text-sm text-[var(--ui-text)] truncate">{label}</div>
         {shortcut && (
           <div className="mt-1 flex justify-center">
             <kbd className="px-2 py-0.5 ui-surface-2 rounded text-xs font-mono text-[var(--ui-text-muted)]">

@@ -776,6 +776,31 @@ function buildCommands(ctx: CommandPaletteContext, t: Translator): CommandPalett
       keywords: ['engine', 'ai'],
     },
     {
+      id: 'select-region',
+      label: t('boardTool.regionTitle'),
+      category: t('palette.category.analysis'),
+      shortcutId: 'select-region',
+      run: () => {
+        closeFloatingMenus();
+        useGameStore.getState().startSelectRegionOfInterest();
+      },
+      keywords: ['region', 'roi', 'area', 'local'],
+    },
+    ...(useGameStore.getState().regionOfInterest !== null
+      ? [
+          {
+            id: 'clear-region',
+            label: t('tools.clearRegion'),
+            category: t('palette.category.analysis'),
+            run: () => {
+              closeFloatingMenus();
+              useGameStore.getState().setRegionOfInterest(null);
+            },
+            keywords: ['region', 'roi', 'area', 'reset', 'remove'],
+          },
+        ]
+      : []),
+    {
       id: 'analysis-focus',
       label: t('palette.cmd.focusPlayed'),
       category: t('palette.category.analysis'),

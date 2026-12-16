@@ -374,6 +374,7 @@ const GameInfoPanelContent: React.FC = () => {
             onBlur={commitKomi}
             onKeyDown={handleKomiKeyDown}
             placeholder="6.5"
+            aria-invalid={isEditingKomi && komiInput.trim() !== '' && parseDecimalDraft(komiInput) === null ? true : undefined}
             className={inputClass}
             inputMode="decimal"
             spellCheck={false}
