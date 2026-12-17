@@ -121,7 +121,7 @@ export async function assertLibrarySaveRecovery(devtoolsPort, appUrl, runDir, sc
       const beginSave = async () => {
         if (entry) {
           await evaluate(cdp, `librarySaveAudit.mode=${JSON.stringify(mode)}`);
-          if (entry === 'header') await click('#wk-file-actions button[aria-label="Save SGF"]');
+          if (entry === 'header') await click('#wk-file-actions button[aria-label="Save to Library"]');
           else if (entry === 'menu' || (entry === 'copy' && mobile)) await saveFromMenu(entry === 'copy');
           else await saveShortcut(entry === 'copy');
           return;
@@ -283,7 +283,7 @@ export async function assertLibrarySaveRecovery(devtoolsPort, appUrl, runDir, sc
                 await click('button[aria-label="Update loaded library game"]');
               }
             } else if (mobile) await saveFromMenu();
-            else await click('#wk-file-actions button[aria-label="Save SGF"]');
+            else await click('#wk-file-actions button[aria-label="Save to Library"]');
             // The second request must wait through both phases of the first.
             // Reading the raw store does not join the application's queue.
             await sleep(200);
