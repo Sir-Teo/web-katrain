@@ -161,7 +161,7 @@ export async function assertDraftSaveSnapshots(devtoolsPort, appUrl, runDir, scr
             await click(`document.querySelector('[aria-labelledby="menu-title"] button[aria-label^="Save to Library,"]')`);
             await wait('!document.querySelector("#menu-title")&&!history.state?.webKatrainOverlay');
           } else if (action === 'library-panel') await click(`document.querySelector('button[aria-label="Update loaded library game"]')`);
-          else await run('save-sgf');
+          else await click(`document.querySelector('#wk-file-actions button[aria-label="Save to Library"]')`);
           const updated = await wait(`(async()=>{const item=(await draftSaveLibrary()).find(e=>e.id===${JSON.stringify(stored.id)});return item?.sgf.includes('updated')?item:false})()`);
           await assertSgf(updated.sgf, `${latest} updated`);
           await wait(`!(${recovery})`);

@@ -2804,14 +2804,14 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                     reads as the same thing, so it shares the row. */}
                 <nav
                   aria-label={t('library.path')}
-                  className="library-breadcrumbs flex min-w-0 max-w-full flex-nowrap items-center gap-1 whitespace-nowrap text-[0.6875rem] ui-text-faint"
+                  className="flex min-w-0 max-w-full flex-nowrap items-center gap-1 whitespace-nowrap text-[0.6875rem] ui-text-faint"
                 >
                   {/* Keep the static "Folder:" prefix anchored outside the scroll
                       container so scrolling deep paths to the right never clips it. */}
                   <span className="shrink-0">{t('library.folderLabel')}</span>
                   <div
                     ref={breadcrumbTrailRef}
-                    className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-x-auto overscroll-x-contain"
+                    className="library-breadcrumbs flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-x-auto overscroll-x-contain"
                   >
                     {isSearching || breadcrumbs.length === 0 ? (
                       <span>{currentFolderName}</span>
