@@ -9,7 +9,8 @@ flowchart LR
   UI["React components"] --> Store["Zustand game store"]
   Store --> Queue["AnalysisQueue"]
   Queue --> Client["Engine client"]
-  Client <--> Worker["KataGo worker: model, features, MCTS"]
+  Client <--> Native["Built-in KataGo worker: C++ in WebAssembly"]
+  Client <--> Worker["TensorFlow.js worker: model, features, MCTS"]
   Client <-.-> Bridge["Local KataGo bridge (opt-in)"]
   Store <--> Storage["localStorage / IndexedDB"]
   Store --> UI
@@ -46,8 +47,14 @@ win probability and `rootScoreLead` Black's lead.
 batched together) and `evaluate` / `evaluateBatch` (value-only). Messages, defined in
 `types.ts`, are plain serializable objects. The worker serializes requests;
 newer interactive work supersedes older, and background work is tracked by
-group. With Local KataGo chosen, the same interface is served by
-`remoteClient.ts` over a WebSocket. See [Engine](engine.md).
+group.
+
+That worker is the TensorFlow.js engine. The chosen engine (`engineSource.ts`)
+may instead be Built-in KataGo, the default where the browser can run it, or
+Local KataGo. Both speak KataGo's JSON protocol through `remoteClient.ts` and
+serve the same interface: the first to a worker running the C++ engine
+(`embeddedEngine.ts`, which also sizes it for the board), the second over a
+WebSocket. See [Built-in KataGo](../native/README.md) and [Engine](engine.md).
 
 `src/utils/analysisQueue.ts` sits above the client: priority (guess check, AI
 move, live analysis, then game analysis; the AI's move preempts live analysis,

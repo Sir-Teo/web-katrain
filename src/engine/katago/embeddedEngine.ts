@@ -83,7 +83,7 @@ const sideOf = (board: Board) => Math.max(board.length, board[0]?.length ?? 0);
  * alternates with a 9x9 game: the engine shrinks once it is idle and nothing
  * has needed its size for a few seconds.
  */
-class EmbeddedClient {
+export class EmbeddedClient {
   private readonly options: EmbeddedConfig;
   private current?: Sized;
   private readonly live = new Set<Sized>();

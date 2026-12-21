@@ -1270,7 +1270,7 @@ function pushDecimal(codes: number[], value: number): void {
 }
 
 // KataGo useUncertainty defaults (cpp/program/setup.cpp): on, coeff 0.25, exponent 1,
-// max weight 8. Only nets from model version 10 on predict the shortterm errors this
+// max weight 8. Only nets from model version 9 on predict the shortterm errors this
 // needs; with older nets every visit keeps weight 1, exactly as in KataGo.
 let USE_UNCERTAINTY = true;
 const UNCERTAINTY_COEFF = 0.25;
@@ -1308,7 +1308,7 @@ export function computeWeightFromEval(args: {
   recentScoreCenter: number;
 }): number {
   if (!USE_UNCERTAINTY) return 1.0;
-  // Nets before model version 10 do not predict these and report -1.
+  // Nets before model version 9 do not predict these and report -1.
   if (!(args.shorttermWinlossError >= 0) || !(args.shorttermScoreError >= 0)) return 1.0;
 
   const whiteScoreMean = -args.blackScoreMean;
@@ -4559,7 +4559,7 @@ export class MctsSearch {
     rawScoreSelfplay: number;
     rawScoreSelfplayStdev: number;
     rawNoResultProb: number;
-    /** -1 when the net is older than model version 10 and does not predict them. */
+    /** -1 when the net is older than model version 9 and does not predict them. */
     rawStWrError: number;
     rawStScoreError: number;
     /** KataGo rawVarTimeLeft. -1 from a net that does not predict it. */

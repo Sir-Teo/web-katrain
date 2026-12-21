@@ -9,6 +9,7 @@ either adopted or explained here.
 ```bash
 npm run verify               # typecheck, test:typecheck, lint, test, build
 npm run audit                # dependency audit; CI and deploy, not verify
+npm run test:embedded        # the built-in C++ engine and AI moves in Chrome; build first
 npm run test:viewport        # Chrome over raw CDP: 11 viewports, interaction checks
 VIEWPORT_CPU_THROTTLE=6 npm run test:viewport  # slower-CPU diagnostic
 ```
@@ -22,8 +23,10 @@ Tests live in `src/` and `test/`; `test:typecheck` covers `test/`, which
 | --- | --- | --- | --- | --- |
 | typecheck / lint / unit tests | yes | via `verify` | yes | no |
 | `audit` | no | yes | yes | no |
+| built-in engine in Chrome (`test:embedded`) | no | yes | no | no |
 | browser suite (`test:viewport`) | no | yes | no | no |
 | search-driving engine suites (`ENGINE_TESTS=1`) | locally, unless `CI` is set | skipped | skipped | yes |
+| built-in engine against desktop KataGo (`test:parity`) | no | no | no | yes, both modules |
 | search benchmark (`npm run bench`) | no | no | no | yes, recorded as an artifact |
 
 A failing browser check does not stop the deploy, which runs in its own

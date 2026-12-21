@@ -15,7 +15,7 @@ type KataGoEval = {
   varTimeLeft: number;
   /**
    * The net's own estimate of how much its win/loss and score judgements will move
-   * over the next few moves. Only nets from model version 10 on predict these; older
+   * over the next few moves. Only nets from model version 9 on predict these; older
    * ones report -1, exactly like KataGo does (cpp/neuralnet/nneval.cpp).
    */
   shorttermWinlossError: number;
@@ -103,7 +103,7 @@ export function postprocessKataGoV8(args: {
   const blackScoreStdev = Math.sqrt(Math.max(0, scoreMeanSq - scoreMean * scoreMean));
   const blackNoResultProb = noResultProb;
 
-  // Shortterm error heads: model version 10 and up (cpp/neuralnet/nneval.cpp, the
+  // Shortterm error heads: model version 9 and up (cpp/neuralnet/nneval.cpp, the
   // modelVersion >= 4 block). Version 14 halves the pre-softplus input and squares.
   let shorttermWinlossError = -1;
   let shorttermScoreError = -1;

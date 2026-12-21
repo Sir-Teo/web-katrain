@@ -39,9 +39,10 @@ small test network into `public/models/`.
 | `npm run copy:tfjs-wasm` | Copy the TensorFlow.js WASM builds into `public/tfjs/`. |
 | `npm run models:tiers` | Fetch, verify and halve the Balanced and Strong networks into `public/` so dev offers them (`MODEL_TIERS=balanced` skips the 98 MB source). |
 
-CI runs `test:embedded` and `test:viewport`. Run it after layout or
-board-sizing changes; `test:responsiveness` after anything on a click path;
-`test:analysis` after search, worker or queue changes.
+CI runs `test:embedded` and `test:viewport`. Run the first after changes to the
+built-in engine, the second after layout or board-sizing changes,
+`test:responsiveness` after anything on a click path, and `test:analysis` after
+search, worker or queue changes.
 
 The browser checks drive Chrome over the DevTools protocol. Set `CHROME_PATH`
 if Chrome is not in its default place. Viewport screenshots go to
@@ -73,7 +74,8 @@ which modules may import which; say so in the test's name.
 | --- | --- |
 | `src/components/` | React UI: board, panels, dialogs, layouts. |
 | `src/store/` | Game store, tree helpers, settings persistence, practice cards. |
-| `src/engine/katago/` | Model parser, TensorFlow.js graph, worker, search, board logic, Local KataGo client. |
+| `src/engine/katago/` | The TensorFlow.js engine (model parser, graph, worker, search, board logic) and the clients for Built-in and Local KataGo. |
+| `native/` | Build script and entry point of the built-in C++ engine; its output is in `public/native/`. |
 | `src/utils/` | SGF, storage, library, analysis helpers, PWA, shortcuts, themes. |
 | `src/i18n/` | Message catalogs and translator. |
 | `public/` | Static assets, themes, models, service worker. |

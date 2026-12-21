@@ -19,14 +19,16 @@ and speed depend on weights, hardware and the search budget.
 | Desktop backends and hardware | Local KataGo | Connect to an installed engine and use its own models and backend. See [bridge instructions](../docs/engine.md#local-katago). |
 
 New isolated browser profiles use parallel search. Existing choices stay
-saved. The built-in engine requires a secure context, cross-origin isolation,
+saved, except that two threads, the old default, becomes automatic once.
+The built-in engine requires a secure context, cross-origin isolation,
 WebAssembly SIMD, exception handling and shared memory. On a static host
-without COOP/COEP headers, open the engine settings and choose **Reload to
-enable shared memory** after the service worker activates. Save the game
-before reloading. Existing engine choices are preserved, so select
-**Built-in KataGo** after reloading if another engine was previously saved.
-An unsupported first visit uses the Browser option. A failed C++ model load
-or GTP move reports an error. Pick another engine explicitly to change paths.
+without COOP/COEP headers, open the engine settings and choose **Reload
+to enable shared memory** after the service worker activates. Save the
+game before reloading. A saved engine choice is kept, so select
+**Built-in KataGo** after reloading if another engine was previously
+saved. An unsupported first visit uses the Browser option. A failed C++
+model load or GTP move reports an error. Pick another engine explicitly
+to change paths.
 
 ## What is native
 
@@ -122,15 +124,18 @@ matrix kernel. Three things set how fast it runs.
   opened at. The app opens it at the size on screen and reopens it when that
   changes: at once for a larger board, after five seconds for a smaller one.
 
-Measured on b6 in Node on a shared 4-vCPU x86-64 machine, one search thread,
-against the two-row kernel with a 19x19 buffer:
+Measured in Node on a shared 4-vCPU x86-64 machine, one search thread, with
+runs of the two builds interleaved. "Before" is the two-row kernel with a
+19x19 buffer:
 
-| Board | Visits a second, before | After |
-| --- | --- | --- |
-| 19x19 | varies with the machine's load | 1.3x to 1.4x |
-| 13x13 | 84 | about 200 (2.4x) |
-| 9x9 | 82 | about 330 (4x) |
+| Network | Board | Visits a second, before | After |
+| --- | --- | --- | --- |
+| b6 (Quick) | 19x19 | 77 | 122 (1.6x) |
+| b6 (Quick) | 13x13 | 84 | about 200 (2.4x) |
+| b6 (Quick) | 9x9 | 82 | about 330 (4x) |
+| b18 (Strong) | 19x19 | 2.6 | 3.3 (1.3x) |
 
+The machine's load moves these: earlier runs of b6 at 19x19 gave 1.3x to 1.5x.
 Without multiply-add the wider kernel alone gave 1.1x at 19x19; the rest of
 the gain on small boards is the buffer.
 

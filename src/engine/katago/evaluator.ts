@@ -74,7 +74,7 @@ export type NeuralEval = {
   blackScoreMean: number;
   blackScoreStdev: number;
   blackNoResultProb: number;
-  // -1 when the net is older than model version 10 and does not predict them.
+  // -1 when the net is older than model version 9 and does not predict them.
   shorttermWinlossError: number;
   shorttermScoreError: number;
   /** KataGo varTimeLeft: how much meaningful game the net thinks is left. */

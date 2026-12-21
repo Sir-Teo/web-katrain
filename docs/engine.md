@@ -30,7 +30,9 @@ built-in C++ engine. See [the earlier comparison](katago-parity.md).
 | `backendFallback.ts`, `backendSelfCheck.ts` | Backend order, and the WebGPU-against-WASM check. |
 | `gunzip.ts` | Unpacks `.gz` networks: `DecompressionStream`, or pako loaded on demand. |
 | `humanSlProfile.ts` | Profiles for KataGo's human network. |
-| `remoteClient.ts`, `remoteProtocol.ts`, `engineSource.ts` | Local KataGo: connection, protocol translation, which engine answers. |
+| `engineSource.ts` | Which engine answers. |
+| `remoteClient.ts`, `remoteProtocol.ts` | KataGo's JSON protocol, for Built-in and Local KataGo. |
+| `embeddedEngine.ts`, `embeddedWorker.ts`, `embeddedConfig.ts`, `embeddedGtp.ts` | Built-in KataGo: its workers, sized for the board; its configuration; AI moves over GTP. |
 | `scripts/katago-bridge.mjs` | Runs `katago analysis` and relays it over a local WebSocket. |
 
 Files are under `src/engine/katago/` unless a path is given.
@@ -102,10 +104,10 @@ comparisons; the app does not use it.
 
 ## Local KataGo
 
-The browser manages about one b18 evaluation a second on single-threaded WASM.
-With KataGo installed on the same computer, analysis, review, AI moves and
-evaluation can run there instead, with its own network, GPU and threads. The
-browser engine stays the default.
+A thread in the browser manages about one b18 evaluation a second at 19x19 with
+TensorFlow.js and about three with Built-in KataGo. With KataGo installed on the
+same computer, analysis, review, AI moves and evaluation can run there instead,
+with its own network, GPU and threads. It is used only when chosen.
 
 ### Starting the bridge
 
@@ -211,7 +213,9 @@ It follows KataGo's own search, with the C++ each piece mirrors:
   `isAllowedRootMove`);
 - subtree value bias (`SubtreeValueBiasTable`);
 - uncertainty weighting (`computeWeightFromNNOutput`), for networks from model
-  version 10.
+  version 9;
+- a finished game weighed again on every visit (`addLeafValue`), so a line of
+  passes to the end informs the search as much as it costs.
 
 Two ending passes trigger counting under area scoring. Under AGA button
 rules the first pass takes the button. Territory search continues into cleanup

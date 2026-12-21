@@ -81,7 +81,7 @@ lint, tests, build). [Development](docs/development.md) lists every script.
 
 ## Models
 
-The bundled network is a 3.6 MB test net: quick to load, not strong. Settings →
+The bundled network is a 3.8 MB test net: quick to load, not strong. Settings →
 **Network** offers three tiers:
 
 | Tier | Network | Download |
@@ -99,12 +99,12 @@ by URL or upload, up to 128 MB.
 For native speed, [Local KataGo](docs/engine.md#local-katago) connects the app
 to KataGo installed on your computer through `scripts/katago-bridge.mjs`.
 
-Under **Settings → AI/Engine**, choose **Built-in KataGo** for upstream search
-and **Reference search** for single-threaded, visit-limited analysis. Existing
-engine choices are preserved. The TensorFlow.js option prefers WebGPU, then
-WASM, then CPU. Built-in KataGo and threaded WASM need
-cross-origin isolation; the service worker provides it on hosts such as GitHub
-Pages that cannot send the headers.
+New profiles use **Built-in KataGo** where the browser can run it; an engine
+already chosen is kept. **Settings → AI/Engine** switches engines and offers
+**Reference search** for single-threaded, visit-limited analysis. The
+TensorFlow.js engine prefers WebGPU, then WASM, then CPU. Built-in KataGo and
+threaded WASM need cross-origin isolation; the service worker provides it on
+hosts such as GitHub Pages that cannot send the headers.
 
 ## Documentation
 

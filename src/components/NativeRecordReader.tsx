@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { useT } from '../i18n/useT';
 import { embeddedConfig } from '../engine/katago/embeddedConfig';
-import { createEmbeddedClient } from '../engine/katago/embeddedEngine';
+import { createEmbeddedClient, type EmbeddedClient } from '../engine/katago/embeddedEngine';
 import { KataGoRemoteClient } from '../engine/katago/remoteClient';
 import type { KataGoAnalysisPayload } from '../engine/katago/types';
 import { BOARD_SIZES } from '../utils/boardSize';
@@ -39,7 +39,7 @@ export function NativeRecordReader() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [visits, setVisits] = useState(0);
-  const client = useRef<KataGoRemoteClient | ReturnType<typeof createEmbeddedClient> | null>(null);
+  const client = useRef<KataGoRemoteClient | EmbeddedClient | null>(null);
   const idle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const release = useCallback(() => {
     if (idle.current !== null) clearTimeout(idle.current);

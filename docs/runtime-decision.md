@@ -1,7 +1,9 @@
 # Runtime decision
 
 Spike for [#45](https://github.com/sir-teo/web-katrain/issues/45): should the
-browser engine leave TensorFlow.js 4.22 for ONNX Runtime Web?
+browser engine leave TensorFlow.js 4.22 for ONNX Runtime Web? This is about the
+TypeScript engine; [Built-in KataGo](../native/README.md), now the default, uses
+neither.
 
 TensorFlow.js has had no release since 4.22 (October 2024); its WebGPU backend
 never asks for `shader-f16` and has no graph capture. ONNX Runtime Web (1.31.1
@@ -138,8 +140,8 @@ themselves:
 | 9x9 | 1 | 254 | 251 | 1.01x |
 | 9x9 | 8 | 226 | 233 | 0.97x |
 
-That rewrite is worth making in the app whatever the runtime: see the
-recommendation.
+The app's graph has since taken that rewrite (`mish` in `modelV8.ts`), so the
+b18 lead above is gone from the shipped engine too.
 
 ### Threads
 
@@ -192,11 +194,10 @@ ONNX Runtime's WASM file alone is as large as the bundled network, gzipped.
 1. **Do not migrate, and do not ship an ONNX path for WASM.** Single-thread
    ONNX Runtime is level on ReLU networks, and on Mish ones once Mish is
    written the same way (within about 10%), for 3.7 MB more download.
-2. **Take the cheap TensorFlow.js wins.** Write Mish as `x * n / (n + 2)`,
-   `n = e^x (e^x + 2)` with `x` clamped at 20 inside the exp, in `modelV8.ts`:
-   1.16x on the b18 on WASM (9x9, batch 8), outputs within 1e-6; then check
-   it through the WebGPU self-check. Folding batch norms into the
-   convolutions before them, as the export does, is worth at most about 5%
+2. **Take the cheap TensorFlow.js wins.** Done: Mish as `x * n / (n + 2)`,
+   `n = e^x (e^x + 2)`, 1.16x on the b18 on WASM (9x9, batch 8), outputs within
+   1e-6. Left: folding batch norms into the convolutions before them, as the
+   export does, is worth at most about 5%
    (elementwise ops are 6% of the b6c96's tfjs time) and can use
    `tf.fused.conv2d` with a bias and ReLU.
 3. **Check threads on real multi-core devices** before trusting either

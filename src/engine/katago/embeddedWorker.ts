@@ -73,7 +73,8 @@ async function start({ command, options }: Start): Promise<Module> {
   try {
     mod = await instantiate(wasm);
   } catch (error) {
-    // An offline page may have kept only the module every browser can run.
+    // Offline, a service worker from before this module existed has only the
+    // one every browser can run.
     if (wasm === 'katago.wasm') throw error;
     detail = '';
     mod = await instantiate('katago.wasm');
