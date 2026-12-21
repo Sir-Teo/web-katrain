@@ -6925,9 +6925,14 @@
      wide enough to hold them: the label and its control end up a glance apart
      and the tab scrolls roughly half as far. Blocks that own their own
      internal layout - theme pickers, input grids, section hints - keep the
-     full width. */
+     full width.
+
+     SettingsModal marks the wrappers with `settings-rows`. They used to be
+     found with `:has(> .settings-row)`, and the `> *` rule below made that
+     expensive everywhere: a universal subject behind :has() restyles the whole
+     page on every inserted node, with the dialog shut as much as open. */
   @media (min-width: 900px) {
-    .settings-section > div:has(> .settings-row) {
+    .settings-section > div.settings-rows {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       align-items: start;
@@ -6935,12 +6940,12 @@
     }
 
     /* space-y-4 stacks margins on the siblings, which a grid gap replaces. */
-    .settings-section > div:has(> .settings-row) > * {
+    .settings-section > div.settings-rows > * {
       grid-column: 1 / -1;
       margin-top: 0 !important;
     }
 
-    .settings-section > div:has(> .settings-row) > .settings-row {
+    .settings-section > div.settings-rows > .settings-row {
       grid-column: span 1;
     }
   }

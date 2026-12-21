@@ -666,7 +666,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                 {/* Layout: Simple or Pro, and the welcome question that sets it */}
                                 <div className={sectionClass} data-settings-layout-preset="true">
                                     <h3 className={sectionTitleClass}>{t('settings.section.experience')}</h3>
-                                    <div className="mt-4 space-y-2">
+                                    <div className="settings-rows mt-4 space-y-2">
                                         <div className={rowClass}>
                                             <label htmlFor="settings-layout-preset" className={labelClass}>{t('settings.layout')}</label>
                                             <select
@@ -697,7 +697,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                 {/* Appearance Section */}
                                 <div className={sectionClass}>
                                     <h3 className={sectionTitleClass}>{t('settings.section.appearance')}</h3>
-                                    <div className="mt-4 space-y-4">
+                                    <div className="settings-rows mt-4 space-y-4">
                                         <div className={rowClass}>
                                             <label htmlFor="settings-show-coordinates" className={labelClass}>{t('settings.showCoordinates')}</label>
                                             <input
@@ -977,7 +977,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                     <div className="flex items-center justify-between">  
                                         <h3 className={sectionTitleClass}>{t('settings.section.timer')}</h3>  
                                     </div>  
-                                    <div className="mt-4 space-y-4">
+                                    <div className="settings-rows mt-4 space-y-4">
                                         <div className={rowClass}>
                                             <label htmlFor="settings-sound-enabled" className={labelClass}>{t('settings.sound')}</label>
                                             <input
@@ -1058,7 +1058,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
 
                                 <div className={sectionClass}>
                                     <h3 className={sectionTitleClass}>{t('settings.section.input')}</h3>
-                                    <div className="mt-4 space-y-4">
+                                    <div className="settings-rows mt-4 space-y-4">
                                         <div className={rowClass}>
                                             <div>
                                                 <label htmlFor="settings-gamepad-navigation" className={labelClass}>{t('settings.gamepad')}</label>
@@ -1095,7 +1095,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                 {/* Rules Section */}  
                                 <div className={sectionClass}>  
                                     <h3 className={sectionTitleClass}>{t('settings.section.rules')}</h3>  
-                                    <div className="mt-4 space-y-4">
+                                    <div className="settings-rows mt-4 space-y-4">
                                         <div className={rowClass}>
                                             <label htmlFor="settings-load-sgf-rewind" className={labelClass}>{t('settings.loadRewind')}</label>
                                             <input
@@ -1208,7 +1208,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                 {/* Analysis detail: the Coach/Pro switch the panels carry, findable here too */}
                                 <div className={sectionClass} data-settings-analysis-experience="true">
                                     <h3 className={sectionTitleClass}>{t('settings.section.analysisDetail')}</h3>
-                                    <div className="mt-4 space-y-2">
+                                    <div className="settings-rows mt-4 space-y-2">
                                         <div className={rowClass}>
                                             <label htmlFor="settings-analysis-experience" className={labelClass}>{t('settings.detailLevel')}</label>
                                             <select
@@ -1231,7 +1231,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                 <div className={sectionClass}>  
                                     <h3 className={sectionTitleClass}>{t('settings.section.overlays')}</h3>
 
-                                    <div className="mt-4 space-y-4">
+                                    <div className="settings-rows mt-4 space-y-4">
                                         <div className={rowClass}>
                                             <label htmlFor="settings-analysis-show-children" className={labelClass}>{t('settings.withShortcut', { label: t('settings.overlay.children'), shortcut: shortcutLabels['toggle-children'] })}</label>
                                             <input
@@ -2251,7 +2251,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                 {/* Human SL Section */}
                                 <div className={sectionClass}>
                                     <h3 className={sectionTitleClass}>{t('settings.section.human')}</h3>
-                                    <div className="mt-4 space-y-4">
+                                    <div className="settings-rows mt-4 space-y-4">
                                         <div className={rowClass}>
                                             <label htmlFor="settings-human-sl-enabled" className={labelClass}>
                                                 {t('settings.human.enable')}

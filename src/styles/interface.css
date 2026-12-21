@@ -48,7 +48,7 @@
   color: var(--ui-accent);
   opacity: .8;
 }
-[data-analysis-graph-empty-state]:has(.empty-graph-icon) span {
+[data-analysis-graph-empty-state] .empty-graph-icon + span {
   max-width: 34ch;
   font-size: .75rem;
   line-height: 1.5;

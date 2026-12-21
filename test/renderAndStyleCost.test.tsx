@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { act, cleanup, render } from '@testing-library/react';
 import React, { Profiler } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -37,6 +37,21 @@ describe('page-wide style cost', () => {
     const css = readFileSync('src/index.css', 'utf8');
     expect(css).not.toMatch(/:root(?:\[[^\]]*\])*:has\(/);
     expect(css).not.toMatch(/\bbody:has\(/);
+  });
+
+  it('code rule: no stylesheet ends a :has() selector in a bare `*`', () => {
+    // `.settings-section > div:has(> .settings-row) > *` restyled every element
+    // on the page whenever a node was inserted anywhere, Settings open or not:
+    // 3.5ms per insertion on a desktop layout, 0.2ms without it.
+    const sheets = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.css'));
+    expect(sheets.length).toBeGreaterThan(1);
+    for (const sheet of sheets) {
+      const css = readFileSync(`src/${sheet}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      const offenders = [...css.matchAll(/[^{};]+(?=\{)/g)]
+        .flatMap(([selectors]) => selectors.split(/,(?![^(]*\))/))
+        .filter((selector) => /:has\(.*[\s>+~]\*\s*$/s.test(selector));
+      expect(offenders, sheet).toEqual([]);
+    }
   });
 
   it('puts a component’s flag on <html> while it is mounted, for those rules to key on', () => {
