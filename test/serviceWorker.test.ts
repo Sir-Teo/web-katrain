@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 type Listener = (event: never) => void;
@@ -234,6 +234,20 @@ describe('service worker install', () => {
     // analysis needs whichever this browser picks.
     expect(added).toContain('https://example.test/assets/katago-engine-wasm-EEE.js');
     expect(added).toContain('https://example.test/assets/katago-engine-pako.esm-FFF.js');
+  });
+
+  it.each([
+    [true, './native/katago-relaxed.wasm'],
+    [false, './native/katago.wasm'],
+  ])('precaches only the engine module this browser plays with (relaxed SIMD: %s)', async (supported, wanted) => {
+    const validate = vi.spyOn(WebAssembly, 'validate').mockReturnValue(supported);
+    try {
+      const { added } = await runInstall({ connection: { saveData: false, effectiveType: '4g' } });
+      expect(added.filter((url) => url.startsWith('./native/') && url.endsWith('.wasm'))).toEqual([wanted]);
+      expect(added).toContain('./native/katago.mjs');
+    } finally {
+      validate.mockRestore();
+    }
   });
 
   it('still installs when a large optional asset cannot be fetched', async () => {

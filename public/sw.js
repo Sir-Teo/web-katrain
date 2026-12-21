@@ -44,8 +44,8 @@ const PRECACHE_URLS = [
   './tfjs/tfjs-backend-wasm-threaded-simd.wasm',
   './native/katago.mjs',
   './native/katago.wasm',
-  // The same engine with fused multiply-adds, for browsers that can run it.
-  // Reference search uses the module above in every browser, so both are here.
+  // The same engine with fused multiply-adds. Install keeps the one of the two
+  // this browser plays with; see `engineModule`.
   './native/katago-relaxed.wasm',
   // The default Hikaru board loads before this worker controls a first visit.
   // Runtime caching cannot recover those requests after the network goes away.
@@ -98,6 +98,13 @@ const hasRelaxedSimd = () => {
     return false;
   }
 };
+
+/**
+ * The engine module the default search loads here. The two are 590KB each over
+ * the wire, and a browser with relaxed SIMD asks for the plain one only when
+ * the reader picks reference search, which then caches it like any other wasm.
+ */
+const engineModule = () => (hasRelaxedSimd() ? './native/katago-relaxed.wasm' : './native/katago.wasm');
 
 const isDataConstrained = () => {
   try {
@@ -285,9 +292,10 @@ self.addEventListener('install', (event) => {
         const entryAssets = await entryAssetUrls(cache);
         if (entryAssets.length > 0) await cache.addAll(entryAssets);
         const constrained = isDataConstrained();
+        const wasm = engineModule();
         const optional = PRECACHE_URLS.filter(
           (url) => !PRECACHE_REQUIRED.includes(url) && !(constrained && ENGINE_PRECACHE_URLS.has(url))
-            && (url !== './native/katago-relaxed.wasm' || hasRelaxedSimd())
+            && (!/\/katago[^/]*\.wasm$/.test(url) || url === wasm)
         );
         const engine = constrained ? [] : await offlineEngineAssetUrls(cache);
         await Promise.allSettled([...optional, ...engine].map((url) => cache.add(url)));
