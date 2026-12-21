@@ -21,6 +21,14 @@ import { readLocalStorage, writeLocalStorage } from '../utils/storage';
 
 export const SETTINGS_STORAGE_KEY = 'web-katrain:settings:v3';
 export const DEFAULT_KATAGO_VISITS = 5000;
+/**
+ * Stamped on every save, so that a value which was only the default of its day
+ * can be told from the same value chosen since. Saves without it are older than
+ * automatic threads for the built-in engine: every one holds a thread count,
+ * and a 2 there is the default nobody picked.
+ */
+const SETTINGS_REVISION_FIELD = 'settingsRevision';
+const SETTINGS_REVISION = 2;
 
 const normalizeModelUrl = (value: unknown): string | null => {
   if (typeof value !== 'string') return null;
@@ -238,6 +246,8 @@ export function normalizeStoredSettings(parsed: unknown): Partial<GameSettings> 
       }
     }
 
+    if (!(SETTINGS_REVISION_FIELD in fields) && fields.embeddedThreads === 2) delete fields.embeddedThreads;
+    delete fields[SETTINGS_REVISION_FIELD];
     if ('katagoTuning' in fields) fields.katagoTuning = normalizeTuning(fields.katagoTuning);
     return parsed as Partial<GameSettings>;
   }
@@ -253,7 +263,7 @@ export const loadStoredSettings = (): Partial<GameSettings> | null => {
 };
 
 export const saveStoredSettings = (settings: GameSettings): void => {
-  writeLocalStorage(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+  writeLocalStorage(SETTINGS_STORAGE_KEY, JSON.stringify({ ...settings, [SETTINGS_REVISION_FIELD]: SETTINGS_REVISION }));
 };
 
 

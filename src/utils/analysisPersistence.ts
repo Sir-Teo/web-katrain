@@ -80,7 +80,9 @@ export function persistedEvaluationModelId(settings: Pick<GameSettings, 'engineS
     : [resolveModelUrlForFetch(url), url === publicUrl(KATAGO_SMALL_MODEL_PATH) || url === KATAGO_SMALL_MODEL_PATH ? 'g170-b6c96-s175395328-d26788732' : pageSession];
   return JSON.stringify(['analysis-v3', settings.engineSource, model,
     settings.engineSource === 'embedded'
-      ? [EMBEDDED_REVISION, settings.embeddedMode, settings.embeddedCleanup, settings.embeddedThreads, settings.embeddedOverrides]
+      // Automatic threads (0) read and write the records of the fixed 2 they
+      // replaced: the network and the budget are the same, and reviews already saved stay found.
+      ? [EMBEDDED_REVISION, settings.embeddedMode, settings.embeddedCleanup, settings.embeddedThreads || 2, settings.embeddedOverrides]
       : settings.katagoBackend, settings.katagoBatchSize, settings.humanSlEnabled ? settings.humanSlModelUrl : undefined,
     settings.katagoTuning, settings.katagoConservativePass, settings.katagoFillDameBeforePass, settings.katagoRootPolicyTemperature,
     settings.katagoWideRootNoise, settings.katagoNnRandomize, settings.katagoMaxChildren,

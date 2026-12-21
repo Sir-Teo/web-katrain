@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { normalizeStoredSettings } from '../src/store/settingsPersistence';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { defaultSettings, normalizeStoredSettings, saveStoredSettings, SETTINGS_STORAGE_KEY } from '../src/store/settingsPersistence';
+import { persistedEvaluationModelId } from '../src/utils/analysisPersistence';
 
 /**
  * localStorage is input the app did not write: editable by hand, kept across
@@ -146,5 +147,35 @@ describe('normalizeStoredSettings', () => {
       expect(normalizeStoredSettings({ [key]: valid })).toHaveProperty(key, valid);
       expect(normalizeStoredSettings({ [key]: invalid })).not.toHaveProperty(key);
     });
+  });
+});
+
+describe('threads for the built-in engine saved before they were automatic', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('reads the old default as automatic and keeps every other count', () => {
+    expect(normalizeStoredSettings({ embeddedThreads: 2 })).not.toHaveProperty('embeddedThreads');
+    expect(normalizeStoredSettings({ embeddedThreads: 1 })?.embeddedThreads).toBe(1);
+    expect(normalizeStoredSettings({ embeddedThreads: 6 })?.embeddedThreads).toBe(6);
+  });
+
+  it('keeps a 2 chosen since', () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+      removeItem: (key: string) => void values.delete(key),
+    });
+    saveStoredSettings({ ...defaultSettings, embeddedThreads: 2 });
+    const settings = normalizeStoredSettings(JSON.parse(values.get(SETTINGS_STORAGE_KEY)!));
+    expect(settings).toEqual({ ...defaultSettings, embeddedThreads: 2 });
+  });
+
+  it('still finds the reviews stored under the old default', () => {
+    const embedded = { ...defaultSettings, engineSource: 'embedded' as const };
+    expect(persistedEvaluationModelId({ ...embedded, embeddedThreads: 0 }))
+      .toBe(persistedEvaluationModelId({ ...embedded, embeddedThreads: 2 }));
+    expect(persistedEvaluationModelId({ ...embedded, embeddedThreads: 4 }))
+      .not.toBe(persistedEvaluationModelId({ ...embedded, embeddedThreads: 2 }));
   });
 });
