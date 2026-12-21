@@ -1144,7 +1144,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
     );
   };
 
-  const refreshSnapshot = async () => {
+  const refreshSnapshot = React.useCallback(async () => {
     setSnapshotError(null);
     try {
       const dataUrl = await captureBoardSnapshot();
@@ -1156,7 +1156,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
     } catch {
       setSnapshotError(t('report.snapshot.unavailable'));
     }
-  };
+  }, [t]);
 
   useEffect(() => {
     if (snapshotTimerRef.current) {
@@ -1170,7 +1170,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
         window.clearTimeout(snapshotTimerRef.current);
       }
     };
-  }, [treeVersion, currentNode?.id]);
+  }, [refreshSnapshot, treeVersion, currentNode?.id]);
 
   useEffect(() => {
     setPdfSnapshots({});
