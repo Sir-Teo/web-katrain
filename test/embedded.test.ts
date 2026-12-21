@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { embeddedConfig, nativeConfigFile, parseEmbeddedOverrides } from '../src/engine/katago/embeddedConfig';
+import { embeddedConfig, nativeConfigFile, nativeModule, parseEmbeddedOverrides } from '../src/engine/katago/embeddedConfig';
 import { createEmbeddedClient } from '../src/engine/katago/embeddedEngine';
 import { defaultSettings, normalizeStoredSettings } from '../src/store/settingsPersistence';
 import { nativeRecord } from '../src/utils/nativeRecord';
@@ -32,6 +32,130 @@ describe('built-in upstream engine', () => {
     }
     expect(parseEmbeddedOverrides('visitCapContemptPla = W # select side\nantiMirror=true')).toEqual({
       visitCapContemptPla:'W', antiMirror:'true',
+    });
+  });
+
+  it('runs fused multiply-adds only where the browser has them and the search need not be reproducible', () => {
+    const validate = vi.spyOn(WebAssembly, 'validate').mockReturnValue(true);
+    try {
+      expect(nativeModule('parallel')).toBe('katago-relaxed.wasm');
+      expect(nativeModule('reference')).toBe('katago.wasm');
+      validate.mockReturnValue(false);
+      expect(nativeModule('parallel')).toBe('katago.wasm');
+    } finally { validate.mockRestore(); }
+  });
+
+  it('sizes the network for the board, and picks threads when the setting is automatic', () => {
+    const sized = { ...options, boardSize: 9 };
+    expect(nativeConfigFile(sized,'analysis')).toContain('maxBoardSizeForNNBuffer = 9\n');
+    expect(nativeConfigFile(sized,'gtp')).toContain('defaultBoardSize = 9\n');
+    expect(nativeConfigFile(options,'analysis')).not.toContain('NNBuffer');
+    vi.stubGlobal('navigator', { hardwareConcurrency: 8, deviceMemory: 8 });
+    expect(embeddedConfig({ ...settings, embeddedThreads: 0 }).threads).toBe(6);
+    expect(embeddedConfig({ ...settings, embeddedThreads: 3 }).threads).toBe(3);
+    expect(normalizeStoredSettings({ embeddedThreads: 0 })?.embeddedThreads).toBe(0);
+  });
+
+  describe('across board sizes', () => {
+    type Query = { id: string; action?: string; moves?: unknown; terminateId?: string };
+    class FakeEngine {
+      static all: FakeEngine[] = [];
+      onmessage?: (e: {data:{line:string}}) => void;
+      size?: number;
+      terminated = false;
+      queries: Query[] = [];
+      constructor() { FakeEngine.all.push(this); }
+      terminate() { this.terminated = true; }
+      reply(r: object) { this.onmessage?.({data:{line:JSON.stringify(r)}}); }
+      postMessage(raw: unknown) {
+        if (typeof raw !== 'string') { this.size = (raw as {options:{boardSize?:number}}).options.boardSize; return; }
+        const q = JSON.parse(raw) as Query;
+        if (q.action === 'query_models') queueMicrotask(() => this.reply({id:q.id, models:[{internalName:'b6'}]}));
+        else if (q.action) queueMicrotask(() => this.reply({id:q.id}));
+        else this.queries.push(q);
+      }
+      answer() {
+        const q = this.queries.shift()!;
+        this.reply({ id:q.id, turnNumber:0, moveInfos:[], rootInfo:{ winrate:0.5, scoreLead:0, scoreSelfplay:0, scoreStdev:1, visits:1, currentPlayer:'B' } });
+      }
+    }
+    const at = (size: number) => nativeRecord(`(;SZ[${size}])`,'japanese').at(0);
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const start = () => {
+      FakeEngine.all = [];
+      vi.stubGlobal('crossOriginIsolated', true);
+      vi.stubGlobal('Worker', FakeEngine);
+      return createEmbeddedClient(options);
+    };
+    const finish = async (client: ReturnType<typeof createEmbeddedClient>, size: number) => {
+      const before = FakeEngine.all.length;
+      const result = client.analyze({ ...at(size), analysisGroup: 'interactive' });
+      await settle();
+      const used = FakeEngine.all.find((e) => e.queries.length)!;
+      used.answer();
+      await result;
+      return { used, started: FakeEngine.all.length - before };
+    };
+
+    it('starts one engine at the size in play and keeps it for that size', async () => {
+      const client = start();
+      expect((await finish(client, 9)).used.size).toBe(9);
+      expect((await finish(client, 9)).started).toBe(0);
+      const larger = await finish(client, 19);
+      expect(larger.used.size).toBe(19);
+      expect(FakeEngine.all[0]!.terminated).toBe(true);
+      client.dispose();
+      expect(FakeEngine.all.every((e) => e.terminated)).toBe(true);
+    });
+
+    it('answers a smaller board from the engine it has until that has been idle, then shrinks', async () => {
+      const client = start();
+      const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+      try {
+        await finish(client, 19);
+        now.mockReturnValue(3000);
+        // Alternating sizes reload nothing.
+        expect((await finish(client, 9)).used.size).toBe(19);
+        expect((await finish(client, 19)).started).toBe(0);
+        now.mockReturnValue(7000);
+        expect((await finish(client, 9)).used.size).toBe(19);
+        now.mockReturnValue(9000);
+        expect((await finish(client, 9)).used.size).toBe(9);
+        expect(FakeEngine.all.map((e) => e.terminated)).toEqual([true, false]);
+      } finally { now.mockRestore(); client.dispose(); }
+    });
+
+    it('lets the other group finish on the engine a larger board replaces', async () => {
+      const client = start();
+      let review: unknown;
+      const reviewing = client.analyze({ ...at(9), analysisGroup: 'background' }).then((r) => { review = r; });
+      await settle();
+      const live = client.analyze({ ...at(9), analysisGroup: 'interactive' });
+      const canceled = expect(live).rejects.toMatchObject({ canceled: true });
+      await settle();
+      const small = FakeEngine.all[0]!;
+      const next = client.analyze({ ...at(13), analysisGroup: 'interactive' });
+      await canceled;
+      await settle();
+      expect(small.terminated).toBe(false);
+      small.answer();
+      await reviewing;
+      expect(review).toBeTruthy();
+      expect(small.terminated).toBe(true);
+      FakeEngine.all[1]!.answer();
+      await next;
+      client.dispose();
+    });
+
+    it('stops everything on dispose', async () => {
+      const client = start();
+      const pending = client.analyze(at(9));
+      const canceled = expect(pending).rejects.toMatchObject({ canceled: true });
+      await settle();
+      client.dispose();
+      await canceled;
+      await expect(client.analyze(at(9))).rejects.toMatchObject({ canceled: true });
+      expect(FakeEngine.all).toHaveLength(1);
     });
   });
 

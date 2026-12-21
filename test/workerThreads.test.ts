@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CORES_RESERVED_FOR_UI,
   MAX_SEARCH_THREADS,
+  detectNativeThreadCount,
   detectSearchThreadCount,
   resolveSearchThreadCount,
 } from '../src/utils/workerThreads';
@@ -52,5 +53,18 @@ describe('search thread budget', () => {
     expect(detectSearchThreadCount({ navigator: { hardwareConcurrency: 12, deviceMemory: 16 } })).toBe(8);
     expect(detectSearchThreadCount({ navigator: { hardwareConcurrency: 8, deviceMemory: 2 } })).toBe(2);
     expect(detectSearchThreadCount({})).toBe(1);
+  });
+});
+
+describe('threads for the built-in engine', () => {
+  const on = (hardwareConcurrency?: number, deviceMemory?: number) => detectNativeThreadCount({ navigator: { hardwareConcurrency, deviceMemory } });
+
+  it('grows with the cores and never drops below the old default of two', () => {
+    expect([on(1), on(2), on(4), on(8), on(16)]).toEqual([1, 2, 2, 6, 8]);
+  });
+
+  it('stays small where memory is short or nothing is known', () => {
+    expect(on(8, 2)).toBe(2);
+    expect(on()).toBe(1);
   });
 });

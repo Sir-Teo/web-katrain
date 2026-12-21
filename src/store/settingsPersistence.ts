@@ -197,7 +197,7 @@ export function normalizeStoredSettings(parsed: unknown): Partial<GameSettings> 
       ['katagoOwnershipMode', oneOf('root', 'tree')],
       ['engineSource', oneOf('browser', 'embedded', 'local')],
       ['embeddedMode', oneOf('reference', 'parallel')],
-      ['embeddedThreads', (v) => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 8],
+      ['embeddedThreads', (v) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 8],
       ['embeddedCleanup', (v) => typeof v === 'boolean'],
       ['embeddedPlay', (v) => typeof v === 'boolean'],
       ['embeddedOverrides', (v) => {
@@ -335,7 +335,7 @@ export const defaultSettings: GameSettings = {
   katagoFillDameBeforePass: true,
   engineSource: embeddedAvailable() ? 'embedded' : 'browser',
   embeddedMode: 'parallel',
-  embeddedThreads: 2,
+  embeddedThreads: 0,
   embeddedCleanup: false,
   embeddedOverrides: '',
   embeddedPlay: true,

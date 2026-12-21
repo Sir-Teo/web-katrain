@@ -129,7 +129,7 @@ export function generateNativeMove(input: KataGoAnalyzeInput, node: GameNode, se
     settings.humanSlBotStyle, input.playoutDoublingAdvantage]);
   if (game?.key !== key) {
     disposeEmbeddedGame();
-    game = new Game(key, options);
+    game = new Game(key, { ...options, boardSize: input.board.length });
   }
   return game.generate(input, node, settings, signal);
 }

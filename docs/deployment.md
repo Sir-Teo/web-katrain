@@ -68,8 +68,9 @@ Production registers `sw.js` after load; development does not. It precaches:
   backend, and pako), and the small default model. The build names the worker
   and its chunks in `index.html` (`web-katrain-offline-worker` and
   `web-katrain-offline-engine-chunk` meta tags), since their names are hashed;
-- the built-in C++ worker, `native/katago.mjs` and `native/katago.wasm`.
-  Serve the loader with a JavaScript MIME type and the module as
+- the built-in C++ worker, `native/katago.mjs` and `native/katago.wasm`, plus
+  `native/katago-relaxed.wasm` where the browser has relaxed SIMD.
+  Serve the loader with a JavaScript MIME type and the modules as
   `application/wasm`. Browser threads require an isolated page.
 - one TensorFlow.js WASM build, `tfjs-backend-wasm-threaded-simd.wasm`: an
   offline launch is always a controlled, isolated page, so that is the build it

@@ -589,6 +589,12 @@ export class KataGoRemoteClient {
     );
   }
 
+  /** Cancel what `group` is waiting for, as a newer request in it would. */
+  supersede(group: 'interactive' | 'background'): void {
+    const latest = this.latestByGroup.get(group);
+    if (latest) this.cancel(latest);
+  }
+
   /** Stop a query: settle it as canceled now, and tell KataGo to stop searching. */
   private cancel(id: string): void {
     const entry = this.pending.get(id);

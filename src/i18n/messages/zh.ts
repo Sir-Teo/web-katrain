@@ -2443,6 +2443,7 @@ const zh: Catalog = {
   'embedded.reference': "基准搜索",
   'embedded.warning': "单线程、单方向，关闭噪声和缓存。即使超时也会搜索到指定访问次数。",
   'embedded.threads': "搜索线程数",
+  'embedded.threads.auto': "自动（本机 {count}）",
   'embedded.cleanup': "回放时允许进入清理阶段",
   'embedded.play': "最强、拟人、让子和反模仿对局使用 KataGo genmove",
   'embedded.extra': "其他 KataGo 搜索选项",

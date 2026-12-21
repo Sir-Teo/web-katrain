@@ -44,6 +44,9 @@ const PRECACHE_URLS = [
   './tfjs/tfjs-backend-wasm-threaded-simd.wasm',
   './native/katago.mjs',
   './native/katago.wasm',
+  // The same engine with fused multiply-adds, for browsers that can run it.
+  // Reference search uses the module above in every browser, so both are here.
+  './native/katago-relaxed.wasm',
   // The default Hikaru board loads before this worker controls a first visit.
   // Runtime caching cannot recover those requests after the network goes away.
   './themes/hikaru/board.svg',
@@ -84,7 +87,17 @@ const PRECACHE_REQUIRED = ['./', './index.html'];
  * used -- everything in it is cache-first, so one use still keeps it offline.
  * The shell and the board images stay: they are what the page already showed.
  */
-const ENGINE_PRECACHE_URLS = new Set(['./native/katago.mjs', './native/katago.wasm', './models/katago-small.bin.gz', './tfjs/tfjs-backend-wasm-threaded-simd.wasm']);
+const ENGINE_PRECACHE_URLS = new Set(['./native/katago.mjs', './native/katago.wasm', './native/katago-relaxed.wasm', './models/katago-small.bin.gz', './tfjs/tfjs-backend-wasm-threaded-simd.wasm']);
+
+/** The test the app applies (relaxedSimdAvailable in embeddedConfig.ts): f32x4.relaxed_madd. */
+const hasRelaxedSimd = () => {
+  try {
+    return WebAssembly.validate(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 19, 1, 17, 0,
+      65, 0, 253, 15, 65, 0, 253, 15, 65, 0, 253, 15, 253, 133, 2, 11));
+  } catch {
+    return false;
+  }
+};
 
 const isDataConstrained = () => {
   try {
@@ -274,6 +287,7 @@ self.addEventListener('install', (event) => {
         const constrained = isDataConstrained();
         const optional = PRECACHE_URLS.filter(
           (url) => !PRECACHE_REQUIRED.includes(url) && !(constrained && ENGINE_PRECACHE_URLS.has(url))
+            && (url !== './native/katago-relaxed.wasm' || hasRelaxedSimd())
         );
         const engine = constrained ? [] : await offlineEngineAssetUrls(cache);
         await Promise.allSettled([...optional, ...engine].map((url) => cache.add(url)));

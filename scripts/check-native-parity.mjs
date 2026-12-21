@@ -9,10 +9,15 @@ import path from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { build } from 'esbuild';
 
+// --relaxed checks the module browsers with relaxed SIMD run. Its multiply-adds
+// round once instead of twice, so it is held to the same tolerances, not bits.
+const wasm = process.env.KATAGO_WASM ?? (process.argv.includes('--relaxed') ? 'katago-relaxed.wasm' : 'katago.wasm');
+const wasmPath = path.join(import.meta.dirname, '../public/native', wasm);
 const command = process.argv[2];
 if (command === 'analysis' || command === 'gtp') {
   const { default: factory } = await import('../public/native/katago.mjs');
   const engine = await factory({
+    locateFile: () => wasmPath,
     arguments: [command, '-config', '/config.cfg', '-model', '/model.bin.gz',
       ...(process.argv[5] ? ['-human-model','/human.bin.gz'] : [])],
     preRun: [m => {
@@ -38,7 +43,7 @@ if (command === 'analysis' || command === 'gtp') {
   const save = (name,data) => { if (artifacts) fs.writeFileSync(path.join(artifacts,name),data); };
   const digest = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
   const execute = (bin,args,input='') => {
-    const r = spawnSync(bin,args,{encoding:'utf8',input,timeout:600000,maxBuffer:80*1024*1024});
+    const r = spawnSync(bin,args,{encoding:'utf8',input,env:{...process.env,KATAGO_WASM:wasm},timeout:600000,maxBuffer:80*1024*1024});
     if (r.error) throw r.error;
     assert.equal(r.status,0,r.stderr.slice(-1500));
     return r;
@@ -46,7 +51,7 @@ if (command === 'analysis' || command === 'gtp') {
   const version = execute(native,['version']).stdout;
   assert.ok(version.includes(EMBEDDED_REVISION), 'Set KATAGO_BINARY to a desktop build of '+EMBEDDED_REVISION);
   console.log(version.trim());
-  save('version.txt',version+'WASM SHA256 '+digest('public/native/katago.wasm')+'\n');
+  save('version.txt',version+wasm+' SHA256 '+digest(wasmPath)+'\n');
   const fixtures = {};
   for (const row of fs.readFileSync('test/fixtures/embedded.jsonl','utf8').trim().split('\n')) {
     const [group,q] = JSON.parse(row);

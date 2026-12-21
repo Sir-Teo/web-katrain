@@ -11,7 +11,7 @@ and speed depend on weights, hardware and the search budget.
 | Goal | Setting | Behavior |
 | --- | --- | --- |
 | Compare a position to a desktop reference | Reference search | One search thread, one analysis worker, fixed seed and symmetry, one view, no root noise, NN cache or evaluation cache. Analysis runs to the visit cap. Stop still cancels a search. |
-| Interactive analysis | Parallel search | Two search threads by default, configurable from one to eight. NN cache enabled. Honors time and visit limits. Thread scheduling and symmetry choices can change results. |
+| Interactive analysis | Parallel search | Threads chosen for the device by default (two fewer than its cores, from two to eight, two where the browser reports under 4 GB of memory), or a fixed number from one to eight. NN cache enabled. Honors time and visit limits. Thread scheduling and symmetry choices can change results. |
 | Replay Japanese cleanup | Allow territory cleanup phases | Lets the analysis engine enter encore during replay. Off matches the default KataGo JSON protocol. |
 | Let KataGo choose moves | Use KataGo genmove | Full strength, human, handicap and anti-mirror strategies use GTP. The AI move time cap still applies in reference mode. A per-side game budget sends absolute time and remaining clock. |
 | Special rules, clocks or reports | KataGo console | Sends raw JSON lines or GTP commands to an independent engine instance. Load current position copies the game into the input. Edit and run it to inspect rules, scores, search or clock behavior. The commands never change the displayed game. |
@@ -104,9 +104,41 @@ Fischer clocks, analysis, undo and stopping. The regular AI clock UI sends
 absolute time. Read all output through the console for fields beyond those
 displayed in the review.
 
+## Speed
+
+Nearly all of a search is the network, and nearly all of the network is one
+matrix kernel. Three things set how fast it runs.
+
+- **Kernel shape.** Eigen sizes its kernel from the pointer width, which on
+  32-bit WebAssembly gives two rows where the engine underneath has registers
+  for five. The build widens a private copy of KataGo's kernel to five.
+- **Multiply-add.** `katago-relaxed.wasm` is the same program with that kernel
+  using relaxed SIMD's fused multiply-add. A browser that validates the
+  instruction loads it for parallel search; others, and reference search
+  always, load `katago.wasm`. Fused rounding differs in the last bits, so
+  values can move by about 0.000001. If the relaxed module fails to start, the
+  worker falls back to the other.
+- **Board size.** KataGo pads every position to the size its network buffer was
+  opened at. The app opens it at the size on screen and reopens it when that
+  changes: at once for a larger board, after five seconds for a smaller one.
+
+Measured on b6 in Node on a shared 4-vCPU x86-64 machine, one search thread,
+against the two-row kernel with a 19x19 buffer:
+
+| Board | Visits a second, before | After |
+| --- | --- | --- |
+| 19x19 | varies with the machine's load | 1.3x to 1.4x |
+| 13x13 | 84 | about 200 (2.4x) |
+| 9x9 | 82 | about 330 (4x) |
+
+Without multiply-add the wider kernel alone gave 1.1x at 19x19; the rest of
+the gain on small boards is the buffer.
+
+ARM devices, phones, Safari and Firefox have not been measured.
+
 ## Build
 
-The checked-in loader and module under `public/native/` are sufficient for
+The checked-in loader and modules under `public/native/` are sufficient for
 `npm run build`. To rebuild them, use Python 3.10+, Git, Emscripten 4.0.21
 with its zlib port, and Eigen 3.4.0. The reference build used the Debian
 `libeigen3-dev` 3.4.0-4 headers. Activate the Emscripten SDK, then run
@@ -123,7 +155,9 @@ The builder fetches a pinned checkout in `.external/native/KataGo` if absent.
 Set `KATAGO_SRC` to reuse a clean local checkout. `JOBS` controls concurrent
 compilers. The build compiles the dependencies of both commands and supplies
 a browser stdin queue and the original version functions. It disables an
-x86 inline-assembly workaround in a private copy of Eigen. It also makes
+x86 inline-assembly workaround in a private copy of Eigen. It widens the matrix
+kernel, and links the program a second time with relaxed SIMD, as [Speed](#speed)
+describes. Both links must produce the same loader. It also makes
 the order of the two search seed draws in analysis.cpp explicit to match
 the GCC x86-64 desktop build. The expression has unspecified operand order
 in C++. This matters for human-policy sampling even with fixed seeds.
@@ -148,6 +182,9 @@ export KATAGO_BINARY="$PWD/.external/desktop/katago"
 export PARITY_OUTPUT="$PWD/.external/comparison"
 npm run test:parity -- --full
 ```
+
+These commands check `katago.wasm`. Add `--relaxed` to check
+`katago-relaxed.wasm` against the same tolerances.
 
 The short run compares 15 searches and an 18-command GTP game. The full
 run compares 611 searches including both cache settings on a 232-position

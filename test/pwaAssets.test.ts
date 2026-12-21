@@ -117,8 +117,10 @@ describe('PWA assets', () => {
      * build belongs to an uncontrolled first visit, which is online, and no
      * browser new enough to run this app asks for the non-SIMD one. All three
      * precached was 746KB of a 1.17MB wasm precache spent on every first visit.
+     * The other two are the built-in engine's modules.
      */
-    expect(precache.match(/\.wasm'/g) ?? []).toHaveLength(2);
+    expect(precache.match(/\.wasm'/g) ?? []).toHaveLength(3);
+    expect(precache).toContain('./native/katago-relaxed.wasm');
     expect(precache).toContain('./native/katago.wasm');
     expect(precache).toContain('./native/katago.mjs');
     expect(precache).toContain('./tfjs/tfjs-backend-wasm-threaded-simd.wasm');

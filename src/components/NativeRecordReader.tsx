@@ -39,7 +39,7 @@ export function NativeRecordReader() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [visits, setVisits] = useState(0);
-  const client = useRef<KataGoRemoteClient | null>(null);
+  const client = useRef<KataGoRemoteClient | ReturnType<typeof createEmbeddedClient> | null>(null);
   const idle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const release = useCallback(() => {
     if (idle.current !== null) clearTimeout(idle.current);

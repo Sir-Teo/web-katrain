@@ -1,4 +1,4 @@
-import { nativeConfigFile, type EmbeddedConfig, type NativeCommand } from './embeddedConfig';
+import { nativeConfigFile, nativeModule, type EmbeddedConfig, type NativeCommand } from './embeddedConfig';
 import { isGzip, gunzipBytes } from './gunzip';
 import { expandHalfModel } from './modelHalf';
 import { looksLikeMarkup } from './modelResponse';
@@ -37,8 +37,10 @@ async function start({ command, options }: Start): Promise<Module> {
   const args = [command, '-config', '/engine.cfg', '-model', model.path];
   if (human) args.push('-human-model', human.path);
   let released = false;
-  const mod: Module = await factory.default({
+  let mod!: Module;
+  const instantiate = (wasm: string): Promise<Module> => factory.default({
     arguments: args,
+    locateFile: () => new URL(publicUrl('native/' + wasm), self.location.origin).href,
     preRun: [(m: Module) => {
       m.FS.writeFile('/engine.cfg', cfg);
       m.FS.writeFile(model.path, model.data);
@@ -63,9 +65,19 @@ async function start({ command, options }: Start): Promise<Module> {
     printErr: (line: string) => {
       if (/error|exception|unexpected|failed|^KataGo:|could not|invalid/i.test(line)) detail = line.slice(0, 500);
     },
-    onAbort: fail,
+    // Until the module is up, the rejected promise reports it.
+    onAbort: (reason: unknown) => { if (mod) fail(reason); },
     onExit: (code: number) => fail(`KataGo exited with status ${code}.`),
   });
+  const wasm = nativeModule(options.mode);
+  try {
+    mod = await instantiate(wasm);
+  } catch (error) {
+    // An offline page may have kept only the module every browser can run.
+    if (wasm === 'katago.wasm') throw error;
+    detail = '';
+    mod = await instantiate('katago.wasm');
+  }
   // A protocol reply, not WASM instantiation, signals that both networks
   // have actually been loaded and initialization succeeded.
   return mod;

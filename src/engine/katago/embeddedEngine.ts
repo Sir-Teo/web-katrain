@@ -1,5 +1,6 @@
 import { onEmbeddedEngineChange } from './engineSource';
-import { embeddedAvailable, type EmbeddedConfig, type NativeCommand } from './embeddedConfig';
+import { KataGoCanceledError } from './canceled';
+import { EMBEDDED_BACKEND, embeddedAvailable, type EmbeddedConfig, type NativeCommand } from './embeddedConfig';
 import { KataGoRemoteClient, type BridgeSocket } from './remoteClient';
 
 export function startNativeWorker(command: NativeCommand, options: EmbeddedConfig,
@@ -63,11 +64,125 @@ function embeddedSocket(options: EmbeddedConfig): BridgeSocket {
   return socket;
 }
 
-export function createEmbeddedClient(options: EmbeddedConfig) {
-  return new KataGoRemoteClient('embedded', { embedded: true, createSocket: () => embeddedSocket(options) });
+/** How long an engine sized for a larger board outlives its last use on one. */
+const SHRINK_AFTER_MS = 5000;
+
+type Group = 'interactive' | 'background';
+type Board = readonly (readonly unknown[])[];
+type Sized = { client: KataGoRemoteClient; size: number; running: number; neededAt: number };
+
+const sideOf = (board: Board) => Math.max(board.length, board[0]?.length ?? 0);
+
+/**
+ * The built-in engine, sized for the board in play (EmbeddedConfig.boardSize).
+ *
+ * KataGo fixes the size when it loads the network, so another size is another
+ * worker. A larger board always gets one at once. A smaller one can be answered
+ * by the engine already running, only slower, so that is not worth cutting a
+ * search short for, nor reloading at every step while a review of 19x19 games
+ * alternates with a 9x9 game: the engine shrinks once it is idle and nothing
+ * has needed its size for a few seconds.
+ */
+class EmbeddedClient {
+  private readonly options: EmbeddedConfig;
+  private current?: Sized;
+  private readonly live = new Set<Sized>();
+  private modelName: string | null = null;
+  private disposed = false;
+
+  constructor(options: EmbeddedConfig) {
+    this.options = options;
+  }
+
+  private sized(size: number, group?: Group): Sized {
+    const now = performance.now();
+    const current = this.current;
+    if (current && size <= current.size
+        && (size === current.size || current.running > 0 || now - current.neededAt < SHRINK_AFTER_MS)) {
+      return current;
+    }
+    const options = { ...this.options, boardSize: size };
+    const next: Sized = {
+      size, running: 0, neededAt: now,
+      client: new KataGoRemoteClient('embedded', { embedded: true, createSocket: () => embeddedSocket(options) }),
+    };
+    this.live.add(next);
+    this.current = next;
+    if (current) {
+      // Within a group a newer request replaces the older one, across engines too.
+      if (group) current.client.supersede(group);
+      this.retire(current);
+    }
+    return next;
+  }
+
+  /** Free an engine that has been replaced, once it has answered what it was asked. */
+  private retire(engine: Sized) {
+    if (engine === this.current || engine.running > 0) return;
+    engine.client.dispose();
+    this.live.delete(engine);
+  }
+
+  private async run<T>(boards: readonly Board[], group: Group | undefined, ask: (client: KataGoRemoteClient) => Promise<T>): Promise<T> {
+    if (this.disposed) throw new KataGoCanceledError();
+    const size = Math.max(2, ...boards.map(sideOf));
+    const engine = this.sized(size, group);
+    engine.running++;
+    try {
+      return await ask(engine.client);
+    } finally {
+      engine.running--;
+      if (size === engine.size) engine.neededAt = performance.now();
+      this.retire(engine);
+    }
+  }
+
+  init(): Promise<void> {
+    if (this.disposed) return Promise.reject(new KataGoCanceledError());
+    return (this.current ?? this.sized(19)).client.init();
+  }
+
+  analyze(args: Parameters<KataGoRemoteClient['analyze']>[0]) {
+    return this.run([args.board], args.analysisGroup ?? 'background', (client) => client.analyze(args));
+  }
+
+  analyzeGroup(args: Parameters<KataGoRemoteClient['analyzeGroup']>[0]) {
+    return this.run(args.entries.map((e) => e.board), args.analysisGroup ?? 'background', (client) => client.analyzeGroup(args));
+  }
+
+  evaluate(args: Parameters<KataGoRemoteClient['evaluate']>[0]) {
+    return this.run([args.board], undefined, (client) => client.evaluate(args));
+  }
+
+  evaluateBatch(args: Parameters<KataGoRemoteClient['evaluateBatch']>[0]) {
+    return this.run(args.positions.map((p) => p.board), undefined, (client) => client.evaluateBatch(args));
+  }
+
+  async clearCache(): Promise<void> {
+    // An engine that has not started has nothing cached.
+    await this.current?.client.clearCache();
+  }
+
+  getEngineInfo() {
+    const info = this.current?.client.getEngineInfo() ?? { backend: EMBEDDED_BACKEND, modelName: null, backendNote: null };
+    // Another size is the same network, which a new worker has yet to name.
+    this.modelName = info.modelName ?? this.modelName;
+    return { ...info, modelName: this.modelName };
+  }
+
+  dispose() {
+    this.disposed = true;
+    this.current = undefined;
+    for (const { client } of this.live) client.dispose();
+    this.live.clear();
+  }
 }
 
-let active: { key: string; client: KataGoRemoteClient } | undefined;
+export function createEmbeddedClient(options: EmbeddedConfig) {
+  return new EmbeddedClient(options);
+}
+
+let active: { key: string; client: EmbeddedClient } | undefined;
 export function getEmbeddedClient(options: EmbeddedConfig) {
   const key = JSON.stringify(options);
   if (active?.key !== key) {

@@ -2443,6 +2443,7 @@ const zhTW: Catalog = {
   'embedded.reference': "基準搜尋",
   'embedded.warning': "單執行緒、單方向，關閉雜訊與快取。即使超時也會搜尋到指定訪問次數。",
   'embedded.threads': "搜尋執行緒數",
+  'embedded.threads.auto': "自動（本機 {count}）",
   'embedded.cleanup': "回放時允許進入清理階段",
   'embedded.play': "最強、擬人、讓子和反模仿對局使用 KataGo genmove",
   'embedded.extra': "其他 KataGo 搜尋選項",

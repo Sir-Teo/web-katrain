@@ -1,5 +1,6 @@
 import type { GameSettings } from '../../types';
 import { resolveModelUrlForFetch } from '../../utils/modelUrl';
+import { detectNativeThreadCount } from '../../utils/workerThreads';
 
 // This revision is also checked by native/build.py and the live engine tests.
 export const EMBEDDED_REVISION = '0dc9b4d84cb0f48deac406c6cd97acc532fb0185';
@@ -14,6 +15,13 @@ export type EmbeddedConfig = {
   threads: number;
   randomize: boolean;
   overrides: string;
+  /**
+   * The largest side of the boards this engine will be asked about. KataGo
+   * evaluates every position at this size, so a 9x9 game in the default 19x19
+   * buffer costs four times what it needs to. Convolutional networks answer
+   * bit for bit the same at either size, transformers to about 1e-6.
+   */
+  boardSize?: number;
 };
 
 // A tiny function returning i8x16.splat(0). Exception handling alone
@@ -21,6 +29,22 @@ export type EmbeddedConfig = {
 export function embeddedInstructionsAvailable(): boolean {
   return typeof Worker !== 'undefined' && typeof WebAssembly !== 'undefined' && 'Exception' in WebAssembly &&
     WebAssembly.validate(Uint8Array.of(0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,8,1,6,0,65,0,253,15,11));
+}
+
+// Multiplies and adds three splatted zeros with f32x4.relaxed_madd.
+export function relaxedSimdAvailable(): boolean {
+  return typeof WebAssembly !== 'undefined' &&
+    WebAssembly.validate(Uint8Array.of(0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,19,1,17,0,
+      65,0,253,15,65,0,253,15,65,0,253,15,253,133,2,11));
+}
+
+/**
+ * The module to run. Fused multiply-adds make the network about a quarter
+ * faster but round differently in the last bits, and not on every CPU alike,
+ * so reproducible searches keep the module that matches desktop KataGo.
+ */
+export function nativeModule(mode: EmbeddedMode): 'katago.wasm' | 'katago-relaxed.wasm' {
+  return mode === 'parallel' && relaxedSimdAvailable() ? 'katago-relaxed.wasm' : 'katago.wasm';
 }
 
 export function embeddedAvailable(): boolean {
@@ -35,7 +59,7 @@ export function embeddedConfig(s: GameSettings): EmbeddedConfig {
       ? resolveModelUrlForFetch(s.humanSlModelUrl) : undefined,
     mode: s.embeddedMode,
     cleanup: s.embeddedCleanup,
-    threads: s.embeddedThreads,
+    threads: s.embeddedThreads || detectNativeThreadCount(),
     randomize: s.katagoNnRandomize,
     overrides: s.embeddedOverrides,
   };
@@ -106,8 +130,9 @@ export function nativeConfigFile(options: EmbeddedConfig, command: NativeCommand
     nodeTableShardsPowerOfTwo: 11, nnCacheSizePowerOfTwo: reference ? -1 : 14,
     nnRandomize: !reference && options.randomize,
     ...(command === 'analysis'
-      ? { numAnalysisThreads: 1, preventCleanupPhase: !options.cleanup, ignorePreRootHistory: true }
-      : { rules: 'japanese', ponderingEnabled: false, allowResignation: true, logSearchInfo: false, logAllGTPCommunication: false, maxVisits: 500 }),
+      ? { ...(options.boardSize ? { maxBoardSizeForNNBuffer: options.boardSize } : {}), numAnalysisThreads: 1, preventCleanupPhase: !options.cleanup, ignorePreRootHistory: true }
+      // GTP loads the network for this size at startup, and again for another.
+      : { ...(options.boardSize ? { defaultBoardSize: options.boardSize } : {}), rules: 'japanese', ponderingEnabled: false, allowResignation: true, logSearchInfo: false, logAllGTPCommunication: false, maxVisits: 500 }),
     ...overrides,
     ...(reference ? { nnForcedSymmetry: 0, rootNumSymmetriesToSample: 1, wideRootNoise: 0,
       rootNoiseEnabled: false, useEvalCache: false, forDeterministicTesting: true } : {}),

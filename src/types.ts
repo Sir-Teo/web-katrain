@@ -277,6 +277,7 @@ export interface GameSettings {
   // computer reached through scripts/katago-bridge.mjs at localEngineUrl.
   engineSource: 'browser' | 'embedded' | 'local';
   embeddedMode: 'reference' | 'parallel';
+  /** Search threads for the built-in engine; 0 picks them from the device. */
   embeddedThreads: number;
   embeddedCleanup: boolean;
   embeddedOverrides: string;

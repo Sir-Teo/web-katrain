@@ -100,10 +100,13 @@ jobs:
           npm ci
           npm run fetch:model
           npm run test:parity -- --full
+          PARITY_OUTPUT=.external/results-relaxed npm run test:parity -- --relaxed
       - name: Keep both engines' outputs for diagnosis
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: native-comparison
-          path: .external/results
+          path: |
+            .external/results
+            .external/results-relaxed
           retention-days: 14

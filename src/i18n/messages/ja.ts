@@ -2449,6 +2449,7 @@ const ja: Catalog = {
   'embedded.reference': "比較用探索",
   'embedded.warning': "1 スレッド、1 対称形でノイズとキャッシュを無効にします。時間制限を超えても指定訪問数まで探索します。",
   'embedded.threads': "探索スレッド数",
+  'embedded.threads.auto': "自動（この端末では {count}）",
   'embedded.cleanup': "棋譜の再生中に地の確認フェーズを許可",
   'embedded.play': "最強・人間風・置碁・ミラー対策の対局に KataGo genmove を使う",
   'embedded.extra': "KataGo の追加探索設定",

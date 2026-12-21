@@ -2803,6 +2803,7 @@ export const en = {
   'embedded.reference': "Reference search",
   'embedded.warning': "One thread, one view, no noise or cache. Searches run to the visit limit, even past the time limit.",
   'embedded.threads': "Search threads",
+  'embedded.threads.auto': "Automatic ({count} here)",
   'embedded.cleanup': "Allow territory cleanup phases during replay",
   'embedded.play': "Use KataGo genmove for full strength, human, handicap and anti-mirror play",
   'embedded.extra': "Extra KataGo search options",

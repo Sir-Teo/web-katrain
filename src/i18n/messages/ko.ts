@@ -2455,6 +2455,7 @@ const ko: Catalog = {
   'embedded.reference': "비교용 탐색",
   'embedded.warning': "스레드와 대칭 방향을 하나씩 사용하고 노이즈와 캐시를 끕니다. 시간 제한을 넘어도 지정한 방문 수까지 탐색합니다.",
   'embedded.threads': "탐색 스레드",
+  'embedded.threads.auto': "자동(이 기기: {count})",
   'embedded.cleanup': "기보 재생 중 집 정리 단계 허용",
   'embedded.play': "최강, 인간형, 접바둑 및 흉내바둑 대응 대국에 KataGo genmove 사용",
   'embedded.extra': "추가 KataGo 탐색 설정",

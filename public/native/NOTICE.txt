@@ -5,11 +5,19 @@ https://github.com/lightvector/KataGo/tree/0dc9b4d84cb0f48deac406c6cd97acc532fb0
 Eigen source is available under MPL 2.0. The headers used for this build are
 in usr/include/eigen3 of the following freely downloadable package
 https://deb.debian.org/debian/pool/main/e/eigen3/libeigen3-dev_3.4.0-4_all.deb
-The only modification, also in native/build.py, is to replace every line
+The modifications, also in native/build.py, are to replace every line
 #if EIGEN_COMP_GNUC && EIGEN_COMP_GNUC < 63
 in Eigen/src/Core/arch/SSE/PacketMath.h with
 #if !defined(__EMSCRIPTEN__) && EIGEN_COMP_GNUC && EIGEN_COMP_GNUC < 63
-This modification is available under the same MPL 2.0 terms.
+and, before the line "#ifdef EIGEN_VECTORIZE_FMA" that introduces pmadd in
+that file, to insert
+#ifdef __wasm_relaxed_simd__
+#include <wasm_simd128.h>
+template<> EIGEN_STRONG_INLINE Packet4f pmadd(const Packet4f& a, const Packet4f& b, const Packet4f& c) {
+  return (Packet4f)wasm_f32x4_relaxed_madd((v128_t)a,(v128_t)b,(v128_t)c);
+}
+#endif
+These modifications are available under the same MPL 2.0 terms.
 
 KataGo LICENSE
 ==============

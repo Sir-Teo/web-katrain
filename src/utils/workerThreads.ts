@@ -49,6 +49,17 @@ export function resolveSearchThreadCount({
   return Math.max(1, Math.min(ceiling, usableCores - CORES_RESERVED_FOR_UI));
 }
 
+/**
+ * Threads for the built-in C++ engine when the setting is automatic. Each of
+ * its threads searches and evaluates on its own, so visits a second grow
+ * almost in step with them. Two where there are two cores: that was the fixed
+ * default, and the page still gets its turn.
+ */
+export function detectNativeThreadCount(scope?: Parameters<typeof detectSearchThreadCount>[0]): number {
+  const cores = Number((scope ?? (globalThis as { navigator?: { hardwareConcurrency?: number } })).navigator?.hardwareConcurrency);
+  return Math.max(cores >= 2 ? 2 : 1, detectSearchThreadCount(scope));
+}
+
 /** Reads the signals a worker actually has: no window, no matchMedia. */
 export function detectSearchThreadCount(scope: {
   navigator?: { hardwareConcurrency?: number; deviceMemory?: number };

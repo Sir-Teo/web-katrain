@@ -1,5 +1,11 @@
-"""Build the upstream KataGo analysis and GTP front ends for browser workers."""
+"""Build the upstream KataGo analysis and GTP front ends for browser workers.
+
+Writes one loader and two modules under public/native: katago.wasm, whose
+arithmetic matches the desktop SSE2 build, and katago-relaxed.wasm, the same
+program with fused multiply-adds for browsers that have relaxed SIMD.
+"""
 import os
+import re
 import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
@@ -33,6 +39,19 @@ shutil.copytree(eigen, patched)
 packet = patched / 'Eigen/src/Core/arch/SSE/PacketMath.h'
 packet.write_text(packet.read_text().replace('#if EIGEN_COMP_GNUC && EIGEN_COMP_GNUC < 63',
                                                  '#if !defined(__EMSCRIPTEN__) && EIGEN_COMP_GNUC && EIGEN_COMP_GNUC < 63'))
+# With relaxed SIMD a multiply-add is one instruction on every CPU with FMA.
+# Eigen only looks for the x86 intrinsic, so name the WASM one.
+guard = '#ifdef EIGEN_VECTORIZE_FMA\ntemplate<> EIGEN_STRONG_INLINE Packet4f pmadd('
+text = packet.read_text()
+if text.count(guard) != 1:
+    raise SystemExit('Unexpected Eigen SSE packet implementation')
+packet.write_text(text.replace(guard, """#ifdef __wasm_relaxed_simd__
+#include <wasm_simd128.h>
+template<> EIGEN_STRONG_INLINE Packet4f pmadd(const Packet4f& a, const Packet4f& b, const Packet4f& c) {
+  return (Packet4f)wasm_f32x4_relaxed_madd((v128_t)a,(v128_t)b,(v128_t)c);
+}
+#endif
+""" + guard))
 eigen = patched
 flags = ['-O3', '-pthread', '-msimd128', '-msse2', '-fwasm-exceptions', '--use-port=zlib', '-std=c++17',
          '-DNDEBUG', '-DUSE_EIGEN_BACKEND', '-DNO_LIBZIP', '-D__unix=1', '-I'+str(cpp), '-I'+str(cpp/'external'),
@@ -64,26 +83,84 @@ ordered = ('string suffix = Global::uint64ToHexString(seedRand.nextUInt64()); '
 assert analysis.read_text().count(original) == 1
 (cache / 'analysis.cpp').write_text(analysis.read_text().replace(original, ordered))
 sources[sources.index(analysis)] = cache / 'analysis.cpp'
+# Tune the matrix kernel, about 75% of a search, for WebAssembly. Upstream
+# picks its row count from the register count, which Eigen derives from the
+# pointer size: wasm32 looks like 32-bit x86 and got 2 rows at a time. Five rows
+# fit the 16 registers a browser's x86 code has, and split the 25 Winograd
+# tiles of a 19x19 board evenly. The unrolled loop reads at constant offsets,
+# which V8 folds into the load. Every output still sums the same products in
+# the same order, so results do not change by a bit.
+kernels = (cpp / 'neuralnet/eigenkernels.h').read_text()
+kernels, rows = re.subn(r'static constexpr int GEMM_MR =\n.*?;', 'static constexpr int GEMM_MR = 5;', kernels, flags=re.S)
+loop = """  for(int k = 0; k < kc; k++) {
+    const Packet w0 = ploadu<Packet>(panel);
+    const Packet w1 = ploadu<Packet>(panel+PACKET_SIZE);
+    EIGENKERNELS_FOR_EACH_ROW(EIGENKERNELS_STEP)
+    Eigen::internal::prefetch(prefetch);
+    prefetch += prefetchStep;
+    panel += GEMM_NR;
+  }
+"""
+if rows != 1 or kernels.count(loop) != 1 or kernels.count('pset1<Packet>(in##i[k])') != 1:
+    raise SystemExit('Unexpected KataGo matrix kernel')
+kernels = kernels.replace('pset1<Packet>(in##i[k])', 'pset1<Packet>(in##i[u])').replace(loop, """#define EIGENKERNELS_ADVANCE(i) if constexpr(MR > i) in##i += advance;
+#define EIGENKERNELS_COLUMN(column) { \\
+    constexpr int u = column; \\
+    const Packet w0 = ploadu<Packet>(panel+u*GEMM_NR); \\
+    const Packet w1 = ploadu<Packet>(panel+u*GEMM_NR+PACKET_SIZE); \\
+    EIGENKERNELS_FOR_EACH_ROW(EIGENKERNELS_STEP) \\
+  }
+  // WebAssembly has no prefetch.
+  (void)prefetch; (void)prefetchStep;
+  int k = kc;
+  for(; k >= 4; k -= 4) {
+    constexpr int advance = 4;
+    EIGENKERNELS_COLUMN(0) EIGENKERNELS_COLUMN(1) EIGENKERNELS_COLUMN(2) EIGENKERNELS_COLUMN(3)
+    EIGENKERNELS_FOR_EACH_ROW(EIGENKERNELS_ADVANCE)
+    panel += advance*GEMM_NR;
+  }
+  for(; k > 0; k--) {
+    constexpr int advance = 1;
+    EIGENKERNELS_COLUMN(0)
+    EIGENKERNELS_FOR_EACH_ROW(EIGENKERNELS_ADVANCE)
+    panel += advance*GEMM_NR;
+  }
+#undef EIGENKERNELS_ADVANCE
+#undef EIGENKERNELS_COLUMN
+""")
+backend = cpp / 'neuralnet/eigenbackend.cpp'
+original = '#include "../neuralnet/eigenkernels.h"'
+if backend.read_text().count(original) != 1:
+    raise SystemExit('Unexpected KataGo Eigen backend')
+(cache / 'eigenkernels.h').write_text(kernels)
+(cache / 'eigenbackend.cpp').write_text(backend.read_text().replace(original, '#include "eigenkernels.h"'))
+sources[sources.index(backend)] = cache / 'eigenbackend.cpp'
 version = (cpp / 'main.cpp').read_text()
 version = version[version.index('string Version::getKataGoVersion()'):]
 (cache / 'version.inc').write_text('#define GIT_REVISION "' + REVISION + '"\n' + version)
 sources.append(root / 'native/entry.cpp')
 
-def compile_one(src):
-    obj = cache / (src.stem+'.o')
-    print(src.name, flush=True)
-    includes = ['-I'+str(analysis.parent)] if src == cache / 'analysis.cpp' else []
-    subprocess.run(['em++', *flags, '-I'+str(cache), *includes, '-c', str(src), '-o', str(obj)], check=True)
+relaxed = ['-mrelaxed-simd']
+
+def compile_one(src, extra=(), suffix=''):
+    obj = cache / (src.stem+suffix+'.o')
+    print(obj.name, flush=True)
+    # The private copies include their neighbors in the upstream tree.
+    includes = ['-I'+str(cpp / 'command')] if src.parent == cache else []
+    subprocess.run(['em++', *flags, *extra, '-I'+str(cache), *includes, '-c', str(src), '-o', str(obj)], check=True)
     return str(obj)
 
 with ThreadPoolExecutor(max_workers=int(os.environ.get('JOBS', '4'))) as pool:
+    # Only network inference differs between the two modules.
+    fused = pool.submit(compile_one, cache / 'eigenbackend.cpp', relaxed, '-relaxed')
     objects = list(pool.map(compile_one, sources))
+    fused = fused.result()
 # Emscripten 4.0.21 releases the sync context's mutex before signaling.
 # A caller that has not yet entered pthread_cond_wait can observe DONE and
 # destroy its stack context before that signal. Keep both notifications
 # inside the lock. Link the private object before the system archive.
 emroot = Path(shutil.which('emcc')).resolve().parent
-if not (emroot / 'emscripten-version.txt').read_text().strip().startswith('4.0.21'):
+if not (emroot / 'emscripten-version.txt').read_text().strip().strip('"').startswith('4.0.21'):
     raise SystemExit('Use Emscripten 4.0.21 for this runtime patch')
 pthreads = emroot / 'system/lib/pthread'
 proxy = (pthreads / 'proxying.c').read_text()
@@ -97,10 +174,22 @@ subprocess.run(['emcc', '-pthread', '-O3', '-DNDEBUG', '-std=c99', '-D_XOPEN_SOU
                 *['-I'+str(emroot/'system/lib'/inc) for inc in system_includes], '-c',
                 str(cache/'proxying.c'), '-o', str(cache/'proxying.o')], check=True)
 objects.append(str(cache/'proxying.o'))
-subprocess.run(['em++', *flags, *objects, '-o', str(out/'katago.mjs'),
-                '-sMODULARIZE', '-sEXPORT_ES6', '-sENVIRONMENT=worker,node', '-sPROXY_TO_PTHREAD',
-                '-sSTACK_SIZE=4194304', '-sDEFAULT_PTHREAD_STACK_SIZE=4194304',
-                '-sINITIAL_MEMORY=100663296', '-sALLOW_MEMORY_GROWTH', '-sMAXIMUM_MEMORY=2147483648',
-                '-sEXPORTED_RUNTIME_METHODS=FS,ccall', '-sEXIT_RUNTIME', '-sFORCE_FILESYSTEM'], check=True)
-for asset in ['katago.mjs', 'katago.wasm']:
+
+def link(objects, loader, extra=()):
+    subprocess.run(['em++', *flags, *extra, *objects, '-o', str(loader),
+                    '-sMODULARIZE', '-sEXPORT_ES6', '-sENVIRONMENT=worker,node', '-sPROXY_TO_PTHREAD',
+                    '-sSTACK_SIZE=4194304', '-sDEFAULT_PTHREAD_STACK_SIZE=4194304',
+                    '-sINITIAL_MEMORY=100663296', '-sALLOW_MEMORY_GROWTH', '-sMAXIMUM_MEMORY=2147483648',
+                    '-sEXPORTED_RUNTIME_METHODS=FS,ccall', '-sEXIT_RUNTIME', '-sFORCE_FILESYSTEM'], check=True)
+
+link(objects, out / 'katago.mjs')
+# The app picks a module by overriding locateFile, so one loader must fit both.
+variant = cache / 'relaxed' / 'katago.mjs'
+variant.parent.mkdir(exist_ok=True)
+plain = str(cache / 'eigenbackend.o')
+link([fused if o == plain else o for o in objects], variant, relaxed)
+if variant.read_bytes() != (out / 'katago.mjs').read_bytes():
+    raise SystemExit('The two modules need different loaders')
+shutil.copyfile(variant.with_suffix('.wasm'), out / 'katago-relaxed.wasm')
+for asset in ['katago.mjs', 'katago.wasm', 'katago-relaxed.wasm']:
     (out / asset).chmod(0o644)

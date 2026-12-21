@@ -3,6 +3,7 @@ import './engineSettings.css';
 import { NativeConsole } from './NativeConsole';
 import { getServiceWorkerContainer } from '../utils/pwa';
 import { embeddedAvailable, embeddedInstructionsAvailable, parseEmbeddedOverrides } from '../engine/katago/embeddedConfig';
+import { detectNativeThreadCount } from '../utils/workerThreads';
 import { NativeRecordReader } from './NativeRecordReader';
 import { SearchTuningSettings } from './SearchTuningSettings';
 import React from 'react';
@@ -257,6 +258,7 @@ function EmbeddedSettings() {
             </div>
             {!reference && <label>{t('embedded.threads')}
                 <select value={s.embeddedThreads} onChange={e => update({ embeddedThreads: Number(e.target.value) })}>
+                    <option value={0}>{t('embedded.threads.auto', { count: detectNativeThreadCount() })}</option>
                     {[1,2,3,4,5,6,7,8].map(n => <option key={n}>{n}</option>)}
                 </select>
             </label>}
