@@ -255,7 +255,12 @@ try {
   assert.match(replies[6],/^=7 [A-HJ][1-9]/);
 } finally {
   cdp?.close();
-  chrome.kill();
+  // Chrome writes its profile until it has exited, which races the removal.
+  if (chrome.exitCode === null && chrome.signalCode === null) {
+    const exited = new Promise((resolve) => chrome.once('exit', resolve));
+    chrome.kill();
+    await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 5000))]);
+  }
   server.httpServer.close();
   fs.rmSync(profile, { recursive:true,force:true,maxRetries:10,retryDelay:250 });
 }
