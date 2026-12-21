@@ -1276,6 +1276,8 @@ let USE_UNCERTAINTY = true;
 const UNCERTAINTY_COEFF = 0.25;
 const UNCERTAINTY_EXPONENT = 1.0;
 const UNCERTAINTY_MAX_WEIGHT = 8.0;
+/** KataGo NNEvaluator::supportsShorttermError. */
+const SHORTTERM_ERROR_MODEL_VERSION = 9;
 
 /** KataGo Search::getApproxScoreUtilityDerivative. */
 function approxScoreUtilityDerivative(whiteScoreMean: number, recentScoreCenter: number): number {
@@ -1426,7 +1428,11 @@ function recomputeNodeStats(node: Node): void {
 
   // The node's own evaluation is one more weighted term, corrected by whatever the
   // search has learned about positions that look locally like this one.
-  const ownWeight = node.nnWeight;
+  // A finished game is counted again on every visit (KataGo Search::addLeafValue):
+  // without that its visits grow while its weight stays put, and a line of passes
+  // to the end soaks up the search without ever informing it.
+  const ownEvaluations = node.isTerminal ? Math.max(1, node.visits) : 1;
+  const ownWeight = node.nnWeight * ownEvaluations;
   let ownUtility = node.nnUtility ?? 0;
   const biasEntry = node.biasEntry;
   if (SUBTREE_VALUE_BIAS_FACTOR !== 0 && biasEntry) {
@@ -1451,7 +1457,7 @@ function recomputeNodeStats(node: Node): void {
   scoreMeanSqSum += ownWeight * node.nnScoreMeanSq;
   utilitySum += ownWeight * ownUtility;
   utilitySqSum += ownWeight * ownUtility * ownUtility;
-  weightSqSum += ownWeight * ownWeight;
+  weightSqSum += node.nnWeight * node.nnWeight * ownEvaluations;
   weightSum += ownWeight;
 
   if (weightSum <= 0) return;
@@ -1510,7 +1516,7 @@ export function terminalAreaScoreBlack(
  * value is 1, 0 or a half for a draw, and the score is the real score rather than
  * the network's guess (KataGo's Search::setTerminalValue).
  */
-function setNodeTerminalEval(node: Node, args: { secondEncoreStart?: Uint8Array; stones: Uint8Array; komi: number; rules: GameRules; recentScoreCenter: number }): void {
+function setNodeTerminalEval(node: Node, args: { secondEncoreStart?: Uint8Array; stones: Uint8Array; komi: number; rules: GameRules; recentScoreCenter: number; modelVersion: number }): void {
   // The ownership map is exact here too, so the territory overlay can show the
   // finished game rather than the network's guess about it.
   const ownership = new Float32Array(BOARD_AREA);
@@ -1522,7 +1528,9 @@ function setNodeTerminalEval(node: Node, args: { secondEncoreStart?: Uint8Array;
   node.nnScoreLead = score;
   node.nnScoreMean = score;
   node.nnScoreMeanSq = score * score;
-  node.nnWeight = 1;
+  // Nothing is uncertain about a finished game, so it gets the most a network
+  // that predicts its own error could earn.
+  node.nnWeight = USE_UNCERTAINTY && args.modelVersion >= SHORTTERM_ERROR_MODEL_VERSION ? UNCERTAINTY_MAX_WEIGHT : 1;
   node.nnUtility = computeBlackUtilityFromEval({
     blackWinProb,
     blackNoResultProb: 0,
@@ -4288,6 +4296,7 @@ export class MctsSearch {
               secondEncoreStart,
               rules: this.rules,
               recentScoreCenter: this.recentScoreCenter,
+              modelVersion: this.model.modelVersion,
             });
           }
 

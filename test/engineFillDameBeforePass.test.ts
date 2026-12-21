@@ -29,7 +29,7 @@ const TWO_DAME = `
 `;
 
 describe.skipIf(!runsEngineSuites())('filling dame before passing', () => {
-  const analyze = async (rules: GameRules, fillDameBeforePass: boolean) => {
+  const analyze = async (rules: GameRules, fillDameBeforePass: boolean, visits = 80) => {
     setBoardSize(9);
     const model = await loadHarnessModel();
     const search = await MctsSearch.create({
@@ -46,7 +46,7 @@ describe.skipIf(!runsEngineSuites())('filling dame before passing', () => {
       wideRootNoise: 0,
       fillDameBeforePass,
     });
-    await search.run({ visits: 80, maxTimeMs: 120000, batchSize: 4 });
+    await search.run({ visits, maxTimeMs: 120000, batchSize: 4 });
     return search.getAnalysis({ topK: 20, analysisPvLen: 1 });
   };
 
@@ -63,13 +63,28 @@ describe.skipIf(!runsEngineSuites())('filling dame before passing', () => {
   }, 120000);
 
   it('plays the dame instead once it is asked to', async () => {
-    const on = await analyze('japanese', true);
+    // Desktop KataGo takes passing away here too, but not at 80 visits: the dame
+    // have to be searched enough to be sure they cost nothing. At 600 it gives
+    // them 158 and 148 visits and passing 282, and this search does the same to
+    // within a few visits.
+    const on = await analyze('japanese', true, 600);
     const passRow = pass(on.moves)!;
     // The search still looked at passing, and still reports what it found; it just
     // cannot be chosen while a move that costs nothing is available.
     expect(passRow.visits).toBeGreaterThan(0);
     expect(passRow.playSelectionValue).toBe(0);
     expect(on.moves[0]!.x).toBe(4);
+  }, 120000);
+
+  it('learns from every visit to a finished game', async () => {
+    // Passing leads to the end of the game in a few moves. When a finished game
+    // weighed the same however often it was visited, that line took 71 of these
+    // 80 visits and left the dame 4 each. Desktop KataGo: 56, 12 and 11.
+    const { moves } = await analyze('japanese', false);
+    const dame = moves.filter((m) => m.x === 4 && (m.y === 0 || m.y === 1));
+    expect(dame).toHaveLength(2);
+    for (const move of dame) expect(move.visits).toBeGreaterThanOrEqual(8);
+    expect(pass(moves)!.visits).toBeLessThan(65);
   }, 120000);
 
   it('stays out of it under area scoring', async () => {
