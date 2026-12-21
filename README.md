@@ -62,7 +62,8 @@ and a connection to desktop KataGo. It installs as an offline PWA.
 - English, with draft Chinese, Japanese and Korean for the main screens
   ([Translations](docs/translations.md)).
 - The production service worker precaches the app shell, both engine workers,
-  the KataGo C++ module, the default model, the default board's images and
+  the KataGo C++ module (and its relaxed SIMD build where the browser has
+  that), the default model, the default board's images and
   the one TensorFlow.js WASM build this deployment can run offline
   ([Deployment](docs/deployment.md#service-worker-and-offline-cache)).
 

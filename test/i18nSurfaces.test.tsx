@@ -418,7 +418,7 @@ describe('translated surfaces', () => {
       expect(visible).not.toContain(english);
     }
     // Every section is translated now, so none is marked as English.
-    expect(html).toMatch(/>输入<\/h3><div class="mt-4 space-y-4">/);
+    expect(html).toMatch(/>输入<\/h3><div class="settings-rows mt-4 space-y-4">/);
     expect(html).not.toMatch(/<div[^>]* lang="en"/);
   });
 
