@@ -30,25 +30,24 @@ interface PatternMatch {
 
 type SignBoard = number[][];
 
-const SYMMETRY_COUNT = 8;
-
-const getSymmetries = ([x, y]: PatternPoint): PatternPoint[] => [
-  [x, y],
-  [-x, y],
-  [x, -y],
-  [-x, -y],
-  [y, x],
-  [-y, x],
-  [y, -x],
-  [-y, -x],
+/** The board's symmetries, as [xx, xy, yx, yy]: (x, y) goes to (xx x + xy y, yx x + yy y). */
+const SYMMETRIES: readonly (readonly [number, number, number, number])[] = [
+  [1, 0, 0, 1],
+  [-1, 0, 0, 1],
+  [1, 0, 0, -1],
+  [-1, 0, 0, -1],
+  [0, 1, 1, 0],
+  [0, -1, 1, 0],
+  [0, 1, -1, 0],
+  [0, -1, -1, 0],
 ];
 
 const mod = (x: number, m: number): number => ((x % m) + m) % m;
 
-const getBoardSymmetries = (vertex: PatternPoint, size: number): PatternPoint[] => {
-  const max = size - 1;
-  return getSymmetries(vertex).map(([x, y]) => [mod(x, max), mod(y, max)] as PatternPoint);
-};
+/** Whether some symmetry of a `size` board takes `corner`, counted from one corner, to (x, y). */
+const isSameCornerPoint = ([cx, cy]: PatternPoint, x: number, y: number, size: number): boolean =>
+  SYMMETRIES.some(([xx, xy, yx, yy]) =>
+    mod(xx * cx + xy * cy, size - 1) === x && mod(yx * cx + yy * cy, size - 1) === y);
 
 const hasVertex = (x: number, y: number, size: number): boolean =>
   x >= 0 && y >= 0 && x < size && y < size;
@@ -71,37 +70,23 @@ function matchPatternAt(
   if (!sign) return null;
 
   for (const [[ax, ay], anchorSign] of pattern.anchors) {
-    if (
-      pattern.type === 'corner' &&
-      !getBoardSymmetries([ax, ay], size).some(([sx, sy]) => sx === x && sy === y)
-    ) {
-      continue;
-    }
+    if (pattern.type === 'corner' && !isSameCornerPoint([ax, ay], x, y, size)) continue;
 
     // Hypothesize the played stone is this anchor, under each of the 8 symmetries.
-    const hypotheses = new Array<boolean>(SYMMETRY_COUNT).fill(true);
-    let alive = SYMMETRY_COUNT;
-
-    for (const [[vx, vy], vertexSign] of pattern.vertices) {
-      const symmetries = getSymmetries([vx - ax, vy - ay]);
-      for (let k = 0; k < SYMMETRY_COUNT; k++) {
-        if (!hypotheses[k]) continue;
-        const wx = x + symmetries[k][0];
-        const wy = y + symmetries[k][1];
-        if (!hasVertex(wx, wy, size) || data[wy][wx] !== vertexSign * sign * anchorSign) {
-          hypotheses[k] = false;
-          alive -= 1;
-        }
-      }
-      if (alive === 0) break;
-    }
-
-    const symmetryIndex = hypotheses.indexOf(true);
-    if (symmetryIndex >= 0) {
-      return pattern.vertices.map(([vertex]) => {
-        const diff = getSymmetries([vertex[0] - ax, vertex[1] - ay])[symmetryIndex];
-        return [x + diff[0], y + diff[1]] as PatternPoint;
+    // This runs for every named shape on every move, so it allocates nothing
+    // until one matches.
+    const wanted = sign * anchorSign;
+    for (const [xx, xy, yx, yy] of SYMMETRIES) {
+      const matches = pattern.vertices.every(([[vx, vy], vertexSign]) => {
+        const wx = x + xx * (vx - ax) + xy * (vy - ay);
+        const wy = y + yx * (vx - ax) + yy * (vy - ay);
+        return hasVertex(wx, wy, size) && data[wy]![wx] === vertexSign * wanted;
       });
+      if (!matches) continue;
+      return pattern.vertices.map(([[vx, vy]]): PatternPoint => [
+        x + xx * (vx - ax) + xy * (vy - ay),
+        y + yx * (vx - ax) + yy * (vy - ay),
+      ]);
     }
   }
 

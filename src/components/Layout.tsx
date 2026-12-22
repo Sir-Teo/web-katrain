@@ -2962,7 +2962,11 @@ export const Layout: React.FC = () => {
   const blackRank = getRootProp('BR');
   const whiteRank = getRootProp('WR');
 
-  const currentMoveInsight = getMoveInsight(currentNode.move, boardSize, currentNode.parent?.gameState.board ?? null);
+  const parentBoard = currentNode.parent?.gameState.board ?? null;
+  const currentMoveInsight = useMemo(
+    () => getMoveInsight(currentNode.move, boardSize, parentBoard),
+    [currentNode.move, boardSize, parentBoard]
+  );
 
   const handleUndo = () => {
     const steps = getPlayerUndoSteps(useGameStore.getState());
