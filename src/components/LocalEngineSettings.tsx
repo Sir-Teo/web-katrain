@@ -3,6 +3,7 @@ import './engineSettings.css';
 import { NativeConsole } from './NativeConsole';
 import { getServiceWorkerContainer } from '../utils/pwa';
 import { embeddedAvailable, embeddedInstructionsAvailable, parseEmbeddedOverrides } from '../engine/katago/embeddedConfig';
+import { detectWebGpuAvailability } from '../utils/backendAvailability';
 import { detectNativeThreadCount } from '../utils/workerThreads';
 import { NativeRecordReader } from './NativeRecordReader';
 import { SearchTuningSettings } from './SearchTuningSettings';
@@ -248,6 +249,7 @@ function EmbeddedSettings() {
     const t = useT();
     const [applied, setApplied] = React.useState(false);
     const reference = s.embeddedMode === 'reference';
+    const gpuAvailable = detectWebGpuAvailability() !== 'unavailable';
     return <div className="engine-native">
         <div className="engine-mode">
             <div role="group" className="engine-segments" aria-label={t('embedded.search')}>
@@ -264,6 +266,13 @@ function EmbeddedSettings() {
             </label>}
         </div>
         <p className="engine-hint" role="status">{t(reference ? 'embedded.warning' : 'embedded.parallelHint')}</p>
+        {!reference && <>
+            <label className="engine-check">{t('embedded.gpu')}
+                <input className="toggle" type="checkbox" checked={s.embeddedGpu} disabled={!gpuAvailable && !s.embeddedGpu}
+                    data-embedded-gpu="true" onChange={e => update({ embeddedGpu: e.target.checked })} />
+            </label>
+            <p className="engine-hint">{t(gpuAvailable ? 'embedded.gpuHint' : 'embedded.gpuMissing')}</p>
+        </>}
         <label className="engine-check">{t('embedded.play')}
             <input className="toggle" type="checkbox" checked={s.embeddedPlay}
                 onChange={e => update({ embeddedPlay: e.target.checked })} />

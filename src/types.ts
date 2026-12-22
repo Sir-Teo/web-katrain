@@ -279,6 +279,8 @@ export interface GameSettings {
   embeddedMode: 'reference' | 'parallel';
   /** Search threads for the built-in engine; 0 picks them from the device. */
   embeddedThreads: number;
+  /** Evaluate the built-in engine's network on the GPU. Experimental, off by default. */
+  embeddedGpu: boolean;
   embeddedCleanup: boolean;
   embeddedOverrides: string;
   embeddedPlay: boolean;

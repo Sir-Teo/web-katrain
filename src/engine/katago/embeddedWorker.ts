@@ -1,11 +1,13 @@
-import { nativeConfigFile, nativeModule, type EmbeddedConfig, type NativeCommand } from './embeddedConfig';
+import { GPU_MAX_BATCH, nativeConfigFile, nativeModule, type EmbeddedConfig, type NativeCommand } from './embeddedConfig';
 import { readMaybeGzip } from './gunzip';
 import { expandHalfModel } from './modelHalf';
 import { looksLikeMarkup } from './modelResponse';
 import { publicUrl } from '../../utils/publicUrl';
+import type { GpuBridgeMessage, GpuBridgeReply } from './gpuBridgeWorker';
 
 interface Module {
   FS: { writeFile(path: string, data: Uint8Array | string, options?: { canOwn: boolean }): void; unlink(path: string): void };
+  wasmMemory: WebAssembly.Memory;
   ccall(fn: string, result: null, types: string[], args: string[]): void;
 }
 type Start = { command: NativeCommand; options: EmbeddedConfig };
@@ -48,8 +50,23 @@ async function engineModule(mode: EmbeddedConfig['mode']): Promise<WebAssembly.M
   return name === 'katago.wasm' ? compile(name) : compile(name).catch(() => compile('katago.wasm'));
 }
 
+/** Says whether the GPU evaluates the network, and why not when it was asked to. */
+const reportGpu = (gpu: boolean, note: string) => self.postMessage({ gpu, note });
+
+/** A GPU worker with the networks loaded, or null where it cannot be had. */
+function startGpu(models: Uint8Array[], boardSize: number): Promise<Worker | null> {
+  const worker = new Worker(new URL('./gpuBridgeWorker.ts', import.meta.url), { type: 'module' });
+  return new Promise((resolve) => {
+    const without = (reason: string) => { worker.terminate(); reportGpu(false, reason); resolve(null); };
+    worker.onmessage = ({ data }: MessageEvent<GpuBridgeReply>) => {
+      if ('ready' in data) { reportGpu(true, 'started'); resolve(worker); } else without(data.unavailable);
+    };
+    worker.onerror = (e) => without(e.message || 'the GPU worker did not start');
+    worker.postMessage({ models, boardSize, maxBatch: GPU_MAX_BATCH } satisfies GpuBridgeMessage);
+  });
+}
+
 async function start({ command, options }: Start): Promise<Module> {
-  const cfg = nativeConfigFile(options, command);
   const entry = new URL(publicUrl('native/katago.mjs'), self.location.origin).href;
   const [factory, wasm, model, human] = await Promise.all([
     import(/* @vite-ignore */ entry), engineModule(options.mode), load(options.model, 'model'),
@@ -58,6 +75,10 @@ async function start({ command, options }: Start): Promise<Module> {
   const args = [command, '-config', '/engine.cfg', '-model', model.path];
   if (command === 'analysis') args.push('-quit-without-waiting');
   if (human) args.push('-human-model', human.path);
+  const gpu = options.gpu
+    ? await startGpu([model.data, ...(human ? [human.data] : [])], options.boardSize ?? 19) : null;
+  if (gpu) args.push('-browser-gpu');
+  const cfg = nativeConfigFile({ ...options, gpu: !!gpu }, command);
   let released = false;
   launched = true;
   const mod: Module = await factory.default({
@@ -86,12 +107,17 @@ async function start({ command, options }: Start): Promise<Module> {
       }
       self.postMessage({ line });
     },
+    // Called for a network thread that wants a batch evaluated (native/gpu.cpp).
+    gpuRequest: (request: number) => gpu?.postMessage(request satisfies GpuBridgeMessage),
     printErr: (line: string) => {
+      const note = /^BrowserGpu (off|checked):? (.*)/.exec(line);
+      if (note) reportGpu(note[1] === 'checked', note[2]!);
       if (/error|exception|unexpected|failed|^KataGo:|could not|invalid/i.test(line)) detail = line.slice(0, 500);
     },
     onAbort: fail,
     onExit: (code: number) => { if (ending) exited(); else fail(`KataGo exited with status ${code}.`); },
   });
+  gpu?.postMessage({ memory: mod.wasmMemory } satisfies GpuBridgeMessage);
   // A protocol reply, not WASM instantiation, signals that both networks
   // have actually been loaded and initialization succeeded.
   return mod;

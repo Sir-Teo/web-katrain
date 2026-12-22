@@ -71,6 +71,7 @@ export const createUiSlice: StateCreator<GameStore, [], [], UiSlice> = (set) => 
         'engineSource',
         'embeddedMode',
         'embeddedThreads',
+        'embeddedGpu',
         'embeddedCleanup',
         'embeddedOverrides',
         'embeddedPlay',

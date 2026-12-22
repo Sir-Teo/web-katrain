@@ -1,26 +1,36 @@
 import { onEmbeddedEngineChange } from './engineSource';
 import { KataGoCanceledError } from './canceled';
-import { EMBEDDED_BACKEND, embeddedAvailable, engineThreads, type EmbeddedConfig, type NativeCommand } from './embeddedConfig';
+import { EMBEDDED_BACKEND, EMBEDDED_GPU_BACKEND, GPU_POSITIONS, embeddedAvailable, engineThreads, gpuThreadsFor, type EmbeddedConfig, type NativeCommand } from './embeddedConfig';
 import { KataGoRemoteClient, type BridgeSocket } from './remoteClient';
 
-/** What the embedded worker posts: a line of output, a failure, or its end. */
-export type NativeWorkerReply = { line: string } | { error: string } | { exited: true };
+/** What the embedded worker posts: a line of output, a failure, its end, or whether it is using the GPU. */
+export type NativeWorkerReply = { line: string } | { error: string } | { exited: true } | { gpu: boolean; note: string };
 export type NativeWorker = Pick<Worker, 'terminate'> & { postMessage(line: string): void };
 
 /** How long KataGo has to exit when asked to. Mid-search it takes one evaluation. */
 const EXIT_WITHIN_MS = 3000;
 
+/** Why the GPU was given up on. Kept until the engine settings change, so that no engine tries it again. */
+let gpuTrouble: string | null = null;
+
 export function startNativeWorker(command: NativeCommand, options: EmbeddedConfig,
-                                  receive: (line: string) => void, fail: (reason: string) => void): NativeWorker {
+                                  receive: (line: string) => void, fail: (reason: string) => void, onGpu?: (inUse: boolean) => void): NativeWorker {
   if (!embeddedAvailable()) throw new Error('KataGo C++ requires cross-origin isolation and WebAssembly threads. Reload after the first visit or choose a different engine.');
   const worker = new Worker(new URL('./embeddedWorker.ts', import.meta.url), { type: 'module' });
   worker.onmessage = ({ data }: MessageEvent<NativeWorkerReply>) => {
     if ('error' in data) fail(data.error);
     else if ('line' in data) receive(data.line);
+    else if ('gpu' in data) {
+      if (!data.gpu) {
+        gpuTrouble = data.note;
+        console.warn('KataGo is not using the GPU:', data.note);
+      }
+      onGpu?.(data.gpu);
+    }
   };
   worker.onerror = (e) => fail(e.message || 'Could not start the KataGo worker.');
   worker.onmessageerror = () => fail('Unreadable KataGo worker response.');
-  worker.postMessage({ command, options });
+  worker.postMessage({ command, options: gpuTrouble === null ? options : { ...options, gpu: undefined } });
   let ending = false;
   return {
     postMessage: (line) => worker.postMessage(line),
@@ -35,7 +45,7 @@ export function startNativeWorker(command: NativeCommand, options: EmbeddedConfi
       ending = true;
       const end = () => { clearTimeout(timer); worker.terminate(); };
       const timer = setTimeout(end, EXIT_WITHIN_MS);
-      worker.onmessage = ({ data }: MessageEvent<NativeWorkerReply>) => { if (!('line' in data)) end(); };
+      worker.onmessage = ({ data }: MessageEvent<NativeWorkerReply>) => { if (!('line' in data) && !('gpu' in data)) end(); };
       worker.onerror = worker.onmessageerror = end;
       worker.postMessage(null);
     },
@@ -60,14 +70,25 @@ export function searchTurnsSideBySide(line: string, threads: number): string {
   return JSON.stringify({ ...query, overrideSettings: settings });
 }
 
+/** The same with the network on the GPU, which answers all the threads of a query in one batch. */
+export function searchOnGpu(line: string): string {
+  const query = JSON.parse(line);
+  if (query.action) return line;
+  const turns = Math.min(GPU_POSITIONS, Array.isArray(query.analyzeTurns) ? Math.max(1, query.analyzeTurns.length) : 1);
+  const settings = { ...query.overrideSettings, numSearchThreads: gpuThreadsFor(query.maxVisits ?? Infinity, turns) };
+  if (typeof settings.maxTime === 'number') settings.maxTime *= turns;
+  return JSON.stringify({ ...query, overrideSettings: settings });
+}
+
 // Mirror the native JSON transport so groups, query priorities, cancellation,
 // live focus and the perspective/ownership conversion have a single code path.
-function embeddedSocket(options: EmbeddedConfig): BridgeSocket {
+function embeddedSocket(options: EmbeddedConfig, gpuState: (inUse: boolean) => void): BridgeSocket {
   let open = false;
+  let onGpu = false;
   const socket: BridgeSocket = {
     readyState: 0, onmessage: null, onclose: null, onopen: null, onerror: null,
     send: (line) => {
-      if (options.mode === 'parallel') line = searchTurnsSideBySide(line, engineThreads(options));
+      if (options.mode === 'parallel') line = onGpu ? searchOnGpu(line) : searchTurnsSideBySide(line, engineThreads({ ...options, gpu: false }));
       if (options.mode === 'reference') {
         const query = JSON.parse(line);
         if (query.overrideSettings) {
@@ -99,7 +120,7 @@ function embeddedSocket(options: EmbeddedConfig): BridgeSocket {
         humanModel: message.models.length > 1,
       }) });
     } else socket.onmessage?.({ data: line });
-  }, fail);
+  }, fail, (inUse) => { onGpu = inUse; gpuState(inUse); });
   function fail(reason: string) {
     socket.close();
     socket.onclose?.({ reason });
@@ -113,7 +134,7 @@ const SHRINK_AFTER_MS = 5000;
 
 type Group = 'interactive' | 'background';
 type Board = readonly (readonly unknown[])[];
-type Sized = { client: KataGoRemoteClient; size: number; running: number; neededAt: number };
+type Sized = { client: KataGoRemoteClient; size: number; running: number; neededAt: number; onGpu?: boolean };
 
 const sideOf = (board: Board) => Math.max(board.length, board[0]?.length ?? 0);
 
@@ -141,14 +162,18 @@ export class EmbeddedClient {
   private sized(size: number, group?: Group): Sized {
     const now = performance.now();
     const current = this.current;
-    if (current && size <= current.size
+    // An engine that lost its GPU is set up for one. Start another for the CPU.
+    if (current && current.onGpu !== false && size <= current.size
         && (size === current.size || current.running > 0 || now - current.neededAt < SHRINK_AFTER_MS)) {
       return current;
     }
     const options = { ...this.options, boardSize: size };
     const next: Sized = {
       size, running: 0, neededAt: now,
-      client: new KataGoRemoteClient('embedded', { embedded: true, createSocket: () => embeddedSocket(options) }),
+      client: new KataGoRemoteClient('embedded', { embedded: true, createSocket: () => embeddedSocket(options, (inUse) => {
+        // Without one from the start it was set up for the CPU, and is kept.
+        if (inUse || next.onGpu) next.onGpu = inUse;
+      }) }),
     };
     this.live.add(next);
     this.current = next;
@@ -211,7 +236,12 @@ export class EmbeddedClient {
     const info = this.current?.client.getEngineInfo() ?? { backend: EMBEDDED_BACKEND, modelName: null, backendNote: null };
     // Another size is the same network, which a new worker has yet to name.
     this.modelName = info.modelName ?? this.modelName;
-    return { ...info, modelName: this.modelName };
+    return {
+      ...info,
+      backend: this.current?.onGpu ? EMBEDDED_GPU_BACKEND : info.backend,
+      backendNote: info.backendNote ?? (this.options.gpu && gpuTrouble !== null ? `KataGo is on the CPU, not the GPU: ${gpuTrouble}` : null),
+      modelName: this.modelName,
+    };
   }
 
   dispose() {
@@ -241,4 +271,7 @@ export function disposeEmbeddedClient() {
   active = undefined;
 }
 
-onEmbeddedEngineChange(disposeEmbeddedClient);
+onEmbeddedEngineChange(() => {
+  gpuTrouble = null;
+  disposeEmbeddedClient();
+});

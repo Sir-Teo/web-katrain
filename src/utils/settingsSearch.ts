@@ -237,7 +237,7 @@ export function searchSettings(
     const tabShown = translate(locale, `settings.tab.${entry.tab}`);
     const nativeTools: string[] = [];
     if (entry.id === 'settings-embedded') {
-      nativeTools.push(translate(locale, 'embedded.reference'), translate(locale, 'embedded.threads'));
+      nativeTools.push(translate(locale, 'embedded.reference'), translate(locale, 'embedded.threads'), translate(locale, 'embedded.gpu'));
       if (!index.some(item => item.id === 'settings-study')) nativeTools.push('rectangular board', translate(locale, 'nativeRecord.title'));
       if (!index.some(item => item.id === 'settings-console')) nativeTools.push('gtp json console', translate(locale, 'embedded.console'));
     }

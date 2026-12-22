@@ -26,7 +26,17 @@ await build({
     page: 'src/benchmark/page.ts',
     gpu: 'src/benchmark/gpuWorker.ts',
     native: 'src/engine/katago/embeddedWorker.ts',
+    gpuBridgeWorker: 'src/engine/katago/gpuBridgeWorker.ts',
   },
+  plugins: [{
+    // Vite resolves a worker's address when it builds the app; esbuild leaves it as written.
+    name: 'worker-address',
+    setup: (b) => b.onLoad({ filter: /embeddedWorker\.ts$/ }, ({ path: file }) => {
+      const source = fs.readFileSync(file, 'utf8');
+      if (!source.includes("'./gpuBridgeWorker.ts'")) throw new Error('embeddedWorker.ts no longer starts ./gpuBridgeWorker.ts');
+      return { contents: source.replace("'./gpuBridgeWorker.ts'", "'./gpuBridgeWorker.js'"), loader: 'ts' };
+    }),
+  }],
   bundle: true,
   minify: true,
   splitting: true,

@@ -1,6 +1,6 @@
-import { embeddedAvailable, type EmbeddedConfig } from '../engine/katago/embeddedConfig';
+import { GPU_MAX_BATCH, embeddedAvailable, type EmbeddedConfig } from '../engine/katago/embeddedConfig';
 import { MODEL_TIERS } from '../engine/katago/modelTiers';
-import { searchTurnsSideBySide } from '../engine/katago/embeddedEngine';
+import { searchOnGpu, searchTurnsSideBySide } from '../engine/katago/embeddedEngine';
 import { APP_INFO } from '../utils/appInfo';
 import { fetchModelTierManifest } from '../utils/modelTierDownload';
 import { publicUrl } from '../utils/publicUrl';
@@ -64,13 +64,21 @@ async function withWorker<T>(url: string, body: (worker: Worker, fail: (reason: 
   }
 }
 
-/** Real searches by the app's default engine: 24 positions as "Review game" takes them, then one alone. */
-async function measureBuiltIn(network: Network): Promise<void> {
+/**
+ * Real searches by the app's default engine: 24 positions as "Review game"
+ * takes them, then one alone. With `gpu` its network runs on the GPU, which
+ * the app offers as an experiment; it is then given more to do, as a review is.
+ */
+async function measureBuiltIn(network: Network, gpu = false): Promise<void> {
   if (!embeddedAvailable()) throw new Error('This page is not cross-origin isolated, or the browser lacks WebAssembly threads.');
   const threads = detectNativeThreadCount();
   const config: EmbeddedConfig = {
-    model: new URL(network.url, location.href).href, mode: 'parallel', cleanup: false, threads, randomize: true, overrides: '', boardSize: 19,
+    model: new URL(network.url, location.href).href, mode: 'parallel', cleanup: false, threads, randomize: true, overrides: '', boardSize: 19, ...(gpu ? { gpu } : {}),
   };
+  const runtime = gpu ? 'builtin-gpu' : 'builtin-cpu';
+  const quick = params.has('quick');
+  // The engine holds the GPU's answers to its own network's, and says so.
+  let checked = 0;
   await withWorker('./native.js', (worker, fail) => new Promise<void>((resolve) => {
     const startedAt = performance.now();
     let startupMs = 0;
@@ -83,31 +91,35 @@ async function measureBuiltIn(network: Network): Promise<void> {
       left = turns.length;
       visits = 0;
       phaseAt = performance.now();
-      worker.postMessage(searchTurnsSideBySide(JSON.stringify({
+      const line = JSON.stringify({
         id, moves: longer, rules: 'japanese', komi: 6.5, boardXSize: 19, boardYSize: 19,
         maxVisits, analyzeTurns: turns, includeOwnership: true, overrideSettings: { maxTime: 20 },
-      }), threads));
+      });
+      worker.postMessage(gpu ? searchOnGpu(line) : searchTurnsSideBySide(line, threads));
     };
-    worker.onmessage = ({ data }: MessageEvent<{ line?: string; error?: string }>) => {
+    worker.onmessage = ({ data }: MessageEvent<{ line?: string; error?: string; gpu?: boolean; note?: string }>) => {
       if (data.error) return fail(data.error);
+      if (data.gpu === false) return fail(data.note ?? 'The engine did not use the GPU.');
+      if (data.gpu && data.note !== 'started') checked += 1;
       if (!data.line?.startsWith('{')) return;
       const message = JSON.parse(data.line) as { id?: string; error?: string; rootInfo?: { visits: number }; models?: unknown[] };
       if (message.error) return fail(message.error);
       if (message.models) {
         startupMs = performance.now() - startedAt;
-        search('game', longer.map((_, i) => i + 1), 3);
+        search('game', longer.map((_, i) => i + 1).slice(0, gpu && quick ? 8 : undefined), gpu && !quick ? 25 : 3);
         return;
       }
       if (!message.rootInfo) return;
       visits += message.rootInfo.visits;
       left -= 1;
       if (left > 0) return;
+      const outputs = !gpu ? 'reference' : checked > 0 ? 'match' : 'not checked';
       const perSecond = (visits * 1000) / (performance.now() - phaseAt);
       if (message.id === 'game') {
-        add({ runtime: 'builtin-cpu', network: network.name, batch: threads, perSecond, startupMs, outputs: 'reference' });
-        search('one', [longer.length], params.has('quick') ? 20 : 100);
+        add({ runtime, network: network.name, batch: gpu ? GPU_MAX_BATCH : threads, perSecond, startupMs, outputs });
+        search('one', [longer.length], quick ? 20 : gpu ? 400 : 100);
       } else {
-        add({ runtime: 'builtin-cpu', network: network.name, batch: 1, perSecond, startupMs, outputs: 'reference' });
+        add({ runtime, network: network.name, batch: 1, perSecond, startupMs, outputs });
         resolve();
       }
     };
@@ -148,7 +160,7 @@ async function run(device: BenchmarkDevice, chosen: Network[]): Promise<void> {
   for (const network of chosen) {
     const steps: Array<[BenchmarkRow['runtime'], () => Promise<void>]> = [['builtin-cpu', () => measureBuiltIn(network)]];
     if (!gpuReason) {
-      steps.push(['tfjs-webgpu', () => measureGpu('tfjs-webgpu', network)], ['ort-webgpu', () => measureGpu('ort-webgpu', network)]);
+      steps.push(['builtin-gpu', () => measureBuiltIn(network, true)], ['tfjs-webgpu', () => measureGpu('tfjs-webgpu', network)], ['ort-webgpu', () => measureGpu('ort-webgpu', network)]);
     }
     for (const [runtime, measure] of steps) {
       if (stopped) break;

@@ -21,6 +21,7 @@
     "test:study": "node scripts/check-study-performance.mjs",
     "test:offline": "node scripts/check-offline.mjs",
     "test:webgpu": "node scripts/check-webgpu.mjs",
+    "test:gpu-bridge": "node scripts/check-gpu-bridge.mjs",
     "bench": "BENCH=1 vitest run test/enginePerfBench.test.ts --reporter=verbose",
     "bench:runtimes": "node scripts/bench-runtimes.mjs",
     "test:typecheck": "tsc -p tsconfig.test.json --noEmit",

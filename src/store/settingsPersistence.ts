@@ -207,6 +207,7 @@ export function normalizeStoredSettings(parsed: unknown): Partial<GameSettings> 
       ['embeddedMode', oneOf('reference', 'parallel')],
       ['embeddedThreads', (v) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 8],
       ['embeddedCleanup', (v) => typeof v === 'boolean'],
+      ['embeddedGpu', (v) => typeof v === 'boolean'],
       ['embeddedPlay', (v) => typeof v === 'boolean'],
       ['embeddedOverrides', (v) => {
         if (typeof v !== 'string') return false;
@@ -346,6 +347,7 @@ export const defaultSettings: GameSettings = {
   engineSource: embeddedAvailable() ? 'embedded' : 'browser',
   embeddedMode: 'parallel',
   embeddedThreads: 0,
+  embeddedGpu: false,
   embeddedCleanup: false,
   embeddedOverrides: '',
   embeddedPlay: true,

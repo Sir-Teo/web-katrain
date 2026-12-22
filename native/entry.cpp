@@ -11,6 +11,7 @@
 #include <vector>
 #include <emscripten/emscripten.h>
 #include "main.h"
+#include "gpu.h"
 using namespace std;
 #include "version.inc"
 
@@ -69,6 +70,11 @@ extern "C" EMSCRIPTEN_KEEPALIVE void katago_stop() {
 int main(int argc, char** argv) {
   if (argc < 2) return 1;
   vector<string> args(argv+1,argv+argc);
+  // Not one of KataGo's options: the page has a GPU worker ready (gpu.cpp).
+  if(args.back() == "-browser-gpu") {
+    args.pop_back();
+    BrowserGpu::enable();
+  }
   auto* original = cin.rdbuf(&input);
   int status = 1;
   try {

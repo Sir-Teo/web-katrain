@@ -296,6 +296,51 @@ private_copy(
       }
       }
 """, 1),
+    # Offer each batch to the page's GPU first (gpu.cpp). The network above stays
+    # loaded: it answers when the GPU cannot, and checks the GPU's answers.
+    ('#include "../neuralnet/nninterface.h"', '#include "../neuralnet/nninterface.h"\n#include "gpu.h"', 1),
+    ("""  (void)cfg;
+  return NeuralNet::BatchPolicy::CpuLocal;""", """  (void)cfg;
+  // Large batches are what a GPU is for, so then take the size from the config.
+  return BrowserGpu::enabled() ? NeuralNet::BatchPolicy::Dynamic : NeuralNet::BatchPolicy::CpuLocal;""", 1),
+    ("""  CONSTTENSORMAP4 input(inputBuffers->spatialInput.data(), numSpatialFeatures, nnXLen, nnYLen, batchSize);
+  CONSTTENSORMAP2 inputGlobal(inputBuffers->globalInput.data(), numGlobalFeatures, batchSize);
+  CONSTTENSORMAP2 inputMeta(inputBuffers->metaInput.data(), numMetaFeatures, batchSize);
+""", """  const auto evaluateHere = [&](int firstRow, int rows) {
+  CONSTTENSORMAP4 input(inputBuffers->spatialInput.data() + firstRow * inputBuffers->singleInputElts, numSpatialFeatures, nnXLen, nnYLen, rows);
+  CONSTTENSORMAP2 inputGlobal(inputBuffers->globalInput.data() + firstRow * inputBuffers->singleInputGlobalElts, numGlobalFeatures, rows);
+  CONSTTENSORMAP2 inputMeta(inputBuffers->metaInput.data() + firstRow * inputBuffers->singleInputMetaElts, numMetaFeatures, rows);
+""", 1),
+    *[(f"buffers.NAME.dimension({last}), batchSize)", f"buffers.NAME.dimension({last}), rows)", 1) for last in (2, 1, 0)],
+    ("""    maskSum.data(),
+    convWorkspace.data()
+  );
+
+  assert(inputBuffers->singlePolicyPassResultElts""", """    maskSum.data(),
+    convWorkspace.data()
+  );
+  };
+
+  const BrowserGpu::Batch gpuBatch{
+    batchSize, nnXLen, nnYLen, numSpatialFeatures, numPolicyChannels, computeHandle->model->numScoreValueChannels,
+    inputBuffers->spatialInput.data(), inputBuffers->globalInput.data(),
+    numMetaFeatures > 0 ? inputBuffers->metaInput.data() : NULL
+  };
+  BrowserGpu::Outputs onGpu;
+  bool useGpu = BrowserGpu::evaluate(gpuBatch, onGpu);
+  if(useGpu) {
+    const int rows = BrowserGpu::rowsToCheck(gpuBatch);
+    if(rows > 0) {
+      evaluateHere(batchSize - rows, rows);
+      useGpu = BrowserGpu::agrees(gpuBatch, onGpu, rows, buffers.policy.data(), buffers.policyPass.data(),
+                                  buffers.value.data(), buffers.scoreValue.data(), buffers.ownership.data());
+    }
+  }
+  if(!useGpu) evaluateHere(0, batchSize);
+
+  assert(inputBuffers->singlePolicyPassResultElts""", 1),
+    *[(f"  float* {name}Data = {name}.data();", f"  float* {name}Data = useGpu ? onGpu.{field}.data() : buffers.{name}.data();", 1)
+      for name, field in (('policyPass', 'pass'), ('policy', 'policy'), ('value', 'value'), ('scoreValue', 'score'), ('ownership', 'ownership'))],
     # Memory is what a phone runs out of, and the weights were held twice: these,
     # and the file's, kept in case another thread had to prepare them. Threads
     # share one prepared network, so let each layer's go once it is packed. They
@@ -319,7 +364,7 @@ private_copy(
 version = (cpp / 'main.cpp').read_text()
 version = version[version.index('string Version::getKataGoVersion()'):]
 (cache / 'version.inc').write_text('#define GIT_REVISION "' + REVISION + '"\n' + version)
-sources.append(root / 'native/entry.cpp')
+sources += [root / 'native/entry.cpp', root / 'native/gpu.cpp']
 
 relaxed = ['-mrelaxed-simd']
 
@@ -328,7 +373,7 @@ def compile_one(src, extra=(), suffix=''):
     print(obj.name, flush=True)
     # The private copies include their neighbors in the upstream tree.
     includes = ['-I'+str(cpp / 'command')] if src.parent == cache else []
-    subprocess.run(['em++', *flags, *extra, '-I'+str(cache), *includes, '-c', str(src), '-o', str(obj)], check=True)
+    subprocess.run(['em++', *flags, *extra, '-I'+str(cache), '-I'+str(root / 'native'), *includes, '-c', str(src), '-o', str(obj)], check=True)
     return str(obj)
 
 with ThreadPoolExecutor(max_workers=int(os.environ.get('JOBS', '4'))) as pool:
@@ -361,7 +406,7 @@ def link(objects, loader, extra=()):
                     '-sMODULARIZE', '-sEXPORT_ES6', '-sENVIRONMENT=worker,node', '-sPROXY_TO_PTHREAD',
                     '-sSTACK_SIZE=4194304', '-sDEFAULT_PTHREAD_STACK_SIZE=4194304',
                     '-sINITIAL_MEMORY=100663296', '-sALLOW_MEMORY_GROWTH', '-sMAXIMUM_MEMORY=2147483648',
-                    '-sEXPORTED_RUNTIME_METHODS=FS,ccall', '-sEXIT_RUNTIME', '-sFORCE_FILESYSTEM'], check=True)
+                    '-sEXPORTED_RUNTIME_METHODS=FS,ccall,wasmMemory', '-sEXIT_RUNTIME', '-sFORCE_FILESYSTEM'], check=True)
 
 link(objects, out / 'katago.mjs')
 # The app picks a module by overriding locateFile, so one loader must fit both.

@@ -2,7 +2,7 @@ import { APP_REPOSITORY_URL } from '../utils/versionMetadata';
 
 /** What the benchmark page measures, and how it is written down for sharing. */
 
-export type BenchmarkRuntime = 'builtin-cpu' | 'tfjs-webgpu' | 'ort-webgpu';
+export type BenchmarkRuntime = 'builtin-cpu' | 'builtin-gpu' | 'tfjs-webgpu' | 'ort-webgpu';
 
 export interface BenchmarkRow {
   runtime: BenchmarkRuntime;
@@ -28,6 +28,7 @@ export interface BenchmarkDevice {
 
 export const RUNTIME_LABEL: Record<BenchmarkRuntime, string> = {
   'builtin-cpu': 'Built-in KataGo, CPU',
+  'builtin-gpu': 'Built-in KataGo, WebGPU',
   'tfjs-webgpu': 'TensorFlow.js, WebGPU',
   'ort-webgpu': 'ONNX Runtime, WebGPU',
 };

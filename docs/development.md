@@ -33,6 +33,7 @@ small test network into `public/models/`.
 | `npm run test:study` | Large-study correctness and timings: 12,000-node export and import, copy/paste, setup replay, 10,000-game library import. |
 | `npm run test:offline` | First-ever offline analysis and recovery with networking cut, served like GitHub Pages. Build first. |
 | `npm run test:webgpu` | The built engine on WebGPU must pass its self-check against WASM at 9x9 and 19x19 and stay on WebGPU. Skips without an adapter unless `WEBGPU_REQUIRED=1`. Build first. |
+| `npm run test:gpu-bridge` | Built-in KataGo with its network on WebGPU must check the GPU itself, stay on it, and agree with the same search on the CPU. Same conditions. On a computer with a GPU, `HEADED=1` also measures speed. |
 | `npm run bench` | Time the MCTS search on WASM: 9x9 and 19x19 through the bundled network, and 19x19 through a stub network that answers instantly (the search's own cost per visit). `BENCH_OUT=f.json` records, `BENCH_BASELINE=f.json` compares, `BENCH_BACKEND=cpu` uses the pure-JS backend. Needs a model. |
 | `npm run test:benchmark` | Add the [device benchmark page](device-benchmark.md) to the build and run it in Chrome: every engine must finish and give the CPU's answers. Build first. |
 | `npm run bench:runtimes` | TensorFlow.js WASM against ONNX Runtime WASM in Chrome at equal threads, on the network exported to ONNX. Minutes; see [Runtime decision](runtime-decision.md). |

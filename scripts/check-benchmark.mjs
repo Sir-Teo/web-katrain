@@ -41,7 +41,7 @@ try {
   assert.doesNotMatch(text, /failed:/, 'An engine failed');
   assert.equal(text.match(/\| Built-in KataGo, CPU \| Quick \| \d+ \| [\d.]+ \|/g)?.length, 2, 'The built-in engine was not measured twice');
   if (gpu) {
-    for (const runtime of ['TensorFlow.js, WebGPU', 'ONNX Runtime, WebGPU']) {
+    for (const runtime of ['Built-in KataGo, WebGPU', 'TensorFlow.js, WebGPU', 'ONNX Runtime, WebGPU']) {
       const rows = text.split('\n').filter((line) => line.startsWith(`| ${runtime} |`));
       assert.equal(rows.length, 2, `${runtime} was not measured`);
       for (const row of rows) assert.match(row, /\| match \|$/, `${runtime} disagrees with the CPU`);

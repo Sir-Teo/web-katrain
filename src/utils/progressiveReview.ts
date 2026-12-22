@@ -1,3 +1,4 @@
+import { EMBEDDED_GPU_BACKEND } from '../engine/katago/embeddedConfig';
 import type { ModelTierId } from '../engine/katago/modelTiers';
 import type { GameSettings } from '../types';
 import type { MoveReportEntry } from './gameReport';
@@ -37,7 +38,7 @@ export interface ReviewEngineContext {
 }
 
 const isFastEngine = (engine: ReviewEngineContext): boolean =>
-  engine.engineSource === 'local' || engine.backend === 'webgpu';
+  engine.engineSource === 'local' || engine.backend === 'webgpu' || engine.backend === EMBEDDED_GPU_BACKEND;
 
 /**
  * The Strong network on a processor evaluates a few positions a second, but

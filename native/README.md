@@ -12,6 +12,7 @@ and speed depend on weights, hardware and the search budget.
 | --- | --- | --- |
 | Compare a position to a desktop reference | Reference search | One search thread, one analysis worker, fixed seed and symmetry, one view, no root noise, NN cache or evaluation cache. Analysis runs to the visit cap. Stop still cancels a search. |
 | Interactive analysis | Parallel search | Threads chosen for the device by default (two fewer than its cores, from two to eight, two where the browser reports under 4 GB of memory), or a fixed number from one to eight. NN cache enabled. Honors time and visit limits. Thread scheduling and symmetry choices can change results. |
+| Try the GPU | Parallel search, Use the GPU (experimental) | The same C++ search with its network on WebGPU. See [below](#the-network-on-the-gpu). |
 | Replay Japanese cleanup | Allow territory cleanup phases | Lets the analysis engine enter encore during replay. Off matches the default KataGo JSON protocol. |
 | Let KataGo choose moves | Use KataGo genmove | Full strength, human, handicap and anti-mirror strategies use GTP. The AI move time cap still applies in reference mode. A per-side game budget sends absolute time and remaining clock. |
 | Special rules, clocks or reports | KataGo console | Sends raw JSON lines or GTP commands to an independent engine instance. Load current position copies the game into the input. Edit and run it to inspect rules, scores, search or clock behavior. The commands never change the displayed game. |
@@ -169,6 +170,57 @@ WebKit has no relaxed SIMD, so it runs `katago.wasm`. WebKitGTK is Safari's
 engine on Linux, not Safari, and needed `JSC_useSharedArrayBuffer=1` for the
 memory threads share, which Safari turns on for an isolated page. ARM devices,
 phones and Safari itself have not been measured.
+
+## The network on the GPU
+
+**Experimental and off by default.** With **Use the GPU** on, the search stays
+in C++ and only the network moves, to the TensorFlow.js WebGPU model the
+Browser engine uses. The parts are `gpu.cpp` here, and `gpuBridge.ts` and
+`gpuBridgeWorker.ts` in `src/engine/katago/`.
+
+- **How a batch travels.** The Eigen backend's `getOutput` offers each batch to
+  the GPU first. A network thread writes the addresses of its inputs and
+  outputs into shared memory, sends the module's worker a message that is
+  passed on to the GPU worker, and sleeps on a futex. The GPU worker reads the
+  inputs, writes the answers in place and wakes it. Both sides lay tensors out
+  the same way. Nothing in C++ waits for a JavaScript promise, so this needs
+  neither Asyncify nor JavaScript Promise Integration.
+- **Checked by KataGo.** The CPU network stays loaded. The first batch of each
+  size (1, 2, 3-4, 5-8, 9-16) has up to two rows evaluated on both, with the tolerances of
+  `backendSelfCheck.ts`, before the GPU's answer is used.
+- **When it fails.** On a mismatch, a lost device or no answer in time, the
+  batch in hand and all later ones run on the CPU, so the search completes. The
+  next search starts an engine set up for the CPU, and the status says why. A
+  position on a board smaller than the engine was opened for also runs there.
+- **Batches.** A GPU needs many positions at once. 32 search threads and one
+  network thread feed batches of up to 16. A query gets one thread per eight
+  visits, up to those 32, or its share of them when several positions are
+  searched together.
+
+The thread counts come from a stand-in for a GPU: real answers from
+TensorFlow.js WASM, held back to 60 ms plus 10 ms a position, one batch at a
+time (b6, 9x9, one position, 300 visits; full batches would be 73 a second):
+
+| Search threads | Network threads | Mean batch | Visits a second |
+| --- | --- | --- | --- |
+| 16 | 1 | 8.1 | 45 |
+| 16 | 2 | 5.3 | 40 |
+| 32 | 2 | 10.6 | 60 |
+| **32** | **1** | **14.3** | **69** |
+
+What is verified, and what is not: `npm run test:gpu-bridge` runs this in
+Chrome on SwiftShader, a software GPU. The network's answers match the CPU's to
+about 1e-6 there. Making the stand-in fail, or answer wrongly, part way through
+a search moved it to the CPU and it finished with the same evaluation. **No
+speed has been measured on a real GPU.** To do that, run the
+`benchmark/` page of a deployed build, or on a computer with a GPU:
+
+```sh
+npm run build && HEADED=1 BOARD=19 VISITS=800 npm run test:gpu-bridge
+```
+
+Costs: a second copy of the network in GPU memory, 4 MB of stack for each extra
+thread, and a slower start, because the GPU is made ready first.
 
 ## Memory and shutdown
 

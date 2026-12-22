@@ -5,6 +5,10 @@ import { detectNativeThreadCount } from '../../utils/workerThreads';
 // This revision is also checked by native/build.py and the live engine tests.
 export const EMBEDDED_REVISION = '0dc9b4d84cb0f48deac406c6cd97acc532fb0185';
 export const EMBEDDED_BACKEND = 'KataGo C++ · WASM';
+/** The same search with its network on the GPU (gpuBridge.ts). */
+export const EMBEDDED_GPU_BACKEND = 'KataGo C++ · WebGPU';
+export const isEmbeddedBackend = (backend: string | null | undefined): boolean =>
+  backend === EMBEDDED_BACKEND || backend === EMBEDDED_GPU_BACKEND;
 export type EmbeddedMode = 'reference' | 'parallel';
 export type NativeCommand = 'analysis' | 'gtp';
 export type EmbeddedConfig = {
@@ -14,6 +18,8 @@ export type EmbeddedConfig = {
   cleanup: boolean;
   threads: number;
   randomize: boolean;
+  /** Evaluate the network on the GPU, in parallel mode and where there is one. */
+  gpu?: boolean;
   overrides: string;
   /**
    * The largest side of the boards this engine will be asked about. KataGo
@@ -62,6 +68,7 @@ export function embeddedConfig(s: GameSettings): EmbeddedConfig {
     threads: s.embeddedThreads || detectNativeThreadCount(),
     randomize: s.katagoNnRandomize,
     overrides: s.embeddedOverrides,
+    ...(s.embeddedGpu && s.embeddedMode === 'parallel' ? { gpu: true } : {}),
   };
 }
 
@@ -120,8 +127,28 @@ export function parseEmbeddedOverrides(text: string): Record<string, string> {
 }
 
 /** The threads the engine runs: searching one position, or that many at once. */
-export const engineThreads = (options: Pick<EmbeddedConfig, 'mode' | 'threads'>): number =>
-  options.mode === 'reference' ? 1 : Math.max(1, Math.min(8, Math.floor(options.threads) || 1));
+export const engineThreads = (options: Pick<EmbeddedConfig, 'mode' | 'threads' | 'gpu'>): number =>
+  options.mode === 'reference' ? 1 : options.gpu ? GPU_SEARCH_THREADS : Math.max(1, Math.min(8, Math.floor(options.threads) || 1));
+
+/**
+ * With the network on the GPU a search thread mostly waits for it, and the
+ * positions waiting together are its batch. So there are more threads than
+ * cores, whatever the setting for the CPU: twice the largest batch, so that
+ * one is waiting whole when the GPU has finished another. Measured against a
+ * stand-in GPU, that reached 94% of its full-batch speed, where as many
+ * threads as the batch holds reached 62%, and a second network thread, which
+ * splits what is waiting, 82% (native/README.md).
+ */
+export const GPU_SEARCH_THREADS = 32;
+export const GPU_MAX_BATCH = 16;
+/** Positions searched at once; the threads are divided among them. */
+export const GPU_POSITIONS = 8;
+/** Threads that wait together choose moves without each other's results. */
+const GPU_VISITS_PER_THREAD = 8;
+
+/** Threads for each of `positions` searched together, `visits` deep. */
+export const gpuThreadsFor = (visits: number, positions = 1): number =>
+  Math.max(1, Math.min(Math.floor(GPU_SEARCH_THREADS / Math.min(positions, GPU_POSITIONS)), Math.ceil(visits / GPU_VISITS_PER_THREAD)));
 
 export function nativeConfigFile(options: EmbeddedConfig, command: NativeCommand): string {
   const reference = options.mode === 'reference';
@@ -130,11 +157,14 @@ export function nativeConfigFile(options: EmbeddedConfig, command: NativeCommand
   if (command === 'analysis') for (const key of gtpKeys) delete overrides[key];
   const settings: Record<string, string | boolean | number> = {
     logToStderr: true, reportAnalysisWinratesAs: 'BLACK',
-    numSearchThreads: threads, nnMaxBatchSize: threads, nnMutexPoolSizePowerOfTwo: 10,
+    // An analysis query says how many threads it wants (searchOnGpu).
+    numSearchThreads: options.gpu && command === 'gtp' ? GPU_MAX_BATCH : threads,
+    nnMaxBatchSize: options.gpu ? GPU_MAX_BATCH : threads, nnMutexPoolSizePowerOfTwo: 10,
+    ...(options.gpu ? { numEigenThreadsPerModel: 1 } : command === 'analysis' ? { numEigenThreadsPerModel: threads } : {}),
     nodeTableShardsPowerOfTwo: 11, nnCacheSizePowerOfTwo: reference ? -1 : 14,
     nnRandomize: !reference && options.randomize,
     ...(command === 'analysis'
-      ? { ...(options.boardSize ? { maxBoardSizeForNNBuffer: options.boardSize } : {}), numAnalysisThreads: threads, numEigenThreadsPerModel: threads, preventCleanupPhase: !options.cleanup, ignorePreRootHistory: true }
+      ? { ...(options.boardSize ? { maxBoardSizeForNNBuffer: options.boardSize } : {}), numAnalysisThreads: options.gpu ? GPU_POSITIONS : threads, preventCleanupPhase: !options.cleanup, ignorePreRootHistory: true }
       // GTP loads the network for this size at startup, and again for another.
       : { ...(options.boardSize ? { defaultBoardSize: options.boardSize } : {}), rules: 'japanese', ponderingEnabled: false, allowResignation: true, logSearchInfo: false, logAllGTPCommunication: false, maxVisits: 500 }),
     ...overrides,

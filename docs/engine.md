@@ -33,6 +33,7 @@ built-in C++ engine. See [the earlier comparison](katago-parity.md).
 | `engineSource.ts` | Which engine answers. |
 | `remoteClient.ts`, `remoteProtocol.ts` | KataGo's JSON protocol, for Built-in and Local KataGo. |
 | `embeddedEngine.ts`, `embeddedWorker.ts`, `embeddedConfig.ts`, `embeddedGtp.ts` | Built-in KataGo: its workers, sized for the board and [shut down by KataGo](../native/README.md#memory-and-shutdown); its configuration; AI moves over GTP. |
+| `gpuBridge.ts`, `gpuBridgeWorker.ts` | Built-in KataGo's network on WebGPU, [experimental](../native/README.md#the-network-on-the-gpu). |
 | `scripts/katago-bridge.mjs` | Runs `katago analysis` and relays it over a local WebSocket. |
 
 Files are under `src/engine/katago/` unless a path is given.
