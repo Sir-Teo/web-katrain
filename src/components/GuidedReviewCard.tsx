@@ -19,6 +19,7 @@ import {
   currentGuidedReviewMoment,
   guidedReviewCostText,
   guidedReviewFinishText,
+  guidedReviewLevelChanceText,
   guidedReviewMergedText,
   guidedReviewPromptText,
   isGuidedReviewAnswered,
@@ -28,6 +29,7 @@ import {
 import { drillVerdictText, findNodeOnLine, isDrillSolved } from '../utils/mistakeDrill';
 import { explainKeyMoment } from '../utils/momentExplanation';
 import { KEY_MOMENT_COUNT_OPTIONS, type KeyMomentPlayerFilter } from '../utils/keyMoments';
+import { strongerRank } from '../utils/levelMistakes';
 import { MOVE_QUALITY_BANDS } from '../utils/moveQuality';
 import { describeGameTag } from '../utils/gameTags';
 import { useT } from '../i18n/useT';
@@ -72,6 +74,8 @@ export interface GuidedReviewCardActions {
   setLevel: (level: StudentLevel) => void;
   stopAnalysis: () => void;
   restartAnalysis: () => void;
+  /** Asks the human network which mistakes suit the level; absent when it is not set up. */
+  rankForLevel?: () => void;
   /** Offers the Strong network for a review a small one did; absent when there is none to offer. */
   chooseStrong?: () => void;
   drillMistakes?: () => void;
@@ -159,6 +163,30 @@ const ReviewSourceLine: React.FC<{ source: ReviewSource | null; onChooseStrong?:
       <p className={`min-w-0 flex-1 text-[0.6875rem] ${rough ? 'text-[var(--ui-warning)]' : 'text-[var(--ui-text-muted)]'}`}>{text}</p>
       {rough && onChooseStrong && (
         <button type="button" className={ACTION_CLASS} onClick={onChooseStrong}>{t('review.network.useStrong')}</button>
+      )}
+    </div>
+  );
+};
+
+/** Says whether the moments are ordered for the student's level, or offers to do it. */
+const LevelRankingLine: React.FC<{
+  ranking: GuidedReviewSession['levelRanking'];
+  level: StudentLevel;
+  onRank?: () => void;
+}> = ({ ranking, level, onRank }) => {
+  const t = useT();
+  if (!ranking && !onRank) return null;
+  const { count, unit } = strongerRank(level);
+  const stronger = t(`level.${unit}`, { count });
+  return (
+    <div className="flex flex-wrap items-center gap-2" data-guided-review-level-ranking={ranking ?? 'offered'} role="status">
+      <p className="min-w-0 flex-1 text-[0.6875rem] text-[var(--ui-text-muted)]">
+        {t(ranking ? `review.levelRanking.${ranking}` : 'review.levelRanking.offer', { stronger })}
+      </p>
+      {onRank && (!ranking || ranking === 'failed') && (
+        <button type="button" className={ACTION_CLASS} onClick={onRank}>
+          {t(ranking ? 'review.action.tryAgain' : 'review.levelRanking.start')}
+        </button>
       )}
     </div>
   );
@@ -313,6 +341,7 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
           <div className="text-xs font-semibold text-[var(--ui-text)]">
             {t.plural('review.momentCount', session.moments.length, { count: session.moments.length })}
           </div>
+          <LevelRankingLine ranking={session.levelRanking} level={studentLevel} onRank={actions.rankForLevel} />
           <ol className="guided-review-moments flex flex-col gap-1" aria-label={t('review.momentList')}>
             {session.moments.map((moment, index) => (
               <li key={moment.nodeId}>
@@ -367,6 +396,7 @@ const MomentView: React.FC<Omit<GuidedReviewCardProps, 'summary' | 'playerNames'
   const verdict = answer?.verdict ?? null;
   const last = session.index + 1 >= total;
   const merged = guidedReviewMergedText(moment, t.locale);
+  const levelChance = session.levelChances ? guidedReviewLevelChanceText(moment, session.levelChances.level, t.locale) : null;
   const lineLength = moment.pv.length;
 
   let status: React.ReactNode;
@@ -458,6 +488,7 @@ const MomentView: React.FC<Omit<GuidedReviewCardProps, 'summary' | 'playerNames'
             </p>
           )}
           {merged && <p className="text-[var(--ui-text-muted)]">{merged}</p>}
+          {levelChance && <p className="text-[var(--ui-text-muted)]" data-guided-review-level-chance="true">{levelChance}</p>}
           {/* Whole-sentence templates per case (moment.* in the catalogs), so
               they read in the reader's language like the rest of the card. */}
           {explanation?.map((sentence) => (
@@ -716,6 +747,7 @@ export const GuidedReviewOverlay: React.FC<{
       white: formatGameInfoPlayer(readRootInfoValue(props, 'PW'), readRootInfoValue(props, 'WR'), t('common.white')),
     };
   }, [rootNode, t]);
+  const canRankForLevel = settings.humanSlEnabled;
   const actions = React.useMemo<GuidedReviewCardActions>(() => {
     const store = useGameStore.getState;
     return {
@@ -761,6 +793,7 @@ export const GuidedReviewOverlay: React.FC<{
       },
       stopAnalysis: () => store().stopGameAnalysis(),
       restartAnalysis: () => store().startGuidedReview(),
+      rankForLevel: canRankForLevel ? () => store().rankGuidedReviewForLevel() : undefined,
       drillMistakes: () => {
         const side = store().guidedReview?.player ?? 'all';
         store().startMistakeDrill(side === 'all' ? 'both' : side);
@@ -773,7 +806,7 @@ export const GuidedReviewOverlay: React.FC<{
           }
         : undefined,
     };
-  }, [onOpenGameReport]);
+  }, [canRankForLevel, onOpenGameReport]);
 
   const moment = session ? currentGuidedReviewMoment(session) : null;
   const explanation = React.useMemo(() => {

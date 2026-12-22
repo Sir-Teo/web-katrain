@@ -3,6 +3,7 @@ import type { MoveReportEntry } from './gameReport';
 import { classifyMoveQuality, moveQualityBandFloor, type MoveQualityBand } from './moveQuality';
 import { formatBoardMoveLabel } from '../lib/gtp';
 import type { MoveLabel } from './moveLabels';
+import { levelWeight, type LevelChance } from './levelMistakes';
 
 /**
  * The handful of moments in a game worth a student's attention.
@@ -22,6 +23,8 @@ import type { MoveLabel } from './moveLabels';
  *   wrong over three moves is one thing to learn, and listing it three times
  *   both wastes two of the slots and makes the student replay the same
  *   position three times.
+ * - With KataGo's human network, a mistake that a somewhat stronger player
+ *   would make less often counts for more (utils/levelMistakes).
  */
 
 export type KeyMomentPlayerFilter = 'all' | Player;
@@ -55,6 +58,8 @@ export interface KeyMoment {
   mergedMoveNumbers: number[];
   /** Miss, when the move let the opponent's mistake go (utils/moveLabels). */
   label?: MoveLabel;
+  /** How often players at the student's level and a stronger one play the move, when asked. */
+  levelChance?: LevelChance;
 }
 
 export const DEFAULT_KEY_MOMENT_COUNT = 3;
@@ -110,7 +115,12 @@ function moverWinRate(player: Player, blackWinRate: number): number {
 
 type Candidate = Omit<KeyMoment, 'rank' | 'mergedMoveNumbers'>;
 
-function toCandidate(entry: MoveReportEntry, thresholds: readonly number[], boardSize: number): Candidate | null {
+function toCandidate(
+  entry: MoveReportEntry,
+  thresholds: readonly number[],
+  boardSize: number,
+  levelChance?: LevelChance,
+): Candidate | null {
   const node = entry.node;
   const move = node.move;
   const parent = node.parent;
@@ -144,11 +154,13 @@ function toCandidate(entry: MoveReportEntry, thresholds: readonly number[], boar
     winRateLost,
     winRateBefore,
     band,
-    importance: keyMomentImportance({ pointsLost: entry.pointsLost, winRateLost, winRateBefore }),
+    importance: keyMomentImportance({ pointsLost: entry.pointsLost, winRateLost, winRateBefore })
+      * (levelChance ? levelWeight(levelChance) : 1),
     best: { x: best.x, y: best.y },
     bestLabel: formatBoardMoveLabel(best, boardSize),
     pv: entry.pv?.length ? [...entry.pv] : [formatBoardMoveLabel(best, boardSize)],
     ...(entry.label ? { label: entry.label } : {}),
+    ...(levelChance ? { levelChance } : {}),
   };
 }
 
@@ -176,6 +188,30 @@ function groupIntoFights(candidates: readonly Candidate[]): Candidate[][] {
 }
 
 /**
+ * How many mistakes are worth asking the human network about. The level at
+ * most doubles or halves an importance, so a mistake far down the list cannot
+ * reach the few moments shown.
+ */
+const MAX_LEVEL_CANDIDATES = 16;
+
+/** The mistakes the student's level could move into or out of the selection, most important first. */
+export function levelCandidateNodeIds(args: {
+  entries: readonly MoveReportEntry[];
+  thresholds: readonly number[];
+  boardSize: number;
+  player?: KeyMomentPlayerFilter;
+}): string[] {
+  const player = args.player ?? 'all';
+  return args.entries
+    .filter((entry) => player === 'all' || entry.player === player)
+    .map((entry) => toCandidate(entry, args.thresholds, args.boardSize))
+    .filter((candidate): candidate is Candidate => candidate !== null)
+    .sort((a, b) => b.importance - a.importance || a.moveNumber - b.moveNumber)
+    .slice(0, MAX_LEVEL_CANDIDATES)
+    .map((candidate) => candidate.nodeId);
+}
+
+/**
  * The most important moments of the analysed line, in the order they were
  * played (the order a student steps through them), each with its `rank`.
  *
@@ -192,6 +228,8 @@ export function selectKeyMoments(args: {
   boardSize: number;
   player?: KeyMomentPlayerFilter;
   count?: number;
+  /** By node id; a mistake without one keeps its plain importance. */
+  levelChances?: Readonly<Record<string, LevelChance>>;
 }): KeyMoment[] {
   const { entries, thresholds, boardSize } = args;
   const player = args.player ?? 'all';
@@ -200,7 +238,7 @@ export function selectKeyMoments(args: {
 
   const candidates = entries
     .filter((entry) => player === 'all' || entry.player === player)
-    .map((entry) => toCandidate(entry, thresholds, boardSize))
+    .map((entry) => toCandidate(entry, thresholds, boardSize, args.levelChances?.[entry.node.id]))
     .filter((candidate): candidate is Candidate => candidate !== null)
     .sort((a, b) => a.moveNumber - b.moveNumber);
 

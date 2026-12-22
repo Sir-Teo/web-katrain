@@ -276,6 +276,27 @@ correlation 0.79, median error 2.7 ranks, within four ranks for 31; the range
 held the OGS rank 79% of the time. Six of seven pro sides read 9d, the top of
 the grid. Openings alone read poorly.
 
+### Mistakes for your level
+
+With the human network on, the guided review asks it about the game's costliest
+mistakes (at most 16): how often a player at your level makes the move, and how
+often one eight ranks stronger does (`src/utils/levelMistakes.ts`,
+`src/store/slices/shared/reviewLevel.ts`). A mistake's importance is multiplied
+by the ratio of the two, each plus 2%, held between a half and two, so a loss
+that improving would cure comes before a similar one that stronger players make
+too, and the move that lost the game stays at the top. The summary shows before
+the answer arrives and reorders when it does; questions already begun keep their
+order. The browser engine asks by itself, since it already uses the network.
+With another engine the card offers it, because it loads the network in the
+browser as well.
+
+KataGo's notes suggest four ranks. Over 40 mistakes of 3 points or more, from 20
+ranked amateur games, the weight passed 1.25 for 15% at four ranks, 38% at eight
+and 55% at twelve: the network tells close ranks apart too little to matter.
+Whether the reordered moments teach better has not been tested on players.
+Scoring 16 mistakes took 18 s on WASM with 4 shared cores, the network's loading
+included.
+
 ## Analysis modes and AI
 
 The store uses the engine for interactive and continuous analysis, quick

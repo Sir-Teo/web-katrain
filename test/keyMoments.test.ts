@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CandidateMove, GameNode, GameState, Player } from '../src/types';
 import type { MoveReportEntry } from '../src/utils/gameReport';
-import { keyMomentImportance, selectKeyMoments } from '../src/utils/keyMoments';
+import { keyMomentImportance, levelCandidateNodeIds, selectKeyMoments } from '../src/utils/keyMoments';
 import { DEFAULT_EVAL_THRESHOLDS } from '../src/utils/nodeAnalysis';
 import { scaleEvalThresholds } from '../src/utils/studentLevel';
 
@@ -235,5 +235,36 @@ describe('selectKeyMoments', () => {
 
     expect(moment!.pv).toEqual(['D4', 'Q16']);
     expect(moment!.best).toEqual({ x: 15, y: 3 });
+  });
+});
+
+describe('key moments weighted for the student\'s level', () => {
+  const entries = [
+    entry({ moveNumber: 20, x: 2, y: 2, pointsLost: 6 }),
+    entry({ moveNumber: 60, x: 16, y: 16, pointsLost: 5 }),
+    entry({ moveNumber: 100, x: 2, y: 16, pointsLost: 25 }),
+  ];
+  const pick = (levelChances?: Record<string, { own: number; stronger: number }>, count = 2) =>
+    selectKeyMoments({ entries, thresholds: DEFAULT_EVAL_THRESHOLDS, boardSize: SIZE, count, levelChances });
+
+  it('prefers the mistake a stronger player would avoid over a slightly dearer one they also make', () => {
+    expect(pick().map((m) => m.moveNumber)).toEqual([20, 100]);
+    const chances = { n20: { own: 0.3, stronger: 0.3 }, n60: { own: 0.3, stronger: 0.05 } };
+    const moments = pick(chances);
+    expect(moments.map((m) => m.moveNumber)).toEqual([60, 100]);
+    expect(moments[0]!.levelChance).toEqual(chances.n60);
+    expect(moments[1]!.levelChance).toBeUndefined();
+  });
+
+  it('never lets the level push out the move that lost the game', () => {
+    const chances = { n60: { own: 0.9, stronger: 0 }, n100: { own: 0, stronger: 0.9 } };
+    expect(pick(chances, 1).map((m) => m.moveNumber)).toEqual([100]);
+  });
+
+  it('asks about the mistakes only, dearest first', () => {
+    const withGood = [...entries, entry({ moveNumber: 120, x: 9, y: 9, pointsLost: 0.1 })];
+    const args = { entries: withGood, thresholds: DEFAULT_EVAL_THRESHOLDS, boardSize: SIZE };
+    expect(levelCandidateNodeIds(args)).toEqual(['n100', 'n20', 'n60']);
+    expect(levelCandidateNodeIds({ ...args, player: 'black' })).toEqual([]);
   });
 });

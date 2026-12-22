@@ -157,6 +157,33 @@ describe('the guided review card, from summary to finish', () => {
     expect(text(html)).toContain(normalise(explanation[0]!));
   });
 
+  it('says whether the moments are ordered for the level, and offers it only when it can', () => {
+    const { session, summary } = setUp();
+    expect(render(session, { summary })).not.toContain('data-guided-review-level-ranking');
+    const done = render({ ...session, levelRanking: 'done' }, { summary });
+    expect(text(done)).toContain('Mistakes a 9 dan player makes less often count for more here.');
+    expect(done).not.toContain('Order for my level');
+    const offered = renderToStaticMarkup(
+      <GuidedReviewCard session={session} summary={summary} playerNames={{ black: 'Student', white: 'Rival' }} studentLevel="10k"
+        progress={null} onPosition actions={{ ...actions, rankForLevel: noop }} />,
+    );
+    expect(text(offered)).toContain('can favour mistakes a 2 kyu player makes less often');
+    expect(offered).toContain('Order for my level');
+  });
+
+  it('tells how often each level plays the move, after the answer and only when one of them does', () => {
+    const { session } = setUp();
+    const withChance = (own: number, stronger: number) => {
+      const moments = session.moments.map((moment) => ({ ...moment, levelChance: { own, stronger } }));
+      return goToGuidedReviewMoment({ ...session, moments, levelChances: { level: '10k', byNode: {} }, levelRanking: 'done' }, 0);
+    };
+    const shown = { verdict: null, guess: null };
+    expect(render(withChance(0.3, 0.004))).not.toContain('data-guided-review-level-chance');
+    expect(text(render(recordGuidedReviewAnswer(withChance(0.3, 0.004), shown))))
+      .toContain('expects this move from 30% of 10 kyu players and under 1% of 2 kyu players.');
+    expect(render(recordGuidedReviewAnswer(withChance(0.002, 0.001), shown))).not.toContain('data-guided-review-level-chance');
+  });
+
   it('grades a guess with the drill’s grader, then shows the verdict and the cost', () => {
     const { nodes, session: summary } = setUp();
     let session = goToGuidedReviewMoment(summary, 0);

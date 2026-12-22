@@ -4,7 +4,9 @@ import { computeGameReport, type GameReport } from './gameReport';
 import { computeGameTags, type GameTag } from './gameTags';
 import type { ActiveBranchMap } from './branchNavigation';
 import { isDrillSolved, type DrillVerdict } from './mistakeDrill';
-import { DEFAULT_KEY_MOMENT_COUNT, selectKeyMoments, type KeyMoment, type KeyMomentPlayerFilter } from './keyMoments';
+import { DEFAULT_KEY_MOMENT_COUNT, levelCandidateNodeIds, selectKeyMoments, type KeyMoment, type KeyMomentPlayerFilter } from './keyMoments';
+import { strongerRank, type LevelChances } from './levelMistakes';
+import { formatStudentLevel, type StudentLevel } from './studentLevel';
 import { countMoveQualityBands, type MoveQualityCounts } from './moveQuality';
 import type { MoveLabel } from './moveLabels';
 
@@ -55,6 +57,13 @@ export interface GuidedReviewSession {
   lineStep: number | null;
   /** Whether read-first was already on before the review switched it on. */
   readFirstBefore: boolean;
+  /**
+   * What KataGo's human network says about the mistakes, once asked. Used only
+   * while its level is still the student's.
+   */
+  levelChances?: LevelChances;
+  /** Where asking it stands; absent when it was not asked. */
+  levelRanking?: 'running' | 'done' | 'failed';
 }
 
 export function createGuidedReviewSession(args: {
@@ -177,6 +186,24 @@ export function guidedReviewCostText(moment: KeyMoment, locale: AppLocaleId = 'e
     : translatePlural(locale, 'review.cost', count, params);
 }
 
+/**
+ * How often players at the student's level and a stronger one play the move,
+ * once the human network was asked. Null when neither would: that says nothing
+ * the student can use.
+ */
+export function guidedReviewLevelChanceText(moment: KeyMoment, level: StudentLevel, locale: AppLocaleId = 'en'): string | null {
+  const { own = 0, stronger = 0 } = moment.levelChance ?? {};
+  if (own < 0.01 && stronger < 0.01) return null;
+  const chance = (value: number) => (value < 0.01 ? translate(locale, 'review.levelChance.underOne') : formatPercent(value));
+  const { count, unit } = strongerRank(level);
+  return translate(locale, 'review.levelChance', {
+    level: formatStudentLevel(level, locale),
+    stronger: translate(locale, `level.${unit}`, { count }),
+    own: chance(own),
+    higher: chance(stronger),
+  });
+}
+
 /** The note shown when one fight's several moves were folded into the moment. */
 export function guidedReviewMergedText(moment: KeyMoment, locale: AppLocaleId = 'en'): string | null {
   if (moment.mergedMoveNumbers.length === 0) return null;
@@ -249,6 +276,7 @@ export function selectGuidedReviewMoments(args: {
   thresholds: readonly number[];
   player: KeyMomentPlayerFilter;
   count: number;
+  levelChances?: LevelChances['byNode'];
 }): KeyMoment[] {
   const report = computeGameReport({
     currentNode: args.rootNode,
@@ -261,5 +289,26 @@ export function selectGuidedReviewMoments(args: {
     boardSize: args.rootNode.gameState.board.length,
     player: args.player,
     count: args.count,
+    levelChances: args.levelChances,
+  });
+}
+
+/** The mistakes to ask the human network about before the level reorders them. */
+export function guidedReviewLevelCandidates(args: {
+  rootNode: GameNode;
+  activeBranchChildIds: ActiveBranchMap;
+  thresholds: readonly number[];
+  player: KeyMomentPlayerFilter;
+}): string[] {
+  const report = computeGameReport({
+    currentNode: args.rootNode,
+    thresholds: args.thresholds,
+    activeBranchChildIds: args.activeBranchChildIds,
+  });
+  return levelCandidateNodeIds({
+    entries: report.moveEntries,
+    thresholds: args.thresholds,
+    boardSize: args.rootNode.gameState.board.length,
+    player: args.player,
   });
 }

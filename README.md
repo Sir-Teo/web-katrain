@@ -17,6 +17,8 @@ and a connection to desktop KataGo. It installs as an offline PWA.
   then the key moves are searched deeper and the guided review opens on them
   ([Review game](docs/engine.md#review-game)). The board offers it when a game
   is loaded from an SGF. In the Simple layout it is the one way into analysis.
+  With KataGo's human network on, it favours
+  [mistakes for your level](docs/engine.md#mistakes-for-your-level).
 - Quick, fast and full-game analysis; KaTrain-style move quality, with "Only
   move" and "Miss" labels judged at your level; game reports with printable
   diagrams ([how accuracy is computed](docs/engine.md#game-report-accuracy));

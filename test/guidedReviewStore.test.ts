@@ -1,10 +1,17 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGameStore } from '../src/store/gameStore';
 import { currentGuidedReviewMoment } from '../src/utils/guidedReview';
 import { isReadFirstHiding } from '../src/utils/readFirst';
 import { parseSgf } from '../src/utils/sgf';
 import type { GameNode } from '../src/types';
+import type { getBrowserKataGoEngineClient } from '../src/engine/katago/client';
 import { reviewedTwelveMoveGame } from './helpers/reviewedGame';
+
+const humanMoveLikelihoods = vi.hoisted(() => vi.fn());
+vi.mock('../src/engine/katago/client', async (original) => ({
+  ...(await original<typeof import('../src/engine/katago/client')>()),
+  getBrowserKataGoEngineClient: () => ({ humanMoveLikelihoods }),
+}));
 
 const s = () => useGameStore.getState();
 const sgfPoint = (x: number, y: number) => String.fromCharCode(97 + x) + String.fromCharCode(97 + y);
@@ -135,5 +142,83 @@ describe('the guided review in the store', () => {
     expect(isReadFirstHiding(s().readFirst, line[4]!.id)).toBe(false);
     s().setReadFirst(false);
     expect(s().readFirst).toBeNull();
+  });
+});
+
+describe('the guided review weighted for the student\'s level', () => {
+  type Ask = ReturnType<typeof getBrowserKataGoEngineClient>['humanMoveLikelihoods'];
+  const answer = (fn: Ask) => humanMoveLikelihoods.mockImplementation(fn);
+  const settings = s().settings;
+
+  beforeEach(() => {
+    s().resetGame();
+    useGameStore.setState({
+      isAnalysisMode: false, notification: null, readFirst: null, guidedReview: null, mistakeDrill: null,
+      settings: { ...settings, humanSlEnabled: true, engineSource: 'browser', studentLevel: '5k' },
+    });
+  });
+  afterEach(() => {
+    humanMoveLikelihoods.mockReset();
+    useGameStore.setState({ settings, guidedReview: null });
+  });
+
+  it('asks about the mistakes at the two ranks, then reorders and moves the board to the new first moment', async () => {
+    const line = loadReviewedGame();
+    // Everyone at both ranks plays the first moment's move; only the student's
+    // rank plays the others.
+    const first = line[5]!.move!;
+    const ask = answer(async ({ positions }) =>
+      positions.map(({ move }) => (move.x === first.x && move.y === first.y ? [Math.log(0.01), Math.log(0.9)] : [Math.log(0.5), Math.log(0.01)])));
+    s().startGuidedReview({ count: 3 });
+    expect(s().guidedReview).toMatchObject({ phase: 'summary', levelRanking: 'running' });
+
+    await vi.waitFor(() => expect(s().guidedReview!.levelRanking).toBe('done'));
+    expect(ask.mock.calls[0]![0].profiles).toEqual(['rank_5k', 'rank_4d']);
+    const session = s().guidedReview!;
+    expect(session.moments.find((m) => m.moveNumber === 5)?.levelChance?.own).toBeCloseTo(0.01);
+    expect(session.moments.find((m) => m.moveNumber === 5)?.rank).toBe(session.moments.length);
+    expect(s().currentNode.id).toBe(session.moments[0]!.parentNodeId);
+    expect(isReadFirstHiding(s().readFirst, session.moments[0]!.parentNodeId)).toBe(true);
+  });
+
+  it('leaves the order alone once the questions have begun, but keeps what it learned', async () => {
+    loadReviewedGame();
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    answer(async ({ positions }) => {
+      await gate;
+      return positions.map(() => [Math.log(0.4), Math.log(0.1)]);
+    });
+    s().startGuidedReview();
+    const before = s().guidedReview!.moments.map((m) => m.nodeId);
+    s().goToGuidedReviewMoment(1);
+    const at = s().currentNode.id;
+    release();
+    await vi.waitFor(() => expect(s().guidedReview!.levelRanking).toBe('done'));
+    expect(s().guidedReview).toMatchObject({ phase: 'moment', index: 1 });
+    expect(s().guidedReview!.moments.map((m) => m.nodeId)).toEqual(before);
+    expect(s().guidedReview!.moments[1]!.levelChance?.stronger).toBeCloseTo(0.1);
+    expect(s().currentNode.id).toBe(at);
+  });
+
+  it('keeps the plain order and says so when the network cannot be asked', async () => {
+    loadReviewedGame();
+    answer(async () => { throw new Error('no network'); });
+    s().startGuidedReview();
+    const before = s().guidedReview!.moments;
+    await vi.waitFor(() => expect(s().guidedReview!.levelRanking).toBe('failed'));
+    expect(s().guidedReview!.moments).toEqual(before);
+  });
+
+  it('asks nothing without the human network, or before being told to on another engine', () => {
+    const ask = answer(async () => []);
+    useGameStore.setState({ settings: { ...s().settings, humanSlEnabled: false } });
+    loadReviewedGame();
+    s().startGuidedReview();
+    s().stopGuidedReview();
+    useGameStore.setState({ settings: { ...s().settings, humanSlEnabled: true, engineSource: 'embedded' } });
+    s().startGuidedReview();
+    expect(ask).not.toHaveBeenCalled();
+    expect(s().guidedReview!.levelRanking).toBeUndefined();
   });
 });

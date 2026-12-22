@@ -10,7 +10,7 @@ import { getKataGoEngineClient } from '../../engine/katago/client';
 import type { KataGoAnalysisPayload } from '../../engine/katago/types';
 import { clampAnalysisVisits } from '../../utils/visitPresets';
 import { computeNodePointsLost } from '../../utils/nodeAnalysis';
-import { getEffectiveEvalThresholds, getEffectiveMistakeThreshold } from '../../utils/studentLevel';
+import { getEffectiveEvalThresholds, getEffectiveMistakeThreshold, isStudentLevel } from '../../utils/studentLevel';
 import { makeAnalysisPositionKey } from '../../utils/analysisPositionKey';
 import {
   collectDrillMistakes,
@@ -35,6 +35,7 @@ import {
   createGuidedReviewSession,
   currentGuidedReviewMoment,
   goToGuidedReviewMoment,
+  guidedReviewLevelCandidates,
   isGuidedReviewAnswered,
   recordGuidedReviewAnswer,
   retryGuidedReviewMoment,
@@ -50,6 +51,7 @@ import { getBoardSizeFromBoard } from '../gameTree';
 import { currentTranslator } from '../../i18n/useT';
 import { ANALYSIS_QUEUE_PRIORITY, analysisCacheKey, isAnalysisCanceled } from './shared/analysisJobs';
 import { gameReviewHasWork } from './shared/gameReview';
+import { askLevelChances } from './shared/reviewLevel';
 import { guidedReviewTeardown } from './shared/guidedReviewTeardown';
 import type { GameStoreGet, GameStore } from './types';
 
@@ -59,6 +61,9 @@ import type { GameStoreGet, GameStore } from './types';
  * land after the player revealed the answer, skipped ahead or ended the drill.
  */
 let drillGuessToken = 0;
+
+/** Bumped per question to the human network about a review; only the latest answer counts. */
+let levelRankingToken = 0;
 
 /**
  * What a guess check spends. A guess is graded by the position after it, and
@@ -145,6 +150,12 @@ export interface StudySlice {
   startGuidedReview: (opts?: { player?: KeyMomentPlayerFilter; count?: number }) => void;
   /** Called when the fast review the guided review started has stopped. */
   finishGuidedReviewAnalysis: () => void;
+  /**
+   * Put the mistakes worth learning from at the student's level first, by
+   * asking KataGo's human network about them. Runs by itself when the browser
+   * engine already uses that network; the card offers it otherwise.
+   */
+  rankGuidedReviewForLevel: () => void;
   /** Re-pick the moments for another side or count, back on the summary. */
   setGuidedReviewOptions: (opts: { player?: KeyMomentPlayerFilter; count?: number }) => void;
   /** Go to a key moment by index; past the last one is the finish screen. */
@@ -561,12 +572,14 @@ export const createStudySlice: StateCreator<GameStore, [], [], StudySlice> = (se
     const state = get();
     const session = state.guidedReview;
     if (!session || (session.phase !== 'analyzing' && session.phase !== 'summary')) return;
+    const chances = session.levelChances?.level === state.settings.studentLevel ? session.levelChances : undefined;
     const moments = selectGuidedReviewMoments({
       rootNode: state.rootNode,
       activeBranchChildIds: state.activeBranchChildIds,
       thresholds: getEffectiveEvalThresholds(state.settings),
       player: session.player,
       count: session.count,
+      levelChances: chances?.byNode,
     });
     const first = moments[0];
     // The summary is read with the board already on the first key moment, so
@@ -580,6 +593,70 @@ export const createStudySlice: StateCreator<GameStore, [], [], StudySlice> = (se
     });
     const target = first ? findNodeOnLine(state.rootNode, state.activeBranchChildIds, first.parentNodeId) : null;
     if (target) get().jumpToNode(target);
+    const auto = state.settings.engineSource === 'browser' || session.levelRanking !== undefined;
+    if (state.settings.humanSlEnabled && auto) get().rankGuidedReviewForLevel();
+  },
+
+  rankGuidedReviewForLevel: () => {
+    const state = get();
+    const session = state.guidedReview;
+    const level = state.settings.studentLevel;
+    if (!session || session.phase !== 'summary' || !isStudentLevel(level)) return;
+    const token = ++levelRankingToken;
+    const { rootNode, activeBranchChildIds, settings } = state;
+    const known = session.levelChances?.level === level ? session.levelChances.byNode : {};
+    const nodes = guidedReviewLevelCandidates({
+      rootNode,
+      activeBranchChildIds,
+      thresholds: getEffectiveEvalThresholds(settings),
+      player: session.player,
+    })
+      .filter((id) => !(id in known))
+      .map((id) => findNodeOnLine(rootNode, activeBranchChildIds, id))
+      .filter((node): node is GameNode => node !== null);
+    const update = (change: Partial<GuidedReviewSession>) => {
+      const active = get().guidedReview;
+      if (active) set({ guidedReview: { ...active, ...change } });
+    };
+    if (nodes.length === 0) {
+      update({ levelRanking: 'done' });
+      return;
+    }
+    const isCurrent = () => token === levelRankingToken && !!get().guidedReview && get().rootNode.id === rootNode.id
+      && get().settings.studentLevel === level;
+    update({ levelRanking: 'running' });
+    askLevelChances({ settings, rootNode, nodes, level, isCurrent })
+      .then((asked) => {
+        const active = get().guidedReview;
+        if (!asked || !active || !isCurrent()) return;
+        const byNode = { ...known, ...asked };
+        const next: GuidedReviewSession = { ...active, levelChances: { level, byNode }, levelRanking: 'done' };
+        if (active.phase !== 'summary') {
+          // The questions have begun: keep their order, and only say what the
+          // network found about each.
+          const moments = active.moments.map((moment) => ({ ...moment, levelChance: byNode[moment.nodeId] ?? moment.levelChance }));
+          set({ guidedReview: { ...next, moments } });
+          return;
+        }
+        const before = active.moments[0]?.parentNodeId;
+        const moments = selectGuidedReviewMoments({
+          rootNode,
+          activeBranchChildIds: get().activeBranchChildIds,
+          thresholds: getEffectiveEvalThresholds(settings),
+          player: active.player,
+          count: active.count,
+          levelChances: byNode,
+        });
+        const first = moments[0];
+        const readFirst = first ? concealReadFirstNode(get().readFirst ?? { revealedNodeIds: [] }, first.parentNodeId) : get().readFirst;
+        const follow = first && first.parentNodeId !== before && get().currentNode.id === before;
+        set({ guidedReview: { ...next, moments }, readFirst });
+        const target = follow ? findNodeOnLine(rootNode, get().activeBranchChildIds, first.parentNodeId) : null;
+        if (target) get().jumpToNode(target);
+      })
+      .catch(() => {
+        if (isCurrent()) update({ levelRanking: 'failed' });
+      });
   },
 
   setGuidedReviewOptions: (opts) => {
