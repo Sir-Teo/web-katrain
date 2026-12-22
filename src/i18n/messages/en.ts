@@ -1574,6 +1574,16 @@ export const en = {
   // own text; the shortcut names come from the shortcut list), Find notes (and
   // utils/gameNotes), Frame as tsumego, Print kifu, game re-analysis, and the
   // wait and load-failure messages of the dialog host.
+  'feedback.title': 'Send feedback',
+  'feedback.close': 'Close feedback',
+  'feedback.privacy': 'This app sends nothing. Copy the text to wherever you want to send it, or open it as an issue on GitHub, which needs an account and is public.',
+  'feedback.doing': 'What were you doing?',
+  'feedback.problem': 'What got in the way, or felt wrong?',
+  'feedback.details': 'Include the app version, network and browser',
+  'feedback.copy': 'Copy text',
+  'feedback.github': 'Open on GitHub',
+  'feedback.copied': 'Copied.',
+  'feedback.copyFailed': 'Could not copy. Open it on GitHub, or select the text by hand.',
   'about.label': 'About Web KaTrain',
   'about.tagline': 'Browser Go review, training, and KataGo analysis.',
   'about.close': 'Close about dialog',

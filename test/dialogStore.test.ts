@@ -20,6 +20,7 @@ const ids = () => useDialogStore.getState().stack.map((entry) => entry.id);
 const EVERY_DIALOG: { [K in DialogId]: DialogPropsById[K] } = {
   settings: {},
   about: {},
+  feedback: {},
   keyboardHelp: {},
   gameNotesSearch: {},
   pasteSgf: {},

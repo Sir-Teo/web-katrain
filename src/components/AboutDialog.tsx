@@ -1,8 +1,9 @@
 import React from 'react';
-import { FaBug, FaExternalLinkAlt, FaTimes } from 'react-icons/fa';
+import { FaBug, FaCommentDots, FaExternalLinkAlt, FaTimes } from 'react-icons/fa';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
 import { useT } from '../i18n/useT';
+import { openDialog } from '../store/dialogStore';
 import { APP_COMMIT_URL, APP_INFO, APP_ISSUE_REPORT_URL, APP_REPOSITORY_URL } from '../utils/appInfo';
 
 interface AboutDialogProps {
@@ -98,6 +99,16 @@ export const AboutDialog: React.FC<AboutDialogProps> = ({ onClose, returnFocus }
           {/* No separate GitHub button: it pointed at APP_REPOSITORY_URL, the same
               href as the Repository row above, which also shows the repo slug. */}
           <div className="grid grid-cols-1 gap-2">
+            <button
+              type="button"
+              className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-accent)] hover:bg-[var(--ui-surface-2)]"
+              onClick={() => {
+                onClose();
+                openDialog('feedback', { returnFocus });
+              }}
+            >
+              <FaCommentDots aria-hidden="true" /> {t('feedback.title')}
+            </button>
             <AboutLink
               href={APP_ISSUE_REPORT_URL}
               className="justify-center rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold hover:bg-[var(--ui-surface-2)]"

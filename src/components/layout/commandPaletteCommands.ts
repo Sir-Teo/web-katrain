@@ -3,6 +3,7 @@
  * at hand. A plain function of its context, so the list can be read (and
  * tested) apart from the 5,000-line layout that supplies it.
  */
+import { openDialog } from '../../store/dialogStore';
 import type { Dispatch, SetStateAction } from 'react';
 import { useGameStore } from '../../store/gameStore';
 import type { BoardSize, EditTool, GameNode, GameSettings, Player } from '../../types';
@@ -1253,6 +1254,13 @@ function buildCommands(ctx: CommandPaletteContext, t: Translator): CommandPalett
       category: t('palette.category.help'),
       run: () => openSimpleModal(() => setIsAboutOpen(true)),
       keywords: ['version', 'build'],
+    },
+    {
+      id: 'feedback',
+      label: t('feedback.title'),
+      category: t('palette.category.help'),
+      run: () => openSimpleModal(() => openDialog('feedback')),
+      keywords: ['suggest', 'problem', 'contact', 'bug'],
     },
     // The install card leaves on its own after a few seconds; this is where it
     // stays reachable. Not offered once the app is running installed.

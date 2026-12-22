@@ -26,6 +26,7 @@ import type { FIRST_GAME_SETUP } from '../utils/firstRun';
 export interface DialogPropsById {
   settings: { focusModel?: boolean };
   about: { returnFocus?: HTMLElement | null };
+  feedback: { returnFocus?: HTMLElement | null };
   keyboardHelp: { returnFocus?: HTMLElement | null };
   gameNotesSearch: { returnFocus?: HTMLElement | null };
   pasteSgf: { returnFocus?: HTMLElement | null };

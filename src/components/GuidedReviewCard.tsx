@@ -3,6 +3,7 @@ import { reviewRole } from '../utils/reviewRole';
 import { lessonModel } from '../utils/playOut';
 import { buildPracticeCard } from '../utils/practiceCards';
 import { useStudyDialogs } from '../store/studyDialogsStore';
+import { openDialog } from '../store/dialogStore';
 import { usePracticeStore } from '../store/practiceStore';
 import { ReviewRolePicker } from './ReviewRolePicker';
 import React from 'react';
@@ -75,6 +76,7 @@ export interface GuidedReviewCardActions {
   chooseStrong?: () => void;
   drillMistakes?: () => void;
   openReport?: () => void;
+  sendFeedback?: () => void;
 }
 
 interface GuidedReviewCardProps {
@@ -528,6 +530,9 @@ const FinishView: React.FC<Pick<GuidedReviewCardProps, 'session' | 'actions'>> =
         </ol>
       )}
       <div className="flex flex-wrap items-center justify-end gap-1.5">
+        {actions.sendFeedback && (
+          <button type="button" className={`${ACTION_CLASS} mr-auto`} onClick={actions.sendFeedback}>{t('feedback.title')}</button>
+        )}
         {actions.openReport && (
           <button type="button" className={ACTION_CLASS} onClick={actions.openReport}>{t('review.fullReport')}</button>
         )}
@@ -760,6 +765,7 @@ export const GuidedReviewOverlay: React.FC<{
         const side = store().guidedReview?.player ?? 'all';
         store().startMistakeDrill(side === 'all' ? 'both' : side);
       },
+      sendFeedback: () => openDialog('feedback'),
       openReport: onOpenGameReport
         ? () => {
             store().stopGuidedReview();
