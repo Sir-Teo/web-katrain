@@ -3,6 +3,7 @@ import { reviewRole } from '../utils/reviewRole';
 import { lessonModel } from '../utils/playOut';
 import { buildPracticeCard } from '../utils/practiceCards';
 import { useStudyDialogs } from '../store/studyDialogsStore';
+import { openDialog } from '../store/dialogStore';
 import { usePracticeStore } from '../store/practiceStore';
 import { ReviewRolePicker } from './ReviewRolePicker';
 import React from 'react';
@@ -41,6 +42,10 @@ import {
   type StudentLevel,
 } from '../utils/studentLevel';
 import { formatGameInfoPlayer, readRootInfoValue } from '../utils/gameInfoDisplay';
+import { getCurrentLineNodes } from '../utils/branchNavigation';
+import { canOfferStrongReview, reviewSourceOf, type ReviewSource } from '../utils/reviewNetwork';
+import { askForStrongReview, lookUpStrongNetwork, useReviewNetwork } from '../store/reviewNetworkStore';
+import { ACTION_CLASS, CLOSE_CLASS, PRIMARY_CLASS } from './guidedReviewStyles';
 
 /**
  * The guided review's face: a summary, then one key moment at a time, then a
@@ -67,8 +72,11 @@ export interface GuidedReviewCardActions {
   setLevel: (level: StudentLevel) => void;
   stopAnalysis: () => void;
   restartAnalysis: () => void;
+  /** Offers the Strong network for a review a small one did; absent when there is none to offer. */
+  chooseStrong?: () => void;
   drillMistakes?: () => void;
   openReport?: () => void;
+  sendFeedback?: () => void;
 }
 
 interface GuidedReviewCardProps {
@@ -88,6 +96,8 @@ interface GuidedReviewCardProps {
    * first pass's shallow search (the review was stopped before its second phase).
    */
   preliminary?: boolean;
+  /** What produced the figures the summary shows. */
+  source?: ReviewSource | null;
   /** True when the board shows the position the current moment asks about. */
   onPosition: boolean;
   /** Where a moment strip sits: on the half of the board away from the move. */
@@ -100,12 +110,6 @@ interface GuidedReviewCardProps {
   explanation?: readonly string[];
 }
 
-const ACTION_CLASS =
-  'min-h-11 min-w-11 shrink-0 rounded-md border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 text-xs font-semibold text-[var(--ui-text)] not-disabled:hover:bg-[var(--ui-surface-2)] disabled:opacity-45 disabled:cursor-not-allowed desktop-shell:min-h-8 lg:px-2.5';
-const PRIMARY_CLASS =
-  'min-h-11 min-w-11 shrink-0 rounded-md border border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] px-3 text-xs font-semibold text-[var(--ui-accent)] hover:brightness-110 desktop-shell:min-h-8 lg:px-2.5';
-const CLOSE_CLASS =
-  'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)] desktop-shell:h-8 desktop-shell:w-8';
 const SEGMENT_CLASS = (active: boolean) => [
   'min-h-11 min-w-11 px-2 text-xs font-semibold desktop-shell:min-h-8',
   active ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent)]' : 'text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)]',
@@ -140,6 +144,26 @@ const Header: React.FC<React.PropsWithChildren<{ title: string; onClose: () => v
   </div>
 );
 
+/** Names the network behind the figures, and says when it is too weak to lean on. */
+const ReviewSourceLine: React.FC<{ source: ReviewSource | null; onChooseStrong?: () => void }> = ({ source, onChooseStrong }) => {
+  const t = useT();
+  if (!source) return null;
+  const rough = source.kind === 'tier' && source.rough;
+  const text = source.kind === 'file'
+    ? t('review.network.file')
+    : source.kind === 'model'
+      ? t('review.network.by', { network: source.name })
+      : t(source.rough ? 'review.network.rough' : 'review.network.by', { network: t(`modelTier.${source.tier}`) });
+  return (
+    <div className="flex flex-wrap items-center gap-2" data-guided-review-source={rough ? 'rough' : source.kind}>
+      <p className={`min-w-0 flex-1 text-[0.6875rem] ${rough ? 'text-[var(--ui-warning)]' : 'text-[var(--ui-text-muted)]'}`}>{text}</p>
+      {rough && onChooseStrong && (
+        <button type="button" className={ACTION_CLASS} onClick={onChooseStrong}>{t('review.network.useStrong')}</button>
+      )}
+    </div>
+  );
+};
+
 const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placement' | 'progress'>> = ({
   session,
   summary,
@@ -147,6 +171,7 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
   studentLevel,
   actions,
   preliminary = false,
+  source = null,
   thresholds = scaleEvalThresholds(DEFAULT_EVAL_THRESHOLDS, studentLevel),
 }) => {
   const t = useT();
@@ -225,6 +250,7 @@ const SummaryView: React.FC<Omit<GuidedReviewCardProps, 'onPosition' | 'placemen
               })}
             </ul>
           )}
+          <ReviewSourceLine source={source} onChooseStrong={actions.chooseStrong} />
           {partial && (
             <div className="flex flex-wrap items-center gap-2">
               <p className="min-w-0 flex-1 text-[0.6875rem] text-[var(--ui-warning)]">
@@ -441,7 +467,7 @@ const MomentView: React.FC<Omit<GuidedReviewCardProps, 'summary' | 'playerNames'
           ))}
         </div>
       )}
-      <div className="flex flex-wrap items-center justify-end gap-1.5">
+      <div className="guided-review-actions flex flex-wrap items-center justify-end gap-1.5">
         {onPosition && !session.pendingGuess && actions.playOut && (
           <button type="button" className={ACTION_CLASS} onClick={() => actions.playOut?.(session.index)}>{t('playOut.title')}</button>
         )}
@@ -504,6 +530,9 @@ const FinishView: React.FC<Pick<GuidedReviewCardProps, 'session' | 'actions'>> =
         </ol>
       )}
       <div className="flex flex-wrap items-center justify-end gap-1.5">
+        {actions.sendFeedback && (
+          <button type="button" className={`${ACTION_CLASS} mr-auto`} onClick={actions.sendFeedback}>{t('feedback.title')}</button>
+        )}
         {actions.openReport && (
           <button type="button" className={ACTION_CLASS} onClick={actions.openReport}>{t('review.fullReport')}</button>
         )}
@@ -646,10 +675,11 @@ export const GuidedReviewOverlay: React.FC<{
       gameAnalysisDone: s.gameAnalysisDone,
       gameAnalysisTotal: s.gameAnalysisTotal,
       gameAnalysisPhase: s.gameAnalysisPhase,
+      engineModelName: s.engineModelName,
     }),
     shallow
   );
-  const { session, rootNode, activeBranchChildIds, treeVersion, settings } = state;
+  const { session, rootNode, activeBranchChildIds, treeVersion, settings, engineModelName } = state;
   const t = useT();
   const needsSummary = session?.phase === 'summary';
   const summary = React.useMemo(() => {
@@ -670,6 +700,15 @@ export const GuidedReviewOverlay: React.FC<{
     void settings;
     return needsSummary && gameReviewHasWork(useGameStore.getState());
   }, [activeBranchChildIds, needsSummary, settings, treeVersion]);
+  const source = React.useMemo(() => {
+    void treeVersion;
+    return needsSummary ? reviewSourceOf(getCurrentLineNodes(rootNode, activeBranchChildIds), settings, engineModelName) : null;
+  }, [activeBranchChildIds, engineModelName, needsSummary, rootNode, settings, treeVersion]);
+  const canOfferStrong = needsSummary && source?.kind === 'tier' && canOfferStrongReview(settings, engineModelName);
+  const strongServed = useReviewNetwork((s) => s.entry !== null);
+  React.useEffect(() => {
+    if (canOfferStrong) void lookUpStrongNetwork();
+  }, [canOfferStrong]);
   const playerNames = React.useMemo<Record<Player, string>>(() => {
     const props = rootNode.properties ?? {};
     return {
@@ -726,6 +765,7 @@ export const GuidedReviewOverlay: React.FC<{
         const side = store().guidedReview?.player ?? 'all';
         store().startMistakeDrill(side === 'all' ? 'both' : side);
       },
+      sendFeedback: () => openDialog('feedback'),
       openReport: onOpenGameReport
         ? () => {
             store().stopGuidedReview();
@@ -762,9 +802,10 @@ export const GuidedReviewOverlay: React.FC<{
       thresholds={getEffectiveEvalThresholds(settings)}
       progress={{ done: state.gameAnalysisDone, total: state.gameAnalysisTotal, phase: state.gameAnalysisPhase }}
       preliminary={preliminary}
+      source={source}
       onPosition={!!moment && moment.parentNodeId === state.currentNodeId}
       placement={placement}
-      actions={actions}
+      actions={canOfferStrong && strongServed ? { ...actions, chooseStrong: askForStrongReview } : actions}
       explanation={explanation}
     />
   );

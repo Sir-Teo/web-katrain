@@ -26,4 +26,4 @@ Practice JSON and whole-library ZIP backups include the evidence, schedule, susp
 
 Use a permissioned set of 30 amateur games across 9×9, 13×13 and 19×19. Compare three cold runs with deeper checks and have a Go player adjudicate disagreements. Record confirmed exercises per eligible game, verdict stability, excluded positions and summary latency for each device and model. Include an offline phone and hardware WebGPU.
 
-Observe ten kyu players importing a game, choosing a side, completing a reply and finding it the next day. Compare unassisted follow-ups after two to seven days with a one-move practice group. Separate timeouts and reveals from misses. The app sends no pilot analytics.
+Observe ten kyu players importing a game, choosing a side, completing a reply and finding it the next day; [Player test](player-test.md) has the script and the result sheet. Compare unassisted follow-ups after two to seven days with a one-move practice group. Separate timeouts and reveals from misses. The app sends no pilot analytics.

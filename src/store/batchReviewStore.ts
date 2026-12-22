@@ -18,6 +18,7 @@ import { computeGameReport } from '../utils/gameReport';
 import { formatGameInfoTitle } from '../utils/gameInfoDisplay';
 import { gameNodeAnalyzeArgs } from '../utils/gameNodeSearch';
 import { getEffectiveEvalThresholds } from '../utils/studentLevel';
+import { reviewTier } from '../utils/reviewNetwork';
 import { REVIEW_KEY_SATISFIED_VISITS, reviewKeyMoveBudget, reviewPassBudget, selectReviewKeyMoves } from '../utils/progressiveReview';
 import { findOwnGamePuzzles, searchedVisits } from '../utils/ownGamePuzzles';
 import { buildReviewGame, reviewGameKey, type ReviewGame } from '../utils/reviewGameTree';
@@ -444,6 +445,7 @@ async function searchPosition(args: {
 const reviewEngine = (settings: GameSettings) => ({
   engineSource: settings.engineSource,
   backend: useGameStore.getState().engineBackend,
+  tier: reviewTier(settings),
 });
 
 /** Writes a running job's progress, unless another tab canceled it meanwhile. */

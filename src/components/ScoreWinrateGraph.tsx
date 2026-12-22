@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { shallow } from 'zustand/shallow';
 import { useGameStore } from '../store/gameStore';
+import { requestGuidedReview } from '../store/reviewNetworkStore';
 import { getCurrentLineNodes } from '../utils/branchNavigation';
 import { smoothAnalysisGraphValues } from '../utils/analysisSmoothing';
 import { getKaTrainEvalColors } from '../utils/katrainTheme';
@@ -598,7 +599,7 @@ const ScoreWinrateGraphView: React.FC<{
                     // Simple's one way in: the guided review, which fills
                     // this graph on its way (see utils/layoutPreset).
                     const store = useGameStore.getState();
-                    if (!store.guidedReview) store.startGuidedReview();
+                    if (!store.guidedReview) void requestGuidedReview();
                     else if (store.guidedReview.phase !== 'analyzing') store.resumeGuidedReview();
                   }}
                 >

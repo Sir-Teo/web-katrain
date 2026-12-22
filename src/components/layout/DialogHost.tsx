@@ -2,6 +2,7 @@ import React, { Suspense } from 'react';
 import { LazyModalBoundary, LazyModalFallback } from '../LazyModalBoundary';
 import { AutoSaveRecoveryModal } from '../AutoSaveRecoveryModal';
 import { AboutDialog } from '../AboutDialog';
+import { FeedbackDialog } from '../FeedbackDialog';
 import { FirstRunChooser } from '../FirstRunChooser';
 import { UnsavedChangesModal, type UnsavedChangesChoice } from '../UnsavedChangesModal';
 import { ResignConfirmModal } from '../ResignConfirmModal';
@@ -140,6 +141,8 @@ export const DialogView: React.FC<{ entry: DialogEntry; actions: DialogHostActio
       );
     case 'about':
       return <AboutDialog onClose={() => closeDialog('about')} returnFocus={entry.props.returnFocus ?? null} />;
+    case 'feedback':
+      return <FeedbackDialog onClose={() => closeDialog('feedback')} returnFocus={entry.props.returnFocus ?? null} />;
     case 'autoSaveRecovery':
       return (
         <AutoSaveRecoveryModal

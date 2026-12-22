@@ -110,3 +110,25 @@ jobs:
             .external/results
             .external/results-relaxed
           retention-days: 14
+
+  # One issue while the nights fail, closed by the next good one.
+  report:
+    needs: [engine, native-comparison]
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Open, update or close the nightly issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          node scripts/report-nightly.mjs
+          engine=${{ needs.engine.result }}
+          native-comparison=${{ needs.native-comparison.result }}

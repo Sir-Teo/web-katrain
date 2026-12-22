@@ -419,6 +419,14 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (!isSameOrigin(url)) return;
 
+  // The device benchmark is a page of its own (src/benchmark). It needs the
+  // isolation headers, but stored like a navigation it would become the page
+  // the app opens as when offline, and its 29 MB runtime would crowd the cache.
+  if (url.href.startsWith(new URL('./benchmark/', self.location.href).href)) {
+    event.respondWith(fetch(request).then(withIsolationHeaders));
+    return;
+  }
+
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)

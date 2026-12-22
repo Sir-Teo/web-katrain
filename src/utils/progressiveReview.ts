@@ -1,3 +1,4 @@
+import type { ModelTierId } from '../engine/katago/modelTiers';
 import type { GameSettings } from '../types';
 import type { MoveReportEntry } from './gameReport';
 import { keyMomentImportance } from './keyMoments';
@@ -31,10 +32,26 @@ export interface ReviewEngineContext {
   engineSource: GameSettings['engineSource'];
   /** The browser backend the engine reported, or null before it started. */
   backend: string | null | undefined;
+  /** The named network in use (utils/reviewNetwork), or null for any other. */
+  tier?: ModelTierId | null;
 }
 
 const isFastEngine = (engine: ReviewEngineContext): boolean =>
   engine.engineSource === 'local' || engine.backend === 'webgpu';
+
+/**
+ * The Strong network on a processor evaluates a few positions a second, but
+ * three of its visits judge a move better than eight of a small network's
+ * (docs/engine.md, "Which network reviews"). So the pass takes few visits and
+ * enough time to finish them: cut off at the small networks' 300 ms, a search
+ * ended on the first look at the position and graded nothing.
+ */
+const isSlowStrongNetwork = (engine: ReviewEngineContext): boolean => engine.tier === 'strong' && !isFastEngine(engine);
+const STRONG_PASS_VISITS = 3;
+const STRONG_PASS_MAX_MS = 4000;
+/** A goal it reaches in a second or two, so a finished review is not called preliminary for good. */
+const STRONG_KEY_VISITS = 20;
+const STRONG_KEY_MAX_MS = 4000;
 
 /**
  * The pass's search: 8 visits on WASM and the CPU, 25 where the engine is
@@ -48,11 +65,12 @@ export function reviewPassBudget(
   engine: ReviewEngineContext
 ): { visits: number; maxTimeMs: number } {
   const fast = isFastEngine(engine);
-  const ceiling = fast ? 25 : 8;
+  const strong = isSlowStrongNetwork(engine);
+  const ceiling = fast ? 25 : strong ? STRONG_PASS_VISITS : 8;
   const fastVisits = Number.isFinite(settings.katagoFastVisits) ? Math.floor(settings.katagoFastVisits) : ceiling;
   return {
     visits: Math.max(2, Math.min(ceiling, fastVisits)),
-    maxTimeMs: fast ? 400 : 300,
+    maxTimeMs: fast ? 400 : strong ? STRONG_PASS_MAX_MS : 300,
   };
 }
 
@@ -108,8 +126,10 @@ export function reviewKeyMoveBudget(
   settings: Pick<GameSettings, 'katagoVisits'>,
   engine: ReviewEngineContext
 ): { visits: number; maxTimeMs: number } {
+  const visits = clampAnalysisVisits(settings.katagoVisits);
+  if (isSlowStrongNetwork(engine)) return { visits: Math.min(visits, STRONG_KEY_VISITS), maxTimeMs: STRONG_KEY_MAX_MS };
   return {
-    visits: clampAnalysisVisits(settings.katagoVisits),
+    visits,
     maxTimeMs: isFastEngine(engine) ? 2500 : 1200,
   };
 }

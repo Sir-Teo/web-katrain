@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Web KaTrain device benchmark</title>
+<style>
+:root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
+body { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+button { min-height: 44px; padding: 0 1rem; font: inherit; }
+label { display: flex; align-items: center; min-height: 44px; gap: .5rem; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; font-size: .875rem; font-variant-numeric: tabular-nums; }
+th, td { padding: .375rem .75rem .375rem 0; text-align: left; border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+textarea { box-sizing: border-box; width: 100%; height: 12rem; font: .75rem/1.4 ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<main>
+<h1>Device benchmark</h1>
+<p>This measures how fast each engine evaluates Go positions on this device, and whether each GPU engine gives the same answers as the CPU. It takes one to five minutes. Nothing is sent anywhere.</p>
+<p id="device">Checking this device…</p>
+<label><input type="checkbox" id="strong" checked disabled> Also measure the Strong network (<span id="strong-size">checking</span>)</label>
+<p><button type="button" id="start" disabled>Start</button> <button type="button" id="stop">Stop</button></p>
+<p id="state" role="status"></p>
+<section id="results" hidden>
+<h2>Results</h2>
+<div class="scroll"><table><thead id="columns"></thead><tbody id="rows"></tbody></table></div>
+</section>
+<section id="share" hidden>
+<h2>Share them</h2>
+<p>The text names your browser, GPU and thread count. The link opens a new GitHub issue with it filled in, for you to read and submit.</p>
+<textarea id="text" readonly aria-label="Results as text"></textarea>
+<p><button type="button" id="copy">Copy</button> <a id="issue" target="_blank" rel="noopener noreferrer">Open a GitHub issue</a></p>
+</section>
+<p><a href="../">Back to Web KaTrain</a></p>
+</main>
+<script type="module" src="./page.js"></script>
+</body>
+</html>

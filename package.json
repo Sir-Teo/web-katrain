@@ -11,6 +11,7 @@
     "dev": "vite",
     "build:native": "python3 native/build.py",
     "test:embedded": "node scripts/check-embedded.mjs",
+    "test:benchmark": "node scripts/check-benchmark.mjs",
     "test:parity": "node scripts/check-native-parity.mjs",
     "build": "tsc -b && vite build",
     "test": "vitest run",

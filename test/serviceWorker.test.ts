@@ -330,6 +330,19 @@ describe('service worker fetch', () => {
     expect(stores[SHELL]!.get('./')!.body).toBe('good shell');
   });
 
+  it('isolates the benchmark page without making it the offline app', async () => {
+    const { answered, stores } = runFetch({
+      url: `${ORIGIN}/benchmark/index.html`,
+      mode: 'navigate',
+      network: () => response('benchmark page'),
+      seeded: { [SHELL]: { './': response('good shell') } },
+    });
+    const served = (await answered!)!;
+    expect(served.body).toBe('benchmark page');
+    expect(served.headers!.get('Cross-Origin-Embedder-Policy')).toBe('require-corp');
+    expect(stores[SHELL]!.get('./')!.body).toBe('good shell');
+  });
+
   it('answers a cache-first asset without touching the network', async () => {
     let networkCalls = 0;
     const { answered } = runFetch({

@@ -27,6 +27,7 @@ import { assertNotePageExit } from './lib/note-page-exit-check.mjs';
 import { assertGameInfoPageExit } from './lib/game-info-page-exit-check.mjs';
 import { assertDraftSaveSnapshots } from './lib/draft-save-check.mjs';
 import { assertDraftReplacement } from './lib/draft-replacement-check.mjs';
+import { assertGuidedReviewLeavesBoardVisible } from './lib/guided-review-check.mjs';
 import { assertDepthDismissal } from './lib/depth-dismiss-check.mjs';
 import { assertSearchPasteLimits } from './lib/search-paste-check.mjs';
 import { auditTextContrast } from './lib/text-contrast.mjs';
@@ -4191,6 +4192,7 @@ async function main() {
     await assertDraftSaveSnapshots(devtoolsPort, `http://127.0.0.1:${appPort}/`, runDir, screenshotDir);
     await assertDraftReplacement(devtoolsPort, `http://127.0.0.1:${appPort}/`, runDir, screenshotDir);
     await assertDepthDismissal(devtoolsPort, `http://127.0.0.1:${appPort}/`, screenshotDir);
+    await assertGuidedReviewLeavesBoardVisible(devtoolsPort, `http://127.0.0.1:${appPort}/`, screenshotDir);
     await assertSearchPasteLimits(devtoolsPort, `http://127.0.0.1:${appPort}/`, screenshotDir);
     cdp.close();
     console.log(`Viewport checks passed. Screenshots: ${screenshotDir}`);

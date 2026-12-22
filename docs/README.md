@@ -9,11 +9,15 @@
 - [Comparing with KataGo](katago-parity.md): the TensorFlow.js engine measured
   against native KataGo.
 - [Play it out](play-it-out.md): the review exercise, what it counts and stores.
+- [Player test](player-test.md): how to watch someone review a game, with a
+  result sheet.
 - [Development](development.md): setup, every script, browser checks,
   troubleshooting.
 - [Runtime decision](runtime-decision.md): TensorFlow.js against ONNX Runtime
   Web, measured; why the TypeScript engine stays on TensorFlow.js, and what to
   measure on GPUs next.
+- [Device benchmark](device-benchmark.md): the page that takes those GPU
+  measurements on anyone's machine.
 - [Deployment](deployment.md): static hosting, base paths, headers, model tiers,
   the service worker.
 - [Translations](translations.md): the message layer, what is translated, and

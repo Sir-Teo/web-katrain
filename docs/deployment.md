@@ -15,11 +15,11 @@ VITE_BASE_URL=/my/path/ npm run build
 
 ## GitHub Pages
 
-`.github/workflows/deploy-pages.yml` runs on pushes to `main`: `npm ci`, then
-audit, lint, test, test:typecheck and build (any failure stops the deploy),
-then fetches the model tiers into `dist/` and publishes it. `ci.yml` runs
-`verify`, `test:embedded` and the viewport suite on pull requests and pushes to
-`main`; it does not block the deploy. See [Gates and parity](parity.md).
+`.github/workflows/deploy-pages.yml` runs on pushes to `main`. It calls
+`ci.yml`, the checks every pull request has to pass (audit, `verify`,
+`test:embedded` and the viewport suite), and beside it builds the app and
+fetches the model tiers into `dist/`. It publishes when both have succeeded.
+See [Gates and parity](parity.md).
 
 Live: https://sir-teo.github.io/web-katrain/
 

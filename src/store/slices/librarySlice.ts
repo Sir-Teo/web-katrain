@@ -5,6 +5,7 @@
  * handicap, players and the rest). Each of these replaces or rewrites the
  * tree, so they end every session and search that belonged to the old one.
  */
+import { markImportedAnalysis } from '../../utils/importedAnalysis';
 import type { StateCreator } from 'zustand';
 import {
   DEFAULT_BOARD_SIZE,
@@ -565,7 +566,7 @@ export const createLibrarySlice: StateCreator<GameStore, [], [], LibrarySlice> =
         boardSize,
       });
       if (!analysis) return;
-      node.analysis = analysis;
+      node.analysis = markImportedAnalysis(analysis);
       const rootInfo = decoded.root as { visits?: unknown } | null;
       const visitsRaw = rootInfo?.visits;
       const visits = typeof visitsRaw === 'number' && Number.isFinite(visitsRaw) ? Math.max(0, Math.floor(visitsRaw)) : 0;
@@ -579,7 +580,7 @@ export const createLibrarySlice: StateCreator<GameStore, [], [], LibrarySlice> =
         boardSize,
       });
       if (!analysis) return;
-      node.analysis = analysis;
+      node.analysis = markImportedAnalysis(analysis);
       const visits = typeof analysis.rootVisits === 'number' && Number.isFinite(analysis.rootVisits)
         ? Math.max(0, Math.floor(analysis.rootVisits))
         : 0;

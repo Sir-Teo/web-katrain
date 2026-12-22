@@ -246,6 +246,10 @@ in the export options, one session per batch size) and outputs left on the GPU
 - **Cost.** The WebGPU build of ONNX Runtime is 7.0 MB gzipped, on top of
   whatever stays for WASM.
 
+The [device benchmark page](device-benchmark.md) takes the first of these on any
+device that opens it: both runtimes in fp32, batches 1 to 32, checked against
+the CPU.
+
 Migrate only if a search runs at least 2x the visits per second on those
 devices and every one of them passes the self-check.
 

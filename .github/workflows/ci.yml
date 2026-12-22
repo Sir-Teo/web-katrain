@@ -1,30 +1,21 @@
 name: CI
 
-# Pull requests, and pushes to main.
+# Pull requests, and every deploy.
 #
-# `push` was unrestricted here once, which fired alongside `pull_request` for
-# the same branch and ran this job twice per change; scoping it to main fixes
-# that -- a pull request gets one run, and the merge gets a separate run on
-# different content.
-#
-# The comment this replaces said a push to main was "already covered by the
-# deploy workflow, which runs the same gates". That was false, and it is the
-# gap this trigger closes: the deploy runs audit, lint, unit tests and the
-# build, but no deploy in any of the three sibling repos runs a browser suite.
-# Those live only here, so without a push trigger nothing browser-level ever
-# ran against main.
-#
-# This workflow deploys nothing. If it goes red the site still publishes, which
-# is the reason the browser suites belong here rather than in the deploy.
+# deploy-pages.yml calls this workflow on a push to main and publishes only when
+# it passes. The two used to run side by side: the deploy had no browser checks
+# and did not wait for the ones here, so five commits whose browser checks
+# failed went live. A push to main needs no trigger of its own here, which would
+# run the same checks twice on one commit.
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
 
-# A new push to the same pull request supersedes the run in flight.
+# A new push to the same pull request supersedes the run in flight. The
+# workflow's name keeps a run by hand on main from canceling a deploy's checks.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -36,7 +27,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
-      # Matches deploy-pages.yml. They used to differ -- 20 here, 24 there -- so
+      # Matches deploy-pages.yml. They once differed -- 20 here, 24 there -- so
       # a pull request was verified on one major and the thing that actually
       # ships was built on another. A change that works on 20 and breaks on 24
       # passed review and failed the deploy.
@@ -66,6 +57,9 @@ jobs:
 
       - name: Built-in C++ engine and AI moves in Chrome
         run: npm run test:embedded
+
+      - name: Device benchmark page
+        run: npm run test:benchmark
 
       # A fresh cache reproduces first-use worker dependency reloads; never
       # depend on a developer's already-optimized Vite cache for this check.

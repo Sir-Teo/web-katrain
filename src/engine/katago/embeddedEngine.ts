@@ -1,6 +1,6 @@
 import { onEmbeddedEngineChange } from './engineSource';
 import { KataGoCanceledError } from './canceled';
-import { EMBEDDED_BACKEND, embeddedAvailable, type EmbeddedConfig, type NativeCommand } from './embeddedConfig';
+import { EMBEDDED_BACKEND, embeddedAvailable, engineThreads, type EmbeddedConfig, type NativeCommand } from './embeddedConfig';
 import { KataGoRemoteClient, type BridgeSocket } from './remoteClient';
 
 /** What the embedded worker posts: a line of output, a failure, or its end. */
@@ -42,6 +42,24 @@ export function startNativeWorker(command: NativeCommand, options: EmbeddedConfi
   };
 }
 
+/**
+ * A game's positions, a few visits each, are searched one thread apiece and as
+ * many at once as there are threads. A three-visit search has work for one or
+ * two threads at a time, so taking the positions in turn with all four left
+ * most of them waiting: 24 positions on the Strong network took 12.1 s, and
+ * 4.0 s side by side (4 cores). Each position then has the time its share of
+ * the threads would have had.
+ */
+export function searchTurnsSideBySide(line: string, threads: number): string {
+  if (threads < 2 || !line.includes('"analyzeTurns"')) return line;
+  const query = JSON.parse(line);
+  const turns = Array.isArray(query.analyzeTurns) ? query.analyzeTurns.length : 0;
+  if (turns < 2) return line;
+  const settings = { ...query.overrideSettings, numSearchThreads: 1 };
+  if (typeof settings.maxTime === 'number') settings.maxTime *= Math.min(threads, turns);
+  return JSON.stringify({ ...query, overrideSettings: settings });
+}
+
 // Mirror the native JSON transport so groups, query priorities, cancellation,
 // live focus and the perspective/ownership conversion have a single code path.
 function embeddedSocket(options: EmbeddedConfig): BridgeSocket {
@@ -49,6 +67,7 @@ function embeddedSocket(options: EmbeddedConfig): BridgeSocket {
   const socket: BridgeSocket = {
     readyState: 0, onmessage: null, onclose: null, onopen: null, onerror: null,
     send: (line) => {
+      if (options.mode === 'parallel') line = searchTurnsSideBySide(line, engineThreads(options));
       if (options.mode === 'reference') {
         const query = JSON.parse(line);
         if (query.overrideSettings) {

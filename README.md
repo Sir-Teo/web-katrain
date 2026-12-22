@@ -81,7 +81,9 @@ lint, tests, build). [Development](docs/development.md) lists every script.
 
 ## Models
 
-The bundled network is a 3.8 MB test net: quick to load, not strong. Settings →
+The bundled network is a 3.8 MB test net: quick to load, not strong. "Review
+game" offers to download Strong first, because its mistakes list is more
+reliable ([measured](docs/engine.md#which-network-reviews)). Settings →
 **Network** offers three tiers:
 
 | Tier | Network | Download |
