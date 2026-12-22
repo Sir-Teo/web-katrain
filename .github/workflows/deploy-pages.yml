@@ -43,7 +43,7 @@ jobs:
       - name: Build
         run: npm run build
 
-      # The Balanced and Strong networks are not in the repository (the strong
+      # The networks past Quick are not in the repository (the strong
       # one is 98 MB). The script downloads them, checks them against the
       # SHA-256 pinned in src/engine/katago/modelTiers.ts, halves their large
       # weight arrays and writes them, model-tiers.json and the license notice

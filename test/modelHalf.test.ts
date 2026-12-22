@@ -85,6 +85,15 @@ describe.skipIf(!hasModel())('a half-precision network', () => {
     expect(Buffer.from(convertKataGoModelToHalf(expanded).data).equals(converted.data)).toBe(true);
   });
 
+  it('can give the network another name, changing nothing else', () => {
+    const plain = convertKataGoModelToHalf(raw);
+    const renamed = convertKataGoModelToHalf(raw, 'kata1-new.name_1');
+    expect(renamed.modelName).toBe(plain.modelName);
+    expect(parseKataGoModelV8(renamed.data).modelName).toBe('kata1-new.name_1');
+    expect(Buffer.from(renamed.data.subarray('kata1-new.name_1'.length)).equals(Buffer.from(plain.data.subarray(plain.modelName.length)))).toBe(true);
+    expect(() => convertKataGoModelToHalf(raw, 'two names')).toThrow('Not a model name');
+  });
+
   it('is about half the size, compressed or not', () => {
     expect(converted.modelName).toBe('g170-b6c96-s175395328-d26788732');
     expect(converted.halvedArrays).toBeGreaterThan(0);

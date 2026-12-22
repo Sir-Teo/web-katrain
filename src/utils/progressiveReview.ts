@@ -47,7 +47,7 @@ const isFastEngine = (engine: ReviewEngineContext): boolean =>
  * enough time to finish them: cut off at the small networks' 300 ms, a search
  * ended on the first look at the position and graded nothing.
  */
-const isSlowStrongNetwork = (engine: ReviewEngineContext): boolean => engine.tier === 'strong' && !isFastEngine(engine);
+const isSlowStrongNetwork = (engine: ReviewEngineContext): boolean => (engine.tier === 'strong' || engine.tier === 'compact') && !isFastEngine(engine);
 const STRONG_PASS_VISITS = 3;
 const STRONG_PASS_MAX_MS = 4000;
 /** A goal it reaches in a second or two, so a finished review is not called preliminary for good. */

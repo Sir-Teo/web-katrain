@@ -44,13 +44,13 @@ loads none (models, OGS and SGF URLs are CORS fetches); keep it that way.
 ## Model tiers
 
 After the build, `node scripts/fetch-model-tiers.mjs dist` downloads the
-Balanced (`g170e-b10c128`, CC0) and Strong
-(`kata1-b18c384nbt-s9996604416-d4316597426`, KataGo network license) networks,
-refuses either if its SHA-256 differs from the pin in
+Balanced (`g170e-b10c128`, CC0), Compact (`kata1-tf2-b10c384-s2941M-d5872M`)
+and Strong (`kata1-b18c384nbt-s9996604416-d4316597426`, both KataGo network
+license) networks, refuses any whose SHA-256 differs from the pin in
 `src/engine/katago/modelTiers.ts`, rewrites their large weight arrays in half
 precision, and writes:
 
-- `models/<network>.<sha12>.half.bin.gz` (5.6 MB and 49 MB), named by content
+- `models/<network>.<sha12>.half.bin.gz` (5.6, 19 and 49 MB), named by content
   hash so a cached copy cannot disagree with the manifest;
 - `model-tiers.json` with sizes and hashes;
 - `models/NETWORK-LICENSES.txt`, which the kata1 license requires.

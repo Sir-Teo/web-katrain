@@ -20,7 +20,7 @@ import { publicUrl } from '../utils/publicUrl';
 import { useT } from '../i18n/useT';
 
 /**
- * Quick / Balanced / Strong: the networks this deployment serves, with what
+ * Quick / Balanced / Compact / Strong: the networks this deployment serves, with what
  * each costs to download and how fast it is expected to run here.
  *
  * The estimate starts from a measurement, never from a guess about the
@@ -70,7 +70,7 @@ const t = useT();
   return (
     <div className="space-y-2" data-model-tier-picker="true">
       <div className="text-[var(--ui-text-muted)]" id="model-tier-label">{t('modelTier.heading')}</div>
-      <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-labelledby="model-tier-label">
+      <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-labelledby="model-tier-label">
         {MODEL_TIERS.map((tier) => {
           const entry = entries.find((e) => e.id === tier.id);
           const bundled = !tier.source;

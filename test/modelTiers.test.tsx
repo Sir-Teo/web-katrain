@@ -20,10 +20,15 @@ const strong = modelTierById('strong');
 const balanced = modelTierById('balanced');
 
 describe('model tiers', () => {
-  it('runs from the bundled network to the strong one, cheapest first', () => {
-    expect(MODEL_TIERS.map((tier) => tier.id)).toEqual(['quick', 'balanced', 'strong']);
-    const costs = MODEL_TIERS.map((tier) => tier.relativeCost);
-    expect([...costs].sort((a, b) => a - b)).toEqual(costs);
+  it('runs from the bundled network to the strong one, smallest download first', () => {
+    expect(MODEL_TIERS.map((tier) => tier.id)).toEqual(['quick', 'balanced', 'compact', 'strong']);
+    const sizes = MODEL_TIERS.map((tier) => tier.approxBytes);
+    expect([...sizes].sort((a, b) => a - b)).toEqual(sizes);
+    // Slower than Strong, so it is the pick only where Strong is not served.
+    expect(modelTierById('compact').relativeCost).toBeGreaterThan(strong.relativeCost);
+    const fast = { tier: 'quick' as const, visitsPerSecond: 1e6 };
+    expect(recommendModelTier(fast, new Set(['balanced', 'compact', 'strong'] as const))).toBe('strong');
+    expect(recommendModelTier(fast, new Set(['balanced', 'compact'] as const))).toBe('compact');
     expect(modelTierById('quick').source).toBeUndefined();
     for (const tier of [balanced, strong]) expect(tier.source?.sha256).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -255,6 +260,6 @@ describe('the tier picker', () => {
 
   it('marks tiers this deployment does not serve', () => {
     const html = render({ manifest: { version: 1, tiers: [] } });
-    expect(html.match(/Not on this site/g)).toHaveLength(2);
+    expect(html.match(/Not on this site/g)).toHaveLength(3);
   });
 });

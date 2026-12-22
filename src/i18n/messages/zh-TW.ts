@@ -2504,6 +2504,8 @@ const zhTW: Catalog = {
   'modelTier.quick.summary': '內建，始終可離線使用。最弱，但在任何裝置上都快。',
   'modelTier.balanced': '均衡',
   'modelTier.balanced.summary': '10 層區塊的網路：強得多，計算量不到三倍。',
+  'modelTier.compact': '精簡',
+  'modelTier.compact.summary': 'Transformer 網路：覆盤水準與強力相當，下載較小、占用記憶體較少，但沒有 GPU 時較慢。',
   'modelTier.strong': '強力',
   'modelTier.strong.summary': 'KataGo 的 b18 網路：接近頂尖棋力。需要 GPU，或耐心。',
   'modelTier.bundled': '內建，{size}',

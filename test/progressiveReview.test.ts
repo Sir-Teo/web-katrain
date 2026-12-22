@@ -40,6 +40,7 @@ describe('the two passes of "Review game"', () => {
     expect(reviewPassBudget({ katagoFastVisits: 25 }, { ...strong, engineSource: 'embedded' }).visits).toBe(3);
     expect(reviewKeyMoveBudget({ katagoVisits: 5000 }, strong)).toEqual({ visits: 20, maxTimeMs: 4000 });
     expect(reviewKeyMoveBudget({ katagoVisits: 18 }, strong).visits).toBe(18);
+    expect(reviewPassBudget({ katagoFastVisits: 25 }, { ...strong, tier: 'compact' }).visits).toBe(3);
     // A GPU affords it the same pass as any other network.
     expect(reviewPassBudget({ katagoFastVisits: 25 }, { ...strong, backend: 'webgpu' })).toEqual({ visits: 25, maxTimeMs: 400 });
     expect(reviewPassBudget({ katagoFastVisits: 25 }, { ...browserWasm, tier: 'balanced' }).visits).toBe(8);

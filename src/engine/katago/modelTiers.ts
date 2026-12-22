@@ -1,5 +1,5 @@
 /**
- * The networks this app offers by name, smallest first.
+ * The networks this app offers by name, smallest download first.
  *
  * The strong network used to be a link to katagotraining.org, which sends no
  * CORS headers, so the browser could not load it from there at all: "Download &
@@ -15,16 +15,25 @@
  * multiply-accumulates alone said 3 and 27; the larger networks lose more to
  * memory traffic than that. It is what turns one measured speed into an
  * estimate for the others. A GPU narrows the gaps, so there the estimate for
- * the larger networks is the pessimistic one.
+ * the larger networks is the pessimistic one. Compact's is Strong's times
+ * 4.1, their ratio on TensorFlow.js WASM (docs/engine.md, "Transformer nets"),
+ * because the speeds it scales are only ever measured on TensorFlow.js. Built-in
+ * KataGo runs it at about three quarters of Strong's speed.
  */
 
-export type ModelTierId = 'quick' | 'balanced' | 'strong';
+export type ModelTierId = 'quick' | 'balanced' | 'compact' | 'strong';
 
 interface ModelTierSource {
   readonly url: string;
   readonly sha256: string;
   readonly bytes: number;
   readonly license: 'kata1' | 'cc0';
+  /**
+   * The name inside the file, when it is not `modelName`. Transformer networks
+   * carry only their architecture there, which names no one network, so the
+   * build writes `modelName` in its place.
+   */
+  readonly nameInFile?: string;
 }
 
 interface ModelTier {
@@ -66,6 +75,21 @@ export const MODEL_TIERS: readonly ModelTier[] = [
       sha256: '1a8e05a4ea3fca20dab79410cbb566c760767fcdd2fa0b701cfe259a84cc8b04',
       bytes: 11_138_361,
       license: 'cc0',
+    },
+  },
+  {
+    id: 'compact',
+    label: 'Compact',
+    summary: 'A transformer network that reviews about as well as Strong, with a smaller download and less memory, but slower without a GPU.',
+    modelName: 'kata1-tf2-b10c384-s2941M-d5872M',
+    relativeCost: 172,
+    approxBytes: 19_150_000,
+    source: {
+      url: 'https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-tf2-b10c384-s2941M-d5872M.bin.gz',
+      sha256: '8015d49bdf45854c94e5f9e22b2b70e8738d3e56a6edca730e5b82509998a5b5',
+      bytes: 38_245_507,
+      license: 'kata1',
+      nameInFile: 'b10c384h6nbttflrs',
     },
   },
   {

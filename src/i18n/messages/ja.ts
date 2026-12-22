@@ -2510,6 +2510,8 @@ const ja: Catalog = {
   'modelTier.quick.summary': '同梱で、いつでもオフラインで使えます。最も弱いですが、どの端末でも速く動きます。',
   'modelTier.balanced': 'バランス',
   'modelTier.balanced.summary': '10 ブロックのネットワーク：ずっと強く、計算量は 3 倍未満です。',
+  'modelTier.compact': 'コンパクト',
+  'modelTier.compact.summary': '検討の精度は「強力」とほぼ同じで、ダウンロードもメモリ使用量も小さい Transformer ネットワークです。GPU なしでは遅くなります。',
   'modelTier.strong': '強力',
   'modelTier.strong.summary': 'KataGo の b18 ネットワーク：トップに近い強さです。GPU か忍耐が必要です。',
   'modelTier.bundled': '同梱、{size}',

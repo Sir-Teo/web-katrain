@@ -83,13 +83,22 @@ export interface HalfConversion {
   readonly keptArrays: number;
 }
 
-/** Convert an uncompressed KataGo `.bin` model. Already-halved arrays are kept. */
-export function convertKataGoModelToHalf(data: Uint8Array): HalfConversion {
+/**
+ * Convert an uncompressed KataGo `.bin` model. Already-halved arrays are kept.
+ * `newName` replaces the name the file opens with, for a network whose own
+ * says only what kind of network it is.
+ */
+export function convertKataGoModelToHalf(data: Uint8Array, newName?: string): HalfConversion {
   const blocks: BinaryBlock[] = [];
   const parsed = parseKataGoModelV8(data, (block) => blocks.push(block));
 
   const parts: Uint8Array[] = [];
   let cursor = 0;
+  if (newName !== undefined) {
+    if (!/^[\w.-]+$/.test(newName)) throw new Error(`Not a model name: ${newName}`);
+    parts.push(encoder.encode(newName));
+    cursor = encoder.encode(parsed.modelName).length;
+  }
   let halvedArrays = 0;
   let keptArrays = 0;
   for (const block of blocks) {

@@ -1,4 +1,4 @@
-import { modelTierFor, type ModelTierId } from '../engine/katago/modelTiers';
+import { MODEL_TIERS, modelTierFor, type ModelTierId } from '../engine/katago/modelTiers';
 import { readLocalStorage, writeLocalStorage } from './storage';
 
 /**
@@ -38,10 +38,10 @@ function readRecord(): EngineSpeedRecord {
     for (const [backend, value] of Object.entries(parsed as Record<string, unknown>)) {
       if (!value || typeof value !== 'object') continue;
       const { tier, visitsPerSecond, measuredAt } = value as Record<string, unknown>;
-      if (tier !== 'quick' && tier !== 'balanced' && tier !== 'strong') continue;
+      if (!MODEL_TIERS.some((known) => known.id === tier)) continue;
       if (typeof visitsPerSecond !== 'number' || !(visitsPerSecond > 0) || !Number.isFinite(visitsPerSecond)) continue;
       if (typeof measuredAt !== 'number' || !Number.isFinite(measuredAt)) continue;
-      record[backend] = { tier, visitsPerSecond, measuredAt };
+      record[backend] = { tier: tier as ModelTierId, visitsPerSecond, measuredAt };
     }
     return record;
   } catch {

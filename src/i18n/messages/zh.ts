@@ -2504,6 +2504,8 @@ const zh: Catalog = {
   'modelTier.quick.summary': '内置，始终可离线使用。最弱，但在任何设备上都快。',
   'modelTier.balanced': '均衡',
   'modelTier.balanced.summary': '10 层区块的网络：强得多，计算量不到三倍。',
+  'modelTier.compact': '紧凑',
+  'modelTier.compact.summary': 'Transformer 网络：复盘水平与强力相当，下载更小、占用内存更少，但没有 GPU 时更慢。',
   'modelTier.strong': '强力',
   'modelTier.strong.summary': 'KataGo 的 b18 网络：接近顶尖棋力。需要 GPU，或耐心。',
   'modelTier.bundled': '内置，{size}',

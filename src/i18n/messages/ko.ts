@@ -2516,6 +2516,8 @@ const ko: Catalog = {
   'modelTier.quick.summary': '내장되어 항상 오프라인으로 씁니다. 가장 약하지만 어떤 기기에서도 빠릅니다.',
   'modelTier.balanced': '균형',
   'modelTier.balanced.summary': '10블록 네트워크: 훨씬 강하고, 계산량은 세 배 미만입니다.',
+  'modelTier.compact': '컴팩트',
+  'modelTier.compact.summary': '복기 수준은 강력과 비슷하면서 다운로드와 메모리 사용량이 더 작은 트랜스포머 네트워크입니다. GPU가 없으면 더 느립니다.',
   'modelTier.strong': '강력',
   'modelTier.strong.summary': 'KataGo의 b18 네트워크: 최상위에 가까운 기력입니다. GPU나 인내가 필요합니다.',
   'modelTier.bundled': '내장, {size}',

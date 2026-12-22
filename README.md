@@ -88,15 +88,18 @@ lint, tests, build). [Development](docs/development.md) lists every script.
 The bundled network is a 3.8 MB test net: quick to load, not strong. "Review
 game" offers to download Strong first, because its mistakes list is more
 reliable ([measured](docs/engine.md#which-network-reviews)). Settings →
-**Network** offers three tiers:
+**Network** offers four tiers:
 
 | Tier | Network | Download |
 | --- | --- | --- |
 | Quick | `g170-b6c96` (bundled) | 3.8 MB |
 | Balanced | `g170e-b10c128` | 5.6 MB |
+| Compact | `kata1-tf2-b10c384-s2941M-d5872M`, a transformer | 19 MB |
 | Strong | `kata1-b18c384nbt-s9996604416-d4316597426` | 49 MB |
 
-Balanced and Strong are served from this site, checked against pinned hashes
+Compact reviews about as well as Strong and needs less memory, but is slower
+without a GPU ([measured](docs/engine.md#transformer-nets-model-version-17)).
+All but Quick are served from this site, checked against pinned hashes
 and stored in half precision. The picker estimates each tier's speed on your
 device. You can also load any KataGo `.bin` / `.bin.gz` (model versions 8–17,
 including [transformer nets](docs/engine.md#transformer-nets-model-version-17))

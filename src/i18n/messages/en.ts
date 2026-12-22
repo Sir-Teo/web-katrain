@@ -2867,6 +2867,8 @@ export const en = {
   'modelTier.quick.summary': 'Bundled and always offline. Weakest, but fast on any device.',
   'modelTier.balanced': 'Balanced',
   'modelTier.balanced.summary': 'A 10-block network: much stronger, under three times the work.',
+  'modelTier.compact': 'Compact',
+  'modelTier.compact.summary': 'A transformer network that reviews about as well as Strong, with a smaller download and less memory, but slower without a GPU.',
   'modelTier.strong': 'Strong',
   'modelTier.strong.summary': 'KataGo’s b18 network: near top strength. Wants a GPU or patience.',
   'modelTier.bundled': 'Bundled, {size}',

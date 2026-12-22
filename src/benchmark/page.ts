@@ -26,11 +26,17 @@ let stopped = false;
 
 interface Network { name: string; url: string; bytes: number }
 
+/** Each has a checkbox under its id. */
+const OPTIONAL_TIERS = MODEL_TIERS.filter((tier) => tier.id === 'strong' || tier.id === 'compact');
+
 async function networks(): Promise<Network[]> {
   const quick = MODEL_TIERS[0]!;
   const list: Network[] = [{ name: quick.label, url: publicUrl(quick.bundledPath!), bytes: quick.approxBytes }];
-  const strong = (await fetchModelTierManifest())?.tiers.find((tier) => tier.id === 'strong');
-  if (strong) list.push({ name: 'Strong', url: publicUrl(strong.path), bytes: strong.bytes });
+  const served = (await fetchModelTierManifest())?.tiers ?? [];
+  for (const { id, label } of OPTIONAL_TIERS) {
+    const entry = served.find((tier) => tier.id === id);
+    if (entry) list.push({ name: label, url: publicUrl(entry.path), bytes: entry.bytes });
+  }
   return list;
 }
 
@@ -160,7 +166,9 @@ async function run(device: BenchmarkDevice, chosen: Network[]): Promise<void> {
   for (const network of chosen) {
     const steps: Array<[BenchmarkRow['runtime'], () => Promise<void>]> = [['builtin-cpu', () => measureBuiltIn(network)]];
     if (!gpuReason) {
-      steps.push(['builtin-gpu', () => measureBuiltIn(network, true)], ['tfjs-webgpu', () => measureGpu('tfjs-webgpu', network)], ['ort-webgpu', () => measureGpu('ort-webgpu', network)]);
+      steps.push(['builtin-gpu', () => measureBuiltIn(network, true)], ['tfjs-webgpu', () => measureGpu('tfjs-webgpu', network)]);
+      // The ONNX export writes residual networks only.
+      if (network.name !== 'Compact') steps.push(['ort-webgpu', () => measureGpu('ort-webgpu', network)]);
     }
     for (const [runtime, measure] of steps) {
       if (stopped) break;
@@ -205,11 +213,15 @@ async function main(): Promise<void> {
   };
   element('device').textContent = `GPU: ${device.gpu}. CPU threads: ${device.cores}.`;
   const available = await networks();
-  const strong = available.find((network) => network.name === 'Strong');
-  const box = element<HTMLInputElement>('strong');
-  box.disabled = !strong;
-  element('strong-size').textContent = strong ? `${Math.round(strong.bytes / 1e6)} MB download` : 'not on this site';
-  element('start').addEventListener('click', () => void run(device, available.filter((n) => n !== strong || box.checked)));
+  for (const { id, label } of OPTIONAL_TIERS) {
+    const network = available.find((n) => n.name === label);
+    element<HTMLInputElement>(id).disabled = !network;
+    element(`${id}-size`).textContent = network ? `${Math.round(network.bytes / 1e6)} MB download` : 'not on this site';
+  }
+  element('start').addEventListener('click', () => {
+    const unticked = new Set(OPTIONAL_TIERS.filter(({ id }) => !element<HTMLInputElement>(id).checked).map(({ label }) => label));
+    void run(device, available.filter((n) => !unticked.has(n.name)));
+  });
   element('stop').addEventListener('click', () => { stopped = true; say('Stopping after this measurement.'); });
   element('copy').addEventListener('click', () => {
     const text = element<HTMLTextAreaElement>('text');

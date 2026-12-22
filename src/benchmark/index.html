@@ -22,6 +22,7 @@ textarea { box-sizing: border-box; width: 100%; height: 12rem; font: .75rem/1.4 
 <p>This measures how fast each engine evaluates Go positions on this device, and whether each GPU engine gives the same answers as the CPU. It takes one to five minutes. Nothing is sent anywhere.</p>
 <p id="device">Checking this device…</p>
 <label><input type="checkbox" id="strong" checked disabled> Also measure the Strong network (<span id="strong-size">checking</span>)</label>
+<label><input type="checkbox" id="compact" disabled> Also measure the Compact network, a transformer (<span id="compact-size">checking</span>)</label>
 <p><button type="button" id="start" disabled>Start</button> <button type="button" id="stop">Stop</button></p>
 <p id="state" role="status"></p>
 <section id="results" hidden>

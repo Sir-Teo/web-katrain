@@ -15,7 +15,7 @@ import { build } from 'esbuild';
  *   MODEL_TIERS=balanced node scripts/...             # skip the 98 MB one
  *
  * The networks are not in the repository: the strong one is 98 MB, past what
- * git hosting takes, and both are someone else's release. Their sources are
+ * git hosting takes, and all are someone else's release. Their sources are
  * pinned by SHA-256 in src/engine/katago/modelTiers.ts, so a changed upstream
  * file fails the build instead of shipping. Downloads are kept in
  * node_modules/.cache/web-katrain-models, which the deploy workflow caches.
@@ -95,13 +95,15 @@ const LICENSE_NOTICE = `Neural networks served with this app
 
 models/*.half.bin.gz are KataGo networks with their large weight arrays
 rewritten in half precision by this app's build (src/engine/katago/modelHalf.ts).
-Everything else in each file is unchanged.
+Everything else in each file is unchanged, except that the transformer network
+is given its full name in place of its architecture's.
 
 g170-b10c128-s1141046784-d204142634 (released as g170e-b10c128-s1141046784-d204142634)
   From the "g170" run, https://katagoarchive.org/g170/neuralnets/
   Released under CC0 (effectively public domain).
 
 kata1-b18c384nbt-s9996604416-d4316597426
+kata1-tf2-b10c384-s2941M-d5872M
   From the "kata1" run, https://katagotraining.org/networks/
   Licensed under the KataGo Neural Network License,
   https://katagotraining.org/network_license/ :
@@ -141,9 +143,10 @@ async function main() {
     const started = Date.now();
     const source = await cachedSource(tier.source);
     const raw = new Uint8Array(zlib.gunzipSync(fs.readFileSync(source)));
-    const converted = convertKataGoModelToHalf(raw);
-    if (converted.modelName !== tier.modelName) {
-      throw new Error(`${source} is ${converted.modelName}, expected ${tier.modelName}`);
+    const { nameInFile } = tier.source;
+    const converted = convertKataGoModelToHalf(raw, nameInFile && tier.modelName);
+    if (converted.modelName !== (nameInFile ?? tier.modelName)) {
+      throw new Error(`${source} is ${converted.modelName}, expected ${nameInFile ?? tier.modelName}`);
     }
     const gz = zlib.gzipSync(converted.data, { level: 9 });
     const digest = sha256(gz);
