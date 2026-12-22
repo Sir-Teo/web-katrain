@@ -50,23 +50,37 @@ function initScoreValueTables(): void {
     svPrecomp[i - minSVSteps] = whiteScoreValueOfScoreSmoothNoDrawAdjust(mean, 0.0, 1.0, svTableBoardSize);
   }
 
-  for (let meanIdx = 0; meanIdx < svTableMeanLen; meanIdx++) {
-    const meanSteps = (meanIdx - svTableMeanRadius) * stepsPerUnit - stepsPerUnit / 2;
-    const rowBase = meanIdx * svTableStdevLen;
+  let wSum = 0.0;
+  for (const w of normalPDF) wSum += w;
+
+  // Each entry is one chain of additions, every one waiting on the last. Four
+  // entries at a time take little more than half as long, and add the same
+  // numbers in the same order.
+  for (let group = 0; group < svTableMeanLen; group += 4) {
+    // The last group overlaps the one before it.
+    const meanIdx = Math.min(group, svTableMeanLen - 4);
+    const base = (meanIdx - svTableMeanRadius) * stepsPerUnit - stepsPerUnit / 2 - minSVSteps;
+    const row = meanIdx * svTableStdevLen;
 
     for (let stdevIdx = 0; stdevIdx < svTableStdevLen; stdevIdx++) {
-      let wSum = 0.0;
-      let wsvSum = 0.0;
+      let sum0 = 0.0;
+      let sum1 = 0.0;
+      let sum2 = 0.0;
+      let sum3 = 0.0;
 
       for (let i = minStdevSteps; i <= maxStdevSteps; i++) {
-        const xSteps = meanSteps + stdevIdx * i;
+        const at = base + stdevIdx * i;
         const w = normalPDF[i - minStdevSteps]!;
-        const sv = svPrecomp[xSteps - minSVSteps]!;
-        wSum += w;
-        wsvSum += w * sv;
+        sum0 += w * svPrecomp[at]!;
+        sum1 += w * svPrecomp[at + stepsPerUnit]!;
+        sum2 += w * svPrecomp[at + 2 * stepsPerUnit]!;
+        sum3 += w * svPrecomp[at + 3 * stepsPerUnit]!;
       }
 
-      expectedSVTable[rowBase + stdevIdx] = wsvSum / wSum;
+      expectedSVTable[row + stdevIdx] = sum0 / wSum;
+      expectedSVTable[row + svTableStdevLen + stdevIdx] = sum1 / wSum;
+      expectedSVTable[row + 2 * svTableStdevLen + stdevIdx] = sum2 / wSum;
+      expectedSVTable[row + 3 * svTableStdevLen + stdevIdx] = sum3 / wSum;
     }
   }
 }
