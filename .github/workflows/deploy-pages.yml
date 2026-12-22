@@ -59,6 +59,10 @@ jobs:
       - name: Fetch model tiers
         run: node scripts/fetch-model-tiers.mjs dist
 
+      # /benchmark/, for measuring the engines on real devices. A page of its
+      # own: the app neither links its 29 MB runtime in nor precaches it.
+      - name: Add the device benchmark
+        run: node scripts/build-benchmark.mjs dist
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5

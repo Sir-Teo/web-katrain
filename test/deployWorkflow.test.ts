@@ -19,7 +19,7 @@ describe('the deploy', () => {
   });
 
   it('has the browser checks among them', () => {
-    for (const command of ['npm run audit', 'npm run verify', 'npm run test:embedded', 'npm run test:viewport']) {
+    for (const command of ['npm run audit', 'npm run verify', 'npm run test:embedded', 'npm run test:benchmark', 'npm run test:viewport']) {
       expect(ci).toContain(`run: ${command}\n`);
     }
     expect(ci).not.toContain('continue-on-error');

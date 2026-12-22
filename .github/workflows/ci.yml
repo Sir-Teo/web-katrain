@@ -58,6 +58,9 @@ jobs:
       - name: Built-in C++ engine and AI moves in Chrome
         run: npm run test:embedded
 
+      - name: Device benchmark page
+        run: npm run test:benchmark
+
       # A fresh cache reproduces first-use worker dependency reloads; never
       # depend on a developer's already-optimized Vite cache for this check.
       - name: Viewport and interaction checks

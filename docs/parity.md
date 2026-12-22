@@ -24,6 +24,7 @@ Tests live in `src/` and `test/`; `test:typecheck` covers `test/`, which
 | typecheck / lint / unit tests | yes | via `verify` | yes | no |
 | `audit` | no | yes | yes | no |
 | built-in engine in Chrome (`test:embedded`) | no | yes | yes, by calling `ci.yml` | no |
+| device benchmark page (`test:benchmark`) | no | yes | yes, by calling `ci.yml` | no |
 | browser suite (`test:viewport`) | no | yes | yes, by calling `ci.yml` | no |
 | search-driving engine suites (`ENGINE_TESTS=1`) | locally, unless `CI` is set | skipped | skipped | yes |
 | built-in engine against desktop KataGo (`test:parity`) | no | no | no | yes, both modules |
