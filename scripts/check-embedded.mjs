@@ -262,5 +262,11 @@ try {
     await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 5000))]);
   }
   server.httpServer.close();
-  fs.rmSync(profile, { recursive:true,force:true,maxRetries:10,retryDelay:250 });
+  try {
+    fs.rmSync(profile, { recursive:true,force:true,maxRetries:10,retryDelay:250 });
+  } catch (error) {
+    // Chrome's helper processes can outlive it on a busy machine. Throwing here
+    // would replace the check's own result.
+    console.warn('Could not remove '+profile+': '+error.message);
+  }
 }
