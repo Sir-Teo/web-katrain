@@ -43,11 +43,10 @@ The default is the bundled test network `models/katago-small.bin.gz`. Settings
 offers Balanced and Strong tiers served from the site (see
 [Deployment](deployment.md#model-tiers)), a URL, or an upload (`.bin` or `.txt`, optionally compressed with gzip, up to 128 MiB).
 
-The worker fetches the model, gunzips it when needed (with the browser's
-`DecompressionStream`, or pako loaded on demand where that is missing or
-refuses the file), parses it, builds and warms the graph, and keeps it until
-the URL changes. Unsupported
-versions or block kinds fail with a visible engine error.
+The worker fetches the model, gunzips it as it arrives when needed (with the
+browser's `DecompressionStream`, or pako loaded on demand where that is missing
+or refuses the file), parses it, builds and warms the graph, and keeps it until
+the URL changes. Unsupported versions or block kinds fail with a visible engine error.
 
 ### Transformer nets (model version 17)
 

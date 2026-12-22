@@ -47,7 +47,7 @@ import { humanSlMetadataRow } from './humanSlProfile';
 import { humanMoveLogLikelihoods } from './humanLikelihood';
 import { detectSearchThreadCount } from '../../utils/workerThreads';
 import { activateBackend, loadBackendModule, releaseBackend } from './backendModules';
-import { maybeGunzip } from './gunzip';
+import { readMaybeGzip } from './gunzip';
 
 let model: KataGoModelV8Tf | null = null;
 let loadedModelName: string | undefined;
@@ -604,9 +604,9 @@ async function switchToFallbackBackendForRequest(
 async function fetchParsedModel(modelUrl: string, what: 'model' | 'human model'): Promise<ParsedKataGoModelV8> {
   const res = await fetch(modelUrl);
   if (!res.ok) throw new Error(`Failed to fetch ${what}: ${res.status} ${res.statusText}`);
-  const buf = new Uint8Array(await res.arrayBuffer());
-  if (looksLikeMarkup(buf)) throw modelResponseError(modelUrl);
-  return parseKataGoModelV8(await maybeGunzip(buf));
+  const data = await readMaybeGzip(res, () => fetch(modelUrl));
+  if (looksLikeMarkup(data)) throw modelResponseError(modelUrl);
+  return parseKataGoModelV8(data);
 }
 
 /**

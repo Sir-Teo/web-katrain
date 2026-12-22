@@ -44,6 +44,45 @@ export async function gunzipBytes(data: Uint8Array, globals: StreamGlobals = glo
   return out;
 }
 
+/**
+ * The body of `response`, unpacked when it is gzip. The stream unpacks it as it
+ * arrives, so a download ends with its network ready instead of starting to
+ * unpack, and the packed copy is never held. A file the stream refuses is
+ * fetched again (from cache, as a rule) for `gunzipBytes` to try.
+ */
+export async function readMaybeGzip(
+  response: Response,
+  refetch: () => Promise<Response>,
+  globals: StreamGlobals = globalThis as StreamGlobals,
+): Promise<Uint8Array> {
+  const Stream = globals.DecompressionStream;
+  if (typeof Stream !== 'function' || !response.body) {
+    return maybeGunzip(new Uint8Array(await response.arrayBuffer()), globals);
+  }
+  const reader = response.body.getReader();
+  const first = await reader.read();
+  const body = new ReadableStream<Uint8Array<ArrayBuffer>>({
+    start(controller) {
+      if (first.done) controller.close();
+      else controller.enqueue(first.value);
+    },
+    async pull(controller) {
+      const next = await reader.read();
+      if (next.done) controller.close();
+      else controller.enqueue(next.value);
+    },
+    cancel: (reason) => reader.cancel(reason),
+  });
+  if (first.done || !isGzip(first.value)) {
+    return maybeGunzip(new Uint8Array(await new Response(body).arrayBuffer()), globals);
+  }
+  try {
+    return new Uint8Array(await new Response(body.pipeThrough(new Stream('gzip'))).arrayBuffer());
+  } catch {
+    return maybeGunzip(new Uint8Array(await (await refetch()).arrayBuffer()), globals);
+  }
+}
+
 /** `data` unpacked when it is gzip, else `data` itself. */
 export async function maybeGunzip(data: Uint8Array, globals?: StreamGlobals): Promise<Uint8Array> {
   return isGzip(data) ? gunzipBytes(data, globals) : data;

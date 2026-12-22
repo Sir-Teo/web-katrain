@@ -13,7 +13,8 @@ export interface BinaryBlock {
   readonly half: boolean;
 }
 
-export type BinaryBlockObserver = (block: BinaryBlock) => void;
+/** `values` is the array the parser goes on to use: read it, do not keep or change it. */
+export type BinaryBlockObserver = (block: BinaryBlock, values: Float32Array) => void;
 
 const FLOAT_MARKER = [0x40, 0x42, 0x49, 0x4e, 0x40] as const; // @BIN@
 /**
@@ -127,14 +128,19 @@ export class KataGoBinModelParser {
     // slice() copies, which also aligns the view for the typed array.
     const buf = this.data.buffer.slice(absStart, absEnd);
     this.idx += byteLen;
-    this.observer?.({ markerStart, dataStart, dataEnd: this.idx, count, half });
+    const dataEnd = this.idx;
     this.skipWhitespace();
 
-    if (!half) return new Float32Array(buf);
-    const bits = new Uint16Array(buf);
-    const table = halfTable();
-    const out = new Float32Array(count);
-    for (let i = 0; i < count; i++) out[i] = table[bits[i]!]!;
+    let out: Float32Array;
+    if (half) {
+      const bits = new Uint16Array(buf);
+      const table = halfTable();
+      out = new Float32Array(count);
+      for (let i = 0; i < count; i++) out[i] = table[bits[i]!]!;
+    } else {
+      out = new Float32Array(buf);
+    }
+    this.observer?.({ markerStart, dataStart, dataEnd, count, half }, out);
     return out;
   }
 }

@@ -72,17 +72,95 @@ parts = {
  'search': 'timecontrols searchparams mutexpool search searchnode searchresults searchhelpers searchexplorehelpers searchmirror searchmultithreadhelpers searchnnhelpers searchtimehelpers searchupdatehelpers asyncbot distributiontable localpattern searchnodetable subtreevaluebiastable evalcache patternbonustable analysisdata reportedsearchvalues',
 }
 sources = [cpp / directory / (name+'.cpp') for directory, names in parts.items() for name in names.split()]
+
+def private_copy(source, *edits):
+    """Build an edited copy of an upstream file, leaving the checkout unmodified."""
+    text = source.read_text()
+    for old, new, count in edits:
+        if text.count(old) != count:
+            raise SystemExit('Unexpected contents of ' + source.name)
+        text = text.replace(old, new)
+    (cache / source.name).write_text(text)
+    sources[sources.index(source)] = cache / source.name
+
 # The desktop GCC build evaluates the two sides of the seed concatenation
 # right-to-left. Clang evaluates them left-to-right. Keep the same random
-# stream for deterministic tests, including human-policy exploration. Work
-# from a private copy so the upstream checkout stays unmodified.
-analysis = cpp / 'command/analysis.cpp'
-original = 'string searchRandSeed = Global::uint64ToHexString(seedRand.nextUInt64()) + Global::uint64ToHexString(seedRand.nextUInt64());'
-ordered = ('string suffix = Global::uint64ToHexString(seedRand.nextUInt64()); '
-           'string searchRandSeed = Global::uint64ToHexString(seedRand.nextUInt64()) + suffix;')
-assert analysis.read_text().count(original) == 1
-(cache / 'analysis.cpp').write_text(analysis.read_text().replace(original, ordered))
-sources[sources.index(analysis)] = cache / 'analysis.cpp'
+# stream for deterministic tests, including human-policy exploration.
+private_copy(cpp / 'command/analysis.cpp', (
+    'string searchRandSeed = Global::uint64ToHexString(seedRand.nextUInt64()) + Global::uint64ToHexString(seedRand.nextUInt64());',
+    'string suffix = Global::uint64ToHexString(seedRand.nextUInt64()); '
+    'string searchRandSeed = Global::uint64ToHexString(seedRand.nextUInt64()) + suffix;', 1))
+# Loading a network hashed the whole file, a fifth of the time it took, to tell
+# apart networks that share an evaluator. An evaluator here only ever has one.
+private_copy(cpp / 'neuralnet/desc.cpp', (
+    'FileUtils::loadFileIntoString(fileName,expectedSha256,uncompressed,&sha256Buf);',
+    'FileUtils::loadFileIntoString(fileName,expectedSha256,uncompressed,expectedSha256 == "" ? NULL : &sha256Buf);', 2))
+# A stream reads a file 4 KB at a time, and each read is a call to the worker
+# that owns the virtual filesystem: 25,000 of them for the Strong network, the
+# largest part of loading it. Ask for the whole file.
+private_copy(cpp / 'core/fileutils.cpp', ("""  in.read(&str[0], fileSize);
+  in.close();
+""", """  in.close();
+  const int fd = ::open(filename.c_str(), O_RDONLY);
+  for(size_t pos = 0; pos < str.size();) {
+    const ssize_t count = fd < 0 ? -1 : ::read(fd, &str[pos], str.size() - pos);
+    if(count <= 0)
+      throw IOError("Could not read " + filename);
+    pos += (size_t)count;
+  }
+  ::close(fd);
+""", 1))
+# The app never sets the numbered families of options this tries 100,000 names of.
+private_copy(cpp / 'program/setup.cpp', ('for(int j = 1; j<100000; j++) {', 'for(int j = 1; j<=1; j++) {', 1))
+# Each thread evaluated an empty board and threw it away before the engine would
+# answer. That is for GPU libraries; this backend has nothing to warm up.
+private_copy(cpp / 'neuralnet/nneval.cpp', (
+    'if(gpuHandle == NULL || debugSkipNeuralNet || loadedModel == NULL)\n    return;\n\n  // The backend reports',
+    'if(true)\n    return;\n\n  // The backend reports', 1))
+# A startup table of 700,000 weighted sums. Each was one chain of dependent
+# additions. Four at a time wait on each other a quarter as long, and add the
+# same numbers in the same order.
+private_copy(cpp / 'neuralnet/nninputs.cpp', ("""  for(int meanIdx = 0; meanIdx < svTableMeanLen; meanIdx++) {
+    int meanSteps = (meanIdx - svTableMeanRadius) * stepsPerUnit - stepsPerUnit/2;
+    for(int stdevIdx = 0; stdevIdx < svTableStdevLen; stdevIdx++) {
+      double wSum = 0.0;
+      double wsvSum = 0.0;
+      for(int i = minStdevSteps; i <= maxStdevSteps; i++) {
+        int xSteps = meanSteps + stdevIdx * i;
+        double w = normalPDF[i-minStdevSteps];
+        assert(xSteps >= minSVSteps && xSteps <= maxSVSteps);
+        double sv = svPrecomp[xSteps-minSVSteps];
+        wSum += w;
+        wsvSum += w*sv;
+      }
+      expectedSVTable[meanIdx*svTableStdevLen + stdevIdx] = wsvSum / wSum;
+    }
+  }
+""", """  double wSum = 0.0;
+  for(int i = minStdevSteps; i <= maxStdevSteps; i++)
+    wSum += normalPDF[i-minStdevSteps];
+  for(int group = 0; group < svTableMeanLen; group += 4) {
+    // The last group overlaps the one before it.
+    const int meanIdx = std::min(group, svTableMeanLen - 4);
+    const double* sv = svPrecomp - minSVSteps + (meanIdx - svTableMeanRadius) * stepsPerUnit - stepsPerUnit/2;
+    for(int stdevIdx = 0; stdevIdx < svTableStdevLen; stdevIdx++) {
+      double sum0 = 0.0, sum1 = 0.0, sum2 = 0.0, sum3 = 0.0;
+      for(int i = minStdevSteps; i <= maxStdevSteps; i++) {
+        const double w = normalPDF[i-minStdevSteps];
+        const double* at = sv + stdevIdx * i;
+        sum0 += w*at[0];
+        sum1 += w*at[stepsPerUnit];
+        sum2 += w*at[2*stepsPerUnit];
+        sum3 += w*at[3*stepsPerUnit];
+      }
+      double* row = expectedSVTable + meanIdx*svTableStdevLen + stdevIdx;
+      row[0] = sum0 / wSum;
+      row[svTableStdevLen] = sum1 / wSum;
+      row[2*svTableStdevLen] = sum2 / wSum;
+      row[3*svTableStdevLen] = sum3 / wSum;
+    }
+  }
+""", 1))
 # Tune the matrix kernel, about 75% of a search, for WebAssembly. Upstream
 # picks its row count from the register count, which Eigen derives from the
 # pointer size: wasm32 looks like 32-bit x86 and got 2 rows at a time. Five rows
@@ -128,13 +206,86 @@ kernels = kernels.replace('pset1<Packet>(in##i[k])', 'pset1<Packet>(in##i[u])').
 #undef EIGENKERNELS_ADVANCE
 #undef EIGENKERNELS_COLUMN
 """)
-backend = cpp / 'neuralnet/eigenbackend.cpp'
-original = '#include "../neuralnet/eigenkernels.h"'
-if backend.read_text().count(original) != 1:
-    raise SystemExit('Unexpected KataGo Eigen backend')
 (cache / 'eigenkernels.h').write_text(kernels)
-(cache / 'eigenbackend.cpp').write_text(backend.read_text().replace(original, '#include "eigenkernels.h"'))
-sources[sources.index(backend)] = cache / 'eigenbackend.cpp'
+# Preparing a network's 3x3 and 5x5 convolutions wrote every weight to 36
+# places a large power of two apart, which evict each other from the cache, and
+# then copied them all into the order the kernel reads. Transform a kernel
+# panel's eight channels together, collect a few input channels of them, and
+# write those where they belong. The arithmetic is upstream's.
+private_copy(
+    cpp / 'neuralnet/eigenbackend.cpp',
+    ('#include "../neuralnet/eigenkernels.h"', '#include "eigenkernels.h"', 1),
+    ("""      vector<float> transWeights(inTileXYSize * inChannels * outChannels);
+""", "", 1),
+    ("""      for(int oc = 0; oc < outChannels; oc++) {
+        for(int ic = 0; ic < inChannels; ic++) {
+          float tmp[maxTileYSize][maxTileXSize];
+          for(int subY = 0; subY < convYSize; subY++) {
+            for(int subX = 0; subX < convXSize; subX++) {
+              if(oc < outChannels && ic < inChannels)
+                tmp[subY][subX] = desc.weights[((oc * inChannels + ic) * convYSize + subY) * convXSize + subX];
+              else
+                tmp[subY][subX] = 0.0f;
+            }
+          }
+""", """      static constexpr int NR = EigenKernels::GEMM_NR;
+      static constexpr int STAGED = 16;
+      const size_t packedSize = EigenKernels::gemmPackedSize(inChannels,outChannels);
+      winogradKernel = EigenKernels::AlignedBuffer(packedSize * inTileXYSize);
+      const int blockSize = EigenKernels::gemmBlockSize(inChannels);
+      size_t packedPos = 0;
+      for(int icBlock = 0; icBlock < inChannels; icBlock += blockSize) {
+      const int icBlockEnd = std::min(icBlock + blockSize, inChannels);
+      for(int ocStart = 0; ocStart < outChannels; ocStart += NR) {
+      for(int icStart = icBlock; icStart < icBlockEnd; icStart += STAGED) {
+        const int numStaged = std::min(STAGED, icBlockEnd - icStart);
+        float staged[maxTileYSize * maxTileXSize][STAGED * NR];
+        for(int s = 0; s < numStaged; s++) {
+          const int ic = icStart + s;
+          float tmp[maxTileYSize][maxTileXSize][NR];
+          for(int r = 0; r < NR; r++) {
+            const int oc = ocStart + r;
+            for(int subY = 0; subY < convYSize; subY++) {
+              for(int subX = 0; subX < convXSize; subX++)
+                tmp[subY][subX][r] = oc < outChannels ? desc.weights[((oc * inChannels + ic) * convYSize + subY) * convXSize + subX] : 0.0f;
+            }
+          }
+#define EACH_CHANNEL for(int r = 0; r < NR; r++)
+""", 1),
+    *[(f"            for(int subY = 0; subY < convYSize; subY++)\n              transform{n}x{n}_6(tmp[subY][0], tmp[subY][1], tmp[subY][2], tmp[subY][3], tmp[subY][4], tmp[subY][5]);\n",
+       f"            for(int subY = 0; subY < convYSize; subY++)\n              EACH_CHANNEL transform{n}x{n}_6(tmp[subY][0][r], tmp[subY][1][r], tmp[subY][2][r], tmp[subY][3][r], tmp[subY][4][r], tmp[subY][5][r]);\n", 1) for n in (3, 5)],
+    *[(f"              transform{n}x{n}_6(tmp[0][subX], tmp[1][subX], tmp[2][subX], tmp[3][subX], tmp[4][subX], tmp[5][subX]);\n",
+       f"              EACH_CHANNEL transform{n}x{n}_6(tmp[0][subX][r], tmp[1][subX][r], tmp[2][subX][r], tmp[3][subX][r], tmp[4][subX][r], tmp[5][subX][r]);\n", 1) for n in (3, 5)],
+    ("""          for(int subY = 0; subY < inTileYSize; subY++) {
+            for(int subX = 0; subX < inTileXSize; subX++) {
+              transWeights[((subY*inTileXSize + subX)*inChannels + ic)*outChannels + oc] = tmp[subY][subX];
+            }
+          }
+        }
+      }
+
+      const size_t packedSize = EigenKernels::gemmPackedSize(inChannels,outChannels);
+      winogradKernel = EigenKernels::AlignedBuffer(packedSize * inTileXYSize);
+      for(int subTileIdx = 0; subTileIdx < inTileXYSize; subTileIdx++) {
+        const float* subTileWeights = transWeights.data() + (size_t)subTileIdx * inChannels * outChannels;
+        EigenKernels::gemmPack(
+          inChannels, outChannels, winogradKernel.data() + subTileIdx * packedSize,
+          [&](int ic, int oc) { return subTileWeights[(size_t)ic * outChannels + oc]; }
+        );
+      }
+""", """#undef EACH_CHANNEL
+          for(int subY = 0; subY < inTileYSize; subY++) {
+            for(int subX = 0; subX < inTileXSize; subX++)
+              std::memcpy(staged[subY*inTileXSize + subX] + s*NR, tmp[subY][subX], NR * sizeof(float));
+          }
+        }
+        for(int subTileIdx = 0; subTileIdx < inTileXYSize; subTileIdx++)
+          std::memcpy(winogradKernel.data() + subTileIdx * packedSize + packedPos, staged[subTileIdx], numStaged * NR * sizeof(float));
+        packedPos += (size_t)numStaged * NR;
+      }
+      }
+      }
+""", 1))
 version = (cpp / 'main.cpp').read_text()
 version = version[version.index('string Version::getKataGoVersion()'):]
 (cache / 'version.inc').write_text('#define GIT_REVISION "' + REVISION + '"\n' + version)

@@ -118,7 +118,7 @@ matrix kernel. Three things set how fast it runs.
   using relaxed SIMD's fused multiply-add. A browser that validates the
   instruction loads it for parallel search; others, and reference search
   always, load `katago.wasm`. Fused rounding differs in the last bits, so
-  values can move by about 0.000001. If the relaxed module fails to start, the
+  values can move by about 0.000001. If the relaxed module fails to load, the
   worker falls back to the other.
 - **Board size.** KataGo pads every position to the size its network buffer was
   opened at. The app opens it at the size on screen and reopens it when that
@@ -139,6 +139,23 @@ The machine's load moves these: earlier runs of b6 at 19x19 gave 1.3x to 1.5x.
 Without multiply-add the wider kernel alone gave 1.1x at 19x19; the rest of
 the gain on small boards is the buffer.
 
+Starting the engine matters too: a first analysis, another network and a larger
+board each wait for it. The network is unpacked as it downloads, while the
+module compiles beside it. In the module, the build removes work that KataGo's
+command line can afford and a page cannot: reading the file 4 KB at a time
+across threads, hashing it, evaluating a board to warm up, trying 100,000 names
+of an option the app never sets, and writing the convolution weights in an order
+that defeats the cache. None of it changes a result.
+
+Medians in headless Chromium on the same machine, two threads, from starting the
+worker to the first evaluated position:
+
+| Network | Before | After |
+| --- | --- | --- |
+| b6 (Quick), cached | 459 ms | 206 ms |
+| b6 (Quick), first visit at 20 Mbit/s | 2.8 s | 1.8 s |
+| b18 (Strong), cached | 4.5 s | 1.5 s |
+
 ARM devices, phones, Safari and Firefox have not been measured.
 
 ## Build
@@ -158,20 +175,22 @@ npm run test:offline
 
 The builder fetches a pinned checkout in `.external/native/KataGo` if absent.
 Set `KATAGO_SRC` to reuse a clean local checkout. `JOBS` controls concurrent
-compilers. The build compiles the dependencies of both commands and supplies
-a browser stdin queue and the original version functions. It disables an
-x86 inline-assembly workaround in a private copy of Eigen. It widens the matrix
-kernel, and links the program a second time with relaxed SIMD, as [Speed](#speed)
-describes. Both links must produce the same loader. It also makes
-the order of the two search seed draws in analysis.cpp explicit to match
-the GCC x86-64 desktop build. The expression has unspecified operand order
-in C++. This matters for human-policy sampling even with fixed seeds.
-The build also compiles a private copy of the Emscripten 4.0.21 proxy
-runtime. It signals completion and cancellation while holding the synchronous
-context lock. Otherwise a caller can reclaim the context before notification,
-causing an intermittent unaligned atomic access on startup. Pass `--stress`
-to the comparison script for 32 additional cold launches of both protocols.
-Upstream and SDK checkout files stay untouched. [Licenses and sources](../public/native/NOTICE.txt).
+compilers. The build compiles the dependencies of both commands and supplies a
+browser stdin queue and the original version functions. It disables an x86
+inline-assembly workaround in a private copy of Eigen. It edits private copies
+of a few KataGo files for speed, and links the program a second time with
+relaxed SIMD, as [Speed](#speed) describes; `native/build.py` explains each
+edit and stops if the upstream text it expects has changed. Both links must
+produce the same loader. It also makes the order of the two search seed draws
+in analysis.cpp explicit to match the GCC x86-64 desktop build. The expression
+has unspecified operand order in C++. This matters for human-policy sampling
+even with fixed seeds. The build also compiles a private copy of the Emscripten
+4.0.21 proxy runtime. It signals completion and cancellation while holding the
+synchronous context lock. Otherwise a caller can reclaim the context before
+notification, causing an intermittent unaligned atomic access on startup. Pass
+`--stress` to the comparison script for 32 additional cold launches of both
+protocols. Upstream and SDK checkout files stay untouched. [Licenses and
+sources](../public/native/NOTICE.txt).
 
 ## Reproduce the comparison
 
