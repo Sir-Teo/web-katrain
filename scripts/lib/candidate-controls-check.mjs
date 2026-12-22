@@ -18,7 +18,11 @@ export async function assertCandidateControls(devtoolsPort, appUrl, screenshotDi
       const cdp = connectDevtools(`ws://127.0.0.1:${devtoolsPort}/devtools/page/${target}`);
       await cdp.ready;
       const mobile = width < 1000;
-      const wait = expression => waitForExpression(cdp, expression, { label: 'Candidate controls', timeoutMs: 15_000 });
+      const wait = expression => waitForExpression(cdp, expression, {
+        label: `Candidate controls at ${width}x${height}`, timeoutMs: 15_000,
+        // Which of the ways to play a move was being tried, and how far it got.
+        diagnose: `(()=>{const s=window.candidateAuditStore?.getState();return {experience:s?.settings.analysisExperience,ply:s?.moveHistory.length,rows:document.querySelectorAll('.candidate-row').length,previewed:document.querySelector('.candidate-row.is-active')?.textContent,focus:document.activeElement?.className}})()`,
+      });
       const key = async (key, code, modifiers = 0) => {
         for (const type of ['keyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', {
           type, key, windowsVirtualKeyCode: code, modifiers,
@@ -35,6 +39,9 @@ export async function assertCandidateControls(devtoolsPort, appUrl, screenshotDi
         if (mobile) {
           await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
           await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          // Chrome holds a tapped button :active for about 150 ms. A Space
+          // press that is down when that ends is cancelled and clicks nothing.
+          await wait('!document.querySelector(":active")');
         } else {
           await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
           for (const type of ['mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
