@@ -14,6 +14,7 @@ import {
   reviewPassBudget,
   selectReviewKeyMoves,
 } from '../../../utils/progressiveReview';
+import { reviewTier } from '../../../utils/reviewNetwork';
 import { getEffectiveEvalThresholds } from '../../../utils/studentLevel';
 import { isReportReadyAnalysis } from '../../../utils/analysisCoverage';
 import { getCurrentLineNodes } from '../../../utils/branchNavigation';
@@ -53,9 +54,10 @@ export const storeGameNodeAnalysis = (node: GameNode, analysis: KataGoAnalysisPa
   node.analysisVisitsRequested = Math.max(node.analysisVisitsRequested ?? 0, visitsRequested);
 };
 
-export const reviewEngineOf = (state: Pick<GameStore, 'settings' | 'engineBackend'>) => ({
+export const reviewEngineOf = (state: Pick<GameStore, 'settings' | 'engineBackend'> & Partial<Pick<GameStore, 'engineModelName'>>) => ({
   engineSource: state.settings.engineSource,
   backend: state.engineBackend,
+  tier: reviewTier(state.settings, state.engineModelName),
 });
 
 /** The pass has nothing to add to a position already searched at least as deep. */

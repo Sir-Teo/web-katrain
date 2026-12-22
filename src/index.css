@@ -7493,6 +7493,65 @@
   pointer-events: none;
 }
 
+/* The guided review's place on a phone or tablet: under the board, or beside
+   it on a short landscape screen. One height for the whole session, so the
+   board keeps its size from question to answer: what a width-bound board
+   leaves free, and never less than a question and its buttons need. */
+.review-dock {
+  flex: 0 0 auto;
+  height: clamp(min(10.5rem, 26dvh), 100dvh - 100vw - 8.5rem, 45dvh);
+  padding-bottom: 0.5rem;
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .review-dock {
+    grid-column: 2;
+    grid-row: 1;
+    width: min(42vw, 19rem);
+    height: 100%;
+    padding: 0 0 0.25rem 0.5rem;
+  }
+}
+
+.guided-review-docked {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-width: 34rem;
+  margin-inline: auto;
+}
+
+/* The words scroll; the buttons under them stay in reach. */
+.guided-review-docked > .guided-review {
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.guided-review-docked .guided-review-actions {
+  position: sticky;
+  bottom: -0.75rem;
+  margin: auto -0.75rem -0.75rem;
+  padding: 0.5rem 0.75rem 0.75rem;
+  background: var(--ui-panel);
+}
+
+/* One row on a phone: a second one took the lines the explanation needs. */
+@media (max-width: 480px), (max-height: 520px) {
+  .guided-review-docked .guided-review-actions {
+    gap: 0.25rem;
+  }
+
+  .guided-review-docked .guided-review-actions button {
+    flex: 1 0 auto;
+    padding-inline: 0.3125rem;
+  }
+
+  .guided-review-docked .guided-review-actions button:disabled {
+    display: none;
+  }
+}
+
 .guided-review--card {
   pointer-events: auto;
   width: 100%;

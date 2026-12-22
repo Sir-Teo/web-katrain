@@ -119,9 +119,13 @@ export function parseEmbeddedOverrides(text: string): Record<string, string> {
   return values;
 }
 
+/** The threads the engine runs: searching one position, or that many at once. */
+export const engineThreads = (options: Pick<EmbeddedConfig, 'mode' | 'threads'>): number =>
+  options.mode === 'reference' ? 1 : Math.max(1, Math.min(8, Math.floor(options.threads) || 1));
+
 export function nativeConfigFile(options: EmbeddedConfig, command: NativeCommand): string {
   const reference = options.mode === 'reference';
-  const threads = reference ? 1 : Math.max(1, Math.min(8, Math.floor(options.threads) || 1));
+  const threads = engineThreads(options);
   const overrides = parseEmbeddedOverrides(options.overrides);
   if (command === 'analysis') for (const key of gtpKeys) delete overrides[key];
   const settings: Record<string, string | boolean | number> = {
@@ -130,7 +134,7 @@ export function nativeConfigFile(options: EmbeddedConfig, command: NativeCommand
     nodeTableShardsPowerOfTwo: 11, nnCacheSizePowerOfTwo: reference ? -1 : 14,
     nnRandomize: !reference && options.randomize,
     ...(command === 'analysis'
-      ? { ...(options.boardSize ? { maxBoardSizeForNNBuffer: options.boardSize } : {}), numAnalysisThreads: 1, preventCleanupPhase: !options.cleanup, ignorePreRootHistory: true }
+      ? { ...(options.boardSize ? { maxBoardSizeForNNBuffer: options.boardSize } : {}), numAnalysisThreads: threads, numEigenThreadsPerModel: threads, preventCleanupPhase: !options.cleanup, ignorePreRootHistory: true }
       // GTP loads the network for this size at startup, and again for another.
       : { ...(options.boardSize ? { defaultBoardSize: options.boardSize } : {}), rules: 'japanese', ponderingEnabled: false, allowResignation: true, logSearchInfo: false, logAllGTPCommunication: false, maxVisits: 500 }),
     ...overrides,

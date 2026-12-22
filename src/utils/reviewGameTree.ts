@@ -1,3 +1,4 @@
+import { markImportedAnalysis } from './importedAnalysis';
 import type { BoardSize, BoardState, GameNode, GameRules, GameState, Move, Player } from '../types';
 import { parseSgf, extractKaTrainUserNoteFromSgfComment, type ParsedSgf, type ParsedSgfNode } from './sgf';
 import {
@@ -71,7 +72,7 @@ const applyStoredAnalysis = (node: GameNode, props: Record<string, string[]>, bo
       ? kaTrainAnalysisToAnalysisResult({ analysis: decoded, currentPlayer: node.gameState.currentPlayer, boardSize })
       : null;
     if (analysis && decoded) {
-      node.analysis = analysis;
+      node.analysis = markImportedAnalysis(analysis);
       const visitsRaw = (decoded.root as { visits?: unknown } | null)?.visits;
       const visits = typeof visitsRaw === 'number' && Number.isFinite(visitsRaw) ? Math.max(0, Math.floor(visitsRaw)) : 0;
       if (visits > 0) node.analysisVisitsRequested = Math.min(visits, ENGINE_MAX_VISITS);
@@ -82,7 +83,7 @@ const applyStoredAnalysis = (node: GameNode, props: Record<string, string[]>, bo
   if (ka) {
     const analysis = decodeKayaKa({ ka, currentPlayer: node.gameState.currentPlayer, boardSize });
     if (!analysis) return;
-    node.analysis = analysis;
+    node.analysis = markImportedAnalysis(analysis);
     const visits = typeof analysis.rootVisits === 'number' && Number.isFinite(analysis.rootVisits)
       ? Math.max(0, Math.floor(analysis.rootVisits))
       : 0;

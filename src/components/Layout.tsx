@@ -2,6 +2,7 @@ import { buttonOwner } from '../utils/button';
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { shallow } from 'zustand/shallow';
 import { setNotificationHeld, useGameStore } from '../store/gameStore';
+import { requestGuidedReview } from '../store/reviewNetworkStore';
 import { GoBoard } from './GoBoard';
 import { LiveAnalysisCommandBar } from './AnalysisCommandBar';
 import { CandidatePvTiles } from './CandidatePvTiles';
@@ -1969,7 +1970,12 @@ export const Layout: React.FC = () => {
     isMobile
     && !mobileContextToolActive
     && shouldShowMobileMatchStrip(viewportWidth, viewportHeight);
-  const showBoardAnalysisCommandBar = showAnalysisCommandBar && !mobileContextToolActive;
+  // A guided review brings its own controls and has a position to show, so on
+  // phones and tablets it takes the analysis row's place and the move bar's.
+  const reviewSessionOpen = useGameStore((state) => state.guidedReview !== null && state.mistakeDrill === null);
+  const reviewDocked = !isDesktop && reviewSessionOpen && !isEditMode && !scoringMode;
+  const [reviewDock, setReviewDock] = useState<HTMLDivElement | null>(null);
+  const showBoardAnalysisCommandBar = showAnalysisCommandBar && !mobileContextToolActive && !reviewDocked;
   // Phone portrait folds live analysis into one row when the screen has no
   // room for the full bar (iPhone 13: a 203px board became 364px). The choice
   // the person makes with the row's toggle is kept.
@@ -1980,7 +1986,9 @@ export const Layout: React.FC = () => {
     setUiState((prev) => ({ ...prev, mobileAnalysisExpanded: mobileAnalysisCompact }));
   }, [mobileAnalysisCompact]);
   const [boardToolOffsetY, setBoardToolOffsetY] = useState(12);
-  const analysisCommandBarSlotClass = mobileContextToolActive
+  const analysisCommandBarSlotClass = reviewDocked
+    ? 'hidden'
+    : mobileContextToolActive
     ? 'analysis-command-bar-slot'
     : isGameAnalysisRunning
     ? undefined
@@ -2143,7 +2151,7 @@ export const Layout: React.FC = () => {
   const openGuidedReview = () => {
     setMode('analyze');
     const store = useGameStore.getState();
-    if (!store.guidedReview) store.startGuidedReview();
+    if (!store.guidedReview) void requestGuidedReview();
     else if (store.guidedReview.phase !== 'analyzing') store.resumeGuidedReview();
     if (isMobile) handleMobileTabChange('board');
   };
@@ -3254,8 +3262,9 @@ export const Layout: React.FC = () => {
   const hasMoveTimes = useGameStore(selectHasMoveTimes);
   const desktopBottomControlsHeight =
     !isMobile && settings.showBoardControls && bottomBarOpen ? 'var(--ui-bar-height)' : '0px';
+  const mobileControlBarShown = settings.showBoardControls && bottomBarOpen && mobileTab === 'board' && !reviewDocked;
   const mobileBottomControlsHeight =
-    isMobile && settings.showBoardControls && bottomBarOpen && mobileTab === 'board' ? 'var(--ui-bar-height)' : '0px';
+    isMobile && mobileControlBarShown ? 'var(--ui-bar-height)' : '0px';
 
   useEffect(() => {
     const root = document.documentElement;
@@ -3988,7 +3997,7 @@ export const Layout: React.FC = () => {
               ref={analysisCommandBarRef}
               className={analysisCommandBarSlotClass}
             >
-              {!mobileContextToolActive && <LiveAnalysisCommandBar
+              {!mobileContextToolActive && !reviewDocked && <LiveAnalysisCommandBar
                 mode={mode}
                 isAnalysisMode={isAnalysisMode}
                 showLiveToggle={!topBarOpen}
@@ -4026,7 +4035,7 @@ export const Layout: React.FC = () => {
                 onPin={setCandidateHoverMove}
               />
             )}
-            {showMobileMatchStrip && (
+            {showMobileMatchStrip && !reviewDocked && (
               <MobileMatchStrip
                 currentPlayer={currentPlayer}
                 blackName={blackName}
@@ -4070,13 +4079,14 @@ export const Layout: React.FC = () => {
                       // The folded analysis row exists because this screen is
                       // short; the 24px bands are for launchers a phone no
                       // longer shows, so hand them to the board.
-                      : mobileAnalysisCompact && showBoardAnalysisCommandBar
+                      : reviewDocked || (mobileAnalysisCompact && showBoardAnalysisCommandBar)
                         ? 'items-center portrait:py-1'
                         : 'items-center portrait:py-6',
               ].join(' ')}
             >
-              <GoBoard {...boardProps} />
+              <GoBoard {...boardProps} reviewDock={reviewDock} />
             </div>
+            {reviewDocked && <div ref={setReviewDock} className="review-dock" data-review-dock="true" />}
           </div>
 
 
@@ -4145,7 +4155,7 @@ export const Layout: React.FC = () => {
         {isMobile && !focusMode && (
           <div className="fixed bottom-0 left-0 right-0 z-[44] flex flex-col pointer-events-none">
             <div className="mobile-bottom-dock pointer-events-auto bg-[var(--ui-bar)] border-t border-[var(--ui-border)] divide-y divide-[var(--ui-border)]">
-              {settings.showBoardControls && bottomBarOpen && mobileTab === 'board' && (
+              {mobileControlBarShown && (
                 <div className="[&>div]:border-t-0 [&>div]:bg-transparent">
                   <BottomControlBar
                     passTurn={passTurn}
@@ -4203,7 +4213,7 @@ export const Layout: React.FC = () => {
                 activeTab={mobileTab}
                 onTabChange={handleMobileTabChange}
                 commentBadge={noteCount}
-                hasControlBarAbove={settings.showBoardControls && bottomBarOpen && mobileTab === 'board'}
+                hasControlBarAbove={mobileControlBarShown}
               />
             </div>
           </div>

@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { FaCheck, FaTimes } from 'react-icons/fa';
 import { shallow } from 'zustand/shallow';
 import { useGameStore } from '../store/gameStore';
+import { requestGuidedReview, useReviewNetwork } from '../store/reviewNetworkStore';
+import { ReviewNetworkCard } from './ReviewNetworkCard';
 import { DEFAULT_BOARD_SIZE, type BoardDrawing, type CandidateMove, type EditTool, type GameNode } from '../types';
 import {
   appendStrokePoint,
@@ -239,6 +242,11 @@ interface GoBoardProps {
   onOpenGameReport?: () => void;
   /** "Review game", for the offer the board makes after an SGF is loaded. */
   onReviewGame?: () => void;
+  /**
+   * Where a phone or tablet shows the guided review: beside the board, not
+   * over it. Without one (the desktop) the card lies on the board.
+   */
+  reviewDock?: HTMLElement | null;
 }
 
 type EditDragState = {
@@ -282,6 +290,7 @@ const GoBoardView: React.FC<GoBoardProps> = ({
   onToggleDeadStone,
   onOpenGameReport,
   onReviewGame,
+  reviewDock,
 }) => {
   const t = useT();
   const {
@@ -368,6 +377,7 @@ const GoBoardView: React.FC<GoBoardProps> = ({
     }),
     shallow
   );
+  const networkQuestion = useReviewNetwork((state) => state.phase !== 'idle' && state.phase !== 'checking');
   const wheelDeltaRef = useRef(0);
   const wheelThrottleRef = useRef<number | null>(null);
   const tapConfirmTimerRef = useRef<number | null>(null);
@@ -3436,28 +3446,44 @@ const GoBoardView: React.FC<GoBoardProps> = ({
 
         {/* Guided review: a card over the board for the summary and the finish
             screen, a strip on the far side from the move for each moment. */}
-        {guidedReview && !mistakeDrill && !isEditMode && !scoringMode && (
-          <div
-            className={
-              guidedReview.phase === 'moment'
-                ? [
-                    'absolute left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1rem)] max-w-[34rem]',
-                    guidedPlacement === 'top' ? 'top-3' : 'bottom-3',
-                  ].join(' ')
-                : 'guided-review-host absolute inset-2 z-40 flex items-center justify-center'
-            }
-            data-guided-review-host={guidedReview.phase}
-            {...OVERLAY_EVENT_GUARDS}
-          >
-            <GuidedReviewOverlay placement={guidedPlacement} onOpenGameReport={onOpenGameReport} />
+        {guidedReview && !mistakeDrill && !isEditMode && !scoringMode && (() => {
+          // A question about the position, and the progress before it, sit in
+          // the dock where there is one: on a phone a strip over the board hid
+          // a third of the stones it asked about. The summary and the finish
+          // screen ask nothing, and take the whole stage.
+          const docked = !!reviewDock && (guidedReview.phase === 'moment' || guidedReview.phase === 'analyzing');
+          const host = (
+            <div
+              className={
+                docked
+                  ? 'guided-review-docked'
+                  : guidedReview.phase === 'moment'
+                    ? [
+                        'absolute left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1rem)] max-w-[34rem]',
+                        guidedPlacement === 'top' ? 'top-3' : 'bottom-3',
+                      ].join(' ')
+                    : 'guided-review-host absolute inset-2 z-40 flex items-center justify-center'
+              }
+              data-guided-review-host={guidedReview.phase}
+              {...OVERLAY_EVENT_GUARDS}
+            >
+              <GuidedReviewOverlay placement={guidedPlacement} onOpenGameReport={onOpenGameReport} />
+            </div>
+          );
+          return reviewDock ? createPortal(host, reviewDock) : host;
+        })()}
+
+        {networkQuestion && !guidedReview && !mistakeDrill && !isEditMode && !scoringMode && (
+          <div className="guided-review-host absolute inset-2 z-40 flex items-center justify-center" {...OVERLAY_EVENT_GUARDS}>
+            <ReviewNetworkCard />
           </div>
         )}
 
         {/* After an SGF is loaded: the offer to review it (see loadGame). */}
-        {reviewOffered && !guidedReview && !mistakeDrill && !isEditMode && !scoringMode && (
+        {reviewOffered && !networkQuestion && !guidedReview && !mistakeDrill && !isEditMode && !scoringMode && (
           <div className="absolute left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1rem)] max-w-[34rem] bottom-3" {...OVERLAY_EVENT_GUARDS}>
             <GameReviewOffer
-              onReview={() => (onReviewGame ? onReviewGame() : useGameStore.getState().startGuidedReview())}
+              onReview={() => (onReviewGame ? onReviewGame() : void requestGuidedReview())}
               onDismiss={dismissReviewOffer}
             />
           </div>

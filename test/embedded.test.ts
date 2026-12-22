@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { embeddedConfig, nativeConfigFile, nativeModule, parseEmbeddedOverrides } from '../src/engine/katago/embeddedConfig';
-import { createEmbeddedClient, startNativeWorker } from '../src/engine/katago/embeddedEngine';
+import { createEmbeddedClient, searchTurnsSideBySide, startNativeWorker } from '../src/engine/katago/embeddedEngine';
 import { defaultSettings, normalizeStoredSettings } from '../src/store/settingsPersistence';
 import { nativeRecord } from '../src/utils/nativeRecord';
 import { persistedEvaluationModelId } from '../src/utils/analysisPersistence';
@@ -22,6 +22,19 @@ describe('built-in upstream engine', () => {
     expect(nativeConfigFile(embeddedConfig(fast),'analysis')).toContain('preventCleanupPhase = false');
     expect(nativeConfigFile(embeddedConfig(fast),'gtp')).toContain('numSearchThreads = 4');
     expect(nativeConfigFile(embeddedConfig(fast),'gtp')).not.toContain('forDeterministicTesting');
+  });
+
+  it('searches a game’s positions side by side, and a single one with every thread', () => {
+    const fast = embeddedConfig({ ...settings, embeddedMode: 'parallel', embeddedThreads: 4 });
+    expect(nativeConfigFile(fast, 'analysis')).toContain('numAnalysisThreads = 4\n');
+    expect(nativeConfigFile(options, 'analysis')).toContain('numAnalysisThreads = 1\n');
+    const query = (analyzeTurns: number[]) => JSON.stringify({ id: 'g', analyzeTurns, overrideSettings: { maxTime: 0.3, wideRootNoise: 0 } });
+    expect(JSON.parse(searchTurnsSideBySide(query([1, 2, 3, 4, 5, 6, 7, 8]), 4)).overrideSettings)
+      .toEqual({ maxTime: 1.2, wideRootNoise: 0, numSearchThreads: 1 });
+    expect(JSON.parse(searchTurnsSideBySide(query([1, 2]), 4)).overrideSettings.maxTime).toBe(0.6);
+    expect(searchTurnsSideBySide(query([1]), 4)).toBe(query([1]));
+    expect(searchTurnsSideBySide(query([1, 2]), 1)).toBe(query([1, 2]));
+    expect(searchTurnsSideBySide('{"id":"x"}', 4)).toBe('{"id":"x"}');
   });
 
   it('filters executable, file, internal and malformed configuration in stored preferences', () => {
