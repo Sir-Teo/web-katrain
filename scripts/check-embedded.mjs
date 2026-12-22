@@ -21,15 +21,15 @@ async function exercise({ workerUrl, base, command, mode }) {
   if (!crossOriginIsolated) throw new Error('Page is not isolated');
   const worker = new Worker(workerUrl, { type: 'module' });
   try {
-    return await new Promise((resolve, reject) => {
+    const position = {
+      boardXSize:9,boardYSize:9,initialStones:[],initialPlayer:'B',rules:'aga',komi:7.5,whiteHandicapBonus:'0',
+      moves:['E4','E6','G5','C6','C5','D6','G4'].map((move,i)=>[i%2?'W':'B',move]),
+      overrideSettings:{reportAnalysisWinratesAs:'BLACK',conservativePass:true,wideRootNoise:0},
+      includeOwnership:true, includePolicy:true, analysisPVLen:15,
+    };
+    const result = await new Promise((resolve, reject) => {
       const seen = [];
       const send = (query) => worker.postMessage(JSON.stringify(query));
-      const position = {
-        boardXSize:9,boardYSize:9,initialStones:[],initialPlayer:'B',rules:'aga',komi:7.5,whiteHandicapBonus:'0',
-        moves:['E4','E6','G5','C6','C5','D6','G4'].map((move,i)=>[i%2?'W':'B',move]),
-        overrideSettings:{reportAnalysisWinratesAs:'BLACK',conservativePass:true,wideRootNoise:0},
-        includeOwnership:true, includePolicy:true, analysisPVLen:15,
-      };
       const timer = setTimeout(() => reject(new Error('Timed out waiting for KataGo '+JSON.stringify(seen).slice(-250))), 60000);
       worker.onerror = (e) => reject(new Error(e.message || 'worker failed'));
       worker.onmessage = ({ data }) => {
@@ -64,6 +64,17 @@ async function exercise({ workerUrl, base, command, mode }) {
         send({...position,id:'long',maxVisits:10000,reportDuringSearchEvery:0.15});
       }
     });
+    // Asked to, KataGo ends its threads itself, also in the middle of a search.
+    if (command === 'analysis') worker.postMessage(JSON.stringify({...position,id:'cut short',maxVisits:1000000}));
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('KataGo did not exit')), 5000);
+      worker.onmessage = ({ data }) => {
+        if (data.error) reject(new Error(data.error));
+        if (data.exited) { clearTimeout(timer); resolve(); }
+      };
+      worker.postMessage(null);
+    });
+    return result;
   } finally { worker.terminate(); }
 }
 let cdp;

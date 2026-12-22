@@ -3,7 +3,7 @@ import { copyTextToClipboard } from '../utils/clipboard';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createFrameThrottle } from '../utils/animationFrame';
 import { embeddedConfig, type NativeCommand } from '../engine/katago/embeddedConfig';
-import { startNativeWorker } from '../engine/katago/embeddedEngine';
+import { startNativeWorker, type NativeWorker } from '../engine/katago/embeddedEngine';
 import { buildKataGoAnalyzeQuery } from '../engine/katago/remoteProtocol';
 import { komiWithHandicapBonus } from '../utils/handicap';
 import { engineHistoryBoards, engineSetupForNode } from '../utils/positionHistory';
@@ -22,7 +22,7 @@ const samples: Record<NativeCommand, string> = {
 export function NativeConsole() {
   const settings = useGameStore((s) => s.settings);
   const options = embeddedConfig(settings);
-  const instance = useRef<Worker | null>(null);
+  const instance = useRef<NativeWorker | null>(null);
   const [command, setCommand] = useState<NativeCommand>('analysis');
   const [drafts, setDrafts] = useState(samples);
   const input = drafts[command];

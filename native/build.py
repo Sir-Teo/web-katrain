@@ -94,7 +94,10 @@ private_copy(cpp / 'command/analysis.cpp', (
 # apart networks that share an evaluator. An evaluator here only ever has one.
 private_copy(cpp / 'neuralnet/desc.cpp', (
     'FileUtils::loadFileIntoString(fileName,expectedSha256,uncompressed,&sha256Buf);',
-    'FileUtils::loadFileIntoString(fileName,expectedSha256,uncompressed,expectedSha256 == "" ? NULL : &sha256Buf);', 2))
+    'FileUtils::loadFileIntoString(fileName,expectedSha256,uncompressed,expectedSha256 == "" ? NULL : &sha256Buf);', 2),
+    # The backend frees the weights this counted.
+    ('  return (int64_t)weights.size();\n}\n\nvoid ConvLayerDesc::scaleOutputChannels',
+     '  return (int64_t)convYSize * convXSize * inChannels * outChannels;\n}\n\nvoid ConvLayerDesc::scaleOutputChannels', 1))
 # A stream reads a file 4 KB at a time, and each read is a call to the worker
 # that owns the virtual filesystem: 25,000 of them for the Strong network, the
 # largest part of loading it. Ask for the whole file.
@@ -231,7 +234,8 @@ private_copy(
 """, """      static constexpr int NR = EigenKernels::GEMM_NR;
       static constexpr int STAGED = 16;
       const size_t packedSize = EigenKernels::gemmPackedSize(inChannels,outChannels);
-      winogradKernel = EigenKernels::AlignedBuffer(packedSize * inTileXYSize);
+      for(int subTileIdx = 0; subTileIdx < inTileXYSize; subTileIdx++)
+        winogradKernels.push_back(EigenKernels::AlignedBuffer(packedSize));
       const int blockSize = EigenKernels::gemmBlockSize(inChannels);
       size_t packedPos = 0;
       for(int icBlock = 0; icBlock < inChannels; icBlock += blockSize) {
@@ -280,11 +284,31 @@ private_copy(
           }
         }
         for(int subTileIdx = 0; subTileIdx < inTileXYSize; subTileIdx++)
-          std::memcpy(winogradKernel.data() + subTileIdx * packedSize + packedPos, staged[subTileIdx], numStaged * NR * sizeof(float));
+          std::memcpy(winogradKernels[subTileIdx].data() + packedPos, staged[subTileIdx], numStaged * NR * sizeof(float));
         packedPos += (size_t)numStaged * NR;
       }
       }
       }
+""", 1),
+    # Memory is what a phone runs out of, and the weights were held twice: these,
+    # and the file's, kept in case another thread had to prepare them. Threads
+    # share one prepared network, so let each layer's go once it is packed. They
+    # leave gaps smaller than a packed layer, so give each of its 36 parts a
+    # buffer of its own, which fits.
+    ("  EigenKernels::AlignedBuffer winogradKernel;", "  vector<EigenKernels::AlignedBuffer> winogradKernels;", 1),
+    ("        winogradKernel.data() + subTileIdx * packedSize,\n        transformedOutput",
+     "        winogradKernels[subTileIdx].data(),\n        transformedOutput", 1),
+    ("""    const size_t packedSize = EigenKernels::gemmPackedSize(inChannels,outChannels);
+    for(int subTileIdx = 0""", """    for(int subTileIdx = 0""", 1),
+    ("""    //Currently eigen impl doesn't support dilated convs
+""", """    testAssert(desc.weights.size() == (size_t)convYSize * convXSize * inChannels * outChannels);
+    //Currently eigen impl doesn't support dilated convs
+""", 1),
+    ("""      imagePatchKernel = kernel.shuffle(dimensionPermutatation).reshape(newShape);
+    }
+""", """      imagePatchKernel = kernel.shuffle(dimensionPermutatation).reshape(newShape);
+    }
+    const_cast<ConvLayerDesc&>(desc).releaseWeights();
 """, 1))
 version = (cpp / 'main.cpp').read_text()
 version = version[version.index('string Version::getKataGoVersion()'):]
@@ -342,5 +366,12 @@ link([fused if o == plain else o for o in objects], variant, relaxed)
 if variant.read_bytes() != (out / 'katago.mjs').read_bytes():
     raise SystemExit('The two modules need different loaders')
 shutil.copyfile(variant.with_suffix('.wasm'), out / 'katago-relaxed.wasm')
+# Threads wake each other with Atomics.waitAsync where a browser has it. In
+# WebKit a wake-up can go missing, and one start in three hung for good. Use the
+# loader's other way, which is to post a message.
+loader = (out / 'katago.mjs').read_text()
+if loader.count('waitAsyncPolyfilled=!Atomics.waitAsync||') != 1:
+    raise SystemExit('Unexpected contents of katago.mjs')
+(out / 'katago.mjs').write_text(loader.replace('waitAsyncPolyfilled=!Atomics.waitAsync||', 'waitAsyncPolyfilled=true||'))
 for asset in ['katago.mjs', 'katago.wasm', 'katago-relaxed.wasm']:
     (out / asset).chmod(0o644)

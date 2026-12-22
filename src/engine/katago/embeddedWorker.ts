@@ -6,11 +6,14 @@ import { publicUrl } from '../../utils/publicUrl';
 
 interface Module {
   FS: { writeFile(path: string, data: Uint8Array | string, options?: { canOwn: boolean }): void; unlink(path: string): void };
-  ccall(fn: string, result: null, types: string[], args: string[]): void;
+  ccall(fn: string, result: null, types: string[], args: (string | null)[]): void;
 }
 type Start = { command: NativeCommand; options: EmbeddedConfig };
 let engine: Promise<Module> | undefined;
+let launched = false;
+let ending = false;
 let detail = '';
+const exited = () => self.postMessage({ exited: true });
 const fail = (e: unknown) => self.postMessage({ error: detail || (e instanceof Error ? e.message : String(e)) });
 
 async function load(url: string, file: string) {
@@ -53,8 +56,10 @@ async function start({ command, options }: Start): Promise<Module> {
     options.human ? load(options.human, 'human') : undefined,
   ]);
   const args = [command, '-config', '/engine.cfg', '-model', model.path];
+  if (command === 'analysis') args.push('-quit-without-waiting');
   if (human) args.push('-human-model', human.path);
   let released = false;
+  launched = true;
   const mod: Module = await factory.default({
     arguments: args,
     instantiateWasm: (imports: WebAssembly.Imports, ready: (instance: WebAssembly.Instance, module: WebAssembly.Module) => void) => {
@@ -85,14 +90,22 @@ async function start({ command, options }: Start): Promise<Module> {
       if (/error|exception|unexpected|failed|^KataGo:|could not|invalid/i.test(line)) detail = line.slice(0, 500);
     },
     onAbort: fail,
-    onExit: (code: number) => fail(`KataGo exited with status ${code}.`),
+    onExit: (code: number) => { if (ending) exited(); else fail(`KataGo exited with status ${code}.`); },
   });
   // A protocol reply, not WASM instantiation, signals that both networks
   // have actually been loaded and initialization succeeded.
   return mod;
 }
 
-self.onmessage = ({ data }: MessageEvent<Start | string>) => {
+/** The first message starts KataGo, a line is its input, and null ends that. */
+self.onmessage = ({ data }: MessageEvent<Start | string | null>) => {
+  if (data === null) {
+    ending = true;
+    // There are no threads to end before the network has arrived.
+    if (!launched) exited();
+    else engine?.then((mod) => mod.ccall('katago_input', null, ['string'], [null])).catch(exited);
+    return;
+  }
   if (typeof data !== 'string') {
     engine = start(data);
     engine.catch(fail);

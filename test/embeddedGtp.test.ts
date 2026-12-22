@@ -23,9 +23,10 @@ beforeEach(() => {
   onGenerate = undefined;
   vi.stubGlobal('crossOriginIsolated', true);
   vi.stubGlobal('Worker',class {
-    onmessage?: (event: {data: {line:string}}) => void;
+    onmessage?: (event: {data: {line:string}|{exited:true}}) => void;
     terminate = terminate;
     postMessage(msg: unknown) {
+      if (msg === null) { this.onmessage?.({data:{exited:true}}); return; }
       if (typeof msg !== 'string') { session(); return; }
       const id = msg.split(' ')[0];
       const command = msg.slice(msg.indexOf(' ')+1);

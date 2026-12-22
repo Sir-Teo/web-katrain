@@ -156,7 +156,39 @@ worker to the first evaluated position:
 | b6 (Quick), first visit at 20 Mbit/s | 2.8 s | 1.8 s |
 | b18 (Strong), cached | 4.5 s | 1.5 s |
 
-ARM devices, phones, Safari and Firefox have not been measured.
+The same machine and threads in other browsers. Later starts reuse the compiled
+module:
+
+| Browser | b6 later starts | b18 starts | b18 visits a second |
+| --- | --- | --- | --- |
+| Chromium 158 | 0.2 s | 1.7 s | 4.5 |
+| Firefox 162 | 0.25 s | 2.1 s | 3.9 |
+| WebKitGTK 2.52 | 0.5 to 0.7 s | 2.5 s | 2.5 |
+
+WebKit has no relaxed SIMD, so it runs `katago.wasm`. WebKitGTK is Safari's
+engine on Linux, not Safari, and needed `JSC_useSharedArrayBuffer=1` for the
+memory threads share, which Safari turns on for an isolated page. ARM devices,
+phones and Safari itself have not been measured.
+
+## Memory and shutdown
+
+The Strong network's weights are 100 MB as float32 and four times that once
+prepared for the 3x3 convolutions. The build frees each layer's file weights as
+it prepares them, and stores a prepared layer in 36 pieces that fit the space
+this leaves. In Node, that network with four threads peaks at 750 MB for the
+whole process instead of 840 MB.
+
+An engine is one worker and the threads it started. Ending it asks KataGo to
+exit and terminates the worker once it has, or after three seconds. WebKit
+needs this: it does not stop the sleeping threads of a terminated worker, so
+each engine ended that way kept its memory. Five restarts of the Strong network
+reached 4 GB there and then hung; they now stay under 300 MB. KataGo cannot hear
+the request while it is choosing a move in GTP, so interrupting one takes the
+three seconds.
+
+WebKit also loses some of the wake-ups that Emscripten's threads send each other
+with `Atomics.waitAsync`, which hung about one start in three. The build makes
+the loader use messages instead.
 
 ## Build
 

@@ -3,7 +3,7 @@ import type { AnalysisQueueSignal } from '../../utils/analysisQueue';
 import { humanBotPresets } from './chosenMove';
 import { KataGoCanceledError } from './canceled';
 import { embeddedConfig, type EmbeddedConfig } from './embeddedConfig';
-import { startNativeWorker } from './embeddedEngine';
+import { startNativeWorker, type NativeWorker } from './embeddedEngine';
 import { onEmbeddedEngineChange } from './engineSource';
 import { buildKataGoAnalyzeQuery, type KataGoAnalyzeInput } from './remoteProtocol';
 
@@ -12,7 +12,7 @@ export type GeneratedMove = { kind: 'genmove'; vertex: string; elapsedMs: number
 // One game per worker. Keep KataGo's subtree and resignation history on a
 // continuing line. Any rejected command invalidates the whole session.
 class Game {
-  private worker: Worker;
+  private worker: NativeWorker;
   private serial = 0;
   private waiting?: { resolve: (s: string) => void; reject: (error: Error) => void };
   private setup?: string;

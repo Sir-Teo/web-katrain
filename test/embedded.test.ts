@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { embeddedConfig, nativeConfigFile, nativeModule, parseEmbeddedOverrides } from '../src/engine/katago/embeddedConfig';
-import { createEmbeddedClient } from '../src/engine/katago/embeddedEngine';
+import { createEmbeddedClient, startNativeWorker } from '../src/engine/katago/embeddedEngine';
 import { defaultSettings, normalizeStoredSettings } from '../src/store/settingsPersistence';
 import { nativeRecord } from '../src/utils/nativeRecord';
 import { persistedEvaluationModelId } from '../src/utils/analysisPersistence';
@@ -60,7 +60,7 @@ describe('built-in upstream engine', () => {
     type Query = { id: string; action?: string; moves?: unknown; terminateId?: string };
     class FakeEngine {
       static all: FakeEngine[] = [];
-      onmessage?: (e: {data:{line:string}}) => void;
+      onmessage?: (e: {data:{line:string}|{exited:true}}) => void;
       size?: number;
       terminated = false;
       queries: Query[] = [];
@@ -68,6 +68,7 @@ describe('built-in upstream engine', () => {
       terminate() { this.terminated = true; }
       reply(r: object) { this.onmessage?.({data:{line:JSON.stringify(r)}}); }
       postMessage(raw: unknown) {
+        if (raw === null) { this.onmessage?.({data:{exited:true}}); return; }
         if (typeof raw !== 'string') { this.size = (raw as {options:{boardSize?:number}}).options.boardSize; return; }
         const q = JSON.parse(raw) as Query;
         if (q.action === 'query_models') queueMicrotask(() => this.reply({id:q.id, models:[{internalName:'b6'}]}));
@@ -162,12 +163,57 @@ describe('built-in upstream engine', () => {
   it('stops a model load promptly when the engine changes', async () => {
     const terminate = vi.fn();
     vi.stubGlobal('crossOriginIsolated',true);
-    vi.stubGlobal('Worker',class { terminate = terminate; postMessage = vi.fn(); });
+    vi.stubGlobal('Worker',class {
+      onmessage?: (e: {data:{exited:true}}) => void;
+      terminate = terminate;
+      postMessage(raw: unknown) { if (raw === null) this.onmessage?.({data:{exited:true}}); }
+    });
     const client = createEmbeddedClient(options);
     const connecting = client.init();
     client.dispose();
     await expect(connecting).rejects.toMatchObject({canceled:true});
     expect(terminate).toHaveBeenCalledTimes(1);
+  });
+
+  describe('ending an engine', () => {
+    const started = () => {
+      const worker = { onmessage: undefined as ((e: {data:unknown}) => void) | undefined, terminate: vi.fn(), postMessage: vi.fn() };
+      vi.stubGlobal('crossOriginIsolated',true);
+      vi.stubGlobal('Worker',function () { return worker; });
+      const receive = vi.fn(), fail = vi.fn();
+      const engine = startNativeWorker('analysis',options,receive,fail);
+      vi.useFakeTimers();
+      engine.terminate();
+      return { engine, worker, receive, fail };
+    };
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('lets KataGo end its threads before the worker goes', () => {
+      const { engine, worker, receive, fail } = started();
+      expect(worker.postMessage).toHaveBeenLastCalledWith(null);
+      expect(worker.terminate).not.toHaveBeenCalled();
+      // What it was still saying is no longer wanted.
+      worker.onmessage!({data:{line:'{}'}});
+      expect(worker.terminate).not.toHaveBeenCalled();
+      worker.onmessage!({data:{exited:true}});
+      expect(worker.terminate).toHaveBeenCalledTimes(1);
+      engine.terminate();
+      vi.runAllTimers();
+      expect(worker.terminate).toHaveBeenCalledTimes(1);
+      expect(receive).not.toHaveBeenCalled();
+      expect(fail).not.toHaveBeenCalled();
+    });
+
+    it('does not wait for one that never answers, or breaks', () => {
+      const silent = started();
+      vi.advanceTimersByTime(3000);
+      expect(silent.worker.terminate).toHaveBeenCalledTimes(1);
+      vi.useRealTimers();
+      const broken = started();
+      broken.worker.onmessage!({data:{error:'KataGo aborted'}});
+      expect(broken.worker.terminate).toHaveBeenCalledTimes(1);
+      expect(broken.fail).not.toHaveBeenCalled();
+    });
   });
 
   it('sends a complete game and visit limit, and rejects a broken replay', async () => {

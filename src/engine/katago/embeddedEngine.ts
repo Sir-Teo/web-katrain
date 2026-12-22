@@ -3,18 +3,43 @@ import { KataGoCanceledError } from './canceled';
 import { EMBEDDED_BACKEND, embeddedAvailable, type EmbeddedConfig, type NativeCommand } from './embeddedConfig';
 import { KataGoRemoteClient, type BridgeSocket } from './remoteClient';
 
+/** What the embedded worker posts: a line of output, a failure, or its end. */
+export type NativeWorkerReply = { line: string } | { error: string } | { exited: true };
+export type NativeWorker = Pick<Worker, 'terminate'> & { postMessage(line: string): void };
+
+/** How long KataGo has to exit when asked to. Mid-search it takes one evaluation. */
+const EXIT_WITHIN_MS = 3000;
+
 export function startNativeWorker(command: NativeCommand, options: EmbeddedConfig,
-                                  receive: (line: string) => void, fail: (reason: string) => void) {
+                                  receive: (line: string) => void, fail: (reason: string) => void): NativeWorker {
   if (!embeddedAvailable()) throw new Error('KataGo C++ requires cross-origin isolation and WebAssembly threads. Reload after the first visit or choose a different engine.');
   const worker = new Worker(new URL('./embeddedWorker.ts', import.meta.url), { type: 'module' });
-  worker.onmessage = ({ data }: MessageEvent<{ line: string } | { error: string }>) => {
+  worker.onmessage = ({ data }: MessageEvent<NativeWorkerReply>) => {
     if ('error' in data) fail(data.error);
-    else receive(data.line);
+    else if ('line' in data) receive(data.line);
   };
   worker.onerror = (e) => fail(e.message || 'Could not start the KataGo worker.');
   worker.onmessageerror = () => fail('Unreadable KataGo worker response.');
   worker.postMessage({ command, options });
-  return worker;
+  let ending = false;
+  return {
+    postMessage: (line) => worker.postMessage(line),
+    /**
+     * Ends the engine, which is heard from no more. WebKit does not stop the
+     * sleeping threads of a worker it terminates, so each engine ended that way
+     * kept its memory, and starting others grew slower until they hung. Let
+     * KataGo end its own threads first.
+     */
+    terminate: () => {
+      if (ending) return;
+      ending = true;
+      const end = () => { clearTimeout(timer); worker.terminate(); };
+      const timer = setTimeout(end, EXIT_WITHIN_MS);
+      worker.onmessage = ({ data }: MessageEvent<NativeWorkerReply>) => { if (!('line' in data)) end(); };
+      worker.onerror = worker.onmessageerror = end;
+      worker.postMessage(null);
+    },
+  };
 }
 
 // Mirror the native JSON transport so groups, query priorities, cancellation,
