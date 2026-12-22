@@ -90,6 +90,12 @@ private_copy(cpp / 'command/analysis.cpp', (
     'string searchRandSeed = Global::uint64ToHexString(seedRand.nextUInt64()) + Global::uint64ToHexString(seedRand.nextUInt64());',
     'string suffix = Global::uint64ToHexString(seedRand.nextUInt64()); '
     'string searchRandSeed = Global::uint64ToHexString(seedRand.nextUInt64()) + suffix;', 1))
+# Let the page stop a search in progress: katago_stop in entry.cpp.
+private_copy(cpp / 'search/search.cpp', (
+    'if(shouldStop || shouldStopNow.load(std::memory_order_relaxed)) {',
+    'if(shouldStop || shouldStopNow.load(std::memory_order_relaxed) || browserStopped.load(std::memory_order_relaxed)) {', 1), (
+    'void Search::runWholeSearch(Player movePla) {',
+    'extern std::atomic<bool> browserStopped;\nvoid Search::runWholeSearch(Player movePla) {', 1))
 # Loading a network hashed the whole file, a fifth of the time it took, to tell
 # apart networks that share an evaluator. An evaluator here only ever has one.
 private_copy(cpp / 'neuralnet/desc.cpp', (

@@ -66,8 +66,10 @@ async function exercise({ workerUrl, base, command, mode }) {
     });
     // Asked to, KataGo ends its threads itself, also in the middle of a search.
     if (command === 'analysis') worker.postMessage(JSON.stringify({...position,id:'cut short',maxVisits:1000000}));
+    else ['kata-set-params {"maxVisits":1000000,"maxTime":60}', 'genmove B'].forEach((s,i)=>worker.postMessage((i+8)+' '+s));
+    await new Promise(r => setTimeout(r, 300));
     await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('KataGo did not exit')), 5000);
+      const timer = setTimeout(() => reject(new Error('KataGo did not exit')), 2500);
       worker.onmessage = ({ data }) => {
         if (data.error) reject(new Error(data.error));
         if (data.exited) { clearTimeout(timer); resolve(); }

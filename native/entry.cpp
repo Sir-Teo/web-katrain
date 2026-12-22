@@ -1,5 +1,6 @@
 // The browser owns stdin. Run KataGo's normal CLI on a pthread, leaving the
 // module's worker event loop free to deliver new queries during a search.
+#include <atomic>
 #include <condition_variable>
 #include <deque>
 #include <iostream>
@@ -12,6 +13,9 @@
 #include "main.h"
 using namespace std;
 #include "version.inc"
+
+// Every search checks this beside its own stop flag (see build.py).
+std::atomic<bool> browserStopped(false);
 
 namespace {
 class BrowserInput final : public streambuf {
@@ -26,6 +30,14 @@ class BrowserInput final : public streambuf {
       lock_guard<mutex> guard(lock);
       if (line == nullptr) finished = true;
       else pending.emplace_back(string(line) + "\n");
+    }
+    ready.notify_one();
+  }
+  void stop() {
+    {
+      lock_guard<mutex> guard(lock);
+      finished = true;
+      pending.clear();
     }
     ready.notify_one();
   }
@@ -45,6 +57,13 @@ BrowserInput input;
 
 extern "C" EMSCRIPTEN_KEEPALIVE void katago_input(const char* line) {
   input.push(line);
+}
+
+// The end of input lets KataGo finish what it was asked. This does not: GTP
+// chooses a move on the thread that reads its input, and would not hear.
+extern "C" EMSCRIPTEN_KEEPALIVE void katago_stop() {
+  browserStopped.store(true);
+  input.stop();
 }
 
 int main(int argc, char** argv) {

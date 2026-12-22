@@ -6,7 +6,7 @@ import { publicUrl } from '../../utils/publicUrl';
 
 interface Module {
   FS: { writeFile(path: string, data: Uint8Array | string, options?: { canOwn: boolean }): void; unlink(path: string): void };
-  ccall(fn: string, result: null, types: string[], args: (string | null)[]): void;
+  ccall(fn: string, result: null, types: string[], args: string[]): void;
 }
 type Start = { command: NativeCommand; options: EmbeddedConfig };
 let engine: Promise<Module> | undefined;
@@ -97,13 +97,13 @@ async function start({ command, options }: Start): Promise<Module> {
   return mod;
 }
 
-/** The first message starts KataGo, a line is its input, and null ends that. */
+/** The first message starts KataGo, a line is its input, and null stops it. */
 self.onmessage = ({ data }: MessageEvent<Start | string | null>) => {
   if (data === null) {
     ending = true;
     // There are no threads to end before the network has arrived.
     if (!launched) exited();
-    else engine?.then((mod) => mod.ccall('katago_input', null, ['string'], [null])).catch(exited);
+    else engine?.then((mod) => mod.ccall('katago_stop', null, [], [])).catch(exited);
     return;
   }
   if (typeof data !== 'string') {

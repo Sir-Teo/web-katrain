@@ -182,9 +182,10 @@ An engine is one worker and the threads it started. Ending it asks KataGo to
 exit and terminates the worker once it has, or after three seconds. WebKit
 needs this: it does not stop the sleeping threads of a terminated worker, so
 each engine ended that way kept its memory. Five restarts of the Strong network
-reached 4 GB there and then hung; they now stay under 300 MB. KataGo cannot hear
-the request while it is choosing a move in GTP, so interrupting one takes the
-three seconds.
+reached 4 GB there and then hung; they now stay under 300 MB. Closing the input
+would not be enough: GTP chooses a move on the thread that reads its input. The
+build therefore gives `entry.cpp` a `katago_stop`, which every search checks
+between playouts.
 
 WebKit also loses some of the wake-ups that Emscripten's threads send each other
 with `Atomics.waitAsync`, which hung about one start in three. The build makes
