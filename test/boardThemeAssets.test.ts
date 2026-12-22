@@ -11,7 +11,8 @@ import { useGameStore } from '../src/store/gameStore';
  * rendered around 690px, which is a precision of about a ten-thousandth of a
  * pixel. Rounded to two, the rendered board differs by at most 2/255 on any
  * channel with 1.24% of channels differing at all -- and the file is a third
- * smaller.
+ * smaller. Its one path is since written with relative commands as well, which
+ * moves no channel of the original by more than another 2/255.
  */
 const BOARD = 'public/themes/hikaru/board.svg';
 
@@ -24,9 +25,10 @@ describe('default board asset', () => {
   it('stays within the size it was reduced to', () => {
     const raw = readFileSync(BOARD);
     const gzipped = gzipSync(raw, { level: 9 }).byteLength;
-    // Was 292,019 raw / 112,248 gzipped before the coordinates were rounded.
-    expect(statSync(BOARD).size).toBeLessThan(250_000);
-    expect(gzipped).toBeLessThan(90_000);
+    // Was 292,019 raw / 112,248 gzipped before the coordinates were rounded,
+    // and 223,599 / 79,745 before they were made relative.
+    expect(statSync(BOARD).size).toBeLessThan(140_000);
+    expect(gzipped).toBeLessThan(50_000);
   });
 
   it('keeps the document intact outside its geometry', () => {
