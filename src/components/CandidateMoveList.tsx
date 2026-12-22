@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { shallow } from 'zustand/shallow';
 import { useGameStore } from '../store/gameStore';
+import { OpeningBookMoves } from './OpeningBookMoves';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { currentTranslator, useT } from '../i18n/useT';
 import { translate } from '../i18n/translate';
@@ -395,4 +396,10 @@ const CandidateMoveListView: React.FC<CandidateMoveListProps> = ({ hoveredKey, o
  * save indicator), and this has nothing to redraw for those. It reads the
  * store itself for what it shows.
  */
-export const CandidateMoveList = React.memo(CandidateMoveListView);
+export const CandidateMoveList = React.memo((props: CandidateMoveListProps) => (
+  <>
+    <OpeningBookMoves />
+    <CandidateMoveListView {...props} />
+  </>
+));
+CandidateMoveList.displayName = 'CandidateMoveList';

@@ -19,6 +19,8 @@ and a connection to desktop KataGo. It installs as an offline PWA.
   is loaded from an SGF. In the Simple layout it is the one way into analysis.
   With KataGo's human network on, it favours
   [mistakes for your level](docs/engine.md#mistakes-for-your-level).
+- KataGo's [9x9 opening book](docs/engine.md#9x9-opening-book): best moves and
+  what the others cost, at once and offline.
 - Quick, fast and full-game analysis; KaTrain-style move quality, with "Only
   move" and "Miss" labels judged at your level; game reports with printable
   diagrams ([how accuracy is computed](docs/engine.md#game-report-accuracy));

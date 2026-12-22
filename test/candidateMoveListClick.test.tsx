@@ -25,6 +25,8 @@ beforeEach(() => {
   for (const key of Object.keys(storeState)) delete storeState[key];
   Object.assign(storeState, {
     currentNode: position(),
+    rootNode: reviewedTwelveMoveGame().root,
+    komi: 6.5,
     settings: actualStore.useGameStore.getState().settings,
     mistakeDrill: null,
     punishQuizArmedNodeId: null,

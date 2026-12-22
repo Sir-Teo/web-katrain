@@ -43,3 +43,10 @@ The files under `public/native/` include the KataGo C++ analysis and GTP
 commands with Eigen inference, built with Emscripten. [Licenses and source
 information](public/native/NOTICE.txt) ship with the app. See
 [the build and verification instructions](native/README.md).
+
+## KataGo's 9x9 opening books
+
+`public/books/` holds excerpts of the opening books at
+[katagobooks.org](https://katagobooks.org), Copyright 2026 David J Wu
+("lightvector"). [Their license](public/books/LICENSE.txt) ships with the app.
+`scripts/build-opening-book.py` makes the excerpts.

@@ -297,6 +297,25 @@ Whether the reordered moments teach better has not been tested on players.
 Scoring 16 mistakes took 18 s on WASM with 4 shared cores, the network's loading
 included.
 
+## 9x9 opening book
+
+On a 9x9 board with analysis on, the Candidates list opens with KataGo's own
+opening book ([katagobooks.org](https://katagobooks.org)): the best moves, what
+the others cost, and the win rate. It answers at once, needs no network after
+the first use, and rests on months of search with a network trained for 9x9.
+The engine, its report and the AI do not use it.
+
+`public/books/` holds the 80,000 most searched positions of each of the two
+books dated 2026-02-26, about 1.3 MB each: territory scoring at komi 6 and area
+scoring at komi 7, out of 5.3 and 5.6 million. The least searched of them has
+30 million visits. A game within half a point of the book's komi gets the
+moves; the win rate shows only at that komi. Rules with a button or a group tax
+have no book. Positions where a ko could forbid a move are left out, and none
+is shown right after a pass.
+
+`scripts/build-opening-book.py` makes the files from the published archives
+(1.4 GB each, about a minute); `src/utils/openingBook.ts` describes the format.
+
 ## Analysis modes and AI
 
 The store uses the engine for interactive and continuous analysis, quick

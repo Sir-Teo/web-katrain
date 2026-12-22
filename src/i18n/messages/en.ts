@@ -3215,6 +3215,11 @@ export const en = {
   // are figures as the columns print them. A row's title and label are these
   // sentences joined, with candidates.uncertain.* when the move was barely read.
   // The column names must stay short: the columns are about 44px wide.
+  'book.title': 'KataGo’s 9×9 opening book',
+  'book.best': 'Play {move}, the book’s best move',
+  'book.move': 'Play {move}, {points} points behind the best',
+  'book.winRate': 'Win rate for {player}: {winRate}.',
+  'book.otherKomi': 'The book is for komi {komi}, so close calls can differ.',
   'candidates.coach.free': "{quality}, costs nothing by the engine's estimate",
   'candidates.coach.cost': "{quality}, costs about {points} points by the engine's estimate",
   'candidates.quality.slight': 'Slight',
