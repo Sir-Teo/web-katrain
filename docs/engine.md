@@ -314,10 +314,12 @@ with one evaluation (1.3 s for the first move, which loads the network). A
    than Fast visits). On WASM and the CPU eight positions are searched side by
    side as a search group (below). That fills the graph, the move-quality
    bands, the report and the choice of key moments. The report marks its
-   figures as preliminary.
+   figures as preliminary. The Strong network on a processor gets 3 visits
+   within 4 s instead ([Which network reviews](#which-network-reviews)).
 2. **Key moves.** The 12 costliest moves are searched again at the analysis
    visits, the position before and after each: up to 1.2 s a position on WASM,
-   2.5 s on fast engines. Their figures update in place. The guided review
+   2.5 s on fast engines. Strong on a processor searches them to 20 visits,
+   within 4 s. Their figures update in place. The guided review
    opens on the result.
 
 Stopping keeps what is done. When some key moves are left with only the first
@@ -422,6 +424,50 @@ move deeper.
 A full analysis run redraws the app once a second rather than with every
 result. At 120 ms intervals the main thread was the bottleneck: one run took
 266 s, against 148 s once a second.
+
+### Which network reviews
+
+A review is only as good as its network, so "Review game" asks before it starts
+with Quick or Balanced: download Strong (49 MB) or go on with the current one
+(`src/store/reviewNetworkStore.ts`, `src/utils/reviewNetwork.ts`). The answer
+"go on" is remembered. It does not ask where Strong is not served, or on a
+device that may not hold it: loading peaks near 750 MB, so a touch-only device
+must report 8 GB and any other must not report less than 4. The summary names
+the network its figures came from.
+
+Measured on 20 ranked OGS games, 13 kyu to 3 dan, 4,390 moves, each reviewed
+as the app does it. A random sample of the moves each review marked as losing
+3 points or more, and of the ones it did not, was then searched again with
+Strong at 50 visits:
+
+| | Quick, 8 visits then 100 | Strong, 3 visits then 20 |
+| --- | --- | --- |
+| Moves marked as losing 3 points or more | 1,001 | 1,228 |
+| Of 100 sampled, really lost 1.5 or more | 83% | 97% |
+| Of 100 sampled, really lost 3 or more | 70% | 93% |
+| Of 100 sampled, lost less than half a point | 12% | 2% |
+| Share of the real 3-point losses it marked | about 60% | about 86% |
+| The three key moments, really lost 3 or more | 97% | 98% |
+
+So the three moments are sound on either network, and the difference is in the
+rest of the list and in what is missed. Two limits: the judge is the Strong
+network itself with more visits, which favors Strong, and amateur games are
+the easy case. On two professional games, where mistakes are small, 43 of the
+68 moves Quick marked lost less than half a point, against 6 of 22 for Strong.
+
+Strong also gives lower accuracy scores: 27% on average over these games
+against Quick's 49%. That is not the shallow search exaggerating. The moves it
+marked lost 10.4 points in the deeper search and 9.2 in the review. It sees
+losses Quick does not. Scores from different networks therefore cannot be
+compared, and neither network's score followed the players' ranks closely in
+this sample (correlation 0.21 for Quick, 0.13 for Strong).
+
+The built-in engine gives a query for several positions one thread each and
+searches them side by side (`searchTurnsSideBySide` in `embeddedEngine.ts`). At 3 visits
+a position has too little to share between threads: 24 positions took 12.1 s
+one after another on four threads, and 4.0 s four at a time. In headless
+Chromium on 4 shared cores, a 198-move game went from 142 s to 92 s, network
+load included. A 244-move game took 130 s.
 
 ## Game report accuracy
 
