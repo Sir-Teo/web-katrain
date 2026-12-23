@@ -40,7 +40,10 @@ export async function assertCandidateTooltips(devtoolsPort, appUrl, screenshotDi
         await setViewport(cdp, viewport);
         await navigate(cdp, appUrl);
         await wait('!!document.querySelector("[data-board-snapshot=true]")');
-        if (viewport.fontSize) await evaluate(cdp, `(()=>{document.documentElement.style.fontSize='${viewport.fontSize}px';return new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))})()`);
+        // The browser's own preference: media queries in em follow it, and a
+        // font-size set on the root element they do not see.
+        if (viewport.fontSize) await cdp.send('Page.setFontSizes', { fontSizes: { standard: viewport.fontSize, fixed: viewport.fontSize } });
+        if (viewport.fontSize) await evaluate(cdp, `new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))`);
         await evaluate(cdp, `(async()=>{
           const url=${loadedModuleUrl.toString()};window.tooltipAuditStore=(await import(url('/src/store/gameStore.ts'))).useGameStore;
           const s=tooltipAuditStore.getState();const a={rootWinRate:0.55,rootScoreLead:1,rootVisits:100,moves:

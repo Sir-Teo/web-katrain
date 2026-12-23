@@ -36,17 +36,20 @@ export async function assertGuidedReviewLeavesBoardVisible(devtoolsPort, appUrl,
         const box=e=>{const r=e.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width}};
         const card=document.querySelector('[data-guided-review]');
         return {board:box(document.querySelector('[data-board-snapshot=true]')),card:box(card),phase:card.dataset.guidedReview,
-          tabs:document.querySelector('.mobile-bottom-dock')?.getBoundingClientRect().top??innerHeight,
+          dock:(d=>d&&box(d))(document.querySelector('.mobile-bottom-dock')),
           buttons:[...card.querySelectorAll('.guided-review-actions button')].filter(b=>b.getClientRects().length).map(b=>({text:b.textContent,...box(b)}))};
       })()`);
       if (screenshotDir) {
         const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
         fs.writeFileSync(path.join(screenshotDir, `guided-review-${where}-${phase}.png`), Buffer.from(shot.result.data, 'base64'));
       }
-      const { board, card, tabs, buttons } = seen;
+      const { board, card, dock, buttons } = seen;
+      // A sideways phone has the tabs beside the board, not under it.
+      const tabs = dock?.top ?? height;
+      const boardFloor = dock && dock.left >= board.right ? height : tabs;
       const apart = card.top >= board.bottom - 1 || card.bottom <= board.top + 1 || card.left >= board.right - 1 || card.right <= board.left + 1;
       assert.ok(apart, `${where} ${phase}: the review card covers the board ${JSON.stringify({ board, card })}`);
-      assert.ok(board.top >= 0 && board.left >= 0 && board.right <= width + 1 && board.bottom <= tabs + 1, `${where} ${phase}: the board is cut off ${JSON.stringify(board)}`);
+      assert.ok(board.top >= 0 && board.left >= 0 && board.right <= width + 1 && board.bottom <= boardFloor + 1, `${where} ${phase}: the board is cut off ${JSON.stringify(board)}`);
       assert.ok(board.width >= minBoard, `${where} ${phase}: the board shrank to ${Math.round(board.width)}px`);
       assert.ok(card.left >= 0 && card.right <= width + 1 && card.bottom <= tabs + 1, `${where} ${phase}: the review card is cut off ${JSON.stringify(card)}`);
       for (const button of buttons) {
@@ -108,7 +111,7 @@ export async function assertGuidedReviewLeavesBoardVisible(devtoolsPort, appUrl,
   };
   try {
     const reports = await Promise.all([
-      [390, 664, 335], [390, 844, 360], [320, 568, 240], [844, 390, 250], [820, 1180, 600],
+      [390, 664, 335], [390, 844, 360], [320, 568, 240], [844, 390, 360], [820, 1180, 600],
     ].map(check));
     console.log(`Guided review leaves the board visible: ${reports.join(', ')}`);
   } finally {
