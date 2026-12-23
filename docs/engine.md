@@ -41,7 +41,7 @@ Files are under `src/engine/katago/` unless a path is given.
 ## Model loading
 
 The default is the bundled test network `models/katago-small.bin.gz`. Settings
-offers Balanced and Strong tiers served from the site (see
+offers Balanced, Compact and Strong tiers served from the site (see
 [Deployment](deployment.md#model-tiers)), a URL, or an upload (`.bin` or `.txt`, optionally compressed with gzip, up to 128 MiB).
 
 The worker fetches the model, gunzips it as it arrives when needed (with the
@@ -60,22 +60,27 @@ Checked against katago-web on kata1-tf2-b10c384: every output within 2e-5 on
 eight positions (19x19 and 9x9). `test/transformer.test.ts` pins the block
 math against a plain-loop version; the WebGPU self-check covers them too.
 
-None is a default tier. They are stronger per network (tf2-b10c384 about 13710
-Elo, tf3-b10c512 14170, tf3-b11c768 14640, against the b18's 13624), but each
-evaluation costs more, and the browser engine searches:
+`kata1-tf2-b10c384` is the Compact tier. Its published rating is about that of
+Strong's b18 (13710 Elo against 13624), in a 19 MB download instead of 49. The
+larger ones (tf3-b10c512 14170, tf3-b11c768 14640) load by URL or upload. What
+Compact costs depends on the engine:
 
-| Board | Net | Batch 1 | Batch 8, per position |
-| --- | --- | --- | --- |
-| 19x19 | tf2-b10c384 (v17) | 4.1 s | 3.9 s |
-| 19x19 | b18c384nbt | 1.0 s | 0.91 s |
-| 13x13 | tf2-b10c384 (v17) | 1.65 s | 1.66 s |
-| 13x13 | b18c384nbt | 0.72 s | 0.41 s |
-| 9x9 | tf2-b10c384 (v17) | 0.75 s | 0.74 s |
-| 9x9 | b18c384nbt | 0.24 s | 0.21 s |
+| Engine, 19x19, 4 shared cores | Compact | Strong |
+| --- | --- | --- |
+| Built-in KataGo, four positions side by side | 15 visits/s | 19 visits/s |
+| Built-in KataGo, memory used | about 500 MB | about 810 MB |
+| TensorFlow.js on WASM, one thread, batch 1 | 4.1 s | 1.0 s |
+| TensorFlow.js on WASM, one thread, batch 8, per position | 3.9 s | 0.91 s |
 
-(WASM, one thread, in Node; the ratio is the point.) At equal time on WASM the
-b18 searches about four times as many positions. WebGPU may change the balance;
-that needs measuring on real GPUs before a transformer becomes a tier.
+So it is offered beside Strong, not in its place: on TensorFlow.js without a GPU
+the b18 searches about four times as many positions in the same time. WebGPU may
+change the balance; the [device benchmark](device-benchmark.md) measures it when
+Compact is ticked. No real GPU has been measured yet.
+
+The served file is in half precision. Against the original on 56 positions
+(19x19, 13x13 and 9x9, one visit each), the winrate moved by at most 0.1
+percentage points and the score by 0.015, and the policy's first choice never
+changed.
 
 ## Backends
 

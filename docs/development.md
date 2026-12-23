@@ -39,7 +39,7 @@ small test network into `public/models/`.
 | `npm run bench:runtimes` | TensorFlow.js WASM against ONNX Runtime WASM in Chrome at equal threads, on the network exported to ONNX. Minutes; see [Runtime decision](runtime-decision.md). |
 | `npm run fetch:model` | Ensure the small test network exists. `FETCH_KATRAIN_MODEL=1` also fetches the b18. |
 | `npm run copy:tfjs-wasm` | Copy the TensorFlow.js WASM builds into `public/tfjs/`. |
-| `npm run models:tiers` | Fetch, verify and halve the Balanced and Strong networks into `public/` so dev offers them (`MODEL_TIERS=balanced` skips the 98 MB source). |
+| `npm run models:tiers` | Fetch, verify and halve the Balanced, Compact and Strong networks into `public/` so dev offers them (`MODEL_TIERS=balanced` skips the 98 MB source). |
 
 CI runs `test:embedded` and `test:viewport`. Run the first after changes to the
 built-in engine, the second after layout or board-sizing changes,
