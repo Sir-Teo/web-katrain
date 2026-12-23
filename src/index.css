@@ -5353,9 +5353,9 @@
     }
 
     .edit-toolbar-mobile {
-      top: 8px !important;
+      top: var(--mobile-rail-top, 8px) !important;
       right: 8px !important;
-      bottom: 8px !important;
+      bottom: var(--mobile-rail-bottom, 8px) !important;
       left: auto !important;
       width: 100px;
       max-width: none;
@@ -5420,9 +5420,9 @@
     }
 
     .manual-score-panel.manual-score-compact {
-      top: 8px !important;
+      top: var(--mobile-rail-top, 8px) !important;
       right: 8px !important;
-      bottom: 8px !important;
+      bottom: var(--mobile-rail-bottom, 8px) !important;
       left: auto !important;
       width: 100px;
       max-height: none;
@@ -5603,9 +5603,9 @@
     }
 
     .edit-toolbar-mobile {
-      top: 8px !important;
+      top: var(--mobile-rail-top, 8px) !important;
       right: 8px !important;
-      bottom: 8px !important;
+      bottom: var(--mobile-rail-bottom, 8px) !important;
       left: auto !important;
       width: min(38vw, 19rem);
       max-width: none;
@@ -5674,9 +5674,9 @@
     }
 
     .manual-score-panel.manual-score-compact {
-      top: 8px !important;
+      top: var(--mobile-rail-top, 8px) !important;
       right: 8px !important;
-      bottom: 8px !important;
+      bottom: var(--mobile-rail-bottom, 8px) !important;
       left: auto !important;
       width: min(38vw, 19rem);
       max-height: none;

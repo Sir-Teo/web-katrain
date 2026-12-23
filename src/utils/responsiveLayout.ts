@@ -55,6 +55,9 @@ const MOBILE_MATCH_STRIP_MIN_SPARE = 260;
 
 export function shouldShowMobileMatchStrip(width: number, height: number): boolean {
   if (isDesktopLayoutSize(width, height)) return false;
+  // A phone on its side carries it in the column beside the board. The bounds
+  // are that layout's in interface.css, and below 350px the column is full.
+  if (width > height) return width >= 560 && height >= 350 && height <= 520;
   return height - width >= MOBILE_MATCH_STRIP_MIN_SPARE;
 }
 

@@ -1611,3 +1611,79 @@
   .wk-dashboard[data-layout="narrow"] #wk-engine-pill { padding: 0 9px; }
   .wk-dashboard[data-layout="narrow"] .cb-metric:nth-child(n+4) { display: none; }
 }
+
+/* A tablet on its side: this layout, but with a finger. The arrows were 30px
+   and the panel buttons 28px; they keep the 44px they have on a phone. min-*
+   rather than fixed sizes, so the large density setting can still go further. */
+@media (pointer: coarse) and (min-width: 1024px) and (min-height: 500px) {
+  .wk-dashboard .iconbtn,
+  .wk-dashboard .board-chip,
+  .wk-dashboard .navbtn,
+  .wk-dashboard .tbtn,
+  .wk-dashboard .pbtn,
+  .wk-dashboard .pass-btn,
+  .wk-dashboard .analyze-toggle,
+  .wk-dashboard .engine-pill,
+  .wk-dashboard .graph-legend .lg,
+  .wk-dashboard .mode-tab,
+  .wk-dashboard .section-head-toggle,
+  .wk-dashboard .analysis-experience-toggle > button,
+  .wk-dashboard .move-counter,
+  .wk-dashboard .move-counter input,
+  .wk-dashboard .notification-toast-close,
+  .wk-dashboard .move-tree-control-button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .wk-dashboard .move-counter input {
+    min-width: 2.25rem;
+  }
+
+  .wk-dashboard [data-analysis-graph-empty-cta='true'] {
+    min-height: 2.75rem;
+  }
+
+  .wk-dashboard .navbar {
+    gap: 2px;
+    padding-block: 4px;
+  }
+
+  .wk-dashboard .navbar .navgroup,
+  .wk-dashboard .board-tools,
+  .wk-dashboard .board-extra-tools,
+  .wk-dashboard .playactions {
+    gap: 2px;
+  }
+
+  /* The side handles reach 44px without covering more of the board. */
+  .wk-dashboard .edge-toggle.left::after,
+  .wk-dashboard .edge-toggle.right::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    width: 2.75rem;
+  }
+
+  .wk-dashboard .edge-toggle.left::after { left: 0; }
+  .wk-dashboard .edge-toggle.right::after { right: 0; }
+
+  /* One row, or the second takes 44px off the board. Rotate is in
+     the command palette too. */
+  @container boardcol (max-width: 880px) {
+    .wk-dashboard .navbar .nav-divider,
+    .wk-dashboard .navbtn-rotate { display: none; }
+  }
+
+  /* An older iPad's column: full height still, but less width a button. */
+  @container boardcol (max-width: 700px) {
+    .wk-dashboard .navbar .navbtn,
+    .wk-dashboard .navbar .board-chip,
+    .wk-dashboard .navbar .tbtn {
+      min-width: 2.125rem;
+      width: 2.125rem;
+      padding: 0;
+      justify-content: center;
+    }
+  }
+}

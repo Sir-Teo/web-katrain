@@ -608,3 +608,203 @@
 @container dialog-space (max-width: 32rem) {
   .settings-modal .settings-tab {flex-basis: auto; padding-inline: .2rem;}
 }
+
+/* A phone on its side. Two 52px bars took a quarter of a 390px screen from a
+   board bound by its height, with ~290px empty at either side. The header,
+   the move controls and the tabs share one column beside the board instead,
+   and the board gets the whole height.
+
+   Keyed on the dock being there, so focus mode, which removes it, gives the
+   column back. The variables are read by the rules in index.css too. */
+@media (min-width: 560px) and (max-height: 520px) and (orientation: landscape) {
+  :root:has(.mobile-bottom-dock) {
+    --mobile-rail: calc(clamp(16.5rem, 32vw, 20rem) + env(safe-area-inset-right));
+    --mobile-rail-top: calc(var(--ui-bar-height) + env(safe-area-inset-top) + 0.5rem);
+    --mobile-rail-bottom: calc(104px + env(safe-area-inset-bottom) + 0.5rem);
+  }
+
+  :root:has(.mobile-bottom-dock) main.mobile-safe-bottom {
+    padding-bottom: 0 !important;
+  }
+
+  /* Tree, Review and Library: beside the tabs rather than above them. */
+  :root:has(.mobile-bottom-dock) .mobile-safe-bottom.mobile-safe-inset {
+    padding-right: calc(3.5rem + env(safe-area-inset-right));
+    padding-bottom: env(safe-area-inset-bottom);
+    max-width: none;
+  }
+
+  /* With one of them open (which makes the board behind it inert) the tabs
+     are a single strip at the edge, and the panel gets the rest. */
+  :root:has(main.mobile-safe-bottom[inert]) div:has(> .mobile-bottom-dock) {
+    top: 0;
+    width: calc(3.5rem + env(safe-area-inset-right));
+  }
+
+  :root:has(main.mobile-safe-bottom[inert]) .mobile-bottom-dock,
+  :root:has(main.mobile-safe-bottom[inert]) .mobile-bottom-dock .mobile-tabbar,
+  :root:has(main.mobile-safe-bottom[inert]) .mobile-bottom-dock .mobile-tabbar-grid {
+    height: 100%;
+  }
+
+  :root:has(main.mobile-safe-bottom[inert]) .mobile-bottom-dock .mobile-tabbar-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  :root:has(.mobile-bottom-dock) main > .mobile-board-header {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 30;
+    width: var(--mobile-rail);
+    gap: 0;
+    padding-inline: 0.25rem calc(0.25rem + env(safe-area-inset-right));
+    border-left: 1px solid var(--ui-border);
+  }
+
+  /* Five 44px controls need all of it; a long translation of Analyze gives. */
+  :root:has(.mobile-bottom-dock) main > .mobile-board-header > .flex {
+    gap: 0;
+  }
+
+  :root:has(.mobile-bottom-dock) main > .mobile-board-header > .flex:not(:last-child),
+  :root:has(.mobile-bottom-dock) main > .mobile-board-header > .flex:not(:last-child) > button {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  :root:has(.mobile-bottom-dock) main > .mobile-board-header [class~='xl:flex'],
+  :root:has(.mobile-bottom-dock) main > .mobile-board-header [class~='2xl:flex'],
+  :root:has(.mobile-bottom-dock) main > .mobile-board-header .mobile-wordmark {
+    display: none;
+  }
+
+  div:has(> .mobile-bottom-dock) {
+    left: auto;
+    width: var(--mobile-rail);
+  }
+
+  .mobile-bottom-dock {
+    grid-template-columns: minmax(0, 1fr);
+    border-left: 1px solid var(--ui-border);
+  }
+
+  :root:has(.mobile-bottom-dock) .mobile-board-shell {
+    grid-template-columns: minmax(0, 1fr) var(--mobile-rail);
+    padding: 0.5rem 0 0.5rem calc(0.5rem + env(safe-area-inset-left));
+  }
+
+  :root:has(.mobile-bottom-dock) .mobile-board-shell > .mobile-match-strip,
+  :root:has(.mobile-bottom-dock) .mobile-board-shell > .analysis-command-bar-slot,
+  :root:has(.mobile-bottom-dock) .mobile-board-shell > .review-dock {
+    grid-column: 2;
+    grid-row: 1;
+    width: auto;
+    margin-inline: 0.5rem calc(0.5rem + env(safe-area-inset-right));
+  }
+
+  /* The column is phone-narrow at every width: Edit and Score go to the More
+     sheet, which leaves the move number its room. */
+  .mobile-bottom-dock .mobile-bottom-mode-actions {
+    display: none;
+  }
+
+  .mobile-bottom-dock .mobile-bottom-overflow-mode-actions {
+    display: grid;
+  }
+
+  .mobile-bottom-dock .mobile-bottom-move-hash,
+  .mobile-bottom-dock [data-mobile-save-status='true'] {
+    display: none;
+  }
+
+  .mobile-bottom-dock .mobile-bottom-controls,
+  .mobile-bottom-dock .mobile-bottom-navigation {
+    gap: 2px;
+  }
+
+  .mobile-bottom-dock .mobile-bottom-move-button {
+    padding-inline: 0;
+  }
+
+  /* Players under the header, analysis over the move controls. */
+  :root:has(.mobile-bottom-dock) .mobile-board-shell > .mobile-match-strip {
+    align-self: start;
+    flex-wrap: wrap;
+    margin-top: calc(var(--mobile-rail-top) - 0.5rem);
+  }
+
+  :root:has(.mobile-bottom-dock) .mobile-board-shell > .analysis-command-bar-slot {
+    align-self: end;
+    margin-bottom: calc(var(--mobile-rail-bottom) - 0.5rem);
+  }
+
+  :root:has(.mobile-bottom-dock) .analysis-command-bar-slot .analysis-command-bar {
+    width: 100%;
+  }
+
+  :root:has(.mobile-bottom-dock) .analysis-command-bar-slot .analysis-command-bar__metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* A guided review replaces the move controls, so only the tabs are below. */
+  :root:has(.mobile-bottom-dock) .mobile-board-shell > .review-dock {
+    height: auto;
+    min-height: 0;
+    margin-top: calc(var(--mobile-rail-top) - 0.5rem);
+    margin-bottom: calc(52px + env(safe-area-inset-bottom));
+    padding: 0;
+  }
+
+  /* The edit and scoring panels stand in the column, not over the board. */
+  :root:has(.mobile-bottom-dock) .mobile-board-canvas--edit,
+  :root:has(.mobile-bottom-dock) .mobile-board-canvas--scoring {
+    padding-right: 0;
+  }
+
+  :root:has(.mobile-bottom-dock) .edit-toolbar-mobile,
+  :root:has(.mobile-bottom-dock) .manual-score-panel.manual-score-compact {
+    width: calc(var(--mobile-rail) - 1rem - env(safe-area-inset-right));
+  }
+
+  :root:has(.mobile-bottom-dock) .notification-toast-region:not(.notification-toast-region--mobile-panel) {
+    top: var(--mobile-rail-top);
+    right: 0;
+    left: auto;
+    z-index: 45;
+    width: var(--mobile-rail);
+  }
+
+  :root:has(.mobile-bottom-dock) .notification-toast-region.notification-toast-region--mobile-panel {
+    right: calc(4rem + env(safe-area-inset-right));
+    bottom: 0.5rem;
+  }
+
+  :root:has(.mobile-bottom-dock) [data-bottom-more-sheet='true'] {
+    right: var(--mobile-rail);
+    bottom: 0;
+    max-height: 100dvh;
+  }
+
+  :root:has(.mobile-bottom-dock) .pwa-install-banner {
+    right: calc(var(--mobile-rail) + 12px);
+    bottom: max(12px, env(safe-area-inset-bottom));
+  }
+}
+
+/* A tablet on its side gets the desktop layout, which is sized for a mouse:
+   30px arrows and 28px panel buttons. With a finger as the main pointer the
+   same controls keep the 44px they have on a phone. The dashboard's own
+   controls are at the end of dashboard.css, which loads after this file. */
+@media (pointer: coarse) and (min-width: 1024px) and (min-height: 500px) {
+  /* Controls that ask for 44px and give it up on the desktop layout. */
+  [class~='h-11'],
+  [class~='min-h-11'] {
+    min-height: 2.75rem;
+  }
+
+  [class~='w-11'],
+  [class~='min-w-11'] {
+    min-width: 2.75rem;
+  }
+}

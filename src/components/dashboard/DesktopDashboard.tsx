@@ -1162,7 +1162,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
             <span className="nav-divider" />
             <div className="navgroup">
               <button type="button" className="navbtn navbtn-pair" title={canFindNextMistake ? t('nav.nextMistake') : t('nav.noNextMistake')} aria-label={t('nav.nextMistake')} onClick={() => findMistake(1)} disabled={!canFindNextMistake}><span className="mistake-dot" /><Icon name="chevR" size={11} /></button>
-              {surfaces.navRotate && <button type="button" className="navbtn" title={t('tools.rotateBoard')} aria-label={t('tools.rotateBoard')} onClick={rotateBoard}><Icon name="rotate" size={15} /></button>}
+              {surfaces.navRotate && <button type="button" className="navbtn navbtn-rotate" title={t('tools.rotateBoard')} aria-label={t('tools.rotateBoard')} onClick={rotateBoard}><Icon name="rotate" size={15} /></button>}
             </div>
             <span className="nav-divider" />
             <div className="board-tools">

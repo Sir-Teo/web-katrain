@@ -81,8 +81,8 @@ describe('mobile match strip gate', () => {
     expect(shouldShowMobileMatchStrip(768, 1024)).toBe(false);
     // Short phone portrait: only ~84px of spare band in total.
     expect(shouldShowMobileMatchStrip(320, 568)).toBe(false);
-    // Landscape phones centre a height-limited board with side margins.
-    expect(shouldShowMobileMatchStrip(844, 390)).toBe(false);
+    // Landscape phones carry it beside the board, except where that column is full.
+    expect(shouldShowMobileMatchStrip(568, 320)).toBe(false);
   });
 
   it('never shows on the desktop shell', () => {
