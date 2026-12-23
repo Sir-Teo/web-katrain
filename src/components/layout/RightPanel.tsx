@@ -24,6 +24,7 @@ import type { Translator } from '../../i18n/translate';
 import { useLiveEvaluation } from '../../store/derivedSelectors';
 import { AnalysisPanel, AnalysisStatsActions } from '../AnalysisPanel';
 import { ReviewGameEntry } from '../ReviewGameEntry';
+import { ReviewGraph } from './ReviewGraph';
 import { isReportReadyAnalysis, summarizeAnalysisCoverage } from '../../utils/analysisCoverage';
 import { getFastMctsPanelButtonState } from '../../utils/fastReviewButtonState';
 import { CandidateMoveList } from '../CandidateMoveList';
@@ -933,6 +934,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             {showAnalysis && showAnalysisSection && onReviewGame && (
               <ReviewGameEntry variant="panel" onReview={onReviewGame} more={reviewMoreActions} />
             )}
+            {showAnalysis && showAnalysisSection && <ReviewGraph />}
 
             {/* Analysis */}
             {renderSection({

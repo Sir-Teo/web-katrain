@@ -93,11 +93,11 @@ describe('NotesPanel analysis status line', () => {
     }
   }, 30_000);
 
-  it('drops the Tab hint where there is no keyboard to press it', () => {
-    // "(Tab to enable)" is an instruction a touch-only device cannot follow,
+  it('drops the key hint where there is no keyboard to press it', () => {
+    // "(Shift+A to enable)" is an instruction a touch-only device cannot follow,
     // so the hint is dropped there and the state still named.
     const keyboard = renderInfo();
-    expect(keyboard()).toBe('Move 1: B E5\nAnalysis off (Tab to enable)');
+    expect(keyboard()).toBe('Move 1: B E5\nAnalysis off (Shift+A to enable)');
     cleanup();
 
     Object.defineProperty(window.navigator, 'maxTouchPoints', { configurable: true, value: 5 });

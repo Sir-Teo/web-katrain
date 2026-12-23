@@ -8,6 +8,8 @@ import type { AnalysisControlsState } from '../layout/types';
 import { formatMoveLabel } from '../layout/ui-utils';
 import { MoveTree } from '../MoveTree';
 import { ScoreWinrateGraph } from '../ScoreWinrateGraph';
+import { getScoreWinrateGraphTheme } from '../../utils/scoreWinrateGraphTheme';
+import { useResolvedUiTheme } from '../../hooks/useResolvedUiTheme';
 import { TenukiRow } from '../TenukiRow';
 import { RememberPositionButton } from '../RememberPositionButton';
 import { practiceActionLabel, practiceDueBadgeText } from '../../hooks/usePracticeDue';
@@ -428,6 +430,8 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
   // the user collapsed the bar and wants that space for the board.
   const commandbarState = commandbarVisible ? 'open' : commandbarOpen ? 'reserved' : 'closed';
   const [legend, setLegend] = useState({ winrate: true, score: true, time: false });
+  // The legend's swatches are the graph's own line colours, theme by theme.
+  const graphTheme = getScoreWinrateGraphTheme(useResolvedUiTheme(settings.uiTheme));
   const [legendOpen, setLegendOpen] = useState(false);
   const [layoutMode, setLayoutMode] = useState<DashboardLayoutMode>(() => {
     if (typeof window === 'undefined') return 'wide';
@@ -1465,7 +1469,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                     onClick={() => setLegend((l) => ({ ...l, winrate: !l.winrate }))}
                   >
                     <span className="lg-check" aria-hidden="true"><Icon name="check" size={10} /></span>
-                    <span className="sw" aria-hidden="true" style={{ background: 'var(--green)' }} />{t('graph.winRate')}
+                    <span className="sw" aria-hidden="true" style={{ background: graphTheme.winrateColor }} />{t('graph.winRate')}
                   </button>
                   <button
                     type="button"
@@ -1475,7 +1479,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                     onClick={() => setLegend((l) => ({ ...l, score: !l.score }))}
                   >
                     <span className="lg-check" aria-hidden="true"><Icon name="check" size={10} /></span>
-                    <span className="sw" aria-hidden="true" style={{ background: 'var(--amber)' }} />{t('graph.score')}
+                    <span className="sw" aria-hidden="true" style={{ background: graphTheme.scoreColor }} />{t('graph.score')}
                   </button>
                   {/* Only offered when the SGF carries a clock. Most local games
                       have none, and a toggle that can only ever draw nothing is
@@ -1489,7 +1493,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                       onClick={() => setLegend((l) => ({ ...l, time: !l.time }))}
                     >
                       <span className="lg-check" aria-hidden="true"><Icon name="check" size={10} /></span>
-                      <span className="sw" aria-hidden="true" style={{ background: 'var(--amber)', opacity: 0.55 }} />{t('graph.time')}
+                      <span className="sw" aria-hidden="true" style={{ background: graphTheme.timeColor }} />{t('graph.time')}
                     </button>
                   )}
                 </div>

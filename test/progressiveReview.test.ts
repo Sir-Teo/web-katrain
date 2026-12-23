@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { waitFor } from './helpers/analysisRaceHelpers';
 import {
   REVIEW_KEY_MOVE_COUNT,
+  reviewKeyGroupSize,
   reviewKeyMoveBudget,
   reviewPassBudget,
   reviewPassGroupSize,
@@ -28,7 +29,7 @@ const browserWasm = { engineSource: 'browser' as const, backend: 'wasm' };
 
 describe('the two passes of "Review game"', () => {
   it('searches every move shallowly first, more where the engine is fast', () => {
-    expect(reviewPassBudget({ katagoFastVisits: 25 }, browserWasm)).toEqual({ visits: 8, maxTimeMs: 300 });
+    expect(reviewPassBudget({ katagoFastVisits: 25 }, browserWasm)).toEqual({ visits: 8, maxTimeMs: 1200 });
     expect(reviewPassBudget({ katagoFastVisits: 25 }, { engineSource: 'browser', backend: 'webgpu' })).toEqual({ visits: 25, maxTimeMs: 400 });
     // Never deeper than the fast-review setting asks a quick search to be.
     expect(reviewPassBudget({ katagoFastVisits: 4 }, browserWasm).visits).toBe(4);
@@ -67,6 +68,19 @@ describe('the two passes of "Review game"', () => {
   it('gives the key moves the Visits setting, capped by time', () => {
     expect(reviewKeyMoveBudget({ katagoVisits: 5000 }, browserWasm)).toEqual({ visits: 5000, maxTimeMs: 1200 });
     expect(reviewKeyMoveBudget({ katagoVisits: 5000 }, { engineSource: 'local', backend: null }).maxTimeMs).toBe(2500);
+  });
+
+  it('searches key moves to a fixed depth, one thread each, on the built-in engine', () => {
+    // Ended by the clock on every thread, two reviews of a game disagreed.
+    const builtIn = { engineSource: 'embedded' as const, backend: 'KataGo C++ · WASM' };
+    expect(reviewKeyMoveBudget({ katagoVisits: 5000 }, builtIn)).toEqual({ visits: 250, maxTimeMs: 3000 });
+    expect(reviewKeyMoveBudget({ katagoVisits: 100 }, builtIn).visits).toBe(100);
+    expect(reviewKeyGroupSize(builtIn)).toBe(4);
+    // Reference mode searches its full visits; the GPU and other engines run as before.
+    expect(reviewKeyMoveBudget({ katagoVisits: 5000 }, { ...builtIn, reference: true }).visits).toBe(5000);
+    expect(reviewKeyGroupSize({ ...builtIn, reference: true })).toBe(1);
+    expect(reviewKeyGroupSize({ ...builtIn, backend: 'KataGo C++ · WebGPU' })).toBe(1);
+    expect(reviewKeyGroupSize(browserWasm)).toBe(1);
   });
 
   it('picks the costliest moves in game order, never a pass or the engine’s own move', () => {
@@ -112,7 +126,7 @@ describe('the two passes of "Review game"', () => {
 const PASS_SCORES = [0, 0, 0, 0, 0, -6, -6, -6, -6, -6, -2, -2, -2];
 const DEEP_SCORES: Record<number, number> = { 4: 0.5, 9: -6.5 };
 
-type SearchArgs = { moveHistory: unknown[]; visits: number; maxTimeMs: number; reuseTree: boolean };
+type SearchArgs = { moveHistory: unknown[]; visits: number; maxTimeMs: number; reuseTree: boolean; wideRootNoise: number; nnRandomize: boolean };
 
 const analysisFor = (args: { moveHistory: unknown[]; visits: number }) => {
   const index = args.moveHistory.length;
@@ -176,7 +190,7 @@ describe('"Review game" in the store', () => {
     expect(calls.filter((args) => args.visits === 8)).toEqual([]);
     expect(pass.map((args) => args.moveHistory.length).sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     expect(groups.every((entries) => entries.length > 1 && entries.length <= 8)).toBe(true);
-    expect(pass.every((args) => args.visits === 8 && args.maxTimeMs === 300)).toBe(true);
+    expect(pass.every((args) => args.visits === 8 && args.maxTimeMs === 1200)).toBe(true);
     // Each search of a group is one move on from one of the group before, so
     // it carries that search's tree over.
     for (let i = 1; i < groups.length; i++) {
@@ -189,6 +203,8 @@ describe('"Review game" in the store', () => {
     expect(deep.every((args) => args.visits === 5000 && args.maxTimeMs === 1200)).toBe(true);
     // Consecutive positions carry the search tree over.
     expect([...pass, ...deep].every((args) => args.reuseTree === true)).toBe(true);
+    // Nothing random, so the same game is graded the same every time.
+    expect([...pass, ...deep].every((args) => args.wideRootNoise === 0 && args.nnRandomize === false)).toBe(true);
 
     const line: GameNode[] = [useGameStore.getState().rootNode];
     while (line[line.length - 1]!.children[0]) line.push(line[line.length - 1]!.children[0]!);

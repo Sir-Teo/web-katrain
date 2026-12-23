@@ -121,7 +121,9 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
   { id: 'toggle-next-move-preview', category: 'Visualization', label: 'Toggle next move preview', defaultBindings: [{ key: 'v' }] },
   { id: 'toggle-coordinates', category: 'Visualization', label: 'Toggle coordinates', defaultBindings: [{ key: 'k' }] },
   { id: 'toggle-move-numbers', category: 'Visualization', label: 'Toggle move numbers', defaultBindings: [{ key: 'm' }] },
-  { id: 'toggle-analysis', category: 'Analysis', label: 'Toggle analysis mode', defaultBindings: [{ key: 'Tab' }] },
+  // Not KaTrain's Tab: on a web page that key moves focus, and taking it left
+  // keyboard users on the board with no way to the toolbar.
+  { id: 'toggle-analysis', category: 'Analysis', label: 'Toggle analysis mode', defaultBindings: [{ key: 'a', shift: true }] },
   { id: 'continuous-analysis', category: 'Analysis', label: 'Continuous analysis', defaultBindings: [{ key: 'Space' }, { key: 'Space', shift: true }] },
   { id: 'analysis-extra', category: 'Analysis', label: 'Extra analysis', defaultBindings: [{ key: 'a' }] },
   { id: 'analysis-equalize', category: 'Analysis', label: 'Equalize', defaultBindings: [{ key: 's' }] },

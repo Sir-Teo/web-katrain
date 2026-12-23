@@ -171,6 +171,13 @@ describe('threads for the built-in engine saved before they were automatic', () 
     expect(settings).toEqual({ ...defaultSettings, embeddedThreads: 2 });
   });
 
+  it('reads the old random symmetry default as off, and keeps one chosen since', () => {
+    expect(normalizeStoredSettings({ katagoNnRandomize: true })).not.toHaveProperty('katagoNnRandomize');
+    expect(normalizeStoredSettings({ katagoNnRandomize: true, settingsRevision: 2 })).not.toHaveProperty('katagoNnRandomize');
+    expect(normalizeStoredSettings({ katagoNnRandomize: true, settingsRevision: 3 })?.katagoNnRandomize).toBe(true);
+    expect(defaultSettings.katagoNnRandomize).toBe(false);
+  });
+
   it('still finds the reviews stored under the old default', () => {
     const embedded = { ...defaultSettings, engineSource: 'embedded' as const };
     expect(persistedEvaluationModelId({ ...embedded, embeddedThreads: 0 }))

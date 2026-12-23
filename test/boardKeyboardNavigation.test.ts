@@ -87,7 +87,10 @@ describe('the rendered board and its keyboard cursor', () => {
     fireEvent.pointerDown(board.surface, { ...board.at(4, 4), button: 0, pointerType: 'mouse' });
     act(() => board.surface.focus());
   };
-  const tabTo = (board: Board) => act(() => board.surface.focus());
+  const tabTo = (board: Board) => {
+    fireEvent.keyDown(document.body, { key: 'Tab' });
+    act(() => board.surface.focus());
+  };
 
   /**
    * A key pressed on the board, and who got it: `app` when it went on to

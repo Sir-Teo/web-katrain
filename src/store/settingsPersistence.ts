@@ -25,10 +25,12 @@ export const DEFAULT_KATAGO_VISITS = 5000;
  * Stamped on every save, so that a value which was only the default of its day
  * can be told from the same value chosen since. Saves without it are older than
  * automatic threads for the built-in engine: every one holds a thread count,
- * and a 2 there is the default nobody picked.
+ * and a 2 there is the default nobody picked. Before revision 3 the network
+ * read each position from a random side by default, and two reviews of one game
+ * disagreed; that `true` becomes today's default, and one chosen since is kept.
  */
 const SETTINGS_REVISION_FIELD = 'settingsRevision';
-const SETTINGS_REVISION = 2;
+const SETTINGS_REVISION = 3;
 
 const normalizeModelUrl = (value: unknown): string | null => {
   if (typeof value !== 'string') return null;
@@ -248,6 +250,8 @@ export function normalizeStoredSettings(parsed: unknown): Partial<GameSettings> 
     }
 
     if (!(SETTINGS_REVISION_FIELD in fields) && fields.embeddedThreads === 2) delete fields.embeddedThreads;
+    const revision = Number(fields[SETTINGS_REVISION_FIELD]) || 1;
+    if (revision < 3 && fields.katagoNnRandomize === true) delete fields.katagoNnRandomize;
     delete fields[SETTINGS_REVISION_FIELD];
     if ('katagoTuning' in fields) fields.katagoTuning = normalizeTuning(fields.katagoTuning);
     return parsed as Partial<GameSettings>;
@@ -353,7 +357,7 @@ export const defaultSettings: GameSettings = {
   embeddedPlay: true,
   localEngineUrl: '',
   katagoAnalysisPvLen: 15,
-  katagoNnRandomize: true,
+  katagoNnRandomize: false,
   katagoConservativePass: true,
   humanSlEnabled: false,
   humanSlModelUrl: KATAGO_HUMAN_MODEL_URL,

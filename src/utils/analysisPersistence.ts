@@ -85,7 +85,9 @@ export function persistedEvaluationModelId(settings: Pick<GameSettings, 'engineS
       ? [EMBEDDED_REVISION, settings.embeddedMode, settings.embeddedCleanup, settings.embeddedThreads || 2, settings.embeddedOverrides]
       : settings.katagoBackend, settings.katagoBatchSize, settings.humanSlEnabled ? settings.humanSlModelUrl : undefined,
     settings.katagoTuning, settings.katagoConservativePass, settings.katagoFillDameBeforePass, settings.katagoRootPolicyTemperature,
-    settings.katagoWideRootNoise, settings.katagoNnRandomize, settings.katagoMaxChildren,
+    // A fixed true where the random-symmetry setting stood: it was the default,
+    // so the reviews saved before it changed stay found.
+    settings.katagoWideRootNoise, true, settings.katagoMaxChildren,
     settings.humanSlEnabled, settings.humanSlProfile, settings.katagoTopK, settings.katagoAnalysisPvLen]);
 }
 

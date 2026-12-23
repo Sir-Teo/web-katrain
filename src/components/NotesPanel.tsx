@@ -26,7 +26,7 @@ import type { Translator } from '../i18n/translate';
 
 /**
  * A device with no hover and only a coarse pointer has no keys to press, so
- * "or press C" and "(Tab to enable)" are instructions it cannot follow. Read
+ * "or press C" and "(Shift+A to enable)" are instructions it cannot follow. Read
  * once per mount rather than subscribed: input capability does not change
  * under a running panel, and this one re-renders on every move.
  */

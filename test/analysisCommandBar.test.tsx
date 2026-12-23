@@ -21,7 +21,7 @@ const noop = () => undefined;
 const baseProps = {
   mode: 'analyze' as const,
   isAnalysisMode: true,
-  statusText: 'Analysis mode on (Tab toggles)',
+  statusText: 'Analysis mode on (Shift+A toggles)',
   engineDot: 'bg-green-400',
   engineStatus: 'ready' as const,
   engineError: null,

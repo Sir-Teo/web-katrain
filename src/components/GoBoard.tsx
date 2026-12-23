@@ -85,7 +85,8 @@ import { fuzzyStoneOffset } from '../utils/fuzzyPlacement';
 import { formatBoardMoveLabel, parseGtpMove } from '../lib/gtp';
 import { setTimedNotification, type TimedNotificationType } from '../utils/timedNotification';
 import { scheduleThemeRepaint } from '../utils/canvasThemeRepaint';
-import { claimTapConfirmHint, getTapConfirmAction, TAP_CONFIRM_TIMEOUT_MS, type TapConfirmPoint } from '../utils/tapConfirm';
+import { lastInputWasPointer } from '../utils/inputModality';
+import { claimTapConfirmHint, getTapConfirmAction, type TapConfirmPoint } from '../utils/tapConfirm';
 import { getLocalStorage } from '../utils/storage';
 import { playNavigationHaptic, playStoneHaptic } from '../utils/haptics';
 import { getResizeObserverConstructor } from '../utils/resizeObserver';
@@ -242,6 +243,8 @@ interface GoBoardProps {
   onOpenGameReport?: () => void;
   /** "Review game", for the offer the board makes after an SGF is loaded. */
   onReviewGame?: () => void;
+  /** Hold back the offer to review: another tab, or focus mode, is in front. */
+  hideReviewOffer?: boolean;
   /**
    * Where a phone or tablet shows the guided review: beside the board, not
    * over it. Without one (the desktop) the card lies on the board.
@@ -290,6 +293,7 @@ const GoBoardView: React.FC<GoBoardProps> = ({
   onToggleDeadStone,
   onOpenGameReport,
   onReviewGame,
+  hideReviewOffer = false,
   reviewDock,
 }) => {
   const t = useT();
@@ -380,13 +384,11 @@ const GoBoardView: React.FC<GoBoardProps> = ({
   const networkQuestion = useReviewNetwork((state) => state.phase !== 'idle' && state.phase !== 'checking');
   const wheelDeltaRef = useRef(0);
   const wheelThrottleRef = useRef<number | null>(null);
-  const tapConfirmTimerRef = useRef<number | null>(null);
   const editDragRef = useRef<EditDragState | null>(null);
 
   useEffect(() => {
     return () => {
       if (wheelThrottleRef.current !== null) window.clearTimeout(wheelThrottleRef.current);
-      if (tapConfirmTimerRef.current !== null) window.clearTimeout(tapConfirmTimerRef.current);
     };
   }, []);
 
@@ -635,8 +637,9 @@ const GoBoardView: React.FC<GoBoardProps> = ({
     Observer: typeof MutationObserver === 'undefined' ? null : MutationObserver,
     repaint: () => setCanvasThemeVersion((version) => version + 1),
   }), [resolvedUiTheme]);
-  const [pendingTap, setPendingTap] = useState<TapConfirmPoint | null>(null);
+  const [storedPendingTap, setPendingTap] = useState<TapConfirmPoint | null>(null);
   // The ghost stone the one-time "Tap again to place" label belongs to.
+  const pendingTap = storedPendingTap?.nodeId === currentNode.id && !isEditMode && !scoringMode ? storedPendingTap : null;
   const [tapHintFor, setTapHintFor] = useState<TapConfirmPoint | null>(null);
   const [isKeyboardCursorActive, setIsKeyboardCursorActive] = useState(false);
   const boardPointerFocusRef = useRef(false);
@@ -656,21 +659,7 @@ const GoBoardView: React.FC<GoBoardProps> = ({
     setTimedNotification(message, type);
   }, []);
 
-  const clearPendingTap = useCallback(() => {
-    if (tapConfirmTimerRef.current !== null) {
-      window.clearTimeout(tapConfirmTimerRef.current);
-      tapConfirmTimerRef.current = null;
-    }
-    setPendingTap(null);
-  }, []);
-
-  const schedulePendingTapClear = useCallback(() => {
-    if (tapConfirmTimerRef.current !== null) window.clearTimeout(tapConfirmTimerRef.current);
-    tapConfirmTimerRef.current = window.setTimeout(() => {
-      tapConfirmTimerRef.current = null;
-      setPendingTap(null);
-    }, TAP_CONFIRM_TIMEOUT_MS);
-  }, []);
+  const clearPendingTap = useCallback(() => setPendingTap(null), []);
 
   const cancelTouchGesture = useCallback(
     (suppressClick = false) => {
@@ -1949,7 +1938,11 @@ const GoBoardView: React.FC<GoBoardProps> = ({
   }, [boardSize]);
 
   const handleBoardFocus = () => {
-    if (boardPointerFocusRef.current) {
+    // Focus also arrives from code, as when a dialog closes. After a touch or a
+    // click that is no one steering by keyboard, and the cursor ring it drew
+    // mid-board read as the answer to a review's question.
+    if (boardPointerFocusRef.current || lastInputWasPointer()) {
+      boardPointerFocusRef.current = true;
       setIsKeyboardCursorActive(false);
       return;
     }
@@ -2161,16 +2154,17 @@ const GoBoardView: React.FC<GoBoardProps> = ({
       return;
     }
 
-    const confirmAction = getTapConfirmAction(pendingTap, pt, currentPlayer, Date.now());
+    const confirmAction = getTapConfirmAction(pendingTap, pt, currentPlayer, currentNode.id);
     if (confirmAction.type === 'commit') {
       tryPlayPoint(pt);
       return;
     }
 
-    setCursorPt(pt);
+    // The pending stone is the ghost. A cursor left here as well kept a second
+    // ghost on the board after the first was gone.
+    setCursorPt(null);
     setPendingTap(confirmAction.pending);
     if (claimTapConfirmHint(getLocalStorage())) setTapHintFor(confirmAction.pending);
-    schedulePendingTapClear();
   };
 
   const handleTouchCancel = () => {
@@ -3480,7 +3474,7 @@ const GoBoardView: React.FC<GoBoardProps> = ({
         )}
 
         {/* After an SGF is loaded: the offer to review it (see loadGame). */}
-        {reviewOffered && !networkQuestion && !guidedReview && !mistakeDrill && !isEditMode && !scoringMode && (
+        {reviewOffered && !hideReviewOffer && !networkQuestion && !guidedReview && !mistakeDrill && !isEditMode && !scoringMode && (
           <div className="absolute left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1rem)] max-w-[34rem] bottom-3" {...OVERLAY_EVENT_GUARDS}>
             <GameReviewOffer
               onReview={() => (onReviewGame ? onReviewGame() : void requestGuidedReview())}

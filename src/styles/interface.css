@@ -429,7 +429,9 @@
   color: var(--ui-accent-contrast);
   border-radius: 9px;
 }
-@media (min-height: 500px) and (min-width: 320px) {
+/* On every height: a phone on its side is where the card is most cut off, and
+   Start review was below the fold there. */
+@media (min-width: 320px) {
   [data-guided-review='summary'].guided-review--card { scroll-padding-block-end: 4.5rem; }
   [data-guided-review='summary'] .guided-summary-footer {
     position: sticky;

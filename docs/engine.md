@@ -355,7 +355,7 @@ with one evaluation (1.3 s for the first move, which loads the network). A
 
 "Review game" analyzes the line in two passes (`src/utils/progressiveReview.ts`):
 
-1. **First pass.** Every position gets a shallow search: 8 visits within 300 ms
+1. **First pass.** Every position gets a shallow search: 8 visits within 1.2 s
    on WASM and the CPU, 25 within 400 ms on WebGPU and Local KataGo (never more
    than Fast visits). On WASM and the CPU eight positions are searched side by
    side as a search group (below). That fills the graph, the move-quality
@@ -363,10 +363,21 @@ with one evaluation (1.3 s for the first move, which loads the network). A
    figures as preliminary. The Strong network on a processor gets 3 visits
    within 4 s instead ([Which network reviews](#which-network-reviews)).
 2. **Key moves.** The 12 costliest moves are searched again at the analysis
-   visits, the position before and after each: up to 1.2 s a position on WASM,
-   2.5 s on fast engines. Strong on a processor searches them to 20 visits,
+   visits, the position before and after each. The built-in C++ engine on the
+   processor searches each to 250 visits (3 s at most), four side by side on
+   one thread each. The browser engine takes up to 1.2 s a position on WASM,
+   fast engines 2.5 s. Strong on a processor searches them to 20 visits,
    within 4 s. Their figures update in place. The guided review
    opens on the result.
+
+The same game gets the same review. Reviews search without root noise, and the
+random board symmetries (Randomize Symmetry) are off by default. Before that,
+three reviews of one 74-move game on the built-in engine graded Black 80%, 77%
+and 79%, and did not always pick the same key moments: ended by the clock on
+four threads, a key move got 234 visits in one run and 824 in another. With
+fixed visits on one thread each, repeated runs matched in every score. On a
+GPU, on Local KataGo, in Batch review, or when a slow device reaches the time
+limit, small differences remain.
 
 Stopping keeps what is done. When some key moves are left with only the first
 pass, the review card says so and offers "Search them deeper".
@@ -414,7 +425,8 @@ out as one batch. The line is cut into eight stretches, one per search, and
 each step searches the next position of every stretch
 (`searchGroupSteps` in `progressiveReview.ts`), so every search re-roots its
 tree one move down, as one search walking the whole line does. The searches
-share their positions' time (eight times 300 ms). Each root averages as many
+share their positions' time (eight times 1.2 s; the measurements below were
+taken at 300 ms). Each root averages as many
 symmetries as fit the 100 ms root budget per root in the group's batch, never
 fewer than it would alone (`groupRootViews`). WebGPU batches leaves within a single search. Local KataGo receives
 compatible turns together through `analyzeTurns`. The client restores the

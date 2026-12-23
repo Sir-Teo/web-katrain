@@ -20,10 +20,10 @@ export async function assertAiMoveCancellation(cdp, outputDir, gameRules) {
     }
     throw new Error(`AI move check timed out: ${expression}`);
   };
-  const key = async (key, windowsVirtualKeyCode) => {
+  const key = async (key, windowsVirtualKeyCode, modifiers = 0) => {
     const dispatchedAt = await evaluate(cdp, 'performance.now()');
     for (const type of ['keyDown', 'keyUp']) {
-      await cdp.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode });
+      await cdp.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode, modifiers });
     }
     return dispatchedAt;
   };
@@ -73,7 +73,7 @@ export async function assertAiMoveCancellation(cdp, outputDir, gameRules) {
       await setViewport(cdp, { width, height, mobile });
       await wait(`!!document.querySelector('[data-board-snapshot=true]')`);
       if (await evaluate(cdp, analysisOn)) {
-        await key('Tab', 9);
+        await key('A', 65, 8);
         await wait(`!(${analysisOn})`);
       }
       const initialMoves = await evaluate(cdp, boardMoves);
@@ -139,9 +139,7 @@ export async function assertAiMoveCancellation(cdp, outputDir, gameRules) {
       await screenshot(`${width}x${height}-ai-with-live-analysis`);
       await key('Escape', 27);
       if (await evaluate(cdp, analysisOn)) {
-        // From the button just clicked, Tab would only move the focus.
-        await evaluate(cdp, 'document.activeElement?.blur()');
-        await key('Tab', 9);
+        await key('A', 65, 8);
         await wait(`!(${analysisOn})`);
       }
 

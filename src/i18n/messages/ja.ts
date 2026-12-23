@@ -596,7 +596,7 @@ const ja: Catalog = {
   'status.insert': '挿入モード（I で終了）',
   'status.analyzingGame': '対局を解析中（{kind}）… {done}/{total}',
   'status.pondering': '継続解析中…（Space）',
-  'status.analysisMode': '解析モード中（Tab で切替）',
+  'status.analysisMode': '解析モード中（Shift+A で切替）',
 
   'common.cancel': 'キャンセル',
   'newGame.close': '新規対局を閉じる',
@@ -3130,7 +3130,7 @@ const ja: Catalog = {
   'notes.panel.humanPick': '人間の選択：{move}（{percent}%）',
   'notes.panel.aiThoughts': 'AI の考え：{text}',
   'notes.panel.analysisOff': '解析オフ',
-  'notes.panel.analysisOffTab': '解析オフ（Tab でオン）',
+  'notes.panel.analysisOffTab': '解析オフ（Shift+A でオン）',
   'notes.panel.engineErrorDetail': 'エンジンエラー：{error}',
   'notes.panel.engineError': 'エンジンエラー',
   'notes.panel.analyzing': 'この手を解析中…',

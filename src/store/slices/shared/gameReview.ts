@@ -58,6 +58,7 @@ export const reviewEngineOf = (state: Pick<GameStore, 'settings' | 'engineBacken
   engineSource: state.settings.engineSource,
   backend: state.engineBackend,
   tier: reviewTier(state.settings, state.engineModelName),
+  reference: state.settings.embeddedMode === 'reference',
 });
 
 /** The pass has nothing to add to a position already searched at least as deep. */

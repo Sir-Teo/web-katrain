@@ -86,6 +86,7 @@ describe('answering a drill or punish quiz on the board', () => {
     const parent = startDrill();
     board = renderBoard({ uiMode: 'analyze' });
 
+    fireEvent.keyDown(document.body, { key: 'Tab' });
     act(() => board.surface.focus());
     fireEvent.keyDown(board.surface, { key: 'ArrowRight' });
     fireEvent.keyDown(board.surface, { key: 'Enter' });

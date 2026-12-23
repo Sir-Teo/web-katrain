@@ -119,6 +119,8 @@ interface NewGameModalProps {
 }
 
 const AI_DEFAULT_NAME = 'KataGo';
+/** Names this dialog fills in itself, as opposed to one the player typed. */
+const AI_FILLED_NAMES = new Set([AI_DEFAULT_NAME, ...BOT_PERSONAS.map((persona) => persona.name)]);
 
 const BOARD_PRESETS: BoardSize[] = [9, 13, 19];
 
@@ -159,6 +161,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   const aiStrength = estimateAiRank(aiConfig.aiStrategy, aiConfig as unknown as GameSettings);
   const [personaId, setPersonaId] = React.useState<string | null>(() => defaultPersonaId);
   const selectedBot = showAiOptions && BOT_PERSONAS.find(p => p.id === personaId);
+  const aiName = selectedBot ? selectedBot.name : AI_DEFAULT_NAME;
   const [showAdvancedAi, setShowAdvancedAi] = React.useState(false);
   const t = useT();
   const colorName = (player: Player) => t(player === 'black' ? 'common.black' : 'common.white');
@@ -184,7 +187,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
     setHandicap((prev) => Math.max(0, Math.min(prev, maxHandicap)));
   }, [maxHandicap]);
 
-  // The AI's side is named for it, and the name goes when the AI changes
+  // The AI's side is named for the bot picked, or the engine, and the name goes when the AI changes
   // sides. Left behind, AI as White then AI as Black -- or Human (local) --
   // started a game with both players called KataGo.
   React.useEffect(() => {
@@ -192,12 +195,12 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
       const aiNameKey = aiColor === 'black' ? 'blackName' : aiColor === 'white' ? 'whiteName' : null;
       const next = { ...prev };
       for (const key of ['blackName', 'whiteName'] as const) {
-        if (key !== aiNameKey && prev[key] === AI_DEFAULT_NAME) next[key] = '';
+        if (key !== aiNameKey && AI_FILLED_NAMES.has(prev[key])) next[key] = '';
       }
-      if (aiNameKey && !prev[aiNameKey].trim()) next[aiNameKey] = AI_DEFAULT_NAME;
+      if (aiNameKey && (!prev[aiNameKey].trim() || AI_FILLED_NAMES.has(prev[aiNameKey]))) next[aiNameKey] = aiName;
       return next.blackName === prev.blackName && next.whiteName === prev.whiteName ? prev : next;
     });
-  }, [aiColor]);
+  }, [aiColor, aiName]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
@@ -260,7 +263,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                         }))
                       }
                       className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
-                      placeholder="KataGo"
+                      placeholder={aiName}
                     />
                   </div>
                   <div className="space-y-1 col-span-2">

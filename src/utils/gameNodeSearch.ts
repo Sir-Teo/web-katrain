@@ -50,10 +50,14 @@ export function gameNodeAnalyzeArgs(
     analysisPvLen: Math.max(0, Math.min(settings.katagoAnalysisPvLen, 15)),
     includeMovesOwnership: false,
     tuning: settings.katagoTuning,
-    wideRootNoise: settings.katagoWideRootNoise,
+    // No dice: a review grades moves, and the same game reviewed twice should
+    // be graded the same. The root noise and random board symmetries that
+    // widen live analysis moved a player's accuracy by several points and
+    // changed which moves were picked as key moments.
+    wideRootNoise: 0,
     rootPolicyTemperature: settings.katagoRootPolicyTemperature,
     fillDameBeforePass: settings.katagoFillDameBeforePass,
-    nnRandomize: settings.katagoNnRandomize,
+    nnRandomize: false,
     conservativePass: settings.katagoConservativePass,
     visits: budget.visits,
     maxTimeMs: budget.maxTimeMs,

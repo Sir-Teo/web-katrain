@@ -593,7 +593,7 @@ const zhTW: Catalog = {
   'status.insert': '插入模式（按 I 結束）',
   'status.analyzingGame': '正在分析對局（{kind}）… {done}/{total}',
   'status.pondering': '持續分析中…（空白鍵）',
-  'status.analysisMode': '分析模式已開啟（Tab 切換）',
+  'status.analysisMode': '分析模式已開啟（Shift+A 切換）',
 
   'common.cancel': '取消',
   'newGame.close': '關閉新對局',
@@ -3120,7 +3120,7 @@ const zhTW: Catalog = {
   'notes.panel.humanPick': '人類首選：{move}（{percent}%）',
   'notes.panel.aiThoughts': 'AI 思路：{text}',
   'notes.panel.analysisOff': '分析已關閉',
-  'notes.panel.analysisOffTab': '分析已關閉（按 Tab 開啟）',
+  'notes.panel.analysisOffTab': '分析已關閉（按 Shift+A 開啟）',
   'notes.panel.engineErrorDetail': '引擎錯誤：{error}',
   'notes.panel.engineError': '引擎錯誤',
   'notes.panel.analyzing': '正在分析這一手…',

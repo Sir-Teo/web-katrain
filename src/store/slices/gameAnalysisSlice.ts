@@ -14,6 +14,7 @@ import { ENGINE_MAX_TIME_MS } from '../../engine/katago/limits';
 import { clampAnalysisVisits } from '../../utils/visitPresets';
 import { gameNodeAnalyzeArgs } from '../../utils/gameNodeSearch';
 import {
+  reviewKeyGroupSize,
   reviewKeyMoveBudget,
   reviewPassBudget,
   reviewPassGroupSize,
@@ -595,6 +596,7 @@ export const createGameAnalysisSlice: StateCreator<GameStore, [], [], GameAnalys
         kind: 'review-key',
         label: 'Review game: key moves',
         priority: ANALYSIS_QUEUE_PRIORITY.fastGame,
+        groupSize: reviewKeyGroupSize(reviewEngineOf(s)),
       });
       if (!deep || token !== runTokens.gameAnalysis) return;
       const selected = new Set(keyNodes);

@@ -1,4 +1,4 @@
-import { EMBEDDED_GPU_BACKEND } from '../engine/katago/embeddedConfig';
+import { EMBEDDED_BACKEND, EMBEDDED_GPU_BACKEND } from '../engine/katago/embeddedConfig';
 import type { ModelTierId } from '../engine/katago/modelTiers';
 import type { GameSettings } from '../types';
 import type { MoveReportEntry } from './gameReport';
@@ -35,6 +35,8 @@ export interface ReviewEngineContext {
   backend: string | null | undefined;
   /** The named network in use (utils/reviewNetwork), or null for any other. */
   tier?: ModelTierId | null;
+  /** The built-in engine's reference mode, which already runs one thread to its full visits. */
+  reference?: boolean;
 }
 
 const isFastEngine = (engine: ReviewEngineContext): boolean =>
@@ -48,6 +50,12 @@ const isFastEngine = (engine: ReviewEngineContext): boolean =>
  * ended on the first look at the position and graded nothing.
  */
 const isSlowStrongNetwork = (engine: ReviewEngineContext): boolean => (engine.tier === 'strong' || engine.tier === 'compact') && !isFastEngine(engine);
+/**
+ * A ceiling for a struggling device, not a pace. At 300 ms the clock ended
+ * many searches short of their visits, at a different point each time, so two
+ * reviews of one game disagreed.
+ */
+const PASS_MAX_MS = 1200;
 const STRONG_PASS_VISITS = 3;
 const STRONG_PASS_MAX_MS = 4000;
 /** A goal it reaches in a second or two, so a finished review is not called preliminary for good. */
@@ -71,9 +79,25 @@ export function reviewPassBudget(
   const fastVisits = Number.isFinite(settings.katagoFastVisits) ? Math.floor(settings.katagoFastVisits) : ceiling;
   return {
     visits: Math.max(2, Math.min(ceiling, fastVisits)),
-    maxTimeMs: fast ? 400 : strong ? STRONG_PASS_MAX_MS : 300,
+    maxTimeMs: fast ? 400 : strong ? STRONG_PASS_MAX_MS : PASS_MAX_MS,
   };
 }
+
+/**
+ * The built-in engine on the processor searches a key move to a fixed depth.
+ * Ended by the clock instead, on all its threads, the same position got 234
+ * visits in one review and 824 in another, and the two graded the game
+ * differently. 250 takes about as long on four cores as the 1.2 s a position it
+ * replaces; the ceiling is for devices much slower than that.
+ */
+const isThreadedBuiltIn = (engine: ReviewEngineContext): boolean => engine.backend === EMBEDDED_BACKEND && !engine.reference;
+const BUILT_IN_KEY_VISITS = 250;
+const BUILT_IN_KEY_MAX_MS = 3000;
+/** Side by side the engine gives each position one thread, so none depends on how threads interleave. */
+export const REVIEW_KEY_GROUP_SIZE = 4;
+
+export const reviewKeyGroupSize = (engine: ReviewEngineContext): number =>
+  isThreadedBuiltIn(engine) ? REVIEW_KEY_GROUP_SIZE : 1;
 
 /**
  * How many positions the pass searches side by side on WASM and the CPU. The
@@ -129,6 +153,7 @@ export function reviewKeyMoveBudget(
 ): { visits: number; maxTimeMs: number } {
   const visits = clampAnalysisVisits(settings.katagoVisits);
   if (isSlowStrongNetwork(engine)) return { visits: Math.min(visits, STRONG_KEY_VISITS), maxTimeMs: STRONG_KEY_MAX_MS };
+  if (isThreadedBuiltIn(engine)) return { visits: Math.min(visits, BUILT_IN_KEY_VISITS), maxTimeMs: BUILT_IN_KEY_MAX_MS };
   return {
     visits,
     maxTimeMs: isFastEngine(engine) ? 2500 : 1200,

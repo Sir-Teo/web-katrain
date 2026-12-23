@@ -3152,15 +3152,21 @@ export const Layout: React.FC = () => {
     onToggleDeadStone: toggleManualDeadStone,
     onOpenGameReport: openGameReportFromBoard,
     onReviewGame: reviewGameFromBoard,
+    // Focus mode is for the board alone, and on a phone every other tab lies
+    // over the board, with the offer on top of both.
+    hideReviewOffer: focusMode || (isMobile && mobileTab !== 'board'),
   }), [
     activeHoverMove,
     activeReportHoverMove,
     allowExplicitPvPreview,
     boardUiMode,
+    focusMode,
     handlePvCommit,
     handlePvScroll,
+    isMobile,
     manualDeadStones,
     manualScoreEstimate.territory,
+    mobileTab,
     openGameReportFromBoard,
     pvOverlayEnabled,
     pvScrollHint,

@@ -446,6 +446,7 @@ const reviewEngine = (settings: GameSettings) => ({
   engineSource: settings.engineSource,
   backend: useGameStore.getState().engineBackend,
   tier: reviewTier(settings),
+  reference: settings.embeddedMode === 'reference',
 });
 
 /** Writes a running job's progress, unless another tab canceled it meanwhile. */

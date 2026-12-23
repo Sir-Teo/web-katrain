@@ -5137,9 +5137,9 @@
     }
 
 
+    /* No border shorthands here: the card's own border utility puts the width
+       back, and the colour they reset came back as white sides. */
     .settings-modal .settings-section {
-      border-right: 0;
-      border-left: 0;
       border-radius: 0;
       background: transparent;
       box-shadow: none;

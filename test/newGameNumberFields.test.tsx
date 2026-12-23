@@ -187,6 +187,19 @@ describe('New Game dialog', () => {
     expect(dialog.started().info).toMatchObject({ blackName: '', whiteName: '' });
   });
 
+  it('names the AI side after the bot picked, and not over a typed name', () => {
+    const dialog = renderNewGame({ opponent: 'white' });
+    const pick = (name: string) => fireEvent.click([...document.querySelectorAll('button')].find((b) => b.textContent?.includes(name))!);
+    pick('Ember');
+    expect(dialog.field('new-game-ai-name').value).toBe('Ember');
+    pick('Willow');
+    expect(dialog.started().info).toMatchObject({ whiteName: 'Willow', blackName: '' });
+
+    dialog.type('new-game-ai-name', 'My rival');
+    pick('Ember');
+    expect(dialog.field('new-game-ai-name').value).toBe('My rival');
+  });
+
   it('leaves a name the player typed when the AI changes sides', () => {
     const dialog = renderNewGame({ opponent: 'white' });
     dialog.type('new-game-human-name', 'Alice');

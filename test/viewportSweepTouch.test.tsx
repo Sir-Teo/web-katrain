@@ -93,7 +93,7 @@ describe('the viewport sweep reports a finger on the mobile viewports', () => {
       removeSheets();
       return { rowHeight, tooltip, status };
     };
-    expect(withPointer(false)).toEqual({ rowHeight: '1.75rem', tooltip: 'Show Score', status: 'Analysis off (Tab to enable)' });
+    expect(withPointer(false)).toEqual({ rowHeight: '1.75rem', tooltip: 'Show Score', status: 'Analysis off (Shift+A to enable)' });
     expect(withPointer(true)).toEqual({ rowHeight: '2.75rem', tooltip: null, status: 'Analysis off' });
   });
 });

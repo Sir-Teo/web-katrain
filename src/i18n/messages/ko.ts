@@ -601,7 +601,7 @@ const ko: Catalog = {
   'status.insert': '삽입 모드(I로 끝내기)',
   'status.analyzingGame': '대국 분석 중({kind})… {done}/{total}',
   'status.pondering': '계속 분석 중…(Space)',
-  'status.analysisMode': '분석 모드 켜짐(Tab으로 전환)',
+  'status.analysisMode': '분석 모드 켜짐(Shift+A로 전환)',
 
   'common.cancel': '취소',
   'newGame.close': '새 대국 닫기',
@@ -3135,7 +3135,7 @@ const ko: Catalog = {
   'notes.panel.humanPick': '사람의 선택: {move} ({percent}%)',
   'notes.panel.aiThoughts': 'AI 생각: {text}',
   'notes.panel.analysisOff': '분석 꺼짐',
-  'notes.panel.analysisOffTab': '분석 꺼짐 (Tab 키로 켜기)',
+  'notes.panel.analysisOffTab': '분석 꺼짐 (Shift+A로 켜기)',
   'notes.panel.engineErrorDetail': '엔진 오류: {error}',
   'notes.panel.engineError': '엔진 오류',
   'notes.panel.analyzing': '이 수 분석 중…',

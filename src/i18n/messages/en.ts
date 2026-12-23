@@ -714,7 +714,7 @@ export const en = {
   'status.insert': 'Insert mode (I to finish)',
   'status.analyzingGame': 'Analyzing game ({kind})… {done}/{total}',
   'status.pondering': 'Pondering… (Space)',
-  'status.analysisMode': 'Analysis mode on (Tab toggles)',
+  'status.analysisMode': 'Analysis mode on (Shift+A toggles)',
 
   // The New game dialog (components/NewGameModal). The AI strategy options,
   // bot personas and rule summaries are still English and marked lang="en".
@@ -3349,7 +3349,7 @@ export const en = {
   'notes.panel.humanPick': 'Human pick: {move} ({percent}%)',
   'notes.panel.aiThoughts': 'AI thoughts: {text}',
   'notes.panel.analysisOff': 'Analysis off',
-  'notes.panel.analysisOffTab': 'Analysis off (Tab to enable)',
+  'notes.panel.analysisOffTab': 'Analysis off (Shift+A to enable)',
   'notes.panel.engineErrorDetail': 'Engine error: {error}',
   'notes.panel.engineError': 'Engine error',
   'notes.panel.analyzing': 'Analyzing move...',

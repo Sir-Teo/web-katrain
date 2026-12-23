@@ -4,31 +4,23 @@ import {
   getTapConfirmAction,
   resetTapConfirmHintForTests,
   TAP_CONFIRM_HINT_KEY,
-  TAP_CONFIRM_TIMEOUT_MS,
 } from '../src/utils/tapConfirm';
 
 describe('tap confirm helper', () => {
-  it('previews the first tap with an expiry', () => {
-    const action = getTapConfirmAction(null, { x: 3, y: 15 }, 'black', 1000);
+  const pending = { x: 3, y: 15, player: 'black' as const, nodeId: 'n1' };
 
-    expect(action).toEqual({
-      type: 'preview',
-      pending: { x: 3, y: 15, player: 'black', expiresAt: 1000 + TAP_CONFIRM_TIMEOUT_MS },
-    });
+  it('previews the first tap', () => {
+    expect(getTapConfirmAction(null, { x: 3, y: 15 }, 'black', 'n1')).toEqual({ type: 'preview', pending });
   });
 
-  it('commits a second tap on the same point for the same player before expiry', () => {
-    const pending = { x: 3, y: 15, player: 'black' as const, expiresAt: 4000 };
-
-    expect(getTapConfirmAction(pending, { x: 3, y: 15 }, 'black', 2500)).toEqual({ type: 'commit' });
+  it('commits a second tap on the same point for the same player', () => {
+    expect(getTapConfirmAction(pending, { x: 3, y: 15 }, 'black', 'n1')).toEqual({ type: 'commit' });
   });
 
-  it('starts a fresh preview after expiry, a different point, or a different player', () => {
-    const pending = { x: 3, y: 15, player: 'black' as const, expiresAt: 4000 };
-
-    expect(getTapConfirmAction(pending, { x: 3, y: 15 }, 'black', 4500).type).toBe('preview');
-    expect(getTapConfirmAction(pending, { x: 4, y: 15 }, 'black', 2500).type).toBe('preview');
-    expect(getTapConfirmAction(pending, { x: 3, y: 15 }, 'white', 2500).type).toBe('preview');
+  it('starts a fresh preview for a different point, player or position', () => {
+    expect(getTapConfirmAction(pending, { x: 4, y: 15 }, 'black', 'n1').type).toBe('preview');
+    expect(getTapConfirmAction(pending, { x: 3, y: 15 }, 'white', 'n1').type).toBe('preview');
+    expect(getTapConfirmAction(pending, { x: 3, y: 15 }, 'black', 'n2').type).toBe('preview');
   });
 });
 

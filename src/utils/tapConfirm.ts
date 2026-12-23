@@ -1,12 +1,17 @@
 import type { Player } from '../types';
 
-export const TAP_CONFIRM_TIMEOUT_MS = 3000;
-
+/**
+ * A ghost stone waiting for its second tap. It has no time limit: for as long
+ * as the ghost is on the board, tapping it places the stone. It used to lapse
+ * after three seconds, and a slower second tap started over without a word.
+ * The board drops it when the position changes (`nodeId`) or a tap lands
+ * elsewhere.
+ */
 export type TapConfirmPoint = {
   x: number;
   y: number;
   player: Player;
-  expiresAt: number;
+  nodeId: string;
 };
 
 type TapConfirmAction =
@@ -17,15 +22,14 @@ export function getTapConfirmAction(
   pending: TapConfirmPoint | null,
   point: { x: number; y: number },
   player: Player,
-  now: number,
-  timeoutMs = TAP_CONFIRM_TIMEOUT_MS
+  nodeId: string
 ): TapConfirmAction {
   if (
     pending &&
     pending.x === point.x &&
     pending.y === point.y &&
     pending.player === player &&
-    pending.expiresAt >= now
+    pending.nodeId === nodeId
   ) {
     return { type: 'commit' };
   }
@@ -36,7 +40,7 @@ export function getTapConfirmAction(
       x: point.x,
       y: point.y,
       player,
-      expiresAt: now + timeoutMs,
+      nodeId,
     },
   };
 }

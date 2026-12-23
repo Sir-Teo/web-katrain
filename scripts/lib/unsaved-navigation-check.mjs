@@ -112,11 +112,11 @@ export async function assertUnsavedNavigation(cdp, appUrl, outputDir, { width, h
     assert.equal(response.backend, 'wasm');
     assert.ok(await evaluate(cdp, 'auditResponses.every(r=>!r.canceled)'),
       'Starting recovered analysis must not cancel and replace its own work');
-    // Desktop Analyze controls continuous search; Tab also leaves analysis
+    // Desktop Analyze controls continuous search; Shift+A also leaves analysis
     // mode so the next AI-move fixture cannot schedule a second evaluation.
     if (mobile) await click(analyze);
     else for (const type of ['keyDown', 'keyUp']) {
-      await cdp.send('Input.dispatchKeyEvent', { type, key: 'Tab', windowsVirtualKeyCode: 9 });
+      await cdp.send('Input.dispatchKeyEvent', { type, key: 'A', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 8 });
     }
     await wait(`auditResponses.some(r=>r.id===${request.id}&&r.type==='katago:analyze_result')`);
     fs.writeFileSync(path.join(outputDir, `${stem}.json`), JSON.stringify({ width, height, gameRules, sgfRule,
