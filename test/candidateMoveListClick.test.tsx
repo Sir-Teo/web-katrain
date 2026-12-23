@@ -74,10 +74,19 @@ describe('clicking a candidate row', () => {
     expect(playMove).toHaveBeenCalledTimes(1);
   });
 
+  it('plays for a mouse already resting on a redrawn list, which sends no enter', () => {
+    const { container } = render(<Harness />);
+    const { button } = firstRow(container);
+    fireEvent.pointerDown(button, { pointerType: 'mouse' });
+    fireEvent.click(button);
+    expect(playMove).toHaveBeenCalledTimes(1);
+  });
+
   it('previews on the first tap and plays on the second', () => {
     const { container } = render(<Harness />);
     const { button, group } = firstRow(container);
     fireEvent.pointerEnter(group, { pointerType: 'touch' });
+    fireEvent.pointerDown(button, { pointerType: 'touch' });
     fireEvent.click(button);
     expect(playMove).not.toHaveBeenCalled();
     expect(button.className).toContain('is-active');

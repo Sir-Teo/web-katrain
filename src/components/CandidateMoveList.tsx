@@ -270,6 +270,11 @@ const CandidateMoveListView: React.FC<CandidateMoveListProps> = ({ hoveredKey, o
                   // click. Previewing there made the very first tap play it.
                   onFocus={event => { if (event.currentTarget.matches(':focus-visible')) onHover(move); }}
                   onBlur={clearPreviewOnBlur}
+                  // A list redrawn under a resting mouse gets no pointerenter,
+                  // and its click only previewed. A press says as much.
+                  onPointerDown={event => {
+                    if (event.pointerType !== 'touch') pointerOverRef.current = `${nodeId}:${key}`;
+                  }}
                   onClick={() => {
                     // A row plays its move, but only once it is the row on the
                     // board: with a mouse that is already true by the time the
