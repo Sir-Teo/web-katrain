@@ -508,6 +508,27 @@ losses Quick does not. Scores from different networks therefore cannot be
 compared, and neither network's score followed the players' ranks closely in
 this sample (correlation 0.21 for Quick, 0.13 for Strong).
 
+Compact counts as a full review, like Strong. On 20 ranked OGS games, 4,546
+moves, both networks made the first pass (3 visits a position). A random 80 of
+the moves each marked and 60 of those it did not were searched again by two
+judges: Strong at 40 visits, and the larger transformer tf3-b10c512 at 12, so
+that neither network was only judged by its own kind:
+
+| | Compact | Strong |
+| --- | --- | --- |
+| Moves marked as losing 3 points or more | 1,518 | 1,491 |
+| Marked, really lost 1.5 or more (judge b18 / tf3) | 95% / 96% | 100% / 99% |
+| Marked, really lost 3 or more | 90% / 89% | 95% / 96% |
+| Share of the real 3-point losses it marked | about 90% / 93% | about 90% / 88% |
+
+Compact finds as many of the mistakes and raises a few more false alarms. The
+samples are small: each share of real losses is uncertain by about 10 points
+either way, and the gap in false alarms could be chance, though 120 moves from
+professional games leaned the same way. The two networks marked mostly the same
+moves: 1,381 were on both lists. The second pass over the key moves was not part
+of this comparison, and the figures cannot be set beside the table above, which
+used other settings.
+
 The built-in engine gives a query for several positions one thread each and
 searches them side by side (`searchTurnsSideBySide` in `embeddedEngine.ts`). At 3 visits
 a position has too little to share between threads: 24 positions took 12.1 s

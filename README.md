@@ -97,8 +97,9 @@ reliable ([measured](docs/engine.md#which-network-reviews)). Settings →
 | Compact | `kata1-tf2-b10c384-s2941M-d5872M`, a transformer | 19 MB |
 | Strong | `kata1-b18c384nbt-s9996604416-d4316597426` | 49 MB |
 
-Compact reviews about as well as Strong and needs less memory, but is slower
-without a GPU ([measured](docs/engine.md#transformer-nets-model-version-17)).
+Compact reviews about as well as Strong, with a few more false alarms
+([measured](docs/engine.md#which-network-reviews)). It needs less memory but is
+[slower without a GPU](docs/engine.md#transformer-nets-model-version-17).
 All but Quick are served from this site, checked against pinned hashes
 and stored in half precision. The picker estimates each tier's speed on your
 device. You can also load any KataGo `.bin` / `.bin.gz` (model versions 8–17,
