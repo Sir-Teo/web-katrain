@@ -1335,6 +1335,7 @@ export const en = {
   'library.loadingBody': 'Opening IndexedDB storage and migrating saved SGFs if needed.',
   'library.errorTitle': 'Library storage error',
   'library.errorBody': 'The library could not be read or saved.',
+  'library.retryLoad': 'Retry loading library',
   'library.retrySave': 'Retry saving library',
   'library.emptyTitle': 'Library is empty',
   'library.emptyBody':

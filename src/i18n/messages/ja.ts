@@ -1159,6 +1159,7 @@ const ja: Catalog = {
   'library.loadingBody': 'IndexedDB を開き、必要なら保存済みの SGF を移行しています。',
   'library.errorTitle': 'ライブラリの保存エラー',
   'library.errorBody': 'ライブラリを読み書きできませんでした。',
+  'library.retryLoad': 'ライブラリの読み込みをやり直す',
   'library.retrySave': 'ライブラリの保存をやり直す',
   'library.emptyTitle': 'ライブラリは空です',
   'library.emptyBody': '現在の対局を保存するか、SGF・ZIP・盤面画像ファイルを読み込んでください。パソコンではここにドロップもできます。',

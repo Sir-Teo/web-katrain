@@ -1165,6 +1165,7 @@ const ko: Catalog = {
   'library.loadingBody': 'IndexedDB 저장소를 열고 필요하면 저장된 SGF를 옮기는 중입니다.',
   'library.errorTitle': '라이브러리 저장소 오류',
   'library.errorBody': '라이브러리를 읽거나 저장하지 못했습니다.',
+  'library.retryLoad': '라이브러리 불러오기 다시 시도',
   'library.retrySave': '라이브러리 저장 다시 시도',
   'library.emptyTitle': '라이브러리가 비어 있습니다',
   'library.emptyBody': '현재 대국을 저장하거나 SGF, ZIP, 바둑판 이미지 파일을 가져오세요. 데스크톱에서는 여기로 끌어 놓을 수도 있습니다.',

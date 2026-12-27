@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { createElement } from 'react';
+import JSZip from 'jszip';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LibraryPanel } from '../src/components/LibraryPanel';
 import type { LibraryFile, LibraryItem } from '../src/utils/library';
 import { createFakeIdb } from './helpers/fakeIndexedDb';
 import { createFakeLockManager } from './helpers/fakeLocks';
-import { storeLibrary } from './helpers/libraryDom';
+import { renderLibraryPanel, storeLibrary } from './helpers/libraryDom';
 
 /**
  * `LibraryPanel` gates *saving* on its first read having published, but its
@@ -55,6 +56,14 @@ const mountWhileLibraryIsHeld = async () => {
   return { ...view, onToast, release: () => act(async () => release()) };
 };
 
+const openLibraryActions = (container: HTMLElement) => {
+  fireEvent.click(container.querySelector('button[aria-label="More library actions"]')!);
+  const buttons = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+  return (name: string) => buttons.find(button => button.textContent?.trim() === name)!;
+};
+
+const maintenance = ['Export library as ZIP', 'Download backup', 'Restore backup', 'Clear library', 'Sync from OGS'];
+
 beforeEach(() => window.localStorage.clear());
 afterEach(() => {
   cleanup();
@@ -63,6 +72,38 @@ afterEach(() => {
 });
 
 describe('an import cannot outrun the library it imports into', () => {
+  it('waits for a snapshot before backing up or clearing the library or changing folder preferences', async () => {
+    localStorage.setItem('web-katrain:library_current_folder:v1', 'study');
+    localStorage.setItem('web-katrain:library_folders_expanded:v1', '["study"]');
+    const { container, release } = await mountWhileLibraryIsHeld();
+    const action = openLibraryActions(container);
+    try {
+      for (const name of maintenance) expect(action(name).disabled, name).toBe(true);
+      expect(localStorage.getItem('web-katrain:library_current_folder:v1')).toBe('study');
+      expect(localStorage.getItem('web-katrain:library_folders_expanded:v1')).toBe('["study"]');
+    } finally {
+      await release();
+    }
+
+    await waitFor(() => expect(container.querySelector('[data-library-row-name="Kept game"]')).not.toBeNull());
+    for (const name of maintenance) expect(action(name).disabled, name).toBe(false);
+  });
+
+  it('still allows rescue exports when storage can be read but cannot be written', async () => {
+    storeLibrary([existing]);
+    vi.stubGlobal('localStorage', {
+      getItem: localStorage.getItem.bind(localStorage),
+      setItem: () => { throw new Error('QuotaExceededError'); },
+    });
+    const { container } = render(createElement(LibraryPanel, {
+      open: true, onClose: vi.fn(), onLoadSgf: vi.fn(() => true), onToast: vi.fn(), getCurrentSgf: () => SGF,
+    }));
+    await waitFor(() => expect(container.textContent).toContain('Library storage error'));
+    const action = openLibraryActions(container);
+    expect(action('Download backup').disabled).toBe(false);
+    expect(action('Export library as ZIP').disabled).toBe(false);
+  });
+
   it('keeps a file imported while the library is still being read', async () => {
     const { container, release } = await mountWhileLibraryIsHeld();
     const input = container.querySelector<HTMLInputElement>('input[type="file"][multiple]')!;
@@ -75,6 +116,49 @@ describe('an import cannot outrun the library it imports into', () => {
     await waitFor(() => expect(container.querySelector('[data-library-row-name="early"]')).not.toBeNull());
     expect(container.querySelector('[data-library-row-name="Kept game"]')).not.toBeNull();
     await waitFor(() => expect(storedNames()).toEqual(['Kept game', 'early']));
+  });
+
+  it('captures a file before the browser clears the drop event’s file list', async () => {
+    const { container, release } = await mountWhileLibraryIsHeld();
+    const files = [new File([SGF], 'drop.sgf')];
+    fireEvent.drop(container.querySelector<HTMLElement>('.library-panel')!, {
+      dataTransfer: { files, types: ['Files'] },
+    });
+    files.length = 0;
+    await release();
+    await waitFor(() => expect(storedNames()).toEqual(['Kept game', 'drop']));
+  });
+
+  it('makes every game of an archived SGF collection available in its own folder', async () => {
+    const { container, onToast } = await renderLibraryPanel([]);
+    const zip = new JSZip();
+    const other = '(;GM[1]SZ[9]GN[Fork];B[dd](;W[ae])(;W[ff]))';
+    zip.file('Studies/Club.sgf', SGF + '\n' + other);
+    zip.file('Studies/One.sgf', SGF);
+    const file = new File([await zip.generateAsync({ type: 'arraybuffer' })], 'games.zip');
+    const input = container.querySelector<HTMLInputElement>('input[type="file"][multiple]')!;
+    fireEvent.change(input, { target: { files: [file] } });
+
+    await waitFor(() => expect(stored()).toHaveLength(5));
+    const items = stored();
+    const club = items.find((item) => item.name === 'Club')!;
+    const studies = items.find((item) => item.name === 'Studies')!;
+    expect(club).toMatchObject({ type: 'folder', parentId: studies.id });
+    expect(items.filter((item) => item.parentId === club.id).map((item) => item.type === 'file' && item.sgf))
+      .toEqual([SGF, other]);
+    expect(items.find((item) => item.name === 'One')?.parentId).toBe(studies.id);
+    expect(onToast).toHaveBeenCalledWith(expect.stringMatching(/Imported 2 files.*1 file held 2 games/), 'success');
+  });
+
+  it('acknowledges an update to an older collection after saving the edited game and its siblings', async () => {
+    const edited = '(;GM[1]SZ[9];B[bb])';
+    const onCurrentSaved = vi.fn();
+    const { container } = await renderLibraryPanel([{ ...existing, sgf: SGF + '\n' + SGF }], {
+      loadedFileId: existing.id, getCurrentSgf: () => edited, onCurrentSaved,
+    });
+    fireEvent.click(container.querySelector('[aria-label="Update loaded library game"]')!);
+    await waitFor(() => expect(onCurrentSaved).toHaveBeenCalledWith(edited));
+    expect(stored()[0]).toMatchObject({ sgf: edited + '\n' + SGF });
   });
 
   it('keeps game text dropped while the library is still being read', async () => {
@@ -118,7 +202,7 @@ describe('an import cannot outrun the library it imports into', () => {
     expect(container.querySelector('[data-library-row-name="New Folder"]')).not.toBeNull();
   });
 
-  it('writes nothing on Retry when the first read failed', async () => {
+  it('retries a failed first read without writing an empty library or claiming to import games', async () => {
     // Saving waits on the same first read. With none to stand on, Retry had
     // only the panel's empty list to write, and the panel then called that
     // the library.
@@ -126,18 +210,32 @@ describe('an import cannot outrun the library it imports into', () => {
     idb.failReads = true;
     vi.stubGlobal('indexedDB', idb.factory);
     window.localStorage.setItem('web-katrain:library_preloaded_version:v1', '999');
+    const onToast = vi.fn();
     const { container } = render(createElement(LibraryPanel, {
-      open: true, onClose: vi.fn(), onLoadSgf: vi.fn(() => true), onToast: vi.fn(), getCurrentSgf: () => SGF,
+      open: true, onClose: vi.fn(), onLoadSgf: vi.fn(() => true), onToast, getCurrentSgf: () => SGF,
     }));
     await waitFor(() => expect(container.textContent).toContain('Library storage error'));
-    const retry = [...container.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Retry saving library')!;
+    const input = container.querySelector<HTMLInputElement>('input[type="file"][multiple]')!;
+    fireEvent.change(input, { target: { files: [new File([SGF], 'missing.sgf')] } });
+    await waitFor(() => expect(onToast).toHaveBeenLastCalledWith('Library storage is unavailable.', 'error'));
+    const action = openLibraryActions(container);
+    for (const name of maintenance) expect(action(name).disabled, name).toBe(true);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    const retry = () => [...container.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Retry loading library')!;
     await act(async () => {
-      fireEvent.click(retry);
+      fireEvent.click(retry());
     });
     await settle();
 
     expect(window.localStorage.getItem(LIBRARY_KEY)).toBeNull();
     expect(container.textContent).not.toContain('Library is empty');
     expect(container.textContent).toContain('Library storage error');
+
+    idb.stores.get('items')!.set(existing.id, existing);
+    idb.failReads = false;
+    fireEvent.click(retry());
+    await waitFor(() => expect(container.querySelector('[data-library-row-name="Kept game"]')).not.toBeNull());
+    expect([...idb.stores.get('items')!.keys()]).toEqual([existing.id]);
+    expect(window.localStorage.getItem(LIBRARY_KEY)).toBeNull();
   });
 });

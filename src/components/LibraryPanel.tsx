@@ -115,6 +115,7 @@ import { RecentGamesSection } from './RecentGamesSection';
 import type { RecentGame } from '../utils/recentGames';
 import { getSgfImportSizeError } from '../utils/sgfImportLimits';
 import { normalizeSgfUtf8 } from '../utils/sgfEncoding';
+import { splitSgfGames } from '../utils/sgfScan';
 import { GAME_RECORD_ACCEPT, GAME_RECORD_EXTENSION, isGameRecordFile, readGameRecordFile, type LegacyGameEncoding } from '../utils/gameRecordImport';
 import { usePracticeStore } from '../store/practiceStore';
 import { useStudyDialogs } from '../store/studyDialogsStore';
@@ -425,7 +426,12 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   useLayoutEffect(() => {
     saveCallbacksRef.current = { getCurrentSgf, onCurrentSaved, onLoadedFileChange, onLibraryUpdated, onToast, t };
   }, [getCurrentSgf, onCurrentSaved, onLoadedFileChange, onLibraryUpdated, onToast, t]);
-  const [libraryStatus, setLibraryStatus] = useState<'loading' | 'ready' | 'saving' | 'error'>('loading');
+  const [libraryStatus, setLibraryStatus] = useState<'loading' | 'ready' | 'saving' | 'readError' | 'error'>('loading');
+  // A write failure leaves a real snapshot available for rescue exports.
+  // Before the first read succeeds the empty list is only a placeholder.
+  const hasLibrarySnapshot = libraryStatus !== 'loading' && libraryStatus !== 'readError';
+  const libraryFailed = libraryStatus === 'readError' || libraryStatus === 'error';
+  const [loadRetry, setLoadRetry] = useState(0);
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [saveRetry, setSaveRetry] = useState(0);
   const localGameSaveRequestsRef = useRef(new Map<string, number>());
@@ -547,13 +553,14 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       })
       .catch((error) => {
         if (cancelled) return;
-        setLibraryStatus('error');
+        // A failed first read has no snapshot to save. Retry the read itself.
+        setLibraryStatus(didLoadLibraryRef.current ? 'error' : 'readError');
         setLibraryError(error instanceof Error ? error.message : saveCallbacksRef.current.t('library.error.load'));
       });
     return () => {
       cancelled = true;
     };
-  }, [hadStoredFolderExpansion, syncItems]);
+  }, [hadStoredFolderExpansion, loadRetry, syncItems]);
 
   // Another tab -- the installed app beside a browser tab -- saved to the
   // library. Read it again, or this panel goes on showing, and then saving
@@ -587,7 +594,10 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         if (pendingGameSave && pendingGameSaveRef.current === pendingGameSave) {
           pendingGameSaveRef.current = null;
           const savedItem = savedItems.find(item => item.id === pendingGameSave.id);
-          if (!savedItem || !isFile(savedItem) || savedItem.sgf !== pendingGameSave.sgf) return;
+          if (!savedItem || !isFile(savedItem)) return;
+          // Older Library files can still be collections. The editor saves
+          // their first game and updateLibraryFileSgf preserves the rest.
+          if (savedItem.sgf !== pendingGameSave.sgf && splitSgfGames(savedItem.sgf)[0] !== pendingGameSave.sgf) return;
           // The board can change while storage is writing. A saved older
           // snapshot must not clear recovery data for the current position.
           if (getCurrentSgf() === pendingGameSave.sgf) {
@@ -666,13 +676,14 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   }, [expandedFolderIds, items]);
 
   useEffect(() => {
-    writeLocalStorage(LIBRARY_CURRENT_FOLDER_STORAGE_KEY, activeFolderId ?? '');
-  }, [activeFolderId]);
+    if (hasLibrarySnapshot) writeLocalStorage(LIBRARY_CURRENT_FOLDER_STORAGE_KEY, activeFolderId ?? '');
+  }, [activeFolderId, hasLibrarySnapshot]);
 
   useEffect(() => {
+    if (!hasLibrarySnapshot) return;
     const arr = Array.from(visibleExpandedFolderIds.values());
     writeLocalStorage(LIBRARY_FOLDERS_EXPANDED_STORAGE_KEY, JSON.stringify(arr));
-  }, [visibleExpandedFolderIds]);
+  }, [hasLibrarySnapshot, visibleExpandedFolderIds]);
 
   useEffect(() => {
     writeLocalStorage('web-katrain:library_sort:v1', String(sortKey));
@@ -805,9 +816,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     }
     return arr;
   }, [filteredItems, sortKey]);
-  const hasTreeItems = isSearching
-    ? sortedItems.length > 0
-    : libraryStatus !== 'loading' && libraryStatus !== 'error' && items.length > 0;
+  const libraryReady = libraryStatus !== 'loading' && !libraryFailed;
+  const hasTreeItems = libraryReady && sortedItems.length > 0;
 
   /**
    * Rows mounted before "Show more". A library has no size cap and imports SGFs
@@ -842,8 +852,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     const item = items.find((candidate) => candidate.id === loadedFileId);
     return item && isFile(item) ? item : null;
   }, [items, loadedFileId]);
-  const canSaveCurrentToLibrary = libraryStatus !== 'loading' && libraryStatus !== 'error';
-  const saveCurrentTitle = !canSaveCurrentToLibrary
+  const saveCurrentTitle = !libraryReady
     ? t('library.save.notReady')
     : loadedLibraryFile
       ? t('library.save.update', { name: loadedLibraryFile.name })
@@ -852,7 +861,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     ? t('library.badge.loading')
     : libraryStatus === 'saving'
       ? t('library.badge.saving')
-      : libraryStatus === 'error'
+      : libraryFailed
         ? t('library.badge.error')
         : indexedDbAvailable
           ? 'IndexedDB'
@@ -1014,7 +1023,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
 
   const handleHeaderMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const menuItems = Array.from(
-      headerMenuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []
+      headerMenuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []
     );
     const currentIndex = menuItems.findIndex((item) => item === document.activeElement);
     const nextIndex = getLibraryMenuNavigationIndex({
@@ -1081,7 +1090,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   };
 
   const handleSaveCurrent = () => {
-    if (!canSaveCurrentToLibrary) {
+    if (!libraryReady) {
       onToast(
         libraryStatus === 'loading' ? t('library.toast.stillLoading') : t('library.toast.unavailable'),
         libraryStatus === 'loading' ? 'info' : 'error'
@@ -1163,6 +1172,10 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     // folder made then was overwritten by it -- as Save current is, refuse.
     if (libraryStatus === 'loading') {
       onToast(t('library.toast.stillLoading'), 'info');
+      return;
+    }
+    if (!didLoadLibraryRef.current) {
+      onToast(t('library.toast.unavailable'), 'error');
       return;
     }
     setTextDialog({
@@ -1578,9 +1591,9 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
 
   const handleImportFilesToFolder = async (files: FileList | null, folderId: string | null) => {
     if (!files || files.length === 0) return;
-    // Before the first read publishes, `setItems` here would be overwritten by
-    // it and never saved. Reading the files is asynchronous anyway.
-    await waitForInitialLibraryLoad();
+    // The browser may clear DataTransfer.files as soon as the drop handler
+    // returns. Keep the files themselves across the initial storage read.
+    const selected = Array.from(files);
     const imported: LibraryItem[] = [];
     let openedPhotoBoard = false;
     let skippedUnsupportedPhotoImages = 0;
@@ -1600,7 +1613,16 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     const rememberFailure = (name: string, error: unknown) => {
       firstFailure ??= describeLibraryImportFailure(name, error, t.locale);
     };
-    for (const file of Array.from(files)) {
+    const addItem = (item: LibraryItem) => {
+      // Treat a collection in a ZIP like the same file imported directly.
+      const added = splitLibraryCollection(item);
+      if (added.length > 1) {
+        collectionFiles += 1;
+        collectionGames += added.length - 1;
+      }
+      for (const part of added) imported.push(part);
+    };
+    for (const file of selected) {
       const name = file.name.toLowerCase();
       try {
         if (isPhotoBoardImageFile(file)) {
@@ -1614,12 +1636,13 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           skippedUnsupportedPhotoImages += 1;
           continue;
         }
+        if (!didLoadLibraryRef.current && !(await waitForInitialLibraryLoad())) return;
         if (name.endsWith('.zip')) {
           const archiveItems = await importLibraryItemsFromZip(file, folderId, legacyGameEncoding, (name, error) => {
             skippedArchiveGames++;
             rememberFailure(`${file.name}/${name}`, error);
           }, collectPracticeCards);
-          for (const item of archiveItems) imported.push(item);
+          for (const item of archiveItems) addItem(item);
           continue;
         }
         if (!isGameRecordFile(file)) continue;
@@ -1637,13 +1660,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           skippedInvalidSgfFiles += 1;
           continue;
         }
-        // A collection becomes a folder of its games; see splitLibraryCollection.
-        const added = splitLibraryCollection(createLibraryItem(file.name.replace(GAME_RECORD_EXTENSION, ''), text, folderId));
-        if (added.length > 1) {
-          collectionFiles += 1;
-          collectionGames += added.length - 1;
-        }
-        imported.push(...added);
+        addItem(createLibraryItem(file.name.replace(GAME_RECORD_EXTENSION, ''), text, folderId));
       } catch (error) {
         rememberFailure(file.name, error);
         // A file that throws here -- unreadable, or a ZIP that will not open --
@@ -1714,15 +1731,17 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   const handleImportFiles = async (files: FileList | null) =>
     handleImportFilesToFolder(files, activeFolderId);
 
-  /** Resolves once the panel's first read has published, or immediately after. */
-  const waitForInitialLibraryLoad = async (): Promise<void> => {
-    if (didLoadLibraryRef.current) return;
+  /** A failed first read leaves saving disabled. Never promise an import in that state. */
+  const waitForInitialLibraryLoad = async (): Promise<boolean> => {
+    if (didLoadLibraryRef.current) return true;
     try {
       await initialLoadRef.current;
     } catch {
-      // A failed read surfaces through libraryStatus; an import should still
-      // be allowed to proceed rather than be swallowed here.
+      // Persistence can fail after a successful read. Its snapshot is usable.
     }
+    if (didLoadLibraryRef.current) return true;
+    onToast(t('library.toast.unavailable'), 'error');
+    return false;
   };
 
   const handleImportDroppedTextToFolder = async (
@@ -1733,7 +1752,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     if (!droppedText) return false;
     // Same window as the file input: the drop zone is live before the first
     // read publishes, and `items` below must already hold the snapshot.
-    await waitForInitialLibraryLoad();
+    if (!(await waitForInitialLibraryLoad())) return true;
     try {
       const result = await createLibraryItemFromSgfOrOgsText(
         droppedText,
@@ -2534,7 +2553,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           <div
             className={[
               'hidden sm:inline-flex px-2 py-0.5 rounded border text-[0.625rem] font-semibold uppercase tracking-wider',
-              libraryStatus === 'error'
+              libraryFailed
                 ? 'ui-danger-soft text-[var(--ui-danger)] border-[var(--ui-danger)]'
                 : libraryStatus === 'saving'
                   ? 'bg-[var(--ui-warning-soft)] text-[var(--ui-warning)] border-[var(--ui-warning)]'
@@ -2561,7 +2580,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               type="button"
               className={headerActionClass}
               onClick={handleSaveCurrent}
-              disabled={!canSaveCurrentToLibrary}
+              disabled={!libraryReady}
               title={saveCurrentTitle}
               aria-label={loadedLibraryFile ? t('library.save.updateLoaded') : t('library.save.current')}
             >
@@ -2593,11 +2612,16 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               type="file"
               accept={libraryImportAccept}
               multiple
-              onChange={(e) => void handleImportFiles(e.target.files)}
+              onChange={(e) => {
+                void handleImportFiles(e.target.files);
+                // Allow another attempt with the same file after a failure.
+                e.target.value = '';
+              }}
               className="hidden"
             />
             <input
               ref={backupInputRef}
+              disabled={!hasLibrarySnapshot}
               type="file"
               accept=".json,application/json"
               onChange={(e) => void handleRestoreBackup(e.target.files)}
@@ -2608,7 +2632,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           {headerMenuOpen && (
             <div
               ref={headerMenuRef}
-              className="library-context-menu"
+              className="library-context-menu [&>button:disabled]:opacity-50"
               style={{
                 position: 'absolute',
                 right: 8,
@@ -2644,6 +2668,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 type="button"
                 role="menuitem"
                 className="library-context-menu-item"
+                disabled={!hasLibrarySnapshot}
                 onClick={() => runHeaderAction(() => void handleExportLibraryZip())}
               >
                 <FaFileArchive size={12} /> {t('library.header.exportZip')}
@@ -2652,6 +2677,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 type="button"
                 role="menuitem"
                 className="library-context-menu-item"
+                disabled={!hasLibrarySnapshot}
                 onClick={() => runHeaderAction(() => setShowOgsSync(true))}
               >
                 <FaCloudDownloadAlt size={12} /> {t('library.header.syncOgs')}
@@ -2660,6 +2686,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 type="button"
                 role="menuitem"
                 className="library-context-menu-item"
+                disabled={!hasLibrarySnapshot}
                 onClick={() => runHeaderAction(handleBackupLibrary)}
               >
                 <FaDownload size={12} /> {t('library.header.downloadBackup')}
@@ -2668,6 +2695,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 type="button"
                 role="menuitem"
                 className="library-context-menu-item"
+                disabled={!hasLibrarySnapshot}
                 onClick={() => runHeaderAction(() => backupInputRef.current?.click())}
               >
                 <FaUpload size={12} /> {t('library.header.restoreBackup')}
@@ -2677,6 +2705,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 type="button"
                 role="menuitem"
                 className="library-context-menu-item danger"
+                disabled={!hasLibrarySnapshot}
                 onClick={() => runHeaderAction(handleClearLibrary)}
               >
                 <FaTrash size={12} /> {t('library.header.clear')}
@@ -2954,7 +2983,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                   openContextMenu(event, null);
                 }}
               >
-                {isSearching ? (
+                {libraryReady && isSearching ? (
                   sortedItems.length === 0 ? (
                     <div className="p-6 text-sm ui-text-faint">
                       <div className="font-semibold text-[var(--ui-text-muted)] mb-2">{t('library.noMatches')}</div>
@@ -2973,16 +3002,19 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                     <div className="font-semibold text-[var(--ui-text-muted)] mb-2">{t('library.loadingTitle')}</div>
                     <div>{t('library.loadingBody')}</div>
                   </div>
-                ) : libraryStatus === 'error' ? (
+                ) : libraryFailed ? (
                   <div className="p-6 text-sm ui-text-faint">
                     <div className="font-semibold text-[var(--ui-danger)] mb-2">{t('library.errorTitle')}</div>
                     <div>{libraryError ?? t('library.errorBody')}</div>
                     <button
                       type="button"
                       className="panel-action-button mt-3"
-                      onClick={() => setSaveRetry(retry => retry + 1)}
+                      onClick={() => {
+                        if (libraryStatus === 'readError') setLoadRetry(retry => retry + 1);
+                        else setSaveRetry(retry => retry + 1);
+                      }}
                     >
-                      {t('library.retrySave')}
+                      {t(libraryStatus === 'readError' ? 'library.retryLoad' : 'library.retrySave')}
                     </button>
                   </div>
                 ) : items.length === 0 ? (

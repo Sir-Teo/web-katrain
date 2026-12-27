@@ -1155,6 +1155,7 @@ const zh: Catalog = {
   'library.loadingBody': '正在打开 IndexedDB 存储，并在需要时迁移已保存的 SGF。',
   'library.errorTitle': '棋谱库存储错误',
   'library.errorBody': '无法读取或保存棋谱库。',
+  'library.retryLoad': '重试加载棋谱库',
   'library.retrySave': '重试保存棋谱库',
   'library.emptyTitle': '棋谱库是空的',
   'library.emptyBody': '保存当前对局，或导入 SGF、ZIP 和棋盘图片文件。在电脑上也可以直接拖到这里。',
