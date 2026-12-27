@@ -8,6 +8,14 @@ import { useGameStore } from '../src/store/gameStore';
 import { parseSgf } from '../src/utils/sgf';
 import { preloadLayout, renderLayout, settle } from './helpers/renderLayout';
 
+// This test exercises starting a review from the palette on a site with
+// only the bundled network. A real manifest lookup may still be pending
+// when the UI settles. The download offer has its own reviewNetwork tests.
+vi.mock('../src/utils/modelTierDownload', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/utils/modelTierDownload')>(),
+  fetchModelTierManifest: async () => null,
+}));
+
 // No engine here: a review that starts analysing waits on it, harmlessly.
 vi.mock('../src/engine/katago/client', () => ({
   getKataGoEngineClient: () => ({
