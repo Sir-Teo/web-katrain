@@ -113,7 +113,7 @@ const effectiveChildren = (children: readonly ParsedSgfNode[], depth = 0): Parse
 };
 
 /** The node an SGF node becomes under `parent`, or null when the rules refuse its move. */
-const buildChild = (parent: GameNode, source: ParsedSgfNode, rules: GameRules, boardSize: BoardSize): GameNode | null => {
+const buildChild = (parent: GameNode, source: ParsedSgfNode, rules: GameRules, boardSize: BoardSize, restoreAnalysis: boolean): GameNode | null => {
   const move = extractMove(source.props, boardSize);
   const props = cloneProps(source.props);
   const note = extractKaTrainUserNoteFromSgfComment(props['C']);
@@ -125,7 +125,7 @@ const buildChild = (parent: GameNode, source: ParsedSgfNode, rules: GameRules, b
   const state = replayChildMove(parent, child, isSuicideLegal(rules));
   if (!state) return null;
   child.gameState = state;
-  applyStoredAnalysis(child, source.props, boardSize);
+  if (restoreAnalysis) applyStoredAnalysis(child, source.props, boardSize);
   parent.children.push(child);
   return child;
 };
@@ -175,7 +175,11 @@ export function mainLineNodes(root: GameNode): GameNode[] {
  * standing in for the rules setting when the file names none. Throws what
  * `parseSgf` throws for a file that is not a game.
  */
-export function buildReviewGame(sgf: string | ParsedSgf, fallbackRules: GameRules): ReviewGame {
+export function buildReviewGame(
+  sgf: string | ParsedSgf,
+  fallbackRules: GameRules,
+  { restoreAnalysis = true } = {},
+): ReviewGame {
   const parsed = typeof sgf === 'string' ? parseSgf(sgf) : sgf;
   let board = parsed.initialBoard;
   const boardSize = getBoardSizeFromBoard(board);
@@ -216,11 +220,11 @@ export function buildReviewGame(sgf: string | ParsedSgf, fallbackRules: GameRule
     if (!state) sources = [];
     else {
       first.gameState = state;
-      applyStoredAnalysis(first, props, boardSize);
+      if (restoreAnalysis) applyStoredAnalysis(first, props, boardSize);
       root.children.push(first);
       parent = first;
     }
-  } else {
+  } else if (restoreAnalysis) {
     applyStoredAnalysis(root, props, boardSize);
   }
 
@@ -229,7 +233,7 @@ export function buildReviewGame(sgf: string | ParsedSgf, fallbackRules: GameRule
     let next: GameNode | null = null;
     let nextSource: ParsedSgfNode | null = null;
     for (const candidate of effectiveChildren(sources)) {
-      next = buildChild(parent, candidate, rules, boardSize);
+      next = buildChild(parent, candidate, rules, boardSize, restoreAnalysis);
       if (next) {
         nextSource = candidate;
         break;

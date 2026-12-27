@@ -1,12 +1,12 @@
 import { extractOgsGameId } from './ogs';
-import { decodeSgfFromShareUrl } from './shareLink';
+import { decodeSgfFromShareUrl, sgfShareFragment } from './shareLink';
 import { parseBoardTextDiagram } from './boardTextDiagram';
 import { translate } from '../i18n/translate';
 import type { AppLocaleId } from '../types';
 
 export type PasteSgfSubmitResult = 'loaded' | 'cancelled' | 'failed';
 
-type PasteSgfInputKind = 'diagram' | 'empty' | 'ogs' | 'sgf' | 'text' | 'url';
+type PasteSgfInputKind = 'diagram' | 'empty' | 'ogs' | 'sgf' | 'share' | 'text' | 'url';
 
 type PasteSgfInputInfo = {
   kind: PasteSgfInputKind;
@@ -47,6 +47,15 @@ export const getPasteSgfInputInfo = (text: string, locale: AppLocaleId = 'en'): 
       helper: translate(locale, 'pasteInfo.sgf.helper'),
       submitStatus: translate(locale, 'pasteInfo.sgf.submit'),
       errorStatus: translate(locale, 'pasteInfo.sgf.error'),
+    };
+  }
+
+  if (sgfShareFragment(trimmed)) {
+    return {
+      kind: 'share',
+      helper: translate(locale, 'pasteInfo.share.helper'),
+      submitStatus: translate(locale, 'pasteInfo.sgf.submit'),
+      errorStatus: translate(locale, 'toast.shareLinkUnreadable'),
     };
   }
 

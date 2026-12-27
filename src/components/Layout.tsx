@@ -2594,13 +2594,14 @@ export const Layout: React.FC = () => {
 
   const handleOpenSgfFromText = useCallback(async (
     text: string,
-    options: { notifyFailure?: boolean } = {}
+    options: { notifyFailure?: boolean; signal?: AbortSignal } = {}
   ): Promise<PasteSgfSubmitResult> => {
     try {
-      const result = await loadSgfOrOgs(text);
+      const result = await loadSgfOrOgs(text, { signal: options.signal });
+      if (options.signal?.aborted) return 'cancelled';
       if (!result.sgf.trim()) return 'failed';
       const parsed = parseSgf(result.sgf);
-      if (!(await prepareForGameReplacement())) return 'cancelled';
+      if (!(await prepareForGameReplacement()) || options.signal?.aborted) return 'cancelled';
       loadGame(parsed);
       const loadWarning = takeSgfLoadWarning();
       const restoredAnalysisCount = useGameStore.getState().analysisCacheSize;
@@ -2619,9 +2620,6 @@ export const Layout: React.FC = () => {
       markCurrentGameCleanAndClearAutoSave();
       markPwaInstallEngaged();
       const sizeNotice = boardSizeCoercionNotice(result.sgf, t);
-      const collectionNotice = result.source === 'direct'
-        ? await importCollectionNotice(result.sgf, t('toast.collection.pastedFolder'), t)
-        : '';
       const count = restoredAnalysisCount;
       const loaded = result.source === 'ogs'
         ? count > 0
@@ -2630,12 +2628,20 @@ export const Layout: React.FC = () => {
         : result.source === 'diagram'
           ? count > 0 ? t.plural('toast.loadedDiagramWithAnalyses', count, { count }) : t('toast.loadedDiagram')
           : count > 0 ? t.plural('toast.loadedSgfWithAnalyses', count, { count }) : t('toast.loadedSgf');
-      toastOpen(
+      const announce = (collectionNotice: string) => toastOpen(
         t.sentences(loaded, sizeNotice, collectionNotice, loadWarning),
         loadWarning ? 'error' : sizeNotice || collectionNotice ? 'info' : 'success'
       );
+      // The board has changed. Dismiss Cancel now, even if the Library is
+      // still writing the other games in a pasted collection.
+      if (result.source === 'direct') {
+        void importCollectionNotice(result.sgf, t('toast.collection.pastedFolder'), t).then(announce);
+      } else {
+        announce('');
+      }
       return 'loaded';
     } catch (error) {
+      if (options.signal?.aborted) return 'cancelled';
       if (options.notifyFailure !== false) {
         toastOpen(withFailureReason(t('toast.pasteFailed'), error), 'error');
       }
@@ -3521,7 +3527,7 @@ export const Layout: React.FC = () => {
     importPhotoSgf: handlePhotoBoardImport,
     addPhotoSetupStones: handlePhotoBoardAddSetup,
     playPhotoMove: handlePhotoBoardPlayMove,
-    submitPastedSgf: (text) => handleOpenSgfFromText(text, { notifyFailure: false }),
+    submitPastedSgf: (text, signal) => handleOpenSgfFromText(text, { notifyFailure: false, signal }),
     saveToLibrary: handleSaveCopyToLibrary,
     newGameDefaults: (preset) => ({
       info: defaultGameInfo,

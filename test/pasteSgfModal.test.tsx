@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-libra
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PasteSgfModal } from '../src/components/PasteSgfModal';
+import * as clipboard from '../src/utils/clipboard';
+import { encodeSgfToFragment } from '../src/utils/shareLink';
 import { openDialog } from '../src/store/dialogStore';
 import { getDirectGameImportText, getPasteSgfInputInfo } from '../src/utils/pasteSgfInput';
 import { computed, installAppStylesheets } from './helpers/installedStylesheets';
@@ -25,6 +27,76 @@ afterEach(() => {
 const BROKEN_SGF = '(abc)';
 
 describe('PasteSgfModal', () => {
+  it('cancels the download and ignores a late OGS response after dismissal', async () => {
+    const app = await renderLayout();
+    const { useGameStore } = await import('../src/store/gameStore');
+    const originalRoot = useGameStore.getState().rootNode;
+    let respond!: (response: Response) => void;
+    const pending = new Promise<Response>(resolve => { respond = resolve; });
+    const fetchGame = vi.spyOn(globalThis, 'fetch').mockReturnValue(pending);
+    act(() => openDialog('pasteSgf'));
+    const dialog = await app.findByRole('dialog', { name: 'Paste SGF / OGS' });
+    const field = within(dialog).getByRole('textbox');
+    fireEvent.change(field, { target: { value: 'https://online-go.com/game/12345' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Open pasted SGF or OGS URL' }));
+    await waitFor(() => expect(fetchGame).toHaveBeenCalled());
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    respond(new Response('(;GM[1]SZ[9];B[ee])'));
+    await settle();
+    expect(fetchGame.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    expect(useGameStore.getState().rootNode).toBe(originalRoot);
+    expect(app.toasts()).toEqual([]);
+  });
+
+  it('previews the first game of a collection, a share link and a text position without submitting', async () => {
+    const onSubmit = vi.fn(async () => 'loaded' as const);
+    const dialog = render(<PasteSgfModal onClose={() => undefined} onSubmit={onSubmit} />);
+    const field = dialog.getByRole('textbox');
+    const sgf = '(;SZ[9]PB[Alice]PW[Bob]RE[W+R];B[de](;W[cd])(;W[dd];B[cc]))';
+    fireEvent.change(field, { target: { value: sgf + '(;SZ[13];B[ee])' } });
+    expect(await dialog.findByRole('img', { name: 'Final position preview' })).toBeTruthy();
+    expect(dialog.getByText('First of 2 games')).toBeTruthy();
+    expect(dialog.getByText('Alice vs Bob')).toBeTruthy();
+    expect(dialog.getByText('9×9 · 2 moves · W+R')).toBeTruthy();
+
+    fireEvent.change(field, { target: { value: 'https://example.com/#' + encodeSgfToFragment(sgf) } });
+    expect(await dialog.findByText('Alice vs Bob')).toBeTruthy();
+    expect(dialog.queryByText('First of 2 games')).toBeNull();
+    fireEvent.change(field, { target: { value: 'X..\n.O.\n...\nWhite to play.' } });
+    expect(await dialog.findByText('3×3 · White to play')).toBeTruthy();
+    fireEvent.change(field, { target: { value: BROKEN_SGF } });
+    expect(dialog.queryByRole('img')).toBeNull();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('preserves manual edits when the clipboard is empty or slow', async () => {
+    const read = vi.spyOn(clipboard, 'readClipboardText').mockResolvedValueOnce('  ');
+    const dialog = render(<PasteSgfModal onClose={() => undefined} onSubmit={async () => 'loaded'} />);
+    const field = dialog.getByRole('textbox') as HTMLTextAreaElement;
+    const button = dialog.getByRole('button', { name: 'Read Clipboard' });
+    fireEvent.change(field, { target: { value: '(;SZ[9])' } });
+    fireEvent.click(button);
+    expect(await dialog.findByText('Clipboard is empty.')).toBeTruthy();
+    expect(field.value).toBe('(;SZ[9])');
+    read.mockResolvedValueOnce('(;SZ[13])');
+    fireEvent.click(button);
+    fireEvent.change(field, { target: { value: '(;SZ[19])' } });
+    await settle();
+    expect(field.value).toBe('(;SZ[19])');
+  });
+
+  it.each(['ctrlKey', 'metaKey'])('opens with %s + Enter while keeping ordinary and composing Enter for editing', async key => {
+    const onSubmit = vi.fn(async () => 'loaded' as const);
+    const dialog = render(<PasteSgfModal onClose={() => undefined} onSubmit={onSubmit} />);
+    const field = dialog.getByRole('textbox');
+    fireEvent.change(field, { target: { value: '(;SZ[9])' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    fireEvent.keyDown(field, { key: 'Enter', [key]: true, isComposing: true });
+    expect(onSubmit).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.keyDown(field, { key: 'Enter', [key]: true }); });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps a failed load from the dialog to its own status, with no toast on top', async () => {
     const app = await renderLayout();
     act(() => openDialog('pasteSgf'));
@@ -44,6 +116,24 @@ describe('PasteSgfModal', () => {
     await waitFor(() => expect(app.toasts()).toHaveLength(1));
     expect(app.toasts()[0]).toMatchObject({ type: 'error' });
     expect(app.toasts()[0]!.message).toContain('Could not load that SGF or OGS link.');
+  });
+
+  it('dismisses Cancel once the board changes, even while a collection is still saving', async () => {
+    const library = await import('../src/utils/library');
+    let finish!: () => void;
+    const saving = new Promise<null>(resolve => { finish = () => resolve(null); });
+    const save = vi.spyOn(library, 'importSgfCollectionToLibrary').mockReturnValue(saving);
+    const app = await renderLayout();
+    act(() => openDialog('pasteSgf'));
+    const dialog = await app.findByRole('dialog', { name: 'Paste SGF / OGS' });
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: '(;SZ[9];B[cc])(;SZ[13])' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Open pasted SGF or OGS URL' }));
+    await waitFor(() => {
+      expect(save).toHaveBeenCalled();
+      expect(dialog.isConnected).toBe(false);
+    });
+    finish();
+    await waitFor(() => expect(app.toasts()[0]?.message).toContain('2 games'));
   });
 
   it('explains supported SGF and OGS inputs in the empty state', () => {

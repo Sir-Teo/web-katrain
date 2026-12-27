@@ -84,7 +84,7 @@ const inflateBounded = (bytes: Uint8Array, limit: number): string | null => {
 };
 
 /** Decodes an SGF string from a URL fragment, or null when absent/invalid. */
-export const decodeSgfFromFragment = (fragment: string | null | undefined): string | null => {
+export const decodeSgfFromFragment = (fragment: string | null | undefined, limit = MAX_SGF_IMPORT_BYTES): string | null => {
   if (!fragment) return null;
   const clean = fragment.replace(/^#/, '');
   let value: string | null = null;
@@ -98,7 +98,7 @@ export const decodeSgfFromFragment = (fragment: string | null | undefined): stri
   const bytes = base64UrlToBytes(value);
   if (!bytes) return null;
   try {
-    const sgf = inflateBounded(bytes, MAX_SGF_IMPORT_BYTES);
+    const sgf = inflateBounded(bytes, Math.min(limit, MAX_SGF_IMPORT_BYTES));
     if (!sgf) return null;
     parseSgf(sgf);
     return sgf;
@@ -121,16 +121,18 @@ export const hasSgfFragment = (fragment: string | null | undefined): boolean => 
   }
 };
 
-/**
- * The SGF in a share link given as text -- pasted, or arriving through the
- * share sheet -- or null when the text is not one of this app's links.
- */
-export const decodeSgfFromShareUrl = (text: string): string | null => {
+/** Identify a share link while typing, without inflating its game. */
+export const sgfShareFragment = (text: string): string | null => {
   const trimmed = text.trim();
   if (!/^https?:\/\/\S+$/i.test(trimmed)) return null;
   const hashAt = trimmed.indexOf('#');
-  return hashAt < 0 ? null : decodeSgfFromFragment(trimmed.slice(hashAt));
+  const fragment = hashAt < 0 ? '' : trimmed.slice(hashAt);
+  return hasSgfFragment(fragment) ? fragment : null;
 };
+
+/** Pasted link or share sheet input. A preview can request a smaller limit. */
+export const decodeSgfFromShareUrl = (text: string, limit?: number): string | null =>
+  decodeSgfFromFragment(sgfShareFragment(text), limit);
 
 type ShareLocation = Pick<Location, 'origin' | 'pathname' | 'search'>;
 

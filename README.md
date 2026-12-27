@@ -54,7 +54,10 @@ and a connection to desktop KataGo. It installs as an offline PWA.
 **Load and save**
 
 - SGF by file, paste, drag and drop or Online-Go URL, honoring charset
-  declarations; GIB and NGF; positions from a photo or a text diagram.
+  declarations, plus GIB and NGF files and positions from a photo or text diagram.
+- **Paste SGF / OGS** previews the final position of a pasted game, share link,
+  or text diagram. For collections, it previews the first game. Large studies
+  skip the preview. Press Ctrl+Enter or ⌘+Enter to open.
 - Export as SGF, share link, PNG, printable kifu or text diagram.
 - An IndexedDB library with folders and ZIP backup, and auto-save with crash
   recovery.

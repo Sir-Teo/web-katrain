@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { pastePreview } from '../src/utils/pastePreview';
+import { encodeSgfToFragment } from '../src/utils/shareLink';
 import { getDirectGameImportText, getPasteSgfInputInfo } from '../src/utils/pasteSgfInput';
 
 const SGF = '(;GM[1]FF[4]SZ[19];B[pd];W[dd])';
@@ -18,6 +20,28 @@ const DIAGRAM = [
 ].join('\n');
 
 describe('recognising what was pasted', () => {
+  it('distinguishes a share link from an unsupported URL, including when damaged', () => {
+    const info = getPasteSgfInputInfo('https://example.org/#sgf=incomplete');
+    expect(info.kind).toBe('share');
+    expect(info.helper).toContain('Web KaTrain');
+    expect(info.errorStatus).toContain('incomplete');
+    expect(getPasteSgfInputInfo('https://example.org/?sgf=abc').kind).toBe('url');
+  });
+
+  it('does not call a partial or illegal line the final position', () => {
+    expect(pastePreview('(;SZ[9];B[dd];W[e', 'sgf', 'japanese')).toBeNull();
+    expect(pastePreview('(;SZ[9];B[dd];W[dd])', 'sgf', 'japanese')).toBeNull();
+  });
+
+  it('bounds preview work without limiting what can be opened', () => {
+    const large = '(;SZ[9]C[' + 'x'.repeat(40_000) + '])';
+    const link = 'https://example.org/#' + encodeSgfToFragment(large);
+    expect(pastePreview(large, 'sgf', 'japanese')).toBeNull();
+    expect(pastePreview(link, 'share', 'japanese')).toBeNull();
+    expect(getDirectGameImportText(link)).toBe(large);
+    expect(pastePreview('(;SZ[9]' + ';B[]'.repeat(800) + ')', 'sgf', 'japanese')).toBeNull();
+  });
+
   it('recognises a board diagram and names its size', () => {
     const info = getPasteSgfInputInfo(DIAGRAM);
 

@@ -82,7 +82,8 @@ export const downloadOgsSgf = async (
 };
 
 export const loadSgfOrOgs = async (
-  content: string
+  content: string,
+  options: OgsRequestCancellation = {}
 ): Promise<{ sgf: string; source: 'direct' | 'ogs' | 'diagram'; gameId?: string }> => {
   const trimmed = content.trim();
   if (!trimmed) return { sgf: '', source: 'direct' };
@@ -95,7 +96,7 @@ export const loadSgfOrOgs = async (
   if (shared) return { sgf: shared, source: 'direct' };
   const gameId = extractOgsGameId(trimmed);
   if (gameId) {
-    const sgf = await downloadOgsSgf(gameId);
+    const sgf = await downloadOgsSgf(gameId, options);
     return { sgf, source: 'ogs', gameId };
   }
   // Last, because it is the only branch that guesses. Anything that is really

@@ -549,6 +549,39 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* Fit the paste actions above the keyboard. The source buttons keep their
+   accessible names even at icon width. */
+.paste-sgf-overlay {container: paste-space / size;}
+@container paste-space (max-height: 480px) {
+  .paste-sgf-modal-footer, .paste-sgf-sources {display: flex; flex-wrap: wrap; gap: 8px;}
+  .paste-sgf-modal-footer {padding: 8px;}
+  .paste-sgf-sources {margin-right: auto;}
+  .paste-sgf-sources button {width: 44px; padding: 0;}
+  .paste-sgf-sources button span {display: none;}
+  .paste-sgf-modal-footer button {padding-inline: 8px;}
+  .paste-sgf-modal-textarea {min-height: 7rem;}
+  .paste-sgf-modal-body {min-height: 80px;}
+}
+@container paste-space (max-height: 500px) and (min-width: 490px) {
+  .paste-sgf-modal-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 10px;
+  }
+  .paste-sgf-modal-body > * {margin-block: 0;}
+  .paste-sgf-modal-textarea {height: 100%; min-width: 0;}
+  .paste-sgf-modal-body > :is([role='alert'], [role='status']) {grid-column: 1 / -1;}
+}
+/* With very little room above a landscape keyboard, Cancel still closes
+   the dialog. Leave the title available to assistive technology. */
+@container paste-space (max-height: 225px) {
+  .paste-sgf-modal-header {position: absolute; clip-path: inset(50%);}
+  .paste-sgf-modal-header button {display: none;}
+  .paste-sgf-modal-body {min-height: 48px; padding: 6px !important;}
+  .paste-sgf-modal-textarea {min-height: 76px !important; height: clamp(76px, 100cqh - 74px, 120px);}
+  .paste-sgf-thumbnail {width: 68px;}
+}
 /* One control row on landscape phones, two on narrow split screens.
    Keep the close button in the tab order even with the keyboard visible. */
 .settings-overlay {container: dialog-space / size;}
