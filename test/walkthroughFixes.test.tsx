@@ -74,6 +74,23 @@ describe('resigning against the engine', () => {
     expect(screen.queryByRole('dialog', { name: 'Resign Game' })).toBeNull();
     expect(useGameStore.getState().rootNode.properties?.RE?.[0]).toBe('B+R');
   }, 30_000);
+
+  it('honors an engine resignation that arrived while the human was confirming', async () => {
+    const app = await renderLayout();
+    await settle(5);
+    act(() => {
+      // Start fresh after the last Recent game has had a chance to reopen.
+      useGameStore.getState().resetGame();
+      useGameStore.setState({ isAiPlaying: true, aiColor: 'black' });
+    });
+    act(() => resignButton(app.container).click());
+    const dialog = await screen.findByRole('dialog', { name: 'Resign Game' });
+    act(() => { useGameStore.getState().resign('black'); });
+    act(() => within(dialog).getByRole('button', { name: /Resign as White/ }).click());
+    await waitFor(() => expect(app.toasts().some((toast) => toast.message === 'This game is already over (W+R).')).toBe(true));
+    expect(useGameStore.getState().rootNode.properties?.RE).toEqual(['W+R']);
+    expect(screen.queryByRole('dialog', { name: 'Resign Game' })).toBeNull();
+  }, 30_000);
 });
 
 describe('library dialogs', () => {

@@ -348,6 +348,16 @@ export const createLibrarySlice: StateCreator<GameStore, [], [], LibrarySlice> =
       const currentValue = state.rootNode.properties?.[key]?.[0] ?? '';
       if (currentValue === trimmed) return {};
       const history = pushEditHistory(state);
+      // A correction in Game Info supersedes the count or resignation on
+      // the finishing node, even if we navigated away before editing RE.
+      if (key === 'RE') {
+        const stack = [state.rootNode];
+        while (stack.length) {
+          const node = stack.pop()!;
+          node.endState = null;
+          for (const child of node.children) stack.push(child);
+        }
+      }
       state.rootNode.properties = state.rootNode.properties ?? {};
       if (!trimmed) {
         delete state.rootNode.properties[key];

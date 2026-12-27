@@ -14,6 +14,7 @@ import {
 import { getMistakeNavigationAvailability } from '../utils/mistakeNavigation';
 import { getEffectiveMistakeThreshold } from '../utils/studentLevel';
 import { computeMoveTimes, hasMoveTimeData } from '../utils/moveTimes';
+import { gameEndedByPasses } from '../utils/button';
 import { computeJapaneseManualScoreFromOwnership, formatResultScoreLead, readRecordedResult, roundToHalf } from '../utils/manualScore';
 
 /**
@@ -181,8 +182,7 @@ export function selectEndResult(state: StoreState): string | null {
   if (nodeEnd) return nodeEnd;
   const rootEnd = readRecordedResult(rootNode.properties?.RE?.[0]);
   if (rootEnd) return rootEnd;
-  const pass = (n: GameNode | null | undefined) => !!n?.move && (n.move.x < 0 || n.move.y < 0);
-  if (!(pass(currentNode) && pass(currentNode.parent))) return null;
+  if (!gameEndedByPasses(state.moveHistory, state.settings.gameRules)) return null;
   return countedEndResult(state);
 }
 

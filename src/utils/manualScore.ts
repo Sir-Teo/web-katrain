@@ -39,10 +39,11 @@ export function toSgfResult(result: string): string {
  */
 export function readRecordedResult(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
-  if (!trimmed) return null;
-  if (trimmed.includes('+')) return trimmed;
+  // RE[?] is SGF's unknown result. Keep Void and custom result text entered
+  // in Game Info, just as the clock does when deciding the game is over.
+  if (!trimmed || trimmed === '?') return null;
   if (/^(0|draw|jigo)$/i.test(trimmed)) return 'Jigo';
-  return null;
+  return trimmed;
 }
 
 export function computeJapaneseManualScoreFromOwnership(args: {

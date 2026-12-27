@@ -486,7 +486,14 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
           }
       }
       if (lastBranchingNode.id === state.currentNode.id) return {};
+      // Back to main branch also chooses the continuation for Forward, End
+      // and review. Keep preferences inside the other variations intact.
+      const activeBranchChildIds = { ...state.activeBranchChildIds };
+      for (let main: GameNode | undefined = lastBranchingNode; main; main = main.children[0]) {
+          delete activeBranchChildIds[main.id];
+      }
       return {
+          activeBranchChildIds,
           currentNode: lastBranchingNode,
           board: lastBranchingNode.gameState.board,
           currentPlayer: lastBranchingNode.gameState.currentPlayer,
@@ -828,14 +835,17 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
   },
 
   resign: (player) => {
-    cancelAiMoveWork();
     const state = get();
-    const endState = getResignResult(player ?? state.currentPlayer);
-    state.currentNode.endState = endState;
-
-    if (!state.rootNode.properties) state.rootNode.properties = {};
-    // As recordCountedResult: never overwrite the result the game carries.
-    if (!readRecordedResult(state.rootNode.properties.RE?.[0])) state.rootNode.properties.RE = [endState];
+    // KataGo can resign a continuation played from a loaded game. End the
+    // opponent's turn even when the original result must stay on the record.
+    cancelAiMoveWork();
+    const recorded = state.currentNode.endState || readRecordedResult(state.rootNode.properties?.RE?.[0]);
+    if (!recorded) {
+      const endState = getResignResult(player ?? state.currentPlayer);
+      state.currentNode.endState = endState;
+      if (!state.rootNode.properties) state.rootNode.properties = {};
+      state.rootNode.properties.RE = [endState];
+    }
 
     get().stopSelfplayToEnd();
 
@@ -843,7 +853,7 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
       isAiPlaying: false,
       isAiThinking: false,
       aiColor: null,
-      treeVersion: s.treeVersion + 1,
+      treeVersion: recorded ? s.treeVersion : s.treeVersion + 1,
     }));
   },
 
@@ -865,11 +875,11 @@ export const createPlaySlice: StateCreator<GameStore, [], [], PlaySlice> = (set,
     if (!bothPassed) return false;
     // Never overwrite a result the game already carries: a loaded SGF's RE is
     // what the players agreed, and a count here is only this app's arithmetic.
-    if (node.endState) return false;
+    if (node.endState || readRecordedResult(state.rootNode.properties?.RE?.[0])) return false;
 
     node.endState = result;
     if (!state.rootNode.properties) state.rootNode.properties = {};
-    if (!state.rootNode.properties.RE?.[0]) state.rootNode.properties.RE = [toSgfResult(result)];
+    state.rootNode.properties.RE = [toSgfResult(result)];
 
     set((s) => ({ treeVersion: s.treeVersion + 1 }));
     return true;

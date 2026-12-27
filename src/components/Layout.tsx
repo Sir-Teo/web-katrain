@@ -2985,21 +2985,25 @@ export const Layout: React.FC = () => {
     for (let i = 0; i < steps; i++) navigateBack();
   };
 
-  const handleResign = () => {
+  const canResign = useCallback(() => {
     const st = useGameStore.getState();
     // A game that already has its result is over; offering to resign again
     // proposed the other side's resignation and overwrote the record.
     // The root's RE counts too: resigning a line of a loaded record, or a
     // step back after resigning, wrote B+R over the result the game had.
     const recorded = st.currentNode.endState || readRecordedResult(st.rootNode.properties?.RE?.[0]);
-    if (recorded) {
-      toast(t('toast.alreadyOver', { result: recorded }), 'info');
-      return;
-    }
+    if (!recorded) return true;
+    toast(t('toast.alreadyOver', { result: recorded }), 'info');
+    return false;
+  }, [t, toast]);
+
+  const handleResign = () => {
+    if (!canResign()) return;
+    const st = useGameStore.getState();
     // Against the engine it is the human who resigns, whoever is to move:
     // while the engine is thinking it is its own turn, and reading that turn
     // resigned on the engine's behalf and recorded a win for the player.
-    const human = st.isAiPlaying && st.aiColor ? (st.aiColor === 'black' ? 'white' : 'black') : currentPlayer;
+    const human = st.isAiPlaying && st.aiColor ? (st.aiColor === 'black' ? 'white' : 'black') : st.currentPlayer;
     openDialog('resign', { player: human });
   };
 
@@ -3027,14 +3031,16 @@ export const Layout: React.FC = () => {
   }, [aiColor, currentPlayer, isAiPlaying, t, toast]);
 
   const confirmResign = useCallback((resigningPlayer: Player) => {
-    const result = getResignResult(resigningPlayer);
     closeDialog('resign');
+    // The engine may have resigned while its opponent was confirming.
+    if (!canResign()) return;
+    const result = getResignResult(resigningPlayer);
     // Resigning stops the bot, so read who it was playing first.
     const botColor = isAiPlaying ? aiColor : null;
     resign(resigningPlayer);
     const ladder = useGameStore.getState().adaptHumanBotToResult(result, botColor);
     toast(ladder ? t('toast.resultWithNote', { result, note: ladder }) : t('toast.result', { result }), 'info');
-  }, [aiColor, isAiPlaying, resign, t, toast]);
+  }, [aiColor, canResign, isAiPlaying, resign, t, toast]);
 
   const requestClearAnalysisCache = useCallback(() => {
     if (isGameAnalysisRunning) return;

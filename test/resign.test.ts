@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { generateNativeMove } from '../src/engine/katago/embeddedGtp';
 import { useGameStore } from '../src/store/gameStore';
+import { parseSgf } from '../src/utils/sgf';
+
+vi.mock('../src/engine/katago/embeddedGtp', () => ({ generateNativeMove: vi.fn() }));
 
 describe('GameStore resign', () => {
   it('sets endState + root RE and stops AI', () => {
@@ -53,5 +57,32 @@ describe('GameStore resign', () => {
     store.navigateBack();
     store.resign();
     expect(useGameStore.getState().rootNode.properties?.RE?.[0]).toBe('B+R');
+  });
+
+  it('stops a resigning engine when playing on from a recorded game', async () => {
+    const state = useGameStore.getState;
+    const settings = state().settings;
+    vi.useFakeTimers();
+    try {
+      state().loadGame(parseSgf('(;GM[1]SZ[9]RE[W+2.5];B[cc])'));
+      state().navigateEnd();
+      useGameStore.setState({
+        settings: { ...settings, engineSource: 'embedded', embeddedPlay: true, aiStrategy: 'default' },
+      });
+      vi.mocked(generateNativeMove).mockResolvedValue({ kind: 'genmove', vertex: 'resign', elapsedMs: 10 });
+      state().toggleAi('white');
+      // An opponent left on after resigning would be asked to play again by the watchdog.
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(generateNativeMove).toHaveBeenCalledTimes(1);
+      expect(state().isAiThinking).toBe(false);
+      expect(state().isAiPlaying).toBe(false);
+      expect(state().aiColor).toBeNull();
+      expect(state().currentNode.endState).toBeFalsy();
+      expect(state().rootNode.properties?.RE).toEqual(['W+2.5']);
+    } finally {
+      state().resetGame();
+      useGameStore.setState({ settings });
+      vi.useRealTimers();
+    }
   });
 });
