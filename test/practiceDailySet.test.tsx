@@ -124,6 +124,28 @@ describe('own-game cards in the practice dialog', () => {
     expect(view()).not.toContain('data-practice-set="true"');
   });
 
+  it('keeps a missing topic and game visible so a saved filter can be cleared', () => {
+    const html = view({
+      cards: [cards[0]!], setFilter: { tag: 'ko', gameId: 'missing', size: 5 },
+      onSetChange: noop, onStartSet: noop,
+    });
+    expect(text(html)).toContain('Ko (0)');
+    expect(text(html)).toContain('one game (0)');
+    expect(html).not.toMatch(/<select[^>]*disabled[^>]*data-practice-set-game/);
+    expect(text(html)).toContain('No cards match this set yet.');
+    expect(html).toMatch(/<button[^>]*disabled[^>]*data-practice-set-start/);
+    expect(text(html)).not.toContain('Nothing due right now');
+  });
+
+  it('offers the actual number of remaining topic cards without calling future cards due', () => {
+    const html = view({
+      session: { ...initialPracticeSession, asked: ['g1-ko-due'] },
+      setFilter: { tag: 'ko', gameId: null, size: 5 },
+    });
+    expect(text(html)).toContain('Practice 2 more');
+    expect(text(html)).not.toMatch(/More cards are due|Nothing due right now/);
+  });
+
   it('says a card came from your game', () => {
     const asking = practiceSessionReducer(initialPracticeSession, { type: 'start', queue: ['g1-ko-due'] });
     const missed = cards[1]!;

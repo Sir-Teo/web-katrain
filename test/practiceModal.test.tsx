@@ -118,7 +118,7 @@ describe('the practice dialog', () => {
 
     const withMore = render({ session: done, card: null, position: null, cards: [...rescheduled, practiceCard('c', { positionKey: 'key-c' })] });
     expect(withMore).toContain('data-practice-more="true"');
-    expect(text(withMore)).toContain('Practice 5 more');
+    expect(text(withMore)).toContain('Practice 1 more');
   });
 
   it('explains where cards come from when there are none', () => {

@@ -15,9 +15,9 @@ import { getIndexedDB, getLocalStorage, readLocalStorage, removeLocalStorage, wr
  * a collection of a few hundred should not be rewritten for it.
  *
  * When IndexedDB is missing or failing, the whole collection goes to a
- * localStorage key instead -- cards are a few kilobytes each -- marked as
- * holding work the database has not seen. The next time the database answers,
- * that copy is merged in (newest `updatedAt` wins) and the mark cleared. As
+ * localStorage key instead. The key itself signals work the database has
+ * not seen, even if IndexedDB was missing entirely. On recovery that copy
+ * is merged in (newest `updatedAt` wins) and the key is cleared. As
  * with the library (see `mergeLibrariesByNewest`), a card deleted during an
  * outage can come back; losing progress is the worse failure.
  */
@@ -26,6 +26,7 @@ const DB_NAME = 'web-katrain-practice';
 const DB_VERSION = 1;
 const CARD_STORE = 'cards';
 const PRACTICE_FALLBACK_KEY = 'web-katrain:practice_cards:v1';
+// Earlier builds also set a marker, cleared on recovery.
 const FALLBACK_UNFLUSHED_KEY = 'web-katrain:practice_cards_unflushed:v1';
 
 /** Where the last write landed: the database, the fallback key, or nowhere but memory. */
@@ -85,12 +86,11 @@ const readDb = async (): Promise<PracticeCard[]> => {
   }
 };
 
-const writeDb = async (change: { put?: readonly PracticeCard[]; remove?: readonly string[]; replace?: boolean }): Promise<void> => {
+const writeDb = async (change: { put?: readonly PracticeCard[]; remove?: readonly string[] }): Promise<void> => {
   const db = await openPracticeDb();
   try {
     const tx = db.transaction(CARD_STORE, 'readwrite');
     const store = tx.objectStore(CARD_STORE);
-    if (change.replace) store.clear();
     for (const id of change.remove ?? []) store.delete(id);
     for (const card of change.put ?? []) store.put(card);
     await transactionDone(tx);
@@ -99,8 +99,7 @@ const writeDb = async (change: { put?: readonly PracticeCard[]; remove?: readonl
   }
 };
 
-const readFallback = (): PracticeCard[] => {
-  const raw = readLocalStorage(PRACTICE_FALLBACK_KEY);
+const readFallback = (raw: string | null): PracticeCard[] => {
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as unknown;
@@ -108,21 +107,6 @@ const readFallback = (): PracticeCard[] => {
   } catch {
     return [];
   }
-};
-
-const hasUnflushedFallback = (): boolean => readLocalStorage(FALLBACK_UNFLUSHED_KEY) === 'true';
-
-const clearFallback = (): void => {
-  removeLocalStorage(PRACTICE_FALLBACK_KEY);
-  removeLocalStorage(FALLBACK_UNFLUSHED_KEY);
-};
-
-const writeFallback = (cards: readonly PracticeCard[], databaseExists: boolean): PracticeStorageLocation => {
-  if (!getLocalStorage()) return 'memory';
-  if (!writeLocalStorage(PRACTICE_FALLBACK_KEY, JSON.stringify(cards))) return 'memory';
-  // Only worth marking when there is a database to reconcile with later.
-  if (databaseExists) writeLocalStorage(FALLBACK_UNFLUSHED_KEY, 'true');
-  return 'local';
 };
 
 /** Newest `updatedAt` wins for a card both copies hold; see the module comment. */
@@ -135,48 +119,74 @@ const mergePracticeCardsByNewest = (stored: readonly PracticeCard[], fallback: r
   return [...byId.values()];
 };
 
-export async function loadPracticeCards(): Promise<{ cards: PracticeCard[]; location: PracticeStorageLocation }> {
-  if (!getIndexedDB()) {
-    return { cards: readFallback(), location: getLocalStorage() ? 'local' : 'memory' };
-  }
+// A tab may have started with only the local copy after a failed read.
+// Compare and update in one transaction so a partial deck cannot erase
+// unseen cards or overwrite progress saved by another tab.
+const reconcile = async (raw: string, incoming: readonly PracticeCard[], remove: readonly string[] = []) => {
+  const db = await openPracticeDb();
   try {
-    const stored = await readDb();
-    if (!hasUnflushedFallback()) return { cards: stored, location: 'indexeddb' };
-    const merged = mergePracticeCardsByNewest(stored, readFallback());
-    await writeDb({ put: merged, replace: true });
-    clearFallback();
-    return { cards: merged, location: 'indexeddb' };
+    const tx = db.transaction(CARD_STORE, 'readwrite');
+    const store = tx.objectStore(CARD_STORE);
+    const merged = requestToPromise(store.getAll()).then(records => {
+      const stored = normalizeAll(records);
+      const current = new Map(stored.map(card => [card.id, card]));
+      const cards = mergePracticeCardsByNewest(stored, incoming);
+      for (const card of cards) {
+        if (current.get(card.id) !== card) store.put(card);
+      }
+      for (const id of remove) store.delete(id);
+      return cards;
+    });
+    const [cards] = await Promise.all([merged, transactionDone(tx)]);
+    if (readLocalStorage(PRACTICE_FALLBACK_KEY) === raw) {
+      removeLocalStorage(PRACTICE_FALLBACK_KEY);
+      removeLocalStorage(FALLBACK_UNFLUSHED_KEY);
+    }
+    return cards;
+  } finally {
+    db.close();
+  }
+};
+
+export async function loadPracticeCards(): Promise<{ cards: PracticeCard[]; location: PracticeStorageLocation }> {
+  const raw = readLocalStorage(PRACTICE_FALLBACK_KEY);
+  const fallback = readFallback(raw);
+  const location = getLocalStorage() ? 'local' : 'memory';
+  if (!getIndexedDB()) return { cards: fallback, location };
+  try {
+    if (raw) {
+      try {
+        return { cards: await reconcile(raw, fallback), location: 'indexeddb' };
+      } catch {
+        // Quota errors can block writes while the full deck is readable.
+        return { cards: mergePracticeCardsByNewest(await readDb(), fallback), location };
+      }
+    }
+    return { cards: await readDb(), location: 'indexeddb' };
   } catch {
-    // A failed read must not be written back over the database: the fallback
-    // is shown, and the next good write reconciles the two.
-    return { cards: readFallback(), location: getLocalStorage() ? 'local' : 'memory' };
+    return { cards: fallback, location };
   }
 }
 
-/**
- * Persists a change. `all` is the whole collection after it, used when the
- * database cannot take the change and the fallback needs a full copy -- and to
- * flush that copy back once the database answers again.
- */
+/** Persist only the change on a healthy database. Keep the whole collection
+ * locally during an outage and merge it back when the database recovers. */
 export async function persistPracticeCards(
   all: readonly PracticeCard[],
   change: { put?: readonly PracticeCard[]; remove?: readonly string[] }
 ): Promise<PracticeStorageLocation> {
-  const databaseExists = !!getIndexedDB();
-  if (databaseExists) {
+  const pending = (raw: string | null) => raw ? mergePracticeCardsByNewest(all, readFallback(raw))
+    .filter(card => !change.remove?.includes(card.id)) : all;
+  if (getIndexedDB()) {
     try {
-      if (hasUnflushedFallback()) {
-        // Memory holds everything, so the database becomes an exact copy of it
-        // and the outage copy is no longer needed.
-        await writeDb({ put: all, replace: true });
-        clearFallback();
-      } else {
-        await writeDb(change);
-      }
+      const raw = readLocalStorage(PRACTICE_FALLBACK_KEY);
+      if (raw) await reconcile(raw, pending(raw), change.remove);
+      else await writeDb(change);
       return 'indexeddb';
     } catch {
       // Fall through to the fallback copy.
     }
   }
-  return writeFallback(all, databaseExists);
+  // A second tab could have written a fallback while this tab waited.
+  const latest = pending(readLocalStorage(PRACTICE_FALLBACK_KEY));
+  return writeLocalStorage(PRACTICE_FALLBACK_KEY, JSON.stringify(latest)) ? 'local' : 'memory';
 }

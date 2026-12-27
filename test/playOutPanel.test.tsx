@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { PracticeModal } from '../src/components/PracticeModal';
 import { PlayOutPanel } from '../src/components/PlayOutPanel';
 import { useGameStore } from '../src/store/gameStore';
 import { usePracticeStore } from '../src/store/practiceStore';
@@ -71,6 +72,26 @@ describe('two decisions on the study board', () => {
     await screen.findByText(/No grade/);
     expect(suspend).not.toHaveBeenCalled();
     expect(screen.queryByText('Practice tomorrow')).toBeNull();
+  });
+
+  it('stops checking a stale card after disputing its answer and lets the player continue', async () => {
+    const store = usePracticeStore.getState();
+    await store.load();
+    const stale = practiceCard('stale', {
+      origin: 'own-game', evidence: { version: 1, requested: 100, before: 100,
+        after: 100, checkedAt: 1, model: 'old', replyLine: [] },
+      schedule: { ...card.schedule, dueAt: 0 }, createdAt: 2,
+    });
+    usePracticeStore.setState({ cards: [stale, practiceCard('next', {
+      schedule: { ...card.schedule, dueAt: 0 }, createdAt: 1,
+    })] });
+    analyze.mockResolvedValueOnce(response(3, 2, 3));
+    render(<PracticeModal onClose={() => {}} />);
+    await screen.findByText(/No grade/);
+    expect(usePracticeStore.getState().cards[0]?.suspended).toBe('disputed');
+    expect(analyze).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByText('Done'));
+    await screen.findByText('Black to play. Find the best move.');
   });
 
   it('cancels a pending reply if the player shows the example', async () => {

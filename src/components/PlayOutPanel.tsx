@@ -38,7 +38,10 @@ type PanelProps = {
 
 /** No writes to the main game. Even the comparison boards are replayed on
  * the card's own history, so a user can close this at any point. */
-export function PlayOutPanel({ card, onClose, onRate, assisted: seen = false }: PanelProps) {
+export function PlayOutPanel({ card: initialCard, onClose, onRate, assisted: seen = false }: PanelProps) {
+  // Keep the question fixed for this attempt. Suspending a disputed card
+  // updates the deck and would otherwise start its verification all over again.
+  const [card] = useState(initialCard);
   const t = useT();
   const start = useMemo(() => replayPracticePosition(card.position), [card.position]);
   const engine = useRef<LessonSearch | null>(null);
@@ -303,7 +306,7 @@ export function PlayOutDialog({ card, onClose, assisted }: PanelProps) {
           <h2 id="lesson-title" className="text-lg font-semibold text-[var(--ui-text)]">{t('playOut.title')}</h2>
           <button type="button" className="ui-control grid place-items-center" aria-label={t('common.close')} onClick={onClose}><FaTimes /></button>
         </div>
-        <PlayOutPanel card={card} assisted={assisted} onClose={onClose} />
+        <PlayOutPanel key={card.id} card={card} assisted={assisted} onClose={onClose} />
       </div>
     </div>
   );

@@ -113,8 +113,11 @@ export interface PracticeSetOptions {
   games: Array<{ gameId: string; title: string; count: number }>;
 }
 
-/** The topics and games there are cards for, with how many each. */
-export function practiceSetOptions(cards: readonly SetCard[], locale: AppLocaleId = 'en'): PracticeSetOptions {
+/** Keep a selected topic or game visible even after its last card disappears.
+ * Otherwise the browser displays "All" while a hidden filter excludes every card. */
+export function practiceSetOptions(
+  cards: readonly SetCard[], locale: AppLocaleId = 'en', selected?: PracticeSetFilter,
+): PracticeSetOptions {
   const counts = new Map<string, number>();
   const games = new Map<string, { title: string; count: number; latest: number }>();
   for (const card of cards) {
@@ -134,11 +137,14 @@ export function practiceSetOptions(cards: readonly SetCard[], locale: AppLocaleI
   const topics: PracticeSetOptions['topics'] = [];
   for (const [tag, key] of Object.entries(ORIGIN_TOPICS)) {
     const count = counts.get(tag) ?? 0;
-    if (count > 0) topics.push({ tag, label: translate(locale, key), count });
+    if (count > 0 || selected?.tag === tag) topics.push({ tag, label: translate(locale, key), count });
   }
   for (const tag of PUZZLE_TAGS) {
     const count = counts.get(tag) ?? 0;
-    if (count > 0) topics.push({ tag, label: puzzleTagLabel(tag, locale), count });
+    if (count > 0 || selected?.tag === tag) topics.push({ tag, label: puzzleTagLabel(tag, locale), count });
+  }
+  if (selected?.gameId && !games.has(selected.gameId)) {
+    games.set(selected.gameId, { title: translate(locale, 'practice.set.oneGame'), count: 0, latest: 0 });
   }
   return {
     topics,

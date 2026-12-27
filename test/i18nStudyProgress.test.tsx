@@ -121,8 +121,8 @@ describe('Practice in the reader’s language', () => {
 
     const withMore = view({ session: done, card: null, position: null, cards: [...rescheduled, practiceCard('c', { positionKey: 'key-c' })] });
     expect(text(withMore)).toContain('복습할 카드가 더 있습니다.');
-    expect(text(withMore)).toContain('5장 더 연습하기');
-    expect(text(withMore)).not.toMatch(/Round complete|Practice 5 more|Everything due/);
+    expect(text(withMore)).toContain('1장 더 연습하기');
+    expect(text(withMore)).not.toMatch(/Round complete|Practice 1 more|Everything due/);
   });
 
   it('explains an empty deck and a browser that keeps nothing, in Korean', () => {

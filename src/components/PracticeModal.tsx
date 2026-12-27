@@ -41,6 +41,7 @@ import {
   PRACTICE_SET_SIZES,
   describePracticeSet,
   loadPracticeSetPreference,
+  matchesPracticeSet,
   practiceSetOptions,
   resolvePracticeSet,
   savePracticeSetPreference,
@@ -155,11 +156,14 @@ const setSelectClass = 'min-h-11 w-full rounded-lg border ui-input px-2 py-1 tex
 const PracticeSetBar: React.FC<{
   cards: readonly PracticeCard[];
   filter: PracticeSetFilter;
+  now: number;
   onChange: (filter: PracticeSetFilter) => void;
   onStart?: () => void;
-}> = ({ cards, filter, onChange, onStart }) => {
+}> = ({ cards, filter, now, onChange, onStart }) => {
   const t = useT();
-  const options = useMemo(() => practiceSetOptions(cards, t.locale), [cards, t.locale]);
+  const canStart = cards.some(card => matchesPracticeSet(card, filter)
+    && (filter.tag || filter.gameId || isPracticeDue(card.schedule, now)));
+  const options = useMemo(() => practiceSetOptions(cards, t.locale, filter), [cards, t.locale, filter]);
   return (
     <div className="space-y-2 border-b border-[var(--ui-border)] px-4 py-3 text-left" data-practice-set="true">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -184,7 +188,7 @@ const PracticeSetBar: React.FC<{
           >
             <option value="">{t('practice.set.allTopics')}</option>
             {options.topics.map((topic) => (
-              <option key={topic.tag} value={topic.tag}>{topic.label} ({topic.count})</option>
+              <option key={topic.tag} value={topic.tag} disabled={!topic.count}>{topic.label} ({topic.count})</option>
             ))}
           </select>
         </label>
@@ -199,7 +203,7 @@ const PracticeSetBar: React.FC<{
           >
             <option value="">{t('practice.set.allGames')}</option>
             {options.games.map((game) => (
-              <option key={game.gameId} value={game.gameId}>{game.title} ({game.count})</option>
+              <option key={game.gameId} value={game.gameId} disabled={!game.count}>{game.title} ({game.count})</option>
             ))}
           </select>
         </label>
@@ -207,7 +211,7 @@ const PracticeSetBar: React.FC<{
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-[var(--ui-text-muted)]">{describePracticeSet(filter, options, t.locale)}</p>
         {onStart && (
-          <button type="button" onClick={onStart} className={secondaryButton} data-practice-set-start="true">
+          <button type="button" onClick={onStart} disabled={!canStart} className={secondaryButton} data-practice-set-start="true">
             {t('practice.set.start')}
           </button>
         )}
@@ -250,14 +254,14 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
   const evaluating = asking && !!session.pending;
   const size = card?.position.boardSize ?? 19;
   const suggested = suggestedPracticeOutcome(session.revealed ? null : session.verdict);
-  const moreAvailable = useMemo(
-    () => session.phase === 'done' && selectPracticeSet(cards, now, { ...setFilter, size: 1 }, new Set(session.asked)).length > 0,
+  const more = useMemo(
+    () => session.phase === 'done' ? selectPracticeSet(cards, now, setFilter, new Set(session.asked)) : [],
     [cards, now, session.phase, session.asked, setFilter],
   );
   const nextDue = useMemo(() => {
-    const upcoming = cards.filter((item) => !item.suspended && !isPracticeDue(item.schedule, now)).map((item) => item.schedule.dueAt);
+    const upcoming = cards.filter((item) => matchesPracticeSet(item, setFilter) && !isPracticeDue(item.schedule, now)).map((item) => item.schedule.dueAt);
     return upcoming.length ? describePracticeDue(Math.min(...upcoming), now, t.locale) : null;
-  }, [cards, now, t.locale]);
+  }, [cards, now, t.locale, setFilter]);
   const solvedCount = session.results.filter((result) => result.solved).length;
 
   const rateButton = (outcome: PracticeOutcome) => {
@@ -374,24 +378,23 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
       </div>
     );
   } else {
-    const roundDone = session.results.length > 0;
-    body = (
+    const hasMatches = cards.some(item => matchesPracticeSet(item, setFilter));
+    const title = session.results.length
+      ? t('practice.done.round', { solved: solvedCount, total: session.results.length })
+      : hasMatches && !more.length ? t('practice.done.nothingDue') : null;
+    // A custom set can include future cards, even when nothing is due.
+    const showMore = more.length > 0 && session.asked.length > 0;
+    let summary: string | null = null;
+    if (!hasMatches) summary = t('practice.message.noMatch');
+    else if (!more.length) summary = nextDue ? t('practice.done.allDueNext', { when: nextDue }) : t('practice.done.allDue');
+    else if (showMore && more.some(card => isPracticeDue(card.schedule, now))) summary = t('practice.done.moreDue');
+    body = (title || summary || showMore) && (
       <div className="space-y-3 p-6 text-center" data-practice-done="true">
-        <h3 className="font-semibold text-[var(--ui-text)]">
-          {roundDone
-            ? t('practice.done.round', { solved: solvedCount, total: session.results.length })
-            : t('practice.done.nothingDue')}
-        </h3>
-        <p className="text-sm text-[var(--ui-text-muted)]">
-          {moreAvailable
-            ? t('practice.done.moreDue')
-            : nextDue
-              ? t('practice.done.allDueNext', { when: nextDue })
-              : t('practice.done.allDue')}
-        </p>
-        {moreAvailable && (
+        {title && <h3 className="font-semibold text-[var(--ui-text)]">{title}</h3>}
+        {summary && <p className="text-sm text-[var(--ui-text-muted)]" role="status">{summary}</p>}
+        {showMore && (
           <button type="button" onClick={onMore} className={primaryButton} autoFocus data-practice-more="true">
-            {t('practice.done.more', { count: setFilter.size })}
+            {t('practice.done.more', { count: more.length })}
           </button>
         )}
       </div>
@@ -407,7 +410,7 @@ export const PracticeSessionView: React.FC<PracticeSessionViewProps> = ({
           </p>
         )}
         {onSetChange && status === 'ready' && started && cards.some(item => !item.suspended) && !asking && !answered && (
-          <PracticeSetBar cards={cards} filter={setFilter} onChange={onSetChange} onStart={onStartSet} />
+          <PracticeSetBar cards={cards} now={now} filter={setFilter} onChange={onSetChange} onStart={onStartSet} />
         )}
         {body}
         {message && (
@@ -598,7 +601,7 @@ export const PracticeModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     const queue = selectPracticeSet(usePracticeStore.getState().cards, at, setFilter);
     dispatch({ type: 'start', queue: queue.map((item) => item.id) });
     setNow(at);
-    setMessage(queue.length === 0 ? t('practice.message.noMatch') : null);
+    setMessage(null);
   };
 
   const handleDelete = () => {

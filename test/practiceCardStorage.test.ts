@@ -113,6 +113,55 @@ describe('practice card storage', () => {
     expect(idb.stores.get('cards')!.size).toBe(2);
   });
 
+  it('keeps cards saved while IndexedDB was unavailable when it returns', async () => {
+    const { persistPracticeCards } = await storage();
+    await persistPracticeCards([card('a')], { put: [card('a')] });
+    vi.stubGlobal('indexedDB', undefined);
+    await persistPracticeCards([card('b')], { put: [card('b')] });
+    vi.stubGlobal('indexedDB', idb.factory);
+    expect((await reload()).cards.map(c => c.id).sort()).toEqual(['a', 'b']);
+  });
+
+  it('keeps both decks visible when the database can be read but the merge cannot be written', async () => {
+    const { persistPracticeCards } = await storage();
+    await persistPracticeCards([card('a')], { put: [card('a')] });
+    idb.failWrites = true;
+    await persistPracticeCards([card('b')], { put: [card('b')] });
+
+    const loaded = await reload();
+
+    expect(loaded.location).toBe('local');
+    expect(loaded.cards.map(c => c.id).sort()).toEqual(['a', 'b']);
+    expect(ls.getItem('web-katrain:practice_cards:v1')).toBeTruthy();
+  });
+
+  it('never replaces the database with a partial deck after an outage', async () => {
+    const { persistPracticeCards } = await storage();
+    const reviewed = card('b', { updatedAt: NOW + 10, schedule: { ...card('b').schedule, reviews: 3 } });
+    await persistPracticeCards([card('a'), reviewed], { put: [card('a'), reviewed] });
+    idb.failWrites = true;
+    idb.failReads = true;
+    expect((await reload()).cards).toEqual([]);
+    await persistPracticeCards([card('b')], { put: [card('b')] });
+    idb.failWrites = false;
+    idb.failReads = false;
+    await persistPracticeCards([card('b'), card('c')], { put: [card('c')] });
+
+    const loaded = await reload();
+    expect(loaded.cards.map(c => c.id).sort()).toEqual(['a', 'b', 'c']);
+    expect(loaded.cards.find(c => c.id === 'b')!.schedule.reviews).toBe(3);
+  });
+
+  it('keeps fallback saves from another tab while waiting for a failed database write', async () => {
+    const { persistPracticeCards } = await storage();
+    idb.failWrites = true;
+    const saving = persistPracticeCards([card('a')], { put: [card('a')] });
+    ls.setItem('web-katrain:practice_cards:v1', JSON.stringify([card('b')]));
+    expect(await saving).toBe('local');
+    idb.failWrites = false;
+    expect((await reload()).cards.map(c => c.id).sort()).toEqual(['a', 'b']);
+  });
+
   it('shows the fallback when a read fails, without writing it over the database', async () => {
     const { persistPracticeCards } = await storage();
     await persistPracticeCards([card('a'), card('b')], { put: [card('a'), card('b')] });
