@@ -286,6 +286,23 @@ describe('the dismissal hook wires it up', () => {
     expect(calls).toEqual(['latest']);
   });
 
+  it('gives Escape to the last overlay opened, even across callback changes', () => {
+    const calls: string[] = [];
+    const outer = renderHook(({ onClose }) => useEscapeToClose(onClose), {
+      initialProps: { onClose: () => calls.push('outer') },
+    });
+    const inner = renderHook(() => useEscapeToClose(() => calls.push('inner')));
+    const escape = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    escape();
+    expect(calls).toEqual(['inner']);
+    outer.rerender({ onClose: () => calls.push('updated') });
+    escape();
+    expect(calls).toEqual(['inner', 'inner']);
+    inner.unmount();
+    escape();
+    expect(calls).toEqual(['inner', 'inner', 'updated']);
+  });
+
   it('keeps an outer overlay under the inner one while the outer re-renders', () => {
     // Re-registered on a render, the outer overlay would move to the top of
     // the stack, and back would close it from under the dialog on top.

@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
+import { useStableCallback } from './useStableCallback';
 import { mediaQueryMatches } from '../utils/mediaQuery';
 import { overlayBackStack } from '../utils/overlayBackStack';
 import { isComposingKeyEvent } from '../utils/keyboardComposition';
@@ -23,47 +24,40 @@ import { isComposingKeyEvent } from '../utils/keyboardComposition';
  * page in its tab, so redefining it there would surprise for no gain.
  */
 export function useBackGestureToClose(onClose: () => void, active = true): void {
-  // Held in a ref rather than depended on: callers pass inline arrows, so the
-  // identity changes every render, and re-running this effect on a render would
-  // push and pop a history entry each time.
-  const closeRef = useRef(onClose);
-  useEffect(() => {
-    closeRef.current = onClose;
-  }, [onClose]);
-
+  const close = useStableCallback(onClose);
   useEffect(() => {
     if (!active) return;
     if (!mediaQueryMatches('(pointer: coarse)')) return;
     const stack = overlayBackStack();
     if (!stack) return;
-    const id = stack.open(() => closeRef.current());
+    const id = stack.open(close);
     return () => stack.release(id);
-  }, [active]);
+  }, [active, close]);
 }
 
-/**
- * The two ways out of an overlay that are not a button: Escape, and -- where
- * the platform means it -- the back gesture.
- *
- * The Escape listener bubbles and yields to `defaultPrevented`, so the first
- * overlay to claim the key wins and the rest stand down. A dialog that needs to
- * outrank Layout's own Escape handlers listens in the capture phase itself and
- * pairs that with `useBackGestureToClose` above.
- */
+// Window listeners run oldest first, which closed the underlying dialog
+// when a confirmation opened on top. Follow the back gesture's opening
+// order, keeping that order even when a caller passes a new inline callback.
+const escapeStack: Array<() => void> = [];
+
+function handleEscape(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || event.defaultPrevented || isComposingKeyEvent(event)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  escapeStack.at(-1)?.();
+}
+
 export function useEscapeToClose(onClose: () => void, active = true): void {
+  const close = useStableCallback(onClose);
   useEffect(() => {
     if (!active) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || isComposingKeyEvent(event)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
+    escapeStack.push(close);
+    if (escapeStack.length === 1) window.addEventListener('keydown', handleEscape);
+    return () => {
+      escapeStack.splice(escapeStack.indexOf(close), 1);
+      if (!escapeStack.length) window.removeEventListener('keydown', handleEscape);
     };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [active, onClose]);
+  }, [active, close]);
 
   useBackGestureToClose(onClose, active);
 }
