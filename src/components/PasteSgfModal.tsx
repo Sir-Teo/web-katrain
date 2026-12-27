@@ -179,6 +179,7 @@ export const PasteSgfModal: React.FC<PasteSgfModalProps> = ({ onClose, onSubmit,
             className="paste-sgf-modal-textarea min-h-40 w-full resize-y rounded-lg border ui-input px-3 py-2 font-mono text-sm text-[var(--ui-text)] sm:min-h-[220px]"
             placeholder={t('paste.placeholder')}
             aria-label={t('paste.label')}
+            title={`${t('paste.open')} (Ctrl+Enter / ⌘+Enter)`}
             aria-describedby="paste-sgf-detection"
           />
           <div
@@ -212,7 +213,7 @@ export const PasteSgfModal: React.FC<PasteSgfModalProps> = ({ onClose, onSubmit,
               aria-label={t('paste.readClipboard')}
               title={t('paste.readClipboard')}
               disabled={isSubmitting}
-              className="inline-flex items-center justify-center gap-2 disabled:opacity-50 min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
+              className="inline-flex items-center justify-center gap-2 disabled:opacity-50 min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] not-disabled:hover:bg-[var(--ui-surface-2)]"
             >
               <FaClipboard aria-hidden="true" /> <span>{t('paste.readClipboard')}</span>
             </button>
@@ -222,8 +223,9 @@ export const PasteSgfModal: React.FC<PasteSgfModalProps> = ({ onClose, onSubmit,
                 onClick={onOpenPhotoBoard}
                 aria-label={t('photo.title')}
                 disabled={isSubmitting}
-                className="inline-flex items-center justify-center gap-2 disabled:opacity-50 min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
-                title={t('paste.photoTitle')}
+                className="inline-flex items-center justify-center gap-2 disabled:opacity-50 min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] not-disabled:hover:bg-[var(--ui-surface-2)]"
+                title={t('photo.title')}
+                aria-description={t('paste.photoTitle')}
                 data-paste-sgf-photo-board="true"
               >
                 <FaCamera aria-hidden="true" /> <span>{t('photo.title')}</span>
@@ -244,7 +246,6 @@ export const PasteSgfModal: React.FC<PasteSgfModalProps> = ({ onClose, onSubmit,
               disabled={!text.trim() || isSubmitting}
               aria-label={t('paste.openLabel')}
               aria-keyshortcuts="Control+Enter Meta+Enter"
-              title="Ctrl+Enter / ⌘+Enter"
               className="min-h-11 rounded-lg border border-[var(--ui-accent)] bg-[var(--ui-accent)] px-4 py-2 text-sm font-semibold text-[var(--ui-accent-contrast)] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isSubmitting ? t('paste.opening') : t('paste.open')}
